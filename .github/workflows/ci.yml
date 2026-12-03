@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 env:
   LLM_PROVIDER: fake
@@ -73,8 +74,9 @@ jobs:
         run: cp .env.example .env && docker compose -f infra/docker-compose.yml --env-file .env config -q
 
   docker-arm64:
-    # Oracle Cloud Always Free is ARM: prove both images still build for linux/arm64 (QEMU, slow, main only).
-    if: github.event_name == 'push'
+    # Oracle Cloud Always Free is ARM: prove both images still build for linux/arm64.
+    # QEMU emulation takes 40+ minutes, so it runs only when started by hand (Actions > CI > Run workflow).
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
