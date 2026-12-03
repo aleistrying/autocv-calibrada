@@ -1,0 +1,86 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  LLM_PROVIDER: fake
+  EMBED_PROVIDER: fake
+
+jobs:
+  backend-sqlite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: "requirements*.txt"}
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest
+
+  backend-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env: {POSTGRES_USER: calibrada, POSTGRES_PASSWORD: calibrada, POSTGRES_DB: calibrada}
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U calibrada" --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      DATABASE_URL: postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada
+      TEST_DATABASE_URL: postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: "requirements*.txt"}
+      - run: pip install -r requirements-dev.txt
+      - name: Migrations from scratch + drift check
+        run: |
+          alembic -c backend/alembic.ini upgrade head
+          alembic -c backend/alembic.ini check
+      - name: Seed through the real pipeline
+        run: python scripts/seed.py
+      - name: Tests on PostgreSQL + pgvector
+        run: pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run: {working-directory: frontend}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json}
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build API image (no push)
+        uses: docker/build-push-action@v6
+        with: {context: ., file: infra/Dockerfile.api, push: false, tags: "calibrada-api:ci"}
+      - name: Build web image (no push)
+        uses: docker/build-push-action@v6
+        with: {context: ., file: infra/Dockerfile.web, push: false, tags: "calibrada-web:ci"}
+      - name: Compose file is valid
+        run: cp .env.example .env && docker compose -f infra/docker-compose.yml --env-file .env config -q
+
+  docker-arm64:
+    # Oracle Cloud Always Free is ARM: prove both images still build for linux/arm64 (QEMU, slow, main only).
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: {context: ., file: infra/Dockerfile.api, platforms: linux/arm64, push: false}
+      - uses: docker/build-push-action@v6
+        with: {context: ., file: infra/Dockerfile.web, platforms: linux/arm64, push: false}

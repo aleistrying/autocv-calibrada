@@ -1,0 +1,112 @@
+"""Matching contracts (owner: Lili). See docs/CONTRACTS.md §4."""
+
+from datetime import date, datetime
+from typing import Literal, Protocol
+
+from pydantic import BaseModel, Field
+
+from ingest.contracts import Requirements
+
+GateStatus = Literal["PASS", "FAIL", "UNKNOWN"]
+GATE_NAMES = ("location", "work_mode", "education", "licence", "language", "authorization",
+              "posted_window", "status")
+
+
+class Gate(BaseModel):
+    name: Literal["location", "work_mode", "education", "licence", "language", "authorization",
+                  "posted_window", "status"]
+    status: GateStatus
+    reason: str
+    posting_quote: str | None = None
+
+
+class Reason(BaseModel):
+    text: str  # plain words, <= 90 chars
+    source: Literal["cv", "posting", "preference"]
+    quote: str | None = None
+
+
+class Explanation(BaseModel):
+    feature: str
+    contribution: float
+    plain: str
+
+
+class ScorerOutput(BaseModel):
+    name: str
+    value: float  # higher = better fit; every built-in scorer returns 0..1
+
+
+class MatchResult(BaseModel):
+    posting_id: int
+    eligibility: GateStatus  # FAIL if any gate FAILs, else UNKNOWN if any UNKNOWN, else PASS
+    gates: list[Gate]
+    fit: float  # 0..1 from the ACTIVE scorer
+    fit_label: Literal["strong", "possible", "weak"]
+    active_scorer: str
+    scorers: list[ScorerOutput]
+    coverage: float  # share of category weight that was known
+    reasons: list[Reason]  # exactly 3 when available
+    missing_skills: list[str]
+    explanations: list[Explanation]  # top 3
+    scorer_version: str
+
+
+class FactView(BaseModel):
+    """A confirmed, unexpired fact as the matcher sees it."""
+
+    id: int
+    kind: str
+    value: str
+    level: int | None = None
+    years: float | None = None
+    evidence_quote: str | None = None
+    valid_until: date | None = None
+    embedding: list[float] | None = None
+
+
+class ProfileView(BaseModel):
+    """Confirmed, unexpired facts + preferences + fact embeddings."""
+
+    user_id: int
+    facts: list[FactView] = []
+    target_titles: list[str] = []
+    locations: list[str] = []
+    work_modes: list[str] = []
+    min_salary_cad: int | None = None
+    education_level: str | None = None
+    hard_constraints: list[str] = []
+    posted_within_days: int = 30
+
+    def facts_of(self, kind: str) -> list[FactView]:
+        return [f for f in self.facts if f.kind == kind]
+
+
+class PostingView(BaseModel):
+    """Posting fields + Requirements + chunk embeddings."""
+
+    id: int
+    title: str
+    company: str
+    description: str = ""
+    city: str | None = None
+    province: str | None = None
+    country: str | None = None
+    location_text: str | None = None
+    work_mode: str = "unknown"
+    salary_min: float | None = None
+    salary_max: float | None = None
+    salary_unit: str = "unknown"
+    salary_currency: str | None = None
+    published_at: datetime | None = None
+    deadline: datetime | None = None
+    status: str = "active"
+    requirements: Requirements = Field(default_factory=Requirements)
+    chunk_embeddings: list[list[float]] = []
+    profession: str | None = None  # only known for fixtures; used by evaluation breakdowns
+
+
+class Scorer(Protocol):
+    name: str
+
+    def score(self, profile: ProfileView, posting: PostingView) -> float: ...

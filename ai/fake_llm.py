@@ -1,0 +1,305 @@
+"""Rule-based answers for FakeProvider. Deterministic, offline, and a usable baseline in its own right.
+
+Each function reads the same tagged user message a real model would get (see prompts/*.md) and
+returns a JSON string in the same schema. Agent routing is keyword based so agent tests are stable.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+
+from ai.contracts import LLMRequest
+from ml.taxonomy import find_skills
+
+
+def _tag(text: str, name: str) -> str:
+    m = re.search(rf"<{name}[^>]*>(.*?)</{name}>", text, re.S)
+    return m.group(1).strip() if m else ""
+
+
+def respond(req: LLMRequest) -> str:
+    handlers = {"cv_extract": cv_extract, "job_extract": job_extract, "agent_system": agent_step,
+                "rag_answer": rag_answer, "judge_match": judge_match, "judge_answer": judge_answer}
+    handler = handlers.get(req.prompt_name)
+    if handler is None:
+        return json.dumps({"answer": "fake provider has no rule for this prompt"})
+    return json.dumps(handler(req.user))
+
+
+# ------------------------------------------------------------------ CV extraction
+EDU_PATTERNS = [("phd", r"\b(ph\.?d|doctorate)\b"), ("master", r"\bmaster'?s?\b|\bm\.sc\b|\bmba\b"),
+                ("bachelor", r"\bbachelor'?s?\b|\bb\.sc\b|\bb\.eng\b|\bb\.a\.?\b"),
+                ("diploma", r"\b(college )?diploma\b|\badvanced diploma\b")]
+LICENCE_PATTERNS = [r"Engineer-in-Training \(EIT\)", r"\bEIT\b", r"\bP\.Eng\.?", r"\bCPA\b", r"\bLLQP\b",
+                    r"CNO registration(?: \((?:RN|RPN)\))?", r"\b309A\b[^,.\n]*", r"\b313A\b[^,.\n]*",
+                    r"\bG2 gas licence\b", r"LSO (?:paralegal|lawyer) licence", r"\bRN\b"]
+DOMAINS = {"healthcare": r"health|hospital|clinical|patient", "public sector": r"public sector|government|federal",
+           "manufacturing": r"manufactur|industrial equipment|machin", "finance": r"bank|financ|payment",
+           "insurance": r"insurance|claims|underwrit", "legal": r"\blaw\b|legal|litigation",
+           "construction": r"construction|building projects|site plans", "retail": r"retail|store",
+           "software": r"software|developer|web application", "cybersecurity": r"security operations|cyber",
+           "building systems": r"hvac|building systems|ductwork|bim coordination"}
+LANG_LEVEL = {"fluent": 3, "native": 3, "advanced": 3, "intermediate": 2, "conversational": 2, "basic": 1,
+              "beginner": 1}
+
+
+def cv_extract(user: str) -> dict:
+    text = _tag(user, "cv") or user
+    lines = [ln.strip(" -•\t") for ln in text.splitlines() if ln.strip()]
+    facts: list[dict] = []
+    seen_skills: set[str] = set()
+    for line in lines:
+        years_m = re.search(r"(\d+(?:\.\d+)?)\s*\+?\s*years", line, re.I)
+        for skill in find_skills(line):
+            if skill in seen_skills:
+                continue
+            seen_skills.add(skill)
+            after = line.lower().split(skill.split()[0], 1)[-1][:25]
+            level = 1 if re.search(r"basic|introductory|beginner", after) else 2
+            facts.append({"kind": "skill", "value": skill, "level": level,
+                          "years": float(years_m.group(1)) if years_m else None, "evidence_quote": line})
+    for line in lines:
+        for level, pat in EDU_PATTERNS:
+            if re.search(pat, line, re.I) and re.search(r"degree|bachelor|master|diploma|ph\.?d|engineering|science",
+                                                        line, re.I):
+                facts.append({"kind": "education", "value": level, "evidence_quote": line})
+                break
+    for line in lines:
+        m = re.search(r"with (\d+(?:\.\d+)?)\s*\+?\s*years", line, re.I)
+        if m:
+            facts.append({"kind": "experience", "value": "Professional experience",
+                          "years": float(m.group(1)), "evidence_quote": line})
+            break
+    for line in lines:
+        for lang in ("English", "French", "Spanish", "Mandarin", "Arabic", "Punjabi"):
+            m = re.search(rf"{lang}\s*\((\w+)\)", line)
+            if m:
+                facts.append({"kind": "language", "value": lang.lower(),
+                              "level": LANG_LEVEL.get(m.group(1).lower(), 2), "evidence_quote": line})
+    for line in lines:
+        for pat in LICENCE_PATTERNS:
+            m = re.search(pat, line)
+            if m:
+                value = "EIT" if "EIT" in m.group(0) else m.group(0).strip()
+                facts.append({"kind": "licence", "value": value, "evidence_quote": line})
+                break
+        if re.search(r"citizen|permanent resident|work permit", line, re.I):
+            facts.append({"kind": "authorization", "value": line.rstrip("."), "evidence_quote": line})
+    joined = " ".join(lines[:6]).lower()
+    for domain, pat in DOMAINS.items():
+        if re.search(pat, joined):
+            facts.append({"kind": "domain", "value": domain, "evidence_quote": lines[0] if lines else ""})
+    return {"facts": facts}
+
+
+# ------------------------------------------------------------------ job requirement extraction
+MUST_HEAD = re.compile(r"^(must have|requirements|required|qualifications|what you bring|you have)\b", re.I)
+NICE_HEAD = re.compile(r"^(nice to have|assets?|preferred|bonus|good to have)\b", re.I)
+OTHER_HEAD = re.compile(r"^(what you will do|responsibilities|about|work arrangement|salary|benefits)\b", re.I)
+LANGS = ["english", "french", "spanish", "mandarin"]
+
+
+def job_extract(user: str) -> dict:
+    text = _tag(user, "posting") or user
+    zone = "intro"
+    must_lines, nice_lines, all_lines = [], [], []
+    for raw in text.splitlines():
+        line = raw.strip(" -•\t")
+        if not line:
+            continue
+        all_lines.append(line)
+        if MUST_HEAD.match(line):
+            zone = "must"
+            continue
+        if NICE_HEAD.match(line):
+            zone = "nice"
+            continue
+        if OTHER_HEAD.match(line):
+            zone = "other"
+            continue
+        (must_lines if zone == "must" else nice_lines if zone == "nice" else []).append(line)
+    if not must_lines and not nice_lines:
+        must_lines = all_lines
+    out: dict = {"must_skills": [], "nice_skills": [], "education_min": None,
+                 "education_equivalent_experience": None, "years_experience_min": None,
+                 "languages_required": [], "languages_preferred": [], "licences_required": [],
+                 "work_authorization_text": None, "domain": [], "evidence": {}}
+    ev = out["evidence"]
+    for line in must_lines:
+        low = line.lower()
+        lang_hits = [lang for lang in LANGS if lang in low]
+        if lang_hits and re.search(r"required|must|fluen|bilingual", low) and "not required" not in low:
+            out["languages_required"] = sorted(set(out["languages_required"]) | set(lang_hits))
+            ev.setdefault("languages_required", line)
+            continue
+        if re.search(r"security clearance|eligible to work|work permit|citizenship", low):
+            out["work_authorization_text"] = line
+            ev.setdefault("work_authorization_text", line)
+            continue
+        if line.lower().startswith("must hold") or re.search(r"licen[cs]e|registration|certificate of", low):
+            out["licences_required"].append(re.sub(r"^must hold\s+", "", line, flags=re.I))
+            ev.setdefault("licences_required", line)
+            continue
+        edu = next((lvl for lvl, pat in EDU_PATTERNS if re.search(pat, line, re.I)), None)
+        if edu and out["education_min"] is None:
+            out["education_min"] = edu
+            out["education_equivalent_experience"] = "equivalent experience" in low
+            ev["education_min"] = line
+            continue
+        m = re.search(r"(\d+(?:\.\d+)?)\s*\+?\s*years", line, re.I)
+        if m and out["years_experience_min"] is None:
+            out["years_experience_min"] = float(m.group(1))
+            ev["years_experience_min"] = line
+            continue
+        for skill in find_skills(line):
+            if skill not in out["must_skills"]:
+                out["must_skills"].append(skill)
+                ev.setdefault("must_skills", line)
+    for line in nice_lines:
+        low = line.lower()
+        lang_hits = [lang for lang in LANGS if lang in low]
+        if lang_hits:
+            out["languages_preferred"] = sorted(set(out["languages_preferred"]) | set(lang_hits))
+            ev.setdefault("languages_preferred", line)
+            continue
+        for skill in find_skills(line):
+            if skill not in out["must_skills"] and skill not in out["nice_skills"]:
+                out["nice_skills"].append(skill)
+                ev.setdefault("nice_skills", line)
+    joined = " ".join(all_lines[:4]).lower()
+    out["domain"] = [d for d, pat in DOMAINS.items() if re.search(pat, joined)]
+    return out
+
+
+# ------------------------------------------------------------------ agent
+STATUS_WORDS = ["applied", "interview", "offer", "rejected", "withdrawn", "saved"]
+CITY_WORDS = ["ottawa", "toronto", "mississauga", "montreal", "vancouver", "calgary", "hamilton", "windsor",
+              "kingston", "halifax"]
+
+
+def route_question(question: str) -> tuple[str, dict, str]:
+    """Pick (tool, args, why) from keywords in the user's question only (never from posting text)."""
+    q = question.lower()
+    status = next((s for s in STATUS_WORDS if re.search(rf"\b{s}\b", q)), None)
+    if status is None and re.search(r"\bsave\b", q):
+        status = "saved"
+    if status and re.search(r"\b(mark|set|move|change|update|save)\b", q):
+        target = re.sub(r"\b(please|mark|set|move|change|update|save|the|job|as|to|my|application|for|"
+                        + "|".join(STATUS_WORDS) + r")\b", " ", q)
+        return ("update_application", {"posting_query": " ".join(target.split()), "status": status},
+                "The user asked to change an application status, which needs their approval.")
+    if re.search(r"\bgaps?\b|missing|should i learn|skills? (do|am) i|what to learn|improve my", q):
+        return ("skill_gaps", {}, "The user asked which skills they lack across their saved jobs.")
+    if re.search(r"\bwhy\b|explain|how good|how well|fit for|match for|am i a fit", q):
+        return ("explain_match", {"posting_query": question},
+                "The user asked about the fit for a specific job.")
+    if re.search(r"\b(jobs?|roles?|positions?|openings?)\b", q) and re.search(
+            r"\b(find|show|list|which|what|any|top|best|match|in|remote|hybrid)\b", q) and not re.search(
+            r"mention|require|say about|offer[s]?\b", q):
+        args: dict = {"query": question}
+        city = next((c for c in CITY_WORDS if c in q), None)
+        if city:
+            args["city"] = city.capitalize()
+        mode = next((m for m in ("remote", "hybrid", "onsite") if m in q), None)
+        if mode:
+            args["work_mode"] = mode
+        return ("search_jobs", args, "The user asked for jobs that fit their profile and filters.")
+    return ("search_postings", {"query": question},
+            "The question is about what postings say, so search their text.")
+
+
+def agent_step(user: str) -> dict:
+    question = _tag(user, "question")
+    results = re.findall(r'<tool_result tool="(\w+)">(.*?)</tool_result>', user, re.S)
+    if not results:
+        tool, args, why = route_question(question)
+        return {"action": "tool", "tool": tool, "args": args, "why": why}
+    tool, payload = results[-1]
+    try:
+        data = json.loads(payload)
+    except json.JSONDecodeError:
+        data = {}
+    return {"action": "final", **_final_from(tool, data)}
+
+
+def _final_from(tool: str, data: dict) -> dict:
+    if data.get("error"):
+        return {"answer": data["error"], "confidence": "low", "source_ids": []}
+    if tool == "search_jobs":
+        items = data.get("items", [])
+        if not items:
+            return {"answer": "", "confidence": "low", "source_ids": []}
+        parts = [f"{i['title']} at {i['company']} ({i['fit_label']}, fit {i['fit']:.2f})" for i in items[:5]]
+        return {"answer": f"I found {len(items)} matching jobs: " + "; ".join(parts) + ".",
+                "confidence": "high", "source_ids": [i["posting_id"] for i in items[:5]]}
+    if tool == "explain_match":
+        if not data.get("posting_id"):
+            return {"answer": "", "confidence": "low", "source_ids": []}
+        reasons = "; ".join(r["text"] for r in data.get("reasons", [])[:3])
+        missing = ", ".join(data.get("missing_skills", [])[:5]) or "none"
+        return {"answer": f"{data['title']}: {data['fit_label']} fit ({data['eligibility']}). {reasons}. "
+                          f"Missing skills: {missing}. This is fit, not a hiring probability.",
+                "confidence": "medium", "source_ids": [data["posting_id"]]}
+    if tool == "search_postings":
+        hits = data.get("hits", [])
+        if not hits:
+            return {"answer": "", "confidence": "low", "source_ids": []}
+        top = hits[0]
+        return {"answer": f"{top['title']} says: \"{top['quote']}\"", "confidence": "medium",
+                "source_ids": [h["posting_id"] for h in hits[:3]]}
+    if tool == "skill_gaps":
+        items = data.get("items", [])
+        if not items:
+            return {"answer": "", "confidence": "low", "source_ids": []}
+        parts = [f"{i['skill']} ({i['job_count']} jobs)" for i in items[:5]]
+        return {"answer": "Your most common skill gaps: " + ", ".join(parts) + ".", "confidence": "high",
+                "source_ids": sorted({pid for i in items[:5] for pid in i["posting_ids"]})}
+    if tool == "update_application":
+        action = data.get("proposed_action")
+        if not action:
+            return {"answer": "", "confidence": "low", "source_ids": []}
+        return {"answer": action["summary"] + " Click Approve to confirm.", "confidence": "high",
+                "source_ids": [action["args"]["posting_id"]]}
+    return {"answer": "", "confidence": "low", "source_ids": []}
+
+
+# ------------------------------------------------------------------ RAG + judges
+def rag_answer(user: str) -> dict:
+    question = _tag(user, "question").lower()
+    words = {w for w in re.findall(r"[a-z+#]{3,}", question)} - {"the", "and", "does", "any", "what", "which",
+                                                                 "posting", "postings", "job", "jobs", "about"}
+    best = None
+    for pid, title, body in re.findall(r'<posting id="(\d+)" title="([^"]*)">(.*?)</posting>', user, re.S):
+        for sentence in re.split(r"(?<=[.!?])\s+|\n", body):
+            score = sum(1 for w in words if w in sentence.lower())
+            if score and (best is None or score > best[0]):
+                best = (score, int(pid), title, sentence.strip())
+    if best is None:
+        return {"answer": "", "used_ids": [], "no_match": True}
+    return {"answer": f"{best[2]}: \"{best[3]}\"", "used_ids": [best[1]], "no_match": False}
+
+
+def judge_match(user: str) -> dict:
+    """Rubric from data/labels/README.md, applied mechanically: must-skill coverage + required licences."""
+    from ml.taxonomy import canonical_set
+
+    profile = json.loads(_tag(user, "profile") or "{}")
+    posting = json.loads(_tag(user, "posting") or "{}")
+    skills = canonical_set(profile.get("skills", []))
+    must = canonical_set(posting.get("must_skills", []))
+    licences = " ".join(profile.get("licences", [])).lower()
+    missing_licence = [lic for lic in posting.get("licences_required", [])
+                       if not any(tok in licences for tok in re.findall(r"[a-z0-9.]{3,}", lic.lower()))]
+    if missing_licence:
+        return {"label": "not", "rationale": f"Missing required licence: {missing_licence[0]}."}
+    cov = len(skills & must) / len(must) if must else 0.0
+    label = "strong" if cov >= 0.66 else "possible" if cov >= 0.34 else "not"
+    return {"label": label, "rationale": f"Must-have skill coverage is {cov:.0%}."}
+
+
+def judge_answer(user: str) -> dict:
+    answer = _tag(user, "answer").lower()
+    sources = _tag(user, "sources").lower()
+    grounded = bool(answer) and any(w in sources for w in re.findall(r"[a-z]{5,}", answer)[:10])
+    return {"grounded": grounded, "rationale": "Checked word overlap with the sources."}

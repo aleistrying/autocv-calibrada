@@ -1,0 +1,88 @@
+"""Ingest contracts (owner: Alejandro). See docs/CONTRACTS.md §4."""
+
+from collections.abc import Iterable
+from datetime import datetime
+from typing import Literal, Protocol
+
+from pydantic import BaseModel, Field
+
+USER_AGENT = "autocv-calibrada-student-project"
+REQUEST_TIMEOUT_S = 10
+MIN_SECONDS_BETWEEN_REQUESTS = 1.0
+MISSES_BEFORE_GONE = 2  # successful fetches on different days
+
+
+class RawPosting(BaseModel):
+    """One posting exactly as a source returned it (plus the original payload in `raw`)."""
+
+    source: str
+    source_id: str
+    url: str | None = None
+    title: str
+    company: str
+    location_text: str | None = None
+    description_html: str | None = None
+    published_at: datetime | None = None
+    raw: dict = Field(default_factory=dict)
+
+
+class SourceAdapter(Protocol):
+    """Every source (fixture, greenhouse, lever, ...) implements this."""
+
+    name: str
+
+    def fetch(self) -> Iterable[RawPosting]: ...
+
+    def health(self) -> dict: ...
+
+
+class Requirements(BaseModel):
+    """Structured requirements of a posting, filled by `ai.extract.extract_requirements`."""
+
+    must_skills: list[str] = []
+    nice_skills: list[str] = []
+    education_min: Literal["none", "diploma", "bachelor", "master", "phd"] | None = None
+    education_equivalent_experience: bool | None = None
+    years_experience_min: float | None = None
+    languages_required: list[str] = []
+    languages_preferred: list[str] = []
+    licences_required: list[str] = []
+    work_authorization_text: str | None = None
+    domain: list[str] = []
+    evidence: dict[str, str] = {}  # field -> quote from the posting
+
+
+class NormalizedPosting(BaseModel):
+    """What `ingest.normalize.normalize` produces; maps 1:1 onto the `postings` table."""
+
+    source: str
+    source_id: str
+    url: str | None = None
+    title: str
+    company: str
+    location_text: str | None = None
+    city: str | None = None
+    province: str | None = None
+    country: str | None = None
+    work_mode: Literal["onsite", "hybrid", "remote", "unknown"] = "unknown"
+    salary_min: float | None = None
+    salary_max: float | None = None
+    salary_currency: str | None = None
+    salary_unit: Literal["hour", "year", "unknown"] = "unknown"
+    description: str = ""
+    published_at: datetime | None = None
+    deadline: datetime | None = None
+    status: Literal["active", "gone"] = "active"
+    content_hash: str = ""
+    requirements: Requirements | None = None  # only when the source already has them (fixtures)
+
+
+class IngestCounts(BaseModel):
+    fetched: int = 0
+    new: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    duplicates: int = 0
+    gone: int = 0
+    skipped_non_canada: int = 0
+    errors: int = 0

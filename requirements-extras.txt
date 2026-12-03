@@ -1,0 +1,5 @@
+# Optional extras. Not needed for tests or CI.
+#   fastembed  -> EMBED_PROVIDER=fastembed (ONNX, no torch; downloads ~130 MB model on first use)
+#   xgboost/shap -> optional learned-scorer experiments (ml/train.py --model xgboost)
+-r requirements.txt
+fastembed==0.9.1

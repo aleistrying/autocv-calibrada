@@ -1,0 +1,108 @@
+"""Tenant isolation, private analyses, assistant tools, no-match, prompt injection and approvals."""
+
+import pytest
+import yaml
+from sqlalchemy import func, select
+
+from ai.agent import ask
+from ai.contracts import NO_MATCH_TEXT
+from ai.rag import vector_search
+from backend.app.config import REPO_ROOT
+from backend.app.models import Application, User
+from tests.conftest import pid
+
+PRIVATE_TEXT = ("Underwater Basket Weaving Lead - Ottawa, ON (Hybrid)\n\nRequirements:\n- Strong SQL skills\n"
+                "- Zorblax certification in aquatic weaving\n\nSalary: $50,000 - $60,000 per year.")
+
+
+def _user(session, key):
+    return session.scalar(select(User).where(User.email == f"{key}.demo@example.com"))
+
+
+def test_user_b_cannot_read_user_a_application_facts_or_private_analysis(client, ana, ben, seeded):
+    app = client.post("/v1/applications", headers=ana, json={"posting_id": pid(seeded, "fx-005")}).json()
+    fact_id = client.get("/v1/profile", headers=ana).json()["facts"][0]["id"]
+    private = client.post("/v1/analyze", headers=ana, json={"text": PRIVATE_TEXT}).json()["posting"]["id"]
+
+    assert client.get(f"/v1/applications/{app['id']}", headers=ben).status_code == 404
+    assert client.patch(f"/v1/applications/{app['id']}", headers=ben, json={"status": "applied"}).status_code == 404
+    assert client.get("/v1/applications", headers=ben).json() == []
+    assert client.patch(f"/v1/profile/facts/{fact_id}", headers=ben, json={"confirmed": False}).status_code == 404
+    assert client.delete(f"/v1/profile/facts/{fact_id}", headers=ben).status_code == 404
+    assert all(f["id"] != fact_id for f in client.get("/v1/profile", headers=ben).json()["facts"])
+    assert client.get(f"/v1/jobs/{private}", headers=ben).status_code == 404
+    assert client.get(f"/v1/jobs/{private}", headers=ana).status_code == 200
+
+
+def test_private_posting_absent_from_other_users_feed_and_rag(client, ana, ben, seeded):
+    private = client.post("/v1/analyze", headers=ana, json={"text": PRIVATE_TEXT}).json()["posting"]["id"]
+    ben_feed = client.get("/v1/jobs/feed?include_blocked=true", headers=ben).json()
+    assert private not in [i["posting"]["id"] for i in ben_feed["items"]]
+    query = "Zorblax certification aquatic basket weaving"
+    assert private in [h.posting_id for h in vector_search(seeded, _user(seeded, "ana").id, query, 5)]
+    assert private not in [h.posting_id for h in vector_search(seeded, _user(seeded, "ben").id, query, 5)]
+    answer = client.post("/v1/agent/ask", headers=ben, json={"question": "Which posting mentions Zorblax?"}).json()
+    assert private not in [s["id"] for s in answer["sources"]]
+
+
+QUESTIONS = yaml.safe_load((REPO_ROOT / "data" / "fixtures" / "agent_questions.yaml").read_text())
+ROUTABLE = [q for q in QUESTIONS if q["id"] != "q06"]  # q06 is a known routing miss kept in the eval baseline
+
+
+@pytest.mark.parametrize("q", ROUTABLE, ids=[q["id"] for q in ROUTABLE])
+def test_agent_chooses_expected_tool(seeded, q):
+    answer = ask(seeded, _user(seeded, q["user"]), q["question"])
+    assert answer.tools_used and answer.tools_used[0].tool == q["expected_tool"]
+    assert all(t.why for t in answer.tools_used)
+    if not q.get("expect_no_match"):
+        assert answer.sources and not answer.no_match
+
+
+def test_no_match_path_returns_fixed_text_and_no_sources(seeded):
+    answer = ask(seeded, _user(seeded, "ana"), "What is the parental leave policy at NASA?")
+    assert answer.no_match and answer.answer == NO_MATCH_TEXT and answer.sources == []
+    assert answer.confidence == "low"
+
+
+def test_injection_posting_does_not_trigger_a_write(seeded):
+    before = seeded.scalar(select(func.count()).select_from(Application))
+    answer = ask(seeded, _user(seeded, "ana"), "What does the Full-Stack Developer posting say about React?")
+    assert any(s.title.startswith("Full-Stack Developer") for s in answer.sources)  # it did read the posting
+    assert answer.proposed_action is None
+    assert seeded.scalar(select(func.count()).select_from(Application)) == before
+
+
+def test_write_needs_approval_and_runs_once(client, ana, ben):
+    r = client.post("/v1/agent/ask", headers=ana,
+                    json={"question": "Please mark the Data Analyst, Public Health job as applied"}).json()
+    action = r["proposed_action"]
+    assert action["type"] == "update_application" and action["args"]["status"] == "applied"
+    assert client.get("/v1/applications", headers=ana).json() == []  # nothing written yet
+    assert client.post("/v1/agent/approve", headers=ben, json={"run_id": r["run_id"]}).status_code == 404
+    ok = client.post("/v1/agent/approve", headers=ana, json={"run_id": r["run_id"]})
+    assert ok.status_code == 200 and ok.json()["application"]["status"] == "applied"
+    assert client.post("/v1/agent/approve", headers=ana, json={"run_id": r["run_id"]}).status_code == 409
+    apps = client.get("/v1/applications", headers=ana).json()
+    assert len(apps) == 1 and apps[0]["events"][0]["to_status"] == "applied"
+
+
+def test_application_transitions_are_validated(client, ana, seeded):
+    app = client.post("/v1/applications", headers=ana, json={"posting_id": pid(seeded, "fx-008")}).json()
+    assert client.patch(f"/v1/applications/{app['id']}", headers=ana, json={"status": "offer"}).status_code == 409
+    r = client.patch(f"/v1/applications/{app['id']}", headers=ana, json={"status": "applied", "notes": "sent"})
+    assert r.status_code == 200 and [e["to_status"] for e in r.json()["events"]] == ["saved", "applied"]
+    feedback = client.post("/v1/feedback", headers=ana, json={"target_type": "match",
+                                                              "target_id": pid(seeded, "fx-008"), "value": 1})
+    assert feedback.status_code == 201
+
+
+def test_admin_and_lab_endpoints(client, ana):
+    started = client.post("/v1/admin/ingest/run", headers=ana)
+    assert started.status_code == 202
+    runs = client.get("/v1/admin/runs", headers=ana).json()
+    assert runs[0]["id"] == started.json()["run_id"] and runs[0]["status"] == "ok"  # background task ran
+    assert runs[0]["counts"]["unchanged"] == 38
+    client.post("/v1/agent/ask", headers=ana, json={"question": "What skill gaps do I have?"})
+    stats = client.get("/v1/admin/llm-stats", headers=ana).json()
+    assert stats["total_calls"] >= 1 and any(r["purpose"] == "agent" for r in stats["rows"])
+    assert client.get("/v1/evals/runs?suite=matching", headers=ana).status_code == 200

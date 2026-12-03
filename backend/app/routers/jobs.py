@@ -1,0 +1,51 @@
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from backend.app.auth import current_user
+from backend.app.db import get_session
+from backend.app.models import Application, User
+from backend.app.schemas import FeedOut, JobDetailOut, PostingDetailOut, SkillGapItem, SkillGapsOut
+from backend.app.services import jobs as svc
+from backend.app.services.applications import to_out
+from ml.gaps import skill_gaps
+
+router = APIRouter(prefix="/v1", tags=["jobs"])
+
+
+@router.get("/jobs/feed", response_model=FeedOut)
+def feed(posted_within_days: int | None = Query(None, ge=1, le=365), city: str | None = None,
+         work_mode: Literal["onsite", "hybrid", "remote"] | None = None,
+         education: Literal["none", "diploma", "bachelor", "master", "phd"] | None = None,
+         sort: Literal["fit", "date", "salary"] = "fit", include_blocked: bool = False,
+         user: User = Depends(current_user), session: Session = Depends(get_session)) -> FeedOut:
+    """Capped and never padded with weak jobs. FAIL-gated jobs only with include_blocked=true."""
+    return svc.get_feed(session, user, posted_within_days, city, work_mode, education, sort, include_blocked)
+
+
+@router.get("/jobs/{posting_id}", response_model=JobDetailOut)
+def job_detail(posting_id: int, user: User = Depends(current_user),
+               session: Session = Depends(get_session)) -> JobDetailOut:
+    posting = svc.get_visible_posting(session, user, posting_id)
+    match = svc.match_for(session, user, posting)
+    app = session.scalar(select(Application).where(Application.user_id == user.id,
+                                                   Application.posting_id == posting.id))
+    session.commit()
+    return JobDetailOut(posting=PostingDetailOut.model_validate(posting), match=match,
+                        application=to_out(session, app) if app else None)
+
+
+@router.get("/skills/gaps", response_model=SkillGapsOut)
+def gaps(posting_ids: str | None = Query(None, description="Comma-separated; default = saved/applied jobs"),
+         user: User = Depends(current_user), session: Session = Depends(get_session)) -> SkillGapsOut:
+    if posting_ids:
+        ids = [int(x) for x in posting_ids.split(",") if x.strip().isdigit()]
+    else:
+        ids = [pid for (pid,) in session.execute(select(Application.posting_id)
+                                                 .where(Application.user_id == user.id))]
+    postings = [svc.posting_view(svc.get_visible_posting(session, user, i)) for i in ids]
+    items = skill_gaps(svc.profile_view(session, user), postings)
+    session.commit()
+    return SkillGapsOut(items=[SkillGapItem(**i) for i in items], posting_ids=ids)

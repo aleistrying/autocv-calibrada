@@ -1,0 +1,184 @@
+"""Cross-platform task runner (Windows, macOS, Linux). No make required.
+
+    python scripts/dev.py up        Docker: build + start db, api, web, caddy -> http://localhost  (primary path)
+    python scripts/dev.py down      Docker: stop everything (data volumes are kept)
+    python scripts/dev.py logs      Docker: follow logs (optionally: logs api)
+    python scripts/dev.py setup     create .venv, install Python + npm deps, copy .env.example -> .env
+    python scripts/dev.py doctor    check tools, .env, database and providers; print install hints
+    python scripts/dev.py db        (start Postgres if DATABASE_URL is postgres) migrate + seed
+    python scripts/dev.py seed      seed demo users + fixture catalog only
+    python scripts/dev.py api       FastAPI on http://localhost:8000 (reload)
+    python scripts/dev.py web       Vite on http://localhost:5173
+    python scripts/dev.py dev       api + web together (Ctrl+C stops both)
+    python scripts/dev.py test      ruff + pytest
+    python scripts/dev.py eval      run every eval suite with fake providers, then print the report
+    python scripts/dev.py train     train the learned scorer from data/labels
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+IS_WIN = os.name == "nt"
+VENV = ROOT / ".venv"
+VPY = VENV / ("Scripts/python.exe" if IS_WIN else "bin/python")
+FRONTEND = ROOT / "frontend"
+COMPOSE = ROOT / "infra" / "docker-compose.yml"
+
+
+def run(cmd: list[str], cwd: Path = ROOT, check: bool = True, env: dict | None = None) -> int:
+    print("$", " ".join(str(c) for c in cmd), flush=True)
+    return subprocess.run(cmd, cwd=cwd, check=check, env={**os.environ, **(env or {})}).returncode
+
+
+def npm() -> str:
+    exe = shutil.which("npm.cmd" if IS_WIN else "npm") or shutil.which("npm")
+    if not exe:
+        sys.exit("npm not found. Install Node 22 (see docs/SETUP.md).")
+    return exe
+
+
+def py() -> str:
+    if not VPY.exists():
+        sys.exit("No .venv yet. Run: python scripts/dev.py setup")
+    return str(VPY)
+
+
+def env_value(key: str, default: str = "") -> str:
+    """Read one key from .env (or the environment) without importing project code."""
+    if key in os.environ:
+        return os.environ[key]
+    env_file = ROOT / ".env"
+    if env_file.exists():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            if line.strip().startswith(f"{key}="):
+                return line.split("=", 1)[1].split("#", 1)[0].strip()
+    return default
+
+
+def setup() -> None:
+    if sys.version_info < (3, 11):  # noqa: UP036 - this script may run on an old system python
+        sys.exit(f"Python 3.11+ needed (3.12 recommended); this is {sys.version.split()[0]}")
+    if not VPY.exists():
+        run([sys.executable, "-m", "venv", str(VENV)])
+    run([py(), "-m", "pip", "install", "--upgrade", "pip"])
+    run([py(), "-m", "pip", "install", "-r", "requirements-dev.txt"])
+    if (FRONTEND / "package-lock.json").exists():
+        run([npm(), "ci"], cwd=FRONTEND)
+    env, example = ROOT / ".env", ROOT / ".env.example"
+    if not env.exists():
+        shutil.copy(example, env)
+        print("created .env from .env.example (fake providers, SQLite)")
+    print("\nNext: python scripts/dev.py db   then   python scripts/dev.py dev")
+
+
+def compose(*args: str) -> list[str]:
+    if not shutil.which("docker"):
+        sys.exit("docker not found. Install Docker (docs/SETUP.md) or use the no-Docker path with SQLite.")
+    env_file = ROOT / ".env" if (ROOT / ".env").exists() else ROOT / ".env.example"
+    return ["docker", "compose", "-f", str(COMPOSE), "--env-file", str(env_file), *args]
+
+
+def up() -> None:
+    if not (ROOT / ".env").exists():
+        shutil.copy(ROOT / ".env.example", ROOT / ".env")
+        print("created .env from .env.example")
+    run(compose("up", "-d", "--build", *sys.argv[2:]))
+    print("\nOpen http://localhost  (API docs: http://localhost/docs). Logs: python scripts/dev.py logs")
+
+
+def down() -> None:
+    run(compose("down", *sys.argv[2:]))
+
+
+def logs() -> None:
+    run(compose("logs", "-f", "--tail", "100", *sys.argv[2:]), check=False)
+
+
+def start_postgres() -> None:
+    run(compose("up", "-d", "db"))
+    for _ in range(30):
+        ok = subprocess.run(compose("exec", "-T", "db", "pg_isready", "-U", env_value("POSTGRES_USER", "calibrada")),
+                            capture_output=True).returncode == 0
+        if ok:
+            return
+        time.sleep(1)
+    sys.exit("Postgres did not become ready in 30 s (docker compose -f infra/docker-compose.yml logs db)")
+
+
+def db() -> None:
+    if env_value("DATABASE_URL", "sqlite").startswith("postgresql"):
+        start_postgres()
+    run([py(), "-m", "alembic", "-c", "backend/alembic.ini", "upgrade", "head"])
+    seed()
+
+
+def seed() -> None:
+    run([py(), "scripts/seed.py"])
+
+
+def api() -> None:
+    run([py(), "-m", "uvicorn", "backend.app.main:app", "--reload", "--port", "8000",
+         "--reload-dir", "backend", "--reload-dir", "ai", "--reload-dir", "ml", "--reload-dir", "ingest"])
+
+
+def web() -> None:
+    run([npm(), "run", "dev"], cwd=FRONTEND)
+
+
+def dev() -> None:
+    procs = [subprocess.Popen([py(), "-m", "uvicorn", "backend.app.main:app", "--reload", "--port", "8000"], cwd=ROOT),
+             subprocess.Popen([npm(), "run", "dev"], cwd=FRONTEND)]
+    print("API http://localhost:8000/docs   Web http://localhost:5173   (Ctrl+C to stop)")
+    try:
+        while all(p.poll() is None for p in procs):
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        for p in procs:
+            p.terminate()
+        for p in procs:
+            try:
+                p.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                p.kill()
+
+
+def test() -> None:
+    run([py(), "-m", "ruff", "check", "."])
+    run([py(), "-m", "pytest", *sys.argv[2:]])
+
+
+def eval_() -> None:
+    run([py(), "-m", "evals.run", *sys.argv[2:]])
+    run([py(), "-m", "evals.report"])
+
+
+def train() -> None:
+    run([py(), "-m", "ml.train", *sys.argv[2:]])
+
+
+def doctor() -> None:
+    run([py() if VPY.exists() else sys.executable, "scripts/doctor.py"], check=False)
+
+
+COMMANDS = {
+    "up": up, "down": down, "logs": logs, "setup": setup, "doctor": doctor, "db": db, "seed": seed,
+    "api": api, "web": web, "dev": dev, "test": test, "eval": eval_, "train": train,
+}
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
+        print(__doc__)
+        sys.exit(1)
+    try:
+        COMMANDS[sys.argv[1]]()
+    except subprocess.CalledProcessError as e:
+        sys.exit(e.returncode)

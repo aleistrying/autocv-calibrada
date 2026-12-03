@@ -1,0 +1,82 @@
+# Known issues (predicted) and how to avoid them
+
+Written before the team started, from how this skeleton is built. Fix this list as reality differs.
+
+## Setup and platforms
+
+| Problem | Why | Avoid / fix |
+|---|---|---|
+| `python` not found or opens the Store (Windows) | App execution alias | Install from winget/python.org, disable the alias, use `python` not `python3` |
+| `.venv\Scripts\activate` blocked (Windows) | PowerShell execution policy | You don't need to activate: `python scripts/dev.py ...` uses `.venv` itself. Or `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
+| `npm` not found from `dev.py` (Windows) | npm is `npm.cmd` | `dev.py` already looks for `npm.cmd`; open a new terminal after installing Node |
+| CRLF breaks `infra/api-entrypoint.sh` in Docker on Windows ("no such file or directory") | Git converts LF to CRLF | `.gitattributes` forces LF for `*.sh`; if it still happens: `git config core.autocrlf input` and re-clone |
+| Port 80/443 in use (IIS, Skype, another proxy) | Caddy binds them | Set `HTTP_PORT=8080` in `.env`, open http://localhost:8080 |
+| Port 5432 in use | a local PostgreSQL | stop it, or change the port mapping in `infra/docker-compose.yml` |
+| Docker on Apple Silicon / Oracle ARM | arm64 | All images are multi-arch; CI builds arm64 on main (not verified on Day 0: no QEMU locally). Don't add packages without arm64 wheels |
+| Running the tests against the app's Postgres wipes it | tests drop/recreate every table, including `alembic_version` | `tests/conftest.py` refuses a database whose name doesn't end in `_test` and creates `calibrada_test` on the same server |
+
+## SQLite vs PostgreSQL
+
+| Difference | Consequence | Rule |
+|---|---|---|
+| SQLite drops timezones | naive datetimes compared with aware ones crash | always use `UTCDateTime` columns and `datetime.now(UTC)` |
+| JSON/`Vector384` | JSON list on SQLite, `vector(384)` on Postgres | never query embeddings with raw SQL outside `ai/rag.py:vector_search` |
+| pgvector operators | `.cosine_distance()` is not available through the TypeDecorator | use `.op("<=>")` as in `ai/rag.py` (this bit us once) |
+| Write locking | SQLite allows one writer; a second session waits then fails "database is locked" | pass the request's `session` down (e.g. `complete_json(..., session=session)`); don't open extra sessions in a request |
+| Case-sensitive `LIKE`, `ILIKE` | differs between engines | use `func.lower()` comparisons |
+| Migrations | SQLite can't `ALTER COLUMN` | Alembic runs in batch mode on SQLite; always test `alembic upgrade head` on both (CI does) |
+| A test passes on SQLite only | different SQL semantics | run `TEST_DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada_test pytest` before a DB PR (a separate `_test` database, created automatically; the tests wipe it) |
+
+## Models and providers
+
+| Problem | Avoid / fix |
+|---|---|
+| Qwen3 writes `<think>...</think>` before the JSON | `ai.llm.strip_think` removes it and Ollama gets `/no_think`; never parse raw provider text yourself, use `complete_json` |
+| Small models (0.6b-4b) return invalid or partial JSON, invent fields, or answer in prose | one automatic retry with the error, then `LLMError` (see `llm_calls.error`). Keep schemas small, examples short, and test with `python -m evals.run --suite extraction` |
+| Small models call tools with wrong arg names or answer without a tool | `run_tool` drops unknown args; the agent eval shows tool accuracy. Prefer qwen3:4b+ for the agent |
+| CPU-only Ollama is slow (Day 0, qwen3:4b on CPU: agent steps took 72 s and 240 s; cv_extract on a full CV hit the 300 s timeout) | raise `LLM_TIMEOUT_S`, use qwen3:1.7b, or get the GPU working; use a hosted free tier for demos; responses are cached by input hash in `var/llm_cache` |
+| fastembed downloads ~130 MB on first use; fails offline | download once with network; the Docker image downloads at build time when `EMBED_PROVIDER=fastembed` |
+| Mixing embeddings from two embedders | similarity becomes meaningless | after switching `EMBED_PROVIDER`, reset the DB and re-seed |
+| bge-small scores short queries lower than passages | BAAI recommends the query prefix "Represent this sentence for searching relevant passages: "; not applied yet in `ai/embeddings.py` (measured on Day 0: relevant hits ~0.63-0.67, unrelated ~0.45-0.56 without it) |
+| Ollama ignores the GPU (`ollama ps` shows `size_vram 0`) | CPU-only inference is ~10x slower and requests queue behind each other; check the NVIDIA driver/CUDA build of Ollama, or use a hosted provider for evals |
+| `RAG_MIN_SCORE` differs per embedder | fake ~0.15, bge-small ~0.6; calibrate with the retrieval suite and the no-match questions |
+| Rate limits (429) on free API tiers | the eval runs many calls; run suites one at a time, keep the cache, use `JUDGE_PROVIDER` for a cheaper judge |
+| Public job boards change or disappear | check tokens with `python -m ingest.pipeline --check greenhouse:<token>`; a failed fetch is recorded and never marks postings gone |
+
+## Auth, CORS, browsers
+
+| Problem | Avoid / fix |
+|---|---|
+| Google "origin_mismatch" | add the exact origin (`http://localhost:5173`, `http://localhost`, `https://<ip>.sslip.io`) to the OAuth client |
+| Google button missing | `GOOGLE_CLIENT_ID` empty, or the API was not restarted after editing `.env` |
+| CORS errors in dev | use the Vite proxy (relative `/v1` URLs) instead of calling `http://localhost:8000` directly; through Caddy there is no CORS at all |
+| Token expired after 12 h | `JWT_EXPIRE_MINUTES`; the client logs out on 401 |
+| `/v1/admin/*` is open to any signed-in user | set `ADMIN_EMAILS` on the server |
+
+## Team workflow: merge-conflict hotspots
+
+| File | Why it conflicts | How to avoid |
+|---|---|---|
+| `backend/app/models.py` | everyone adds columns | only Carlos merges model changes; one Alembic revision per PR; rebase and re-run `alembic revision --autogenerate` if two revisions share a parent (`alembic heads` must show one) |
+| `backend/alembic/versions/` | two heads | check `alembic heads` in CI before merging (TODO) |
+| `backend/app/schemas.py` | many endpoints | add new classes at the end of the matching section; never rename fields (additive changes only) |
+| `backend/app/main.py` | router registration | one entry per line in the alphabetical `ROUTERS` list; nothing else changes there |
+| `frontend/src/api/types.ts` / `client.ts` | mirrors the backend | regenerate with `npm run gen:api`; keep one function per endpoint |
+| `data/fixtures/*` | regenerated by a script | edit `data/synthetic/generate_fixtures.py`, re-run it, commit both |
+| `evals/history/runs.jsonl` | appended by everyone | append-only; on conflict keep both sides' lines |
+| `.env.example`, `docs/CONTRACTS.md` | shared | same PR as the code change, small diffs |
+
+## Product/logic caveats already known
+
+- The agent eval baseline has one routing miss (q06 "What does the CAD Technician job pay?" goes to
+  `search_jobs` instead of `search_postings`). It is left in on purpose as the first thing to improve.
+- Fixture descriptions are template-generated, so fake extraction scores 1.0 on them. Real postings
+  will be much harder; add real (public-board) postings to the extraction set.
+- The `learned` scorer is trained and evaluated on the same 76 synthetic labels: its metrics are
+  optimistic until a held-out, human-labelled split exists.
+- Corpus scorers (tfidf, bm25, hybrid_rrf) are relative to the candidate set, so a value is not
+  comparable across users or days.
+- `rescore_user` recomputes every visible posting when anything changes: fine for hundreds of
+  postings, too slow for tens of thousands (Phase 3 workers).
+- The first Playwright run raced when two browser projects saved the same job; POST /v1/applications
+  now handles the unique-constraint race and the e2e config runs one worker.

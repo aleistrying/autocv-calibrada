@@ -1,0 +1,17 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+var/
+ml/artifacts/*.joblib
+ml/artifacts/*.json
+ml/reports/*
+!ml/reports/.gitkeep
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+*.db
+.DS_Store

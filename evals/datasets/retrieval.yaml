@@ -1,0 +1,21 @@
+# Retrieval queries (run as Ana) with the fixture postings that should be retrieved.
+- query: Power BI dashboards for hospital operations
+  relevant: [fx-005]
+- query: Revit models and Navisworks clash detection
+  relevant: [fx-017]
+- query: Government of Canada Secret security clearance
+  relevant: [fx-010]
+- query: CNO registration for registered nurses
+  relevant: [fx-029, fx-031]
+- query: SolidWorks conveyor components with GD&T
+  relevant: [fx-013]
+- query: PLC programming and 309A electrician certificate
+  relevant: [fx-037]
+- query: consolidated statements under IFRS and CPA
+  relevant: [fx-035]
+- query: property claims adjuster licence and settlements
+  relevant: [fx-021]
+- query: React front end and Node.js services
+  relevant: [fx-003]
+- query: bi-weekly payroll and benefits remittances
+  relevant: [fx-036]

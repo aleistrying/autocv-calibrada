@@ -1,0 +1,25 @@
+[project]
+name = "autocv-calibrada"
+version = "0.1.0"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests/unit", "tests/integration"]
+addopts = "-q"
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
+markers = [
+  "postgres: needs DATABASE_URL pointing at PostgreSQL with pgvector",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["frontend", ".venv", "var", "backend/alembic/versions"]
+
+[tool.ruff.lint.per-file-ignores]
+"data/synthetic/generate_fixtures.py" = ["E501"]  # long literal data rows
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008"]  # FastAPI Depends() in defaults is idiomatic

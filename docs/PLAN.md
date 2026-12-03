@@ -1,0 +1,241 @@
+# AutoCV Calibrada — project plan
+
+Team **Latin Mafia**: **Ca**rlos · **Li**li · **Br**ayan · **A**lejandro · **Da**vid → *Calibrada*
+(Spanish for "calibrated"). The pitch: a job feed whose cut-off is calibrated on labelled data
+instead of padded with jobs that don't fit. *"Jobs that actually fit."*
+
+This plan is phased. **Phase 1 is the course deliverable** (demo Thu Dec 10). Later phases build the
+full product we actually want to use ourselves, at least locally. Every phase keeps the previous
+one working. The core (finding jobs that genuinely fit) gets the most care in every phase.
+
+---
+
+## 1. Phases
+
+### Phase 1 — Career Radar (course deliverable, feature-complete Sun Dec 6)
+| Feature | What the user sees | Done when |
+|---|---|---|
+| Sign-in | Google sign-in for each of us; "Continue as Ana/Ben (demo)" for testing and agents | two users can't see each other's data (tests) |
+| Profile | upload CV → extracted facts with the quote they came from → confirm / edit / remove; preferences with "hard" vs "nice to have" | only confirmed, unexpired facts are used for matching |
+| **Radar (core)** | a short, ranked feed of jobs that pass the hard gates; 3 plain reasons per card; "Needs your answer" for unknowns; filters (posted window, city, work mode, education, sort); "No strong matches today" instead of padding | cross-profession test suite passes; evaluation numbers in the Lab |
+| **Check a job (core)** | paste any job description → same gates, score and reasons, marked "Private, source not verified" | private jobs never reach other users, the shared catalog or RAG for others |
+| Assistant | ask about your jobs; shows the tool it used, why, and the sources; says "I couldn't find that…" when it can't; write actions need Approve | 18-question suite reported per prompt version |
+| Applications | saved → applied → interview → offer/rejected, deadlines list | full journey test passes: sign in → CV → match → applied → tracker |
+| Daily automation | scheduled ingest + rescore + Slack digest of new strong matches; "Run now" button | idempotent: running twice adds no duplicates |
+| Lab (internal) | charts of evaluation metrics over time per scorer / prompt / model; LLM call stats; ingest runs | every eval run is recorded and visible |
+| Skill gaps (lite) | "skills missing across the jobs you saved" with checkboxes to pick the ones you care about | gaps cite which jobs they came from |
+
+| **Cloud deployment** | a public HTTPS link the professor and classmates can open on demo day, running the same Docker images we run locally | `docker compose up -d` on one EC2 instance; stays up through Dec 10 |
+
+**How we run it:** Docker Compose is the primary way (db + api + web + Caddy, one command, same
+images locally and in the cloud). Laptops without Docker use the SQLite fallback for development.
+**Where:** one AWS EC2 instance in `ca-central-1` (the course's cloud of choice). New AWS accounts get
+USD 100–200 of Free Tier credits valid for 6 months, which covers a small instance for this project;
+otherwise a t3.small costs a few dollars for two weeks. Always set an AWS Budget alarm. No-cost
+fallback: Oracle Cloud Always Free (ARM), so our images must also build for arm64. The cloud has no GPU,
+so the deployed app uses a free-tier API key (`openai_compat`) or a small CPU model via the optional
+`ollama` profile, and its database is seeded with requirements already extracted by qwen3:8b.
+
+Stretch if green on Mon Dec 7: tailored one-page CV PDF from confirmed facts, cross-encoder reranking.
+
+### Phase 2 — Apply faster (after Dec 10; for our own use)
+Tailored CV and cover letter (PDF/DOCX) built only from confirmed facts, every bullet linked to a fact. An application
+prep package for each job: answers to common questions, which get saved as reusable facts once you approve them. **Optional auto-apply**: Playwright
+fills forms on a mock portal first, then on permitted real portals; it pauses for missing answers,
+CAPTCHA or MFA and submits only after you approve that exact form. Status tracking from email
+(read-only Gmail) and portal checks. Deadline export to calendar (ICS). More sources: the Job Bank
+open-data CSV and Adzuna (free key). Thumbs up/down and application outcomes become training labels for
+the learned ranker.
+
+### Phase 3 — Always on (cloud)
+Same code, different adapters: Docker images on EC2/ECS, managed Postgres, S3 for raw CVs, a
+queue with workers for ingest and browser runs, per-user schedules, budgets and usage limits, hosted
+for a few real users.
+
+### Phase 4 — Grow (hardest, last)
+Learning module: skill gaps → you pick skills → roadmap with prerequisites → resources → RAG tutor
+→ assessment (80% overall, 60% per concept). Market insights (skill demand by role/region with
+sample sizes), vocation discovery.
+
+---
+
+## 2. Phase 1 schedule
+
+| Day | Plan | Proof |
+|---|---|---|
+| **Wed Dec 2** | Alejandro: skeleton repo running end to end with fake providers; docs; briefs | `scripts/dev.py dev` shows the radar for demo user Ana |
+| **Thu Dec 3** | Alejandro pushes the repo and invites everyone. Each person runs `python scripts/dev.py doctor` and `setup`, chooses an LLM option (§6) and opens a small first PR. Show the skeleton in class. | 5 first PRs open |
+| **Fri Dec 4** | Build. Lili sends the labelling sheet; **everyone labels 80 pairs by Fri night**. | CI green on main |
+| **Sat Dec 5** | Build. Real sources ingesting, learned ranker v1, agent with real tools, all screens on the real API. | full journey on real code |
+| **Sun Dec 6** | Integration call (2–3 h) → **Phase 1 feature-complete at 23:59** | journey e2e passes |
+| **Fri Dec 4** (also) | Alejandro: first cloud deploy of the skeleton, so every later merge can be redeployed with `git pull && docker compose up -d --build` | public URL works |
+| **Mon Dec 7** | Evaluation numbers final, prompts v2→v3, README sections, final cloud redeploy | Lab shows improvement history |
+| **Tue Dec 8** | Slides (≤ 12), 3-min demo video, fresh-laptop test by someone who didn't build the setup, rehearsal | video linked in README |
+| **Wed Dec 9** | Fixes only, rehearsal #2, **submit to D2L by 18:00** (repo link + slides) | submitted |
+| **Thu Dec 10** | Demo: public URL, local run and video as backups | — |
+
+---
+
+## 3. Team and ownership
+
+| Person | Area | Owns | Speaks on |
+|---|---|---|---|
+| **Alejandro** | Lead, integration, data ingestion, evaluation platform, deployment | `ingest/`, `evals/` (framework + history), `infra/`, `scripts/`, `.github/`, admin + evals routers, README | problem, architecture, deployment |
+| **Carlos** | Backend + database + auth | `backend/app/` (models, schemas, migrations, auth, profile, jobs feed, analyze, applications, feedback) | backend, data model, privacy and harm |
+| **Lili** | Matching + ML | `ml/` (gates, scorers, learned ranker), `data/taxonomy/`, `data/labels/`, matching eval suite | scorers comparison, threshold, explanations |
+| **Brayan** | LLM, prompts, RAG, agent, judge | `ai/`, `prompts/`, agent/extraction/retrieval/judge eval suites | agent, prompts v1→v3, RAG, judge |
+| **David** | Frontend + UX | `frontend/`, `tests/e2e/` | drives the live demo, UX choices |
+
+Everyone: labels 80 pairs, reviews PRs, writes their README section and their slide, adds their entry to `AI_USE.md`, and
+can answer questions about any part.
+
+**Review ring** (every person must have reviewed PRs and must review others): Alejandro → Carlos → Lili
+→ Brayan → David → Alejandro. A PR that touches a shared contract also needs the contract owner's
+review (see `CONTRACTS.md`).
+
+**One agent per person.** Each of us runs our own coding agent, on our own laptop, in our own clone, with our own
+`git config user.name` / `user.email`. That's what makes everyone's commits and PRs real, and the course grades
+exactly that. Turn off AI co-author trailers; we disclose AI use in `AI_USE.md`. Read what your
+agent writes: anyone can be asked about any file.
+
+---
+
+## 4. Matching: why "cosine" is only one of the signals
+
+**Key fact:** with L2-normalized embeddings, cosine similarity, dot product and Euclidean distance give
+**the same ranking**. Swapping the similarity formula on the same vectors changes nothing. What
+actually changes results is *what* we compare and *how we combine signals*. So Phase 1 implements
+several scorers side by side, and the evaluation picks the winner:
+
+| Scorer | Idea | Good at | Weak at |
+|---|---|---|---|
+| `skill_coverage` | share of must-have skills the user has (taxonomy aliases) | exact requirements, explainable | synonyms not in the taxonomy |
+| `jaccard` | overlap of skill sets | simple baseline | ignores must vs nice |
+| `tfidf_cosine` | lexical similarity, with/without stop words | exact terms like `C#`, `P.Eng.` | meaning |
+| `bm25` | standard keyword ranking | exact terms, length-normalized | meaning |
+| `dense_cosine` | whole profile vs whole posting embedding | meaning, transferable skills | one long text blurs details |
+| `maxsim` | each must-have → best matching confirmed fact, averaged (late interaction) | "do I have evidence for *each* requirement?" | needs good facts |
+| `hybrid_rrf` | reciprocal rank fusion of BM25 + dense | robust across professions | less explainable |
+| `weighted` | category scores: skills/duties 40, experience 15, location 15, education 10, domain 10, preferences 10, unknown ≠ 0 | transparent | hand-tuned weights |
+| `learned` | logistic regression (XGBoost optional) over all the signals above + gate flags, trained on our labels | combines everything, threshold calibrated | needs labels |
+| LLM judge (uncertain band only) | rubric prompt on the few borderline jobs | nuance | cost, bias: never overrides a FAIL |
+
+**How we compare them** (matching suite in the Lab): precision@5 and @10, nDCG@10, MRR, PR-AUC, and the
+**false-exclusion rate per profession**, which is the share of truly fitting jobs we hid. That last one is how we
+measure "the mechanical engineer doesn't get software jobs, but the career changer isn't blocked either".
+The feed's threshold is chosen on a validation split and frozen. The test split is evaluated once.
+
+**Labels:** 400 user–posting pairs (50 synthetic profiles × 10 professions, including near misses), each person
+labels 80 **blind** (no scores visible) using the 1-page rubric in `data/labels/README.md`; 80 pairs
+are labelled twice for Cohen's kappa. Never generate labels with our own scorer or an LLM. The model
+would just learn our formula back.
+
+---
+
+## 5. Evaluation platform ("the Lab") and how improvement is tracked
+
+Every evaluation run — a scorer, a prompt version, a model, a retrieval setting — produces an `EvalRun`
+row (suite, variant, dataset hash, git sha, metrics). Runs are appended to `evals/history/runs.jsonl`
+(committed, so Git shows the history) and stored in the DB for the Lab page's charts.
+
+| Suite | Measures | Owner |
+|---|---|---|
+| matching | P@5, P@10, nDCG@10, MRR, PR-AUC, false exclusions per profession, per scorer | Lili |
+| extraction | field accuracy of CV facts and posting requirements, JSON validity rate, per prompt version | Brayan |
+| retrieval | recall@5, MRR for RAG queries; no-match correctness | Brayan |
+| agent | answer accuracy, tool accuracy, no-match accuracy, injection resistance, p95 latency, per prompt version | Brayan |
+| judge_agreement | Cohen's kappa of the LLM judge vs our human labels | Brayan + Lili |
+| LLM ops (live) | calls, errors, latency, tokens, cache hits by purpose and prompt version | Alejandro |
+| user feedback (live) | 👍/👎 on matches and answers → future labels | Carlos |
+
+**PR rule:** a PR that changes a prompt, a scorer, a model or retrieval settings must paste the
+before/after `python scripts/dev.py eval` table. That's how "the model got better" becomes evidence
+instead of a claim.
+
+**LLM-as-judge, used carefully:** it grades agent answers against expected answers when exact matching
+is too strict, checks RAG faithfulness (is each claim supported by a cited chunk?), and optionally reviews
+borderline matches. Mitigations for known judge biases: a written rubric with few-shot anchors,
+temperature 0, a different or stronger model than the generator when available, and agreement with humans
+(kappa) reported. Deterministic checks always run first. The judge is never the only evidence.
+
+---
+
+## 6. LLM options (each person chooses; the code is the same)
+
+| Option | `.env` | For whom |
+|---|---|---|
+| Fake (default) | `LLM_PROVIDER=fake` | tests, CI, building UI and logic without any model |
+| Small local | `LLM_PROVIDER=ollama`, `LLM_MODEL=qwen3:0.6b` or `qwen3:1.7b` | laptops without a GPU; expect weak JSON, good enough for wiring |
+| Strong local | `LLM_PROVIDER=ollama`, `LLM_MODEL=qwen3:8b` | Alejandro's GPU; used for the evaluation runs and demo DB |
+| Your own API key | `LLM_PROVIDER=openai_compat`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` | anyone with OpenAI / Groq / Gemini / OpenRouter keys (Groq and Gemini have free tiers) |
+| Your coding-assistant CLI | `LLM_PROVIDER=cli`, `LLM_CLI_COMMAND="claude -p"` (or your tool's equivalent) | slow, dev only, no key needed if you already have the CLI |
+
+Synthetic data only in every option. Requirements extraction runs once per posting and is cached, so a
+weak laptop can reuse a database seeded on a stronger machine.
+
+---
+
+## 7. Prompting techniques from the course, and where they live
+
+| Technique | Where |
+|---|---|
+| Prompt anatomy: role, task, context, examples, format, constraints | every file in `prompts/` |
+| Few-shot examples | `cv_extract`, `job_extract`, `judge_*` |
+| Structured output + Pydantic validation + one retry | `ai/llm.py` for every JSON prompt |
+| Long document first, question last; XML tags around context | `rag_answer`, `job_extract`, agent context |
+| RAG: restrict to context, cite chunk ids, "say you don't know" | `rag_answer`, the no-match rule |
+| Step-by-step reasoning, kept out of the user-visible answer | `judge_match` (reasoning field, then verdict) |
+| Query rewriting before search (Phase 1 stretch) | `search_postings` tool |
+| Hybrid search (BM25 + vectors), reranking | `hybrid_rrf` scorer; cross-encoder rerank is a stretch |
+| Agentic RAG: the model decides when to retrieve | agent tool choice |
+| Temperature 0, caching, validating every JSON before loading | `ai/llm.py`, ingest pipeline |
+| LLMOps logging: latency, tokens, errors, per prompt version | `llm_calls` table + Lab |
+| PII redaction before a model sees text | `ai/redact.py` for CV text |
+| Prompt versions compared in Git with an eval table | `prompts/*.vN.md` + `prompts/CHANGELOG.md` |
+| Keep test questions out of anything used for tuning | eval datasets vs few-shot examples are separate files |
+
+---
+
+## 8. Course checklist → where it's satisfied
+
+| Requirement | Where | Owner |
+|---|---|---|
+| Web UI, ≥ 3 screens calling the API | 5 screens + assistant | David |
+| ≥ 5 API endpoints with validation and clear errors | ~20 endpoints, `{code, message, trace_id}` | Carlos |
+| Database with a schema we can explain | Postgres/SQLite, schema diagram | Carlos |
+| Model with baseline, train vs test, metric, threshold, error analysis | scorer comparison + learned ranker | Lili |
+| Prompts in files, ≥ 3 versions | `prompts/*.v1..v3.md` + changelog with scores | Brayan |
+| Agent choosing between ≥ 2 tools, showing which and why | 5 tools, tool chips in UI | Brayan + David |
+| RAG with visible sources and a no-match rule | `search_postings` + `rag_answer` | Brayan |
+| Alerts or automation | daily scheduler + Slack digest | Alejandro |
+| Runs locally from README in a few commands | `scripts/dev.py setup / db / dev` | Alejandro |
+| Branches, PRs, ≥ 8 tests in CI, no secrets | branch protection, 25+ tests, `.env` | everyone |
+| `/health`, error logging | `routers/health.py`, trace ids | Carlos |
+| Show where an AI answer came from / how sure | sources, confidence, "fit, not hiring probability" | Brayan + David |
+| Explain one way it could harm a user + what we built | README §Known limits | Carlos |
+| `AI_USE.md` with one case the AI was wrong | everyone adds a line | everyone |
+| 15–20 agent test questions, two worst failures + fix | agent suite (18) | Brayan |
+| README sections, workflow diagram, 3-min video, ≤ 12 slides with contributions slide | README, `docs/ARCHITECTURE.md`, slides | Alejandro + all |
+| Bonus: cloud URL, Docker, monitoring view, AI failure write-up | all four are planned: EC2 + Compose (Phase 1 deliverable), the Lab, AI_USE | Alejandro |
+
+---
+
+## 9. Risks
+
+| Risk | What we do |
+|---|---|
+| Weak laptops / small models give bad JSON | fake provider for building; schema validation + retry; seed the demo DB with qwen3:8b; anyone can use a key |
+| Merge conflicts in shared files (`models.py`, `schemas.py`, router registration) | contract owners merge first; small PRs; additive changes only |
+| Leakage in the ML evaluation | blind human labels; split by posting; threshold on validation; test once |
+| Live sources change or rate-limit | fixtures always work; failed fetch is never a "gone" signal; "Run now" falls back to fixtures |
+| A wrong "Blocked" hides a job from a career changer (harm) | gates quote the posting; UNKNOWN ≠ FAIL; "I meet this" override; false exclusions measured |
+| A score is read as a hiring chance (harm) | "fit, not hiring probability" on every detail view; no protected attributes in features |
+| Prompt injection inside a posting | posting text wrapped as data; injection cases in the agent suite; writes need approval |
+| Demo failure | public URL + local + recorded video |
+
+## 10. Decisions taken (don't reopen without a reason)
+Name *AutoCV Calibrada* · React+Vite+TS / FastAPI / Postgres+pgvector (SQLite fallback) ·
+Docker Compose as the primary run path and a cloud deployment on EC2 in Phase 1 · fastembed bge-small ·
+provider-agnostic LLM layer · plain-Python agent · Google sign-in + demo users · Greenhouse/Lever +
+fixtures as Phase 1 sources (no LinkedIn scraping) · learned ranker as an evaluated option, not a
+must · auto-apply in Phase 2 behind approval · learning module in Phase 4.

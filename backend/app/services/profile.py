@@ -1,0 +1,163 @@
+"""Profile: preferences, facts (confirm/edit/remove), CV upload -> text -> redaction -> LLM facts."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+from pathlib import Path
+
+from fastapi import UploadFile
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from ai.embeddings import get_embedder
+from backend.app.config import get_settings
+from backend.app.errors import AppError
+from backend.app.models import CVDocument, Fact, FactEmbedding, User
+from backend.app.schemas import (
+    CVDocumentOut,
+    CVUploadOut,
+    FactCreate,
+    FactOut,
+    FactPatch,
+    PreferencesOut,
+    ProfileOut,
+    ProfilePut,
+    UserOut,
+)
+from backend.app.services.jobs import get_preferences
+
+PDF_MIME = "application/pdf"
+DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+ALLOWED = {".pdf": PDF_MIME, ".docx": DOCX_MIME}
+
+
+def get_profile(session: Session, user: User) -> ProfileOut:
+    prefs = get_preferences(session, user)
+    facts = session.scalars(select(Fact).where(Fact.user_id == user.id).order_by(Fact.kind, Fact.id)).all()
+    docs = session.scalars(select(CVDocument).where(CVDocument.user_id == user.id)
+                           .order_by(CVDocument.uploaded_at.desc())).all()
+    session.commit()
+    return ProfileOut(user=UserOut.model_validate(user), preferences=PreferencesOut.model_validate(prefs),
+                      facts=[FactOut.model_validate(f) for f in facts],
+                      cv_documents=[CVDocumentOut.model_validate(d) for d in docs])
+
+
+def update_profile(session: Session, user: User, body: ProfilePut) -> ProfileOut:
+    if body.preferences is not None:
+        prefs = get_preferences(session, user)
+        for key, value in body.preferences.model_dump().items():
+            setattr(prefs, key, value)
+    create_facts(session, user, body.new_facts, source="user", confirmed=True)
+    session.commit()
+    return get_profile(session, user)
+
+
+def embed_fact(session: Session, fact: Fact) -> None:
+    """Store/refresh the fact embedding (used by maxsim). Only confirmed facts are embedded."""
+    session.execute(delete(FactEmbedding).where(FactEmbedding.fact_id == fact.id))
+    if fact.confirmed:
+        vec = get_embedder().embed([fact.value])[0]
+        session.add(FactEmbedding(fact_id=fact.id, user_id=fact.user_id, embedding=vec))
+
+
+def _own_fact(session: Session, user: User, fact_id: int) -> Fact:
+    fact = session.get(Fact, fact_id)
+    if fact is None or fact.user_id != user.id:  # 404, not 403: never confirm another user's ids exist
+        raise AppError(404, "not_found", "Fact not found.")
+    return fact
+
+
+def patch_fact(session: Session, user: User, fact_id: int, body: FactPatch) -> FactOut:
+    fact = _own_fact(session, user, fact_id)
+    for key, value in body.model_dump(exclude_unset=True).items():
+        setattr(fact, key, value)
+    session.flush()
+    embed_fact(session, fact)
+    session.commit()
+    return FactOut.model_validate(fact)
+
+
+def delete_fact(session: Session, user: User, fact_id: int) -> None:
+    session.delete(_own_fact(session, user, fact_id))
+    session.commit()
+
+
+def create_facts(session: Session, user: User, facts: list[FactCreate], source: str = "user",
+                 confirmed: bool = True) -> list[Fact]:
+    rows = []
+    for f in facts:
+        fact = Fact(user_id=user.id, source=source, confirmed=confirmed, **f.model_dump())
+        session.add(fact)
+        session.flush()
+        embed_fact(session, fact)
+        rows.append(fact)
+    return rows
+
+
+# ------------------------------------------------------------------ CV upload
+def extract_text(data: bytes, ext: str) -> tuple[str, int]:
+    """(text, pages). Raises AppError for unreadable or oversized documents."""
+    s = get_settings()
+    if ext == ".pdf":
+        from pypdf import PdfReader
+        from pypdf.errors import PdfReadError
+
+        try:
+            reader = PdfReader(io.BytesIO(data))
+            pages = len(reader.pages)
+            if pages > s.MAX_UPLOAD_PAGES:
+                raise AppError(413, "too_many_pages", f"The CV has {pages} pages; the limit is {s.MAX_UPLOAD_PAGES}.")
+            text = "\n".join((page.extract_text() or "") for page in reader.pages)
+        except PdfReadError as e:
+            raise AppError(422, "unreadable_file", "We couldn't read that PDF.") from e
+        return text, pages
+    from docx import Document
+
+    try:
+        doc = Document(io.BytesIO(data))
+    except Exception as e:  # noqa: BLE001 - python-docx raises several types for corrupt files
+        raise AppError(422, "unreadable_file", "We couldn't read that DOCX file.") from e
+    text = "\n".join(p.text for p in doc.paragraphs)
+    pages = max(1, len(text) // 3000)
+    if pages > s.MAX_UPLOAD_PAGES:
+        raise AppError(413, "too_many_pages", f"The CV is longer than {s.MAX_UPLOAD_PAGES} pages.")
+    return text, pages
+
+
+async def upload_cv(session: Session, user: User, file: UploadFile) -> CVUploadOut:
+    """Validate (type, size, empty, pages), store, extract text, redact, extract facts (unconfirmed)."""
+    from ai.extract import extract_facts
+
+    s = get_settings()
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in ALLOWED:
+        raise AppError(415, "unsupported_type", "Upload a PDF or DOCX file.")
+    data = await file.read(s.MAX_UPLOAD_BYTES + 1)
+    if not data:
+        raise AppError(400, "empty_file", "The file is empty.")
+    if len(data) > s.MAX_UPLOAD_BYTES:
+        raise AppError(413, "file_too_large", f"The limit is {s.MAX_UPLOAD_BYTES // (1024 * 1024)} MiB.")
+    magic_ok = data.startswith(b"%PDF") if ext == ".pdf" else data.startswith(b"PK")
+    if not magic_ok:
+        raise AppError(415, "unsupported_type", "The file content doesn't match its extension.")
+    text, _pages = extract_text(data, ext)
+    if not text.strip():
+        raise AppError(422, "no_text", "We found no text. Is it a scanned image? Try a text-based PDF or DOCX.")
+    sha = hashlib.sha256(data).hexdigest()
+    folder = s.path(s.FILE_STORE_DIR) / str(user.id)
+    folder.mkdir(parents=True, exist_ok=True)
+    stored = folder / f"{sha}{ext}"
+    stored.write_bytes(data)
+    doc = CVDocument(user_id=user.id, filename=Path(file.filename or "cv").name[:255], mime=ALLOWED[ext], sha256=sha,
+                     size_bytes=len(data), stored_path=str(stored), text_chars=len(text))
+    session.add(doc)
+    session.flush()
+    drafts, redactions = extract_facts(text, session=session)
+    existing = {(f.kind, f.value.lower()) for f in session.scalars(select(Fact).where(Fact.user_id == user.id))}
+    new = [FactCreate(kind=d.kind, value=d.value, level=d.level, years=d.years, evidence_quote=d.evidence_quote)
+           for d in drafts if (d.kind, d.value.lower()) not in existing]
+    rows = create_facts(session, user, new, source="cv", confirmed=False)
+    session.commit()
+    return CVUploadOut(document=CVDocumentOut.model_validate(doc), facts=[FactOut.model_validate(f) for f in rows],
+                       redactions=redactions)

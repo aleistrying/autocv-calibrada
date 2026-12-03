@@ -1,0 +1,100 @@
+"""Demo users (Ana, Ben) and the fixture catalog. Used by scripts/seed.py, demo login and tests."""
+
+from __future__ import annotations
+
+import json
+from datetime import date
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from backend.app.config import REPO_ROOT
+from backend.app.models import Fact, Posting, Preferences, User
+from backend.app.services.profile import embed_fact
+
+FIXTURES = REPO_ROOT / "data" / "fixtures"
+
+
+def _jsonl(name: str) -> list[dict]:
+    with open(FIXTURES / name, encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def ensure_demo_user(session: Session, key: str) -> User:
+    """Create the demo user with preferences and confirmed facts if missing (idempotent)."""
+    spec = next(u for u in _jsonl("users.jsonl") if u["key"] == key)
+    user = session.scalar(select(User).where(User.email == spec["email"]))
+    if user is not None:
+        return user
+    user = User(email=spec["email"], display_name=spec["display_name"], auth_provider="demo", is_demo=True)
+    session.add(user)
+    session.flush()
+    session.add(Preferences(user_id=user.id, **spec["preferences"]))
+    for f in (f for f in _jsonl("facts.jsonl") if f["user"] == key):
+        fact = Fact(user_id=user.id, kind=f["kind"], value=f["value"], level=f["level"], years=f["years"],
+                    evidence_quote=f["evidence_quote"], source=f["source"], confirmed=f["confirmed"],
+                    valid_until=date.fromisoformat(f["valid_until"]) if f.get("valid_until") else None)
+        session.add(fact)
+        session.flush()
+        embed_fact(session, fact)
+    session.commit()
+    return user
+
+
+def seed(session: Session, with_catalog: bool = True) -> dict:
+    """Demo users + fixture postings (through the real ingest pipeline) + matches."""
+    users = [ensure_demo_user(session, k) for k in ("ana", "ben")]
+    runs = []
+    if with_catalog and not session.scalar(select(func.count()).select_from(Posting)):
+        from ingest.pipeline import run_ingest
+        from ingest.sources.fixture import FixtureSource
+
+        runs = run_ingest(session, [FixtureSource()])
+    else:
+        from backend.app.services.jobs import rescore_all
+
+        rescore_all(session)
+        session.commit()
+    return {"users": [u.email for u in users], "ingest_runs": [(r.source, r.status, r.counts) for r in runs],
+            "postings": session.scalar(select(func.count()).select_from(Posting))}
+
+
+def render_pdf(text: str) -> bytes:
+    """Render plain text to a simple PDF (fpdf2, core font: Latin-1 only)."""
+    from fpdf import FPDF
+
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", size=10)
+    for line in text.splitlines():
+        safe = line.encode("latin-1", "replace").decode("latin-1")
+        pdf.multi_cell(0, 5, safe if safe.strip() else " ", new_x="LMARGIN", new_y="NEXT")
+    return bytes(pdf.output())
+
+
+def render_docx(text: str) -> bytes:
+    import io
+
+    from docx import Document
+
+    doc = Document()
+    for line in text.splitlines():
+        doc.add_paragraph(line)
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+def write_sample_cvs(out_dir) -> list[str]:
+    """var/samples/cv_{ana,ben}.{pdf,docx} for manual upload tests."""
+    from pathlib import Path
+
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    written = []
+    for key in ("ana", "ben"):
+        text = (FIXTURES / f"cv_{key}.txt").read_text(encoding="utf-8")
+        (out / f"cv_{key}.pdf").write_bytes(render_pdf(text))
+        (out / f"cv_{key}.docx").write_bytes(render_docx(text))
+        written += [f"cv_{key}.pdf", f"cv_{key}.docx"]
+    return written

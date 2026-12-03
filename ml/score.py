@@ -1,0 +1,191 @@
+"""Turn (profile, postings) into MatchResults: gates, every scorer, active fit, label, reasons, explanations."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from functools import lru_cache
+from pathlib import Path
+
+import joblib
+import numpy as np
+
+from backend.app.config import get_settings
+from ml.contracts import Explanation, Gate, MatchResult, PostingView, ProfileView, Reason, ScorerOutput
+from ml.features import FEATURE_NAMES, PLAIN, feature_dict, to_row
+from ml.gates import eligibility, evaluate_gates
+from ml.scorers import WEIGHTS, WeightedScorer, build_scorers, must_coverage, user_skills
+from ml.taxonomy import canonical_set
+
+DEFAULT_THRESHOLDS = {"strong": 0.70, "possible": 0.45}
+SKILL_FLOOR = {"strong": 0.5, "possible": 0.25}  # a label also needs this much must-have coverage
+LEARNED_FILE = "learned_v1.joblib"
+
+
+# ------------------------------------------------------------------ learned artifact
+def artifact_path() -> Path:
+    s = get_settings()
+    return s.path(s.ML_ARTIFACT_DIR) / LEARNED_FILE
+
+
+@lru_cache(maxsize=4)
+def _load_artifact(path: str, mtime: float) -> dict:
+    return joblib.load(path)
+
+
+def load_learned() -> dict | None:
+    path = artifact_path()
+    if not path.exists():
+        return None
+    return _load_artifact(str(path), path.stat().st_mtime)
+
+
+def active_scorer_name() -> str:
+    """ACTIVE_SCORER from config; "auto" = learned if its artifact exists, else weighted."""
+    configured = get_settings().ACTIVE_SCORER
+    if configured != "auto":
+        return configured
+    return "learned" if artifact_path().exists() else "weighted"
+
+
+class LearnedScorer:
+    """Logistic regression over the other scorers + gate flags (trained by ml/train.py)."""
+
+    name = "learned"
+
+    def __init__(self, artifact: dict):
+        self.artifact = artifact
+        self.model = artifact["model"]
+
+    def predict(self, feats: dict[str, float]) -> float:
+        return float(self.model.predict_proba(np.array([to_row(feats)]))[0, 1])
+
+    def explain(self, feats: dict[str, float]) -> list[Explanation]:
+        """Contribution = coefficient x standardized feature value (exact for a linear model)."""
+        scaler, clf = self.model.named_steps["scale"], self.model.named_steps["clf"]
+        z = scaler.transform(np.array([to_row(feats)]))[0]
+        contribs = clf.coef_[0] * z
+        order = np.argsort(-np.abs(contribs))[:3]
+        return [Explanation(feature=FEATURE_NAMES[i], contribution=round(float(contribs[i]), 4),
+                            plain=f"{PLAIN[FEATURE_NAMES[i]].capitalize()} "
+                                  f"{'raised' if contribs[i] > 0 else 'lowered'} the score")
+                for i in order]
+
+
+# ------------------------------------------------------------------ labels, reasons, explanations
+def fit_label(fit: float, cov: float | None, thresholds: dict[str, float], elig: str = "PASS") -> str:
+    """Threshold on fit, plus a must-have skill floor so other professions never look strong.
+
+    With open questions (UNKNOWN gates) and little skill overlap, "possible" needs half the must-haves.
+    """
+    def floor_ok(level: str) -> bool:
+        if cov is None:
+            return True
+        floor = SKILL_FLOOR[level] if (elig == "PASS" or level == "strong") else 0.5
+        return cov >= floor
+
+    if fit >= thresholds["strong"] and floor_ok("strong"):
+        return "strong"
+    if fit >= thresholds["possible"] and floor_ok("possible"):
+        return "possible"
+    return "weak"
+
+
+def _short(text: str, limit: int = 90) -> str:
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def build_reasons(profile: ProfileView, posting: PostingView, gates: list[Gate]) -> list[Reason]:
+    """Exactly three plain-language reasons when available: skills, a gate, location/preferences."""
+    reasons: list[Reason] = []
+    must = sorted(canonical_set(posting.requirements.must_skills))
+    have = user_skills(profile)
+    if must:
+        matched = [s for s in must if s in have]
+        text = (f"You have {len(matched)} of {len(must)} must-have skills" +
+                (f": {', '.join(matched[:3])}" if matched else ""))
+        reasons.append(Reason(text=_short(text), source="cv",
+                              quote=posting.requirements.evidence.get("must_skills")))
+    blocking = [g for g in gates if g.status != "PASS"]
+    for g in blocking[:2]:
+        reasons.append(Reason(text=_short(g.reason), source="posting", quote=g.posting_quote))
+    by_name = {g.name: g for g in gates}
+    for name in ("location", "education", "language", "work_mode"):
+        g = by_name[name]
+        if len(reasons) >= 3:
+            break
+        if g.status == "PASS" and all(r.text != g.reason for r in reasons):
+            src = "preference" if name in ("location", "work_mode") else "posting"
+            reasons.append(Reason(text=_short(g.reason), source=src, quote=g.posting_quote))
+    if len(reasons) < 3 and posting.requirements.languages_preferred:
+        langs = ", ".join(x.capitalize() for x in posting.requirements.languages_preferred)
+        reasons.append(Reason(text=f"{langs} is a plus here, not a requirement.", source="posting",
+                              quote=posting.requirements.evidence.get("languages_preferred")))
+    return reasons[:3]
+
+
+def weighted_explanations(cats: dict[str, float | None]) -> list[Explanation]:
+    known = {k: v for k, v in cats.items() if v is not None}
+    total = sum(WEIGHTS[k] for k in known) or 1
+    items = [(k, WEIGHTS[k] * v / total) for k, v in known.items()]
+    items.sort(key=lambda kv: -kv[1])
+    plain = {"skills": "Skills and duties", "experience": "Years of experience", "location": "Location and work mode",
+             "education": "Education", "domain": "Industry background", "preferences": "Salary and title"}
+    out = [Explanation(feature=k, contribution=round(c, 4), plain=f"{plain[k]} added {c:.2f} to the fit")
+           for k, c in items[:3]]
+    unknown = [k for k, v in cats.items() if v is None]
+    if unknown and len(out) == 3:
+        out[-1] = Explanation(feature="unknown", contribution=0.0,
+                              plain=f"Not counted (unknown): {', '.join(plain[k].lower() for k in unknown)}")
+    return out
+
+
+# ------------------------------------------------------------------ main entry points
+def score_many(profile: ProfileView, postings: list[PostingView], now: datetime | None = None,
+               active: str | None = None) -> list[MatchResult]:
+    """Score every posting for one profile. Corpus scorers are fitted on `postings` as the candidate set."""
+    now = now or datetime.now(UTC)
+    active = active or active_scorer_name()
+    artifact = load_learned()
+    learned = LearnedScorer(artifact) if artifact else None
+    if active == "learned" and learned is None:
+        active = "weighted"
+    scorers = build_scorers(profile, postings, now)
+    weighted: WeightedScorer = next(s for s in scorers if s.name == "weighted")
+    results = []
+    for posting in postings:
+        gates = evaluate_gates(profile, posting, now)
+        values: dict[str, float] = {}
+        for s in scorers:
+            if s.name == "weighted":
+                value, coverage, cats = weighted.breakdown(profile, posting, gates)
+                values["weighted"] = value
+            else:
+                values[s.name] = s.score(profile, posting)
+        feats = feature_dict(values, gates, coverage, posting)
+        if learned is not None:
+            values["learned"] = learned.predict(feats)
+        fit = values.get(active, values["weighted"])
+        if active == "learned":
+            thresholds = artifact["thresholds"]
+            explanations = learned.explain(feats)
+            version = artifact["version"]
+        else:
+            thresholds = DEFAULT_THRESHOLDS
+            explanations = weighted_explanations(cats)
+            version = f"{active}-v1"
+        cov = must_coverage(profile, posting)
+        missing = sorted(canonical_set(posting.requirements.must_skills) - user_skills(profile))
+        results.append(MatchResult(
+            posting_id=posting.id, eligibility=eligibility(gates), gates=gates, fit=round(fit, 4),
+            fit_label=fit_label(fit, cov, thresholds, eligibility(gates)), active_scorer=active,
+            scorers=[ScorerOutput(name=k, value=round(v, 4)) for k, v in values.items()],
+            coverage=round(coverage, 4), reasons=build_reasons(profile, posting, gates), missing_skills=missing,
+            explanations=explanations, scorer_version=version))
+    return results
+
+
+def score(profile: ProfileView, posting: PostingView, context: list[PostingView] | None = None,
+          now: datetime | None = None) -> MatchResult:
+    """Score one posting. Pass `context` (other candidates) so corpus scorers have a reference set."""
+    candidates = [p for p in (context or []) if p.id != posting.id] + [posting]
+    return score_many(profile, candidates, now)[-1]

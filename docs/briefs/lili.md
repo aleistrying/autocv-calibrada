@@ -1,0 +1,53 @@
+# Lili — matching, gates, scorers, learned ranker
+
+Read `docs/briefs/00-everyone.md` first.
+
+**You own:** `ml/` (gates, scorers, features, train, score), `data/taxonomy/`, `data/labels/`, the
+matching eval suite (`evals/suites/matching.py`), and the shared contract `ml/contracts.py`.
+
+**Why it matters:** the filter is our unique selling point. If it shows irrelevant jobs, the product is
+garbage. If it hides good jobs from career changers, it hurts people. Your numbers are the core of
+the evaluation slides.
+
+## Phase 1 work, in order
+1. **Taxonomy and gates** (PR 1). Grow `data/taxonomy/skills.csv` to about 300 skills with aliases, keeping `C++`,
+   `C#`, `.NET`, `R` intact, and degree aliases (BSc/BEng/Bachelor…). Add licences like P.Eng. and CPA. Harden the gates:
+   remote-in-Canada counts as a location PASS, "or equivalent experience" softens education,
+   "French preferred" is not a gate, and unknown is never FAIL. Every gate quotes the posting.
+2. **Labels** (PR 2, send the sheet by **Thu Dec 3 evening**). Generate 50 synthetic profiles covering 10
+   professions: software, data, cybersecurity, mechanical, architecture/CAD, insurance, legal, nursing,
+   accounting and trades, plus career changers. Build 400 profile–posting pairs that include near misses and
+   transferable cases. Write the 1-page rubric (strong / possible / not, judged on evidence, not on hiring
+   chance). Give each person 80 pairs **without any score visible**; 80 pairs get labelled twice for Cohen's
+   kappa, and you adjudicate disagreements. Never use our scorers or an LLM to make labels.
+3. **Scorer comparison** (PR 3). All scorers already exist in `ml/scorers.py` (skill_coverage, jaccard,
+   tfidf_cosine, bm25, dense_cosine, maxsim, hybrid_rrf, weighted, learned). Make each one good,
+   then run the matching suite on the real labels: P@5, P@10, nDCG@10, MRR, PR-AUC, and the
+   false-exclusion rate per profession. Note that cosine, dot product and Euclidean distance rank identically on
+   normalized vectors, so the comparison is about what we compare (whole text vs per-requirement maxsim,
+   lexical vs semantic, fusion), not the formula.
+4. **Learned ranker** (PR 4). Use LogisticRegression over the scorer outputs plus gate and missingness flags. Split
+   by posting (GroupShuffleSplit 60/20/20), pick the threshold on validation for precision ≥ 0.8 with
+   useful recall, and evaluate on test once. Write `ml/reports/model_report.md` with: a results table vs the baselines, the PR curve,
+   a confusion matrix, per-profession errors, the 3 worst false positives, and the train vs test gap. XGBoost + SHAP is optional;
+   coefficients are enough to explain a logistic model.
+5. **Explanations** (PR 5). Give the top 3 factors in plain words for every card ("Has evidence for 4 of 5 must-have
+   skills"), plus 3 example predictions explained in the README. State where explanations can mislead
+   (they describe the model, not the employer's decision).
+6. **Stop-word experiment** (small, Sun/Mon). Compare TF-IDF with vs without stop words vs dense, on the same pairs, and
+   report one table. This settles the "remove stop words or not" question with evidence.
+7. **Skill gaps across saved jobs** (`/v1/skills/gaps`), showing which jobs each gap comes from.
+
+## Tests you own (aim for 8+)
+Cross-profession regression (mechanical engineer gets no software-developer job labelled strong; architect with
+CAD isn't blocked from CAD drafting; insurance + cyber gets the domain bonus; nursing never shown to the
+data analyst); unknown ≠ FAIL; French preferred; split has no posting on both sides; threshold loaded
+from the artifact; scorer outputs within range.
+
+## Phase 2+ (after Dec 10)
+Retrain from 👍/👎 and application outcomes, add a cross-encoder reranker, calibrate probabilities, run
+market-insight aggregates for the learning module.
+
+## You present
+Scorers comparison, threshold and why precision, confusion matrix, explanations. In Q&A, be ready for:
+"how do you know there's no leakage?", "why not just cosine?", "what does the explanation not tell you?".

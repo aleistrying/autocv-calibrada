@@ -1,0 +1,30 @@
+Ben Demo
+Mechanical Engineer (EIT) | Toronto, ON
+ben.demo@example.com | 416-555-0199 | 45 Sample Avenue, Toronto, ON M5V 2T6
+
+SUMMARY
+Mechanical engineer with 5 years designing industrial equipment, moving into CAD and BIM
+coordination for building projects. Working toward the P.Eng. licence.
+
+EXPERIENCE
+Mechanical Design Engineer, Example Machinery Ltd. (fictional), Toronto - 2021 to present
+- Designed conveyor and packaging equipment in SolidWorks for 5 years.
+- Produced shop drawings in AutoCAD with GD&T tolerancing.
+- Ran FEA in ANSYS on load-bearing frames.
+
+Engineering Co-op, Example HVAC Contractors (fictional), Toronto - 2020
+- Modelled ductwork in Revit (introductory level).
+
+EDUCATION
+Bachelor of Engineering, Mechanical Engineering, Example Polytechnic University (fictional), 2020
+
+LICENCES
+Engineer-in-Training (EIT), Professional Engineers Ontario - on the P.Eng. path
+
+SKILLS
+SolidWorks, AutoCAD, GD&T, FEA (ANSYS), Revit (basic), MATLAB, Python (basic)
+
+LANGUAGES
+English (fluent)
+
+Permanent resident of Canada.

@@ -1,0 +1,72 @@
+canonical,aliases,category
+python,py|python3,software
+sql,structured query language|t-sql|tsql|postgresql|mysql,data
+power bi,powerbi|power-bi|microsoft power bi,data
+excel,microsoft excel|ms excel|advanced excel,data
+tableau,tableau desktop,data
+r,r programming|rstudio,data
+statistics,statistical analysis|statistical methods,data
+data visualization,dashboards|dashboarding|data visualisation,data
+etl,data pipelines|extract transform load,data
+scikit-learn,sklearn|scikit learn,data
+machine learning,ml models|predictive modelling|predictive modeling,data
+java,java 17,software
+spring boot,spring|spring framework,software
+javascript,js|ecmascript,software
+typescript,ts,software
+react,react.js|reactjs,software
+node.js,nodejs|node,software
+django,django rest framework,software
+rest apis,rest api|restful apis|restful services,software
+git,github|gitlab,software
+aws,amazon web services,software
+kubernetes,k8s,software
+docker,containers,software
+ci/cd,cicd|continuous integration,software
+siem,security information and event management,cybersecurity
+splunk,splunk enterprise,cybersecurity
+incident response,incident handling,cybersecurity
+network security,firewalls,cybersecurity
+iam,identity and access management,cybersecurity
+active directory,azure ad|entra id,cybersecurity
+security+,comptia security+,cybersecurity
+vulnerability management,vulnerability scanning,cybersecurity
+solidworks,solid works,mechanical
+autocad,auto cad|autodesk autocad,mechanical
+gd&t,geometric dimensioning and tolerancing,mechanical
+fea,finite element analysis|ansys,mechanical
+matlab,simulink,mechanical
+hvac design,hvac system design|mechanical building systems,mechanical
+lean manufacturing,lean|kaizen,mechanical
+six sigma,lean six sigma,mechanical
+revit,autodesk revit|revit mep,architecture
+navisworks,autodesk navisworks,architecture
+civil 3d,autocad civil 3d,architecture
+bim,building information modeling|building information modelling,architecture
+sketchup,sketch up,architecture
+claims handling,claims adjusting|claims investigation,insurance
+underwriting,risk underwriting,insurance
+risk assessment,risk analysis,insurance
+customer service,client service,general
+legal research,case law research,legal
+legal drafting,drafting legal documents|document drafting,legal
+litigation support,litigation,legal
+e-discovery,ediscovery|relativity,legal
+patient assessment,health assessment,nursing
+medication administration,administering medication,nursing
+electronic health records,ehr|emr|electronic medical records,nursing
+care planning,care plans,nursing
+quickbooks,quickbooks online,accounting
+financial reporting,financial statements,accounting
+account reconciliation,reconciliations|bank reconciliation,accounting
+ifrs,international financial reporting standards,accounting
+payroll,payroll processing,accounting
+financial modeling,financial modelling,accounting
+budgeting,forecasting,accounting
+electrical troubleshooting,troubleshooting electrical systems,trades
+plc programming,plc|programmable logic controllers,trades
+blueprint reading,reading blueprints|reading drawings,trades
+cnc programming,cnc|g-code,trades
+cam,mastercam,trades
+preventive maintenance,preventative maintenance,trades
+hydraulics,hydraulic systems,trades

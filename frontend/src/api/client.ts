@@ -1,0 +1,104 @@
+/**
+ * Typed API client. One `request` helper adds the JWT, parses `{code, message, trace_id}` errors
+ * into ApiError, and clears the session on 401. Every endpoint in docs/CONTRACTS.md §5 has a
+ * function in `api` below.
+ */
+import type * as T from "./types";
+
+const TOKEN_KEY = "calibrada.token";
+
+export const tokenStore = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
+  clear: () => localStorage.removeItem(TOKEN_KEY),
+};
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  traceId?: string;
+  constructor(status: number, code: string, message: string, traceId?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.traceId = traceId;
+  }
+}
+
+async function request<R>(method: string, path: string, body?: unknown): Promise<R> {
+  const headers: Record<string, string> = {};
+  const token = tokenStore.get();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let payload: BodyInit | undefined;
+  if (body instanceof FormData) payload = body;
+  else if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    payload = JSON.stringify(body);
+  }
+  const res = await fetch(path, { method, headers, body: payload });
+  if (res.status === 401 && token) {
+    tokenStore.clear();
+    window.dispatchEvent(new Event("calibrada:logout"));
+  }
+  if (!res.ok) {
+    let err: Partial<T.ApiErrorBody> = {};
+    try {
+      err = await res.json();
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(res.status, err.code ?? "http_error", err.message ?? res.statusText, err.trace_id);
+  }
+  if (res.status === 204) return undefined as R;
+  return (await res.json()) as R;
+}
+
+function query(params: object): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== "") q.set(k, String(v));
+  }
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
+
+export const api = {
+  health: () => request<T.Health>("GET", "/health"),
+  authConfig: () => request<T.AuthConfig>("GET", "/v1/auth/config"),
+  loginGoogle: (id_token: string) => request<T.TokenOut>("POST", "/v1/auth/google", { id_token }),
+  loginDemo: (user: "ana" | "ben") => request<T.TokenOut>("POST", "/v1/auth/demo", { user }),
+  me: () => request<T.User>("GET", "/v1/me"),
+
+  profile: () => request<T.Profile>("GET", "/v1/profile"),
+  updateProfile: (body: T.ProfilePut) => request<T.Profile>("PUT", "/v1/profile", body),
+  uploadCv: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<T.CVUploadOut>("POST", "/v1/profile/cv", form);
+  },
+  patchFact: (id: number, body: T.FactPatch) => request<T.Fact>("PATCH", `/v1/profile/facts/${id}`, body),
+  deleteFact: (id: number) => request<void>("DELETE", `/v1/profile/facts/${id}`),
+
+  feed: (params: T.FeedParams) => request<T.Feed>("GET", `/v1/jobs/feed${query(params)}`),
+  job: (id: number) => request<T.JobDetail>("GET", `/v1/jobs/${id}`),
+  analyze: (text: string, title?: string, company?: string) =>
+    request<T.AnalyzeOut>("POST", "/v1/analyze", { text, title: title || null, company: company || null }),
+  skillGaps: (postingIds?: number[]) =>
+    request<T.SkillGaps>("GET", `/v1/skills/gaps${query({ posting_ids: postingIds?.join(",") })}`),
+
+  applications: () => request<T.Application[]>("GET", "/v1/applications"),
+  createApplication: (posting_id: number, status: T.AppStatus = "saved") =>
+    request<T.Application>("POST", "/v1/applications", { posting_id, status }),
+  patchApplication: (id: number, body: { status?: T.AppStatus; notes?: string }) =>
+    request<T.Application>("PATCH", `/v1/applications/${id}`, body),
+
+  ask: (question: string) => request<T.AgentAnswer>("POST", "/v1/agent/ask", { question }),
+  approve: (run_id: number) => request<T.AgentApproveOut>("POST", "/v1/agent/approve", { run_id }),
+  feedback: (target_type: "match" | "agent_answer", target_id: number, value: 1 | -1) =>
+    request<{ id: number }>("POST", "/v1/feedback", { target_type, target_id, value }),
+
+  runIngest: () => request<T.IngestStartOut>("POST", "/v1/admin/ingest/run"),
+  ingestRuns: () => request<T.IngestRun[]>("GET", "/v1/admin/runs"),
+  llmStats: () => request<T.LLMStats>("GET", "/v1/admin/llm-stats"),
+  evalRuns: (suite?: string) => request<T.EvalRun[]>("GET", `/v1/evals/runs${query({ suite })}`),
+};

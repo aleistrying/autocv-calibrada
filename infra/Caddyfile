@@ -1,0 +1,12 @@
+# Front door. SITE_ADDRESS=:80 locally (plain HTTP); a hostname such as 203-0-113-5.sslip.io on a
+# server makes Caddy obtain a Let's Encrypt certificate automatically (ports 80 and 443 must be open).
+{$SITE_ADDRESS::80} {
+	encode gzip
+	@api path /v1/* /health /openapi.json /docs /docs/*
+	handle @api {
+		reverse_proxy api:8000
+	}
+	handle {
+		reverse_proxy web:80
+	}
+}

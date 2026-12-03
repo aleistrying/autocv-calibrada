@@ -1,0 +1,164 @@
+"""Agent tools. Each takes (session, user, **args) and returns a JSON-able dict plus Sources.
+
+The API injects the user; a tool never accepts a user id from the model. The only write tool,
+update_application, returns a `proposed_action` and changes nothing.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ai.contracts import Source
+from backend.app.models import Application, Posting, User
+from backend.app.services import jobs as job_service
+
+log = logging.getLogger("calibrada.tools")
+STOPWORDS = {"the", "a", "an", "for", "at", "in", "of", "job", "jobs", "role", "why", "is", "am", "i", "me", "my",
+             "good", "fit", "match", "explain", "how", "well", "this", "that", "to", "as", "with", "and", "do"}
+
+
+@dataclass
+class ToolResult:
+    data: dict
+    sources: list[Source] = field(default_factory=list)
+    proposed_action: dict | None = None
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9+#]+", text.lower()) if w not in STOPWORDS and len(w) > 1}
+
+
+def resolve_posting(session: Session, user: User, query: str) -> Posting | None:
+    """Find the job the user means: "#12" / "job 12", else best title+company word overlap (visible jobs only)."""
+    m = re.search(r"(?:#|\bjob\s+|\bid\s+)(\d+)\b", query.lower())
+    if m:
+        try:
+            return job_service.get_visible_posting(session, user, int(m.group(1)))
+        except Exception:  # noqa: BLE001
+            return None
+    want = _words(query)
+    best, best_score = None, 0
+    for p in session.scalars(job_service.visible_postings(session, user)):
+        score = len(want & _words(f"{p.title} {p.company}"))
+        if score > best_score:
+            best, best_score = p, score
+    return best if best_score >= 1 else None
+
+
+def search_jobs(session: Session, user: User, query: str = "", city: str | None = None,
+                work_mode: str | None = None, limit: int = 5) -> ToolResult:
+    """The user's matched jobs (same rules as the feed), optionally filtered by city and work mode."""
+    mode = work_mode if work_mode in ("onsite", "hybrid", "remote") else None
+    feed = job_service.get_feed(session, user, city=city or None, work_mode=mode, limit=min(int(limit or 5), 10))
+    items = [{"posting_id": it.posting.id, "title": it.posting.title, "company": it.posting.company,
+              "city": it.posting.city, "work_mode": it.posting.work_mode, "fit": it.match.fit,
+              "fit_label": it.match.fit_label, "eligibility": it.match.eligibility} for it in feed.items]
+    sources = [Source(kind="posting", id=it.posting.id, title=f"{it.posting.title} - {it.posting.company}",
+                      quote=it.match.reasons[0].text if it.match.reasons else it.posting.title) for it in feed.items]
+    return ToolResult({"items": items, "checked_count": feed.checked_count}, sources)
+
+
+def explain_match(session: Session, user: User, posting_query: str = "", posting_id: int | None = None) -> ToolResult:
+    """Gates, reasons and missing skills for one job."""
+    posting = (job_service.get_visible_posting(session, user, int(posting_id)) if posting_id
+               else resolve_posting(session, user, posting_query))
+    if posting is None:
+        return ToolResult({"posting_id": None})
+    r = job_service.match_for(session, user, posting)
+    data = {"posting_id": posting.id, "title": posting.title, "company": posting.company, "fit": r.fit,
+            "fit_label": r.fit_label, "eligibility": r.eligibility,
+            "reasons": [x.model_dump() for x in r.reasons], "missing_skills": r.missing_skills,
+            "gates": [g.model_dump() for g in r.gates if g.status != "PASS"]}
+    quote = next((x.quote for x in r.reasons if x.quote), None) or posting.title
+    return ToolResult(data, [Source(kind="posting", id=posting.id, title=f"{posting.title} - {posting.company}",
+                                    quote=quote)])
+
+
+def search_postings(session: Session, user: User, query: str = "", k: int = 3) -> ToolResult:
+    """RAG over posting text the user may see (public + their private analyses)."""
+    from ai.rag import best_sentence, min_score, vector_search
+
+    hits = [h for h in vector_search(session, user.id, query, k=int(k or 3)) if h.score >= min_score()]
+    rows = [{"posting_id": h.posting_id, "title": h.title, "company": h.company, "score": round(h.score, 3),
+             "quote": best_sentence(h.text, query)} for h in hits]
+    sources = [Source(kind="posting", id=r["posting_id"], title=f"{r['title']} - {r['company']}", quote=r["quote"])
+               for r in rows]
+    return ToolResult({"hits": rows}, sources)
+
+
+def skill_gaps(session: Session, user: User, posting_ids: list[int] | None = None) -> ToolResult:
+    """Skills missing across saved/applied jobs (or the given ones; default: top of the feed)."""
+    from ml.gaps import skill_gaps as compute
+
+    ids = posting_ids or [pid for (pid,) in session.execute(
+        select(Application.posting_id).where(Application.user_id == user.id))]
+    if not ids:
+        ids = [it.posting.id for it in job_service.get_feed(session, user).items]
+    postings = [job_service.get_visible_posting(session, user, int(i)) for i in ids]
+    items = compute(job_service.profile_view(session, user), [job_service.posting_view(p) for p in postings])[:8]
+    by_id = {p.id: p for p in postings}
+    used = sorted({pid for it in items[:5] for pid in it["posting_ids"]})
+    sources = [Source(kind="posting", id=pid, title=f"{by_id[pid].title} - {by_id[pid].company}",
+                      quote=(by_id[pid].requirements or {}).get("evidence", {}).get("must_skills") or by_id[pid].title)
+               for pid in used]
+    return ToolResult({"items": items, "posting_ids": ids}, sources)
+
+
+def update_application(session: Session, user: User, posting_query: str = "", status: str = "saved",
+                       posting_id: int | None = None, notes: str = "") -> ToolResult:
+    """PROPOSES a status change. Nothing is written until the user approves via /v1/agent/approve."""
+    if status not in ("saved", "applied", "interview", "offer", "rejected", "withdrawn"):
+        return ToolResult({"error": f"Unknown status {status!r}."})
+    posting = (job_service.get_visible_posting(session, user, int(posting_id)) if posting_id
+               else resolve_posting(session, user, posting_query))
+    if posting is None:
+        return ToolResult({"proposed_action": None})
+    current = session.scalar(select(Application.status).where(Application.user_id == user.id,
+                                                              Application.posting_id == posting.id))
+    action = {"type": "update_application",
+              "args": {"posting_id": posting.id, "status": status, "notes": notes},
+              "summary": f"Mark \"{posting.title}\" at {posting.company} as {status}"
+                         + (f" (now {current})." if current else ".")}
+    return ToolResult({"proposed_action": action},
+                      [Source(kind="posting", id=posting.id, title=f"{posting.title} - {posting.company}",
+                              quote=posting.title)], proposed_action=action)
+
+
+REGISTRY: dict[str, tuple[Callable[..., ToolResult], str]] = {
+    "search_jobs": (search_jobs, 'Find the user\'s matched jobs. args: {"query"?: str, "city"?: str, '
+                                 '"work_mode"?: "onsite"|"hybrid"|"remote"}'),
+    "explain_match": (explain_match,
+                      'Explain the fit for one job. args: {"posting_query": str} or {"posting_id": int}'),
+    "search_postings": (search_postings, 'Search what posting texts say (requirements, salary, benefits...). '
+                                         'args: {"query": str}'),
+    "skill_gaps": (skill_gaps, 'Skills the user lacks across saved jobs. args: {} or {"posting_ids": [int]}'),
+    "update_application": (update_application, 'PROPOSE an application status change (needs user approval). '
+                                                'args: {"posting_query": str, "status": "saved"|"applied"|'
+                                                '"interview"|"offer"|"rejected"|"withdrawn"}'),
+}
+
+
+def tools_prompt() -> str:
+    return "\n".join(f"- {name}: {desc}" for name, (_, desc) in REGISTRY.items())
+
+
+def run_tool(session: Session, user: User, name: str, args: dict) -> ToolResult:
+    """Execute a tool with the API-injected user. Unknown args are dropped; user_id from the model is ignored."""
+    fn, _ = REGISTRY[name]
+    import inspect
+
+    allowed = set(inspect.signature(fn).parameters) - {"session", "user"}
+    clean = {k: v for k, v in (args or {}).items() if k in allowed}
+    try:
+        return fn(session, user, **clean)
+    except Exception as e:  # noqa: BLE001 - a broken tool call becomes an observation, not a crash
+        log.exception("tool %s failed with args %s", name, clean)
+        return ToolResult({"error": f"{name} failed: {type(e).__name__}"})
+
+

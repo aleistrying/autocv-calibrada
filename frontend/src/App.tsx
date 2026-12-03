@@ -1,0 +1,52 @@
+/**
+ * Routes. Every page except Login requires a signed-in user. The Lab page (Recharts) is lazy
+ * loaded so the chart library is not in the main bundle.
+ */
+import { lazy, Suspense, type ReactNode } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { useAuth } from "./auth";
+import { Layout } from "./components/Layout";
+import { Loading } from "./components/ui";
+import { Applications } from "./pages/Applications";
+import { CheckJob } from "./pages/CheckJob";
+import { Login } from "./pages/Login";
+import { Profile } from "./pages/Profile";
+import { Radar } from "./pages/Radar";
+
+const Lab = lazy(() => import("./pages/Lab").then((m) => ({ default: m.Lab })));
+
+function RequireAuth({ children }: { children: ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) return <Loading label="Signing in…" />;
+  if (!user) return <Navigate to="/login" replace />;
+  return <>{children}</>;
+}
+
+export function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route
+        element={
+          <RequireAuth>
+            <Layout />
+          </RequireAuth>
+        }
+      >
+        <Route index element={<Radar />} />
+        <Route path="check" element={<CheckJob />} />
+        <Route path="applications" element={<Applications />} />
+        <Route path="profile" element={<Profile />} />
+        <Route
+          path="lab"
+          element={
+            <Suspense fallback={<Loading />}>
+              <Lab />
+            </Suspense>
+          }
+        />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}

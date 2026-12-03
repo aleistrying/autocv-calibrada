@@ -1,0 +1,2 @@
+# Postings whose `requirements` in data/fixtures/postings.jsonl are the gold labels for extraction.
+postings: [fx-001, fx-005, fx-007, fx-010, fx-015, fx-026, fx-029, fx-035]

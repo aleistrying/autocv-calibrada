@@ -1,0 +1,108 @@
+# Setup
+
+Two ways to run the app. Pick one.
+
+| | Docker (primary) | No Docker (fallback) |
+|---|---|---|
+| Needs | Docker Desktop / Engine (+ any Python 3 to run `scripts/dev.py`) | Python 3.12, Node 22 |
+| Database | PostgreSQL + pgvector in a container | SQLite file `var/calibrada.db` |
+| Start | `python scripts/dev.py up` -> http://localhost | `python scripts/dev.py setup && python scripts/dev.py db && python scripts/dev.py dev` -> http://localhost:5173 |
+| Good for | the demo, deploy, testing like production | coding with hot reload, laptops without Docker |
+
+If you have no Python at all, the Docker path also works directly:
+`cp .env.example .env && docker compose -f infra/docker-compose.yml --env-file .env up -d --build`.
+
+`python scripts/dev.py doctor` checks your machine and prints install hints for your OS.
+
+## 1. Install the tools
+
+### Windows 10/11
+
+```powershell
+winget install Python.Python.3.12
+winget install OpenJS.NodeJS.LTS          # Node 22
+winget install Git.Git
+winget install Docker.DockerDesktop       # optional for the fallback path; needs WSL 2
+winget install Ollama.Ollama              # optional, local LLM
+```
+
+Open a **new** terminal afterwards so `python`, `node` and `npm` are on PATH. Use `python`, not
+`python3`, on Windows. If `python` opens the Microsoft Store, disable the "App execution alias"
+for python in Settings > Apps > Advanced app settings.
+
+### macOS
+
+```bash
+brew install python@3.12 node@22 git
+brew install --cask docker                # optional
+brew install ollama                       # optional
+```
+
+### Linux (Ubuntu/Debian)
+
+```bash
+sudo apt install python3.12 python3.12-venv git     # or use pyenv / uv
+curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/master/install.sh | bash && nvm install 22
+curl -fsSL https://get.docker.com | sh && sudo usermod -aG docker $USER   # optional, log out/in after
+curl -fsSL https://ollama.com/install.sh | sh                             # optional
+```
+
+## 2. First run
+
+```bash
+git clone <repo-url> autocv-calibrada && cd autocv-calibrada
+python scripts/dev.py up        # Docker path
+# or
+python scripts/dev.py setup     # no-Docker path: .venv + pip + npm ci + .env
+python scripts/dev.py db
+python scripts/dev.py dev
+```
+
+Sign in with "Continue as Ana (demo)" or "Ben (demo)". Run the checks with
+`python scripts/dev.py test` (ruff + pytest) and `python scripts/dev.py eval`.
+
+To use PostgreSQL without running the whole app in Docker: set
+`DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada` in `.env`;
+`python scripts/dev.py db` then starts only the `db` container before migrating.
+
+## 3. Choose an LLM (`.env`)
+
+Default is `LLM_PROVIDER=fake`: deterministic rules, no downloads, used by all tests and CI.
+Switch in your own `.env` only. Restart the API after changing `.env`.
+
+| Option | `.env` | Notes |
+|---|---|---|
+| Small local model (any laptop) | `LLM_PROVIDER=ollama`, `LLM_MODEL=qwen3:1.7b` (or `qwen3:0.6b`), `LLM_BASE_URL=http://localhost:11434/v1` | `ollama pull qwen3:1.7b`. Fast but makes more JSON mistakes. |
+| Mid local model | `LLM_MODEL=qwen3:4b` | ~3 GB, ok on 16 GB RAM; slow on CPU. |
+| GPU | `LLM_MODEL=qwen3:8b` | needs ~6 GB VRAM. |
+| Any API key | `LLM_PROVIDER=openai_compat`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Groq: `https://api.groq.com/openai/v1` + `llama-3.1-8b-instant`; Gemini: `https://generativelanguage.googleapis.com/v1beta/openai` + `gemini-2.0-flash`; OpenRouter: `https://openrouter.ai/api/v1`; OpenAI: `https://api.openai.com/v1` + `gpt-4o-mini`. |
+| A coding-assistant CLI | `LLM_PROVIDER=cli`, `LLM_CLI_COMMAND=claude -p` (or another CLI that reads stdin and prints the answer) | Slowest; fine for a few extraction runs. |
+| Ollama inside Docker | `docker compose -f infra/docker-compose.yml --env-file .env --profile ollama up -d`, then `LLM_BASE_URL=http://ollama:11434/v1` and `docker compose ... exec ollama ollama pull qwen3:1.7b` | CPU only unless you configure GPU passthrough. |
+
+Optional: `JUDGE_PROVIDER` / `JUDGE_MODEL` use a different model for LLM-as-judge.
+
+Real embeddings: `pip install -r requirements-extras.txt`, then `EMBED_PROVIDER=fastembed`
+(BAAI/bge-small-en-v1.5, ~130 MB, downloaded on first use, ONNX, no torch). Stored chunks are
+only re-embedded when a posting changes, so after switching embedder delete `var/calibrada.db`
+(or run `python scripts/dev.py down -v` for Docker) and seed again; vectors from two embedders
+must never be mixed. For Docker builds pass
+`EMBED_PROVIDER=fastembed` in `.env`; the image then downloads the model at build time.
+
+## 4. Google sign-in (optional)
+
+The Google button only appears when `GOOGLE_CLIENT_ID` is set. No client secret is needed (the
+browser gets an ID token; the API verifies it).
+
+1. https://console.cloud.google.com/ > create a project > "APIs & Services" > "OAuth consent screen":
+   External, app name, your email; add yourself as a test user.
+2. "Credentials" > "Create credentials" > "OAuth client ID" > type **Web application**.
+3. "Authorized JavaScript origins": `http://localhost:5173` (no-Docker dev) and `http://localhost`
+   (Docker). Add the deployed origin later, e.g. `https://203-0-113-5.sslip.io`. No redirect URIs needed.
+4. Copy the client ID (`...apps.googleusercontent.com`) into `.env` as `GOOGLE_CLIENT_ID=` and restart.
+
+"Error 400: origin_mismatch" means the page's exact origin (scheme + host + port) is not in step 3.
+
+## 5. Slack digest (optional)
+
+Create an Incoming Webhook in a Slack workspace you own and set `SLACK_WEBHOOK_URL`. Without it
+the digest is written to the API log. `SCHEDULER_ENABLED=true` runs ingest + digest at `INGEST_CRON` (UTC).

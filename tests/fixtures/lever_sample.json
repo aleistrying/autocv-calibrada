@@ -1,0 +1,24 @@
+[
+  {
+    "id": "aaaa-1111",
+    "text": "Mechanical Designer",
+    "hostedUrl": "https://jobs.lever.co/examplemfg/aaaa-1111",
+    "createdAt": 1764000000000,
+    "workplaceType": "onsite",
+    "categories": {"location": "Mississauga, Ontario", "allLocations": ["Mississauga, Ontario"], "team": "Engineering", "commitment": "Full-time"},
+    "descriptionPlain": "Design fixtures in SolidWorks for our Mississauga plant.",
+    "lists": [{"text": "Requirements", "content": "<li>SolidWorks</li><li>GD&amp;T</li><li>3+ years of relevant experience</li>"}],
+    "additionalPlain": "Pay: $38 to $45 an hour."
+  },
+  {
+    "id": "bbbb-2222",
+    "text": "Field Technician",
+    "hostedUrl": "https://jobs.lever.co/examplemfg/bbbb-2222",
+    "createdAt": 1764100000000,
+    "workplaceType": "onsite",
+    "categories": {"location": "Austin, TX", "allLocations": ["Austin, TX"]},
+    "descriptionPlain": "Service machines in Texas.",
+    "lists": [],
+    "additionalPlain": ""
+  }
+]

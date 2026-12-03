@@ -1,0 +1,328 @@
+# AutoCV Calibrada — shared contracts v1
+
+These are the shapes all five people build against. **The code is the source of truth**; this
+file describes it and must be updated in the same PR whenever a contract changes. Changes are
+additive (new optional fields, new endpoints) unless the contract owner approves otherwise.
+
+| Contract | Owner (reviews every change) | Code |
+|---|---|---|
+| DB models, migrations, API request/response schemas | Carlos | `backend/app/models.py`, `backend/app/schemas.py`, `backend/alembic/` |
+| Source adapters, normalized posting, ingest runs | Alejandro | `ingest/contracts.py` |
+| Scorers, gates, `MatchResult` | Lili | `ml/contracts.py` |
+| LLM provider, embeddings, tools, `AgentAnswer` | Brayan | `ai/contracts.py` |
+| Eval run records (the metrics history) | Alejandro | `evals/contracts.py` |
+| Design tokens, UI states | David | `frontend/src/design/tokens.ts` |
+
+Fixtures in `data/fixtures/` match these shapes exactly. Anyone can build their part against
+fixtures and the `fake` providers without waiting on anyone else.
+
+---
+
+## 1. Repository layout
+
+```
+autocv-calibrada/
+  backend/
+    app/
+      main.py            FastAPI app, CORS, error handlers, router registration, scheduler start
+      config.py          pydantic-settings; reads .env
+      db.py              engine/session; works with PostgreSQL (pgvector) and SQLite
+      models.py          SQLAlchemy 2 models (all tables in §3)
+      schemas.py         Pydantic v2 API schemas
+      auth.py            JWT, current_user dependency, Google ID-token verification, demo login
+      errors.py          AppError -> {code, message, trace_id}
+      routers/           health, auth, profile, jobs, analyze, applications, agent, feedback, admin, evals
+      services/          profile.py, jobs.py (feed assembly), applications.py
+    alembic/ + alembic.ini
+  ingest/                contracts.py, sources/{fixture,greenhouse,lever}.py, normalize.py,
+                         dedupe.py, lifecycle.py, pipeline.py, scheduler.py, alerts/slack.py, sources.yaml
+  ml/                    contracts.py, taxonomy.py, gates.py, scorers.py, features.py,
+                         score.py, train.py, artifacts/, reports/
+  ai/                    contracts.py, llm.py (providers), embeddings.py, redact.py, extract.py,
+                         rag.py, tools.py, agent.py, judge.py
+  prompts/               *.md prompt files, versioned by filename (see §7), CHANGELOG.md
+  evals/                 contracts.py, history.py (record/load runs), suites/{matching,agent,
+                         extraction,retrieval}.py, datasets/, history/runs.jsonl, report.py
+  data/                  fixtures/, taxonomy/skills.csv, labels/, synthetic/, README.md (sources, licences)
+  frontend/              Vite + React + TS + Tailwind; src/{api,design,components,pages}
+  tests/                 unit/, integration/, e2e/
+  scripts/               dev.py (cross-platform task runner), doctor.py, seed.py
+  infra/                 docker-compose.yml (db now; api/web/caddy in Phase 1 deploy)
+  docs/                  PLAN.md, CONTRACTS.md, SETUP.md, ARCHITECTURE.md, briefs/
+  .github/workflows/ci.yml   requirements.txt   requirements-dev.txt   .env.example   AI_USE.md   README.md
+```
+
+## 2. Configuration (`.env.example` holds fake values only)
+
+```
+APP_ENV=dev
+DATABASE_URL=sqlite:///./var/calibrada.db          # or postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada
+JWT_SECRET=change-me-in-your-env
+DEMO_LOGIN=true                                     # shows "Continue as Ana / Ben (demo)"
+GOOGLE_CLIENT_ID=                                   # empty hides the Google button
+
+LLM_PROVIDER=fake                                   # fake | ollama | openai_compat | cli
+LLM_MODEL=                                          # e.g. qwen3:8b, qwen3:0.6b, gpt-4o-mini, llama-3.1-8b-instant
+LLM_BASE_URL=                                       # ollama: http://localhost:11434/v1 ; any OpenAI-compatible URL
+LLM_API_KEY=
+LLM_CLI_COMMAND=                                    # cli mode, prompt on stdin, answer on stdout, e.g. "claude -p"
+LLM_TIMEOUT_S=60
+JUDGE_PROVIDER=                                     # optional separate provider/model for LLM-as-judge
+JUDGE_MODEL=
+
+EMBED_PROVIDER=fake                                 # fake | fastembed
+EMBED_MODEL=BAAI/bge-small-en-v1.5                  # 384 dims
+
+SLACK_WEBHOOK_URL=                                  # empty = digest is logged, not posted
+INGEST_CRON=0 8 * * *
+SCHEDULER_ENABLED=false
+FILE_STORE_DIR=./var/files
+```
+
+The `fake` LLM and `fake` embeddings are deterministic and need no downloads. CI and tests always
+use them. Every developer can switch to a real provider in their own `.env`.
+
+## 3. Database (Carlos)
+
+Portable SQLAlchemy types only (`JSON`, not `ARRAY`), so the same models run on PostgreSQL and
+SQLite. Embeddings use a `Vector384` type decorator: `pgvector.Vector(384)` on PostgreSQL, a JSON
+list on SQLite. Every private row carries `user_id`, and routers always filter by the token's
+user. Timestamps are UTC.
+
+| Table | Columns |
+|---|---|
+| users | id, email unique, display_name, auth_provider (google/demo), google_sub null, is_demo, created_at |
+| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, updated_at |
+| cv_documents | id, user_id, filename, mime, sha256, size_bytes, stored_path, text_chars, uploaded_at |
+| facts | id, user_id, kind (skill/education/experience/domain/language/authorization/licence), value, level int null (0-3), years float null, evidence_quote, source (cv/user/application), confirmed bool, valid_until date null, created_at, updated_at |
+| postings | id, scope (public/private), owner_user_id null, source, source_id, url, title, company, location_text, city, province, country, work_mode (onsite/hybrid/remote/unknown), salary_min, salary_max, salary_currency, salary_unit (hour/year/unknown), description, requirements JSON (§4 `Requirements`) null, quality JSON null, published_at, deadline, first_seen, last_seen, misses int, status (active/gone), content_hash; UNIQUE(source, source_id) |
+| posting_chunks | id, posting_id, idx, text, embedding Vector384 |
+| fact_embeddings | fact_id PK, user_id, embedding Vector384 |
+| matches | id, user_id, posting_id, result JSON (`MatchResult`), scorer_version, profile_hash, computed_at; UNIQUE(user_id, posting_id) |
+| applications | id, user_id, posting_id, status (saved/applied/interview/offer/rejected/withdrawn), notes, deadline null, created_at, updated_at; UNIQUE(user_id, posting_id) |
+| application_events | id, application_id, from_status, to_status, at |
+| feedback | id, user_id, target_type (match/agent_answer), target_id, value (+1/-1), comment null, created_at |
+| agent_runs | id, user_id, question, steps JSON, answer JSON, prompt_version, provider, model, latency_ms, created_at |
+| llm_calls | id, purpose (extract_cv/extract_job/agent/judge/...), prompt_name, prompt_version, provider, model, input_tokens null, output_tokens null, latency_ms, ok bool, error null, cache_hit bool, created_at (never the prompt text or CV content) |
+| ingest_runs | id, source, started_at, finished_at, status (running/ok/failed), counts JSON {fetched,new,updated,gone,errors}, error null |
+| eval_runs | id, run_id, suite, variant, dataset, dataset_hash, git_sha, created_at, n, metrics JSON, notes (mirrors `evals/history/runs.jsonl`) |
+
+## 4. Core Python shapes
+
+```python
+# ingest/contracts.py  (Alejandro)
+class RawPosting(BaseModel):
+    source: str; source_id: str; url: str | None
+    title: str; company: str; location_text: str | None
+    description_html: str | None; published_at: datetime | None
+    raw: dict
+
+class SourceAdapter(Protocol):
+    name: str
+    def fetch(self) -> Iterable[RawPosting]: ...
+    def health(self) -> dict: ...
+
+# Lifecycle rule: missing from a SUCCESSFUL fetch on 2 different days -> status "gone".
+# A failed fetch never counts as a miss.
+
+class Requirements(BaseModel):            # filled by ai.extract.extract_requirements
+    must_skills: list[str] = []
+    nice_skills: list[str] = []
+    education_min: Literal["none","diploma","bachelor","master","phd"] | None = None
+    education_equivalent_experience: bool | None = None
+    years_experience_min: float | None = None
+    languages_required: list[str] = []
+    languages_preferred: list[str] = []
+    licences_required: list[str] = []
+    work_authorization_text: str | None = None
+    domain: list[str] = []
+    evidence: dict[str, str] = {}         # field -> quote from the posting
+```
+
+```python
+# ml/contracts.py  (Lili)
+GateStatus = Literal["PASS", "FAIL", "UNKNOWN"]
+
+class Gate(BaseModel):
+    name: Literal["location","work_mode","education","licence","language","authorization","posted_window","status"]
+    status: GateStatus; reason: str; posting_quote: str | None = None
+
+class Reason(BaseModel):
+    text: str                             # plain words, <= 90 chars
+    source: Literal["cv","posting","preference"]; quote: str | None = None
+
+class Explanation(BaseModel):
+    feature: str; contribution: float; plain: str
+
+class ScorerOutput(BaseModel):            # one per scorer, all kept for comparison
+    name: str                             # e.g. "dense_cosine", "bm25", "skill_coverage", "maxsim", "hybrid_rrf", "weighted", "learned"
+    value: float                          # higher = better fit; scale documented per scorer
+
+class MatchResult(BaseModel):
+    posting_id: int
+    eligibility: GateStatus               # FAIL if any gate FAILs, else UNKNOWN if any UNKNOWN, else PASS
+    gates: list[Gate]
+    fit: float                            # 0..1 from the ACTIVE scorer (config), the one the feed ranks by
+    fit_label: Literal["strong","possible","weak"]   # thresholds from the active scorer's artifact
+    active_scorer: str
+    scorers: list[ScorerOutput]
+    coverage: float                       # share of category weight that was known (not unknown)
+    reasons: list[Reason]                 # exactly 3 when available
+    missing_skills: list[str]
+    explanations: list[Explanation]       # top 3 (weights for "weighted", SHAP for "learned")
+    scorer_version: str
+
+class Scorer(Protocol):
+    name: str
+    def score(self, profile: ProfileView, posting: PostingView) -> float: ...
+
+def score(profile: ProfileView, posting: PostingView) -> MatchResult: ...
+# ProfileView: confirmed, unexpired facts + preferences + fact embeddings.
+# PostingView: posting fields + Requirements + chunk embeddings.
+```
+
+```python
+# ai/contracts.py  (Brayan)
+class LLMRequest(BaseModel):
+    prompt_name: str; prompt_version: str
+    system: str; user: str
+    temperature: float = 0.0
+    json_schema: dict | None = None       # when set, the reply must validate (1 retry, then LLMError)
+
+class LLMResponse(BaseModel):
+    text: str; parsed: dict | None
+    provider: str; model: str
+    input_tokens: int | None; output_tokens: int | None; latency_ms: int; cache_hit: bool
+
+class LLMProvider(Protocol):
+    name: str
+    def complete(self, req: LLMRequest) -> LLMResponse: ...
+# Providers: FakeProvider, OllamaProvider (OpenAI-compatible endpoint), OpenAICompatProvider, CLIProvider.
+# Every call is logged to llm_calls (metadata only) and cached by hash(provider, model, prompt version, input).
+
+class Embedder(Protocol):
+    dim: int                              # 384
+    def embed(self, texts: list[str]) -> list[list[float]]: ...   # L2-normalized
+
+class Source(BaseModel):
+    kind: Literal["posting","fact"]; id: int; title: str; quote: str
+
+class ToolCall(BaseModel):
+    tool: str; args: dict; why: str
+
+class AgentAnswer(BaseModel):             # fixed output format
+    answer: str
+    tools_used: list[ToolCall]
+    sources: list[Source]
+    no_match: bool                        # true -> answer is the fixed no-match sentence, sources empty
+    confidence: Literal["high","medium","low"]
+    proposed_action: dict | None = None   # write tools only; executed after the user clicks Approve
+    run_id: int | None = None             # agent_runs.id (added Day 0); /v1/agent/approve takes it
+
+TOOLS = ["search_jobs", "explain_match", "search_postings", "skill_gaps", "update_application"]
+# Agent protocol is prompted JSON (works with every provider, including cli and small local models):
+# each step the model returns {"action":"tool","tool":..,"args":..,"why":..} or {"action":"final", ...AgentAnswer}.
+# The API injects user_id into every tool. Max 4 tool steps.
+NO_MATCH_TEXT = "I couldn't find that in your jobs or profile."
+```
+
+```python
+# evals/contracts.py  (Alejandro; every suite uses it)
+class EvalRun(BaseModel):
+    run_id: str; created_at: datetime; git_sha: str | None
+    suite: Literal["matching","agent","extraction","retrieval","judge_agreement"]
+    variant: str                          # scorer name, prompt version, model, ...
+    dataset: str; dataset_hash: str; n: int
+    metrics: dict[str, float]             # e.g. precision_at_10, ndcg_at_10, mrr, pr_auc, tool_accuracy, answer_accuracy, p95_ms
+    notes: str = ""
+
+def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl AND inserts eval_runs
+```
+
+## 5. HTTP API (`/v1`, errors are `{code, message, trace_id}`, validation errors are 422)
+
+| Method | Path | Logic owner | Notes |
+|---|---|---|---|
+| GET | /health | Carlos | db, embedder, llm provider, scheduler status |
+| GET | /v1/auth/config | Carlos | `{google_client_id, demo_login}` for the login page |
+| POST | /v1/auth/google | Carlos | `{id_token}` → verify audience → upsert user → `{access_token, user}` |
+| POST | /v1/auth/demo | Carlos | `{user: "ana" or "ben"}`, only when `DEMO_LOGIN=true` |
+| GET | /v1/me | Carlos | |
+| GET / PUT | /v1/profile | Carlos | preferences + facts |
+| POST | /v1/profile/cv | Carlos → Brayan `extract_facts` | multipart PDF/DOCX ≤ 10 MiB, ≤ 20 pages → unconfirmed facts |
+| PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit, remove |
+| GET | /v1/jobs/feed | Carlos → Lili `score` | posted_within_days, city, work_mode, education, sort=fit/date/salary, include_blocked=false; capped and never padded with weak jobs; returns `{items, checked_count, last_checked_at}` |
+| GET | /v1/jobs/{id} | Carlos | posting + `MatchResult` |
+| POST | /v1/analyze | Carlos → Brayan extract → Lili score | `{text}` ≤ 20,000 chars; stored with scope=private |
+| GET | /v1/skills/gaps | Lili | `posting_ids=`; skill, job_count, required/nice, job ids |
+| GET / POST | /v1/applications | Carlos | POST is idempotent per (user, posting) |
+| GET | /v1/applications/{id} | Carlos | added Day 0 |
+| PATCH | /v1/applications/{id} | Carlos | validated transitions, writes application_events |
+| POST | /v1/agent/ask | Brayan | `{question}` → `AgentAnswer` |
+| POST | /v1/agent/approve | Brayan → Carlos | `{run_id}` → executes the `proposed_action` stored on that run, once |
+| POST | /v1/feedback | Carlos | thumbs up/down on a match or an agent answer |
+| POST | /v1/admin/ingest/run | Alejandro | 202 + run id; uses fixtures when offline |
+| GET | /v1/admin/runs | Alejandro | ingest runs |
+| GET | /v1/admin/llm-stats | Alejandro | calls, error rate, p50/p95 latency, tokens by purpose and prompt version |
+| GET | /v1/evals/runs | Alejandro | eval history for the Lab page; filter by suite |
+
+## 6. Fixtures (`data/fixtures/`)
+
+- `postings.jsonl`: 40 normalized postings with `requirements` filled. They cover 10 professions:
+  software, data, cybersecurity, mechanical, architecture/CAD, insurance, legal, nursing,
+  accounting and skilled trades. 5 are closed and 3 are reposts or duplicates.
+- `users.jsonl`: two demo users:
+  - Ana: data analyst in Ottawa, hybrid, bachelor's degree, SQL/Python/Power BI.
+  - Ben: mechanical engineer moving into CAD/BIM in Toronto, has a P.Eng. path, SolidWorks/AutoCAD.
+- `facts.jsonl`: their confirmed facts, each with an evidence quote.
+- `cv_ana.txt`, `cv_ben.txt`: synthetic CV text. The seed script renders PDF and DOCX versions for
+  upload tests.
+- `agent_questions.yaml`: the starter evaluation questions with expected tool and answer.
+- `labels_sample.csv`: 76 labelled (user, posting, label) pairs (both users x every non-duplicate
+  posting) to exercise the evaluation and training code. Rubric in `data/labels/README.md`. The real
+  labels come from the team.
+
+Everything is synthetic or comes from public job-board APIs. Never add real personal data.
+
+## 7. Prompts (Brayan)
+
+One file per version: `prompts/<name>.v<N>.md`, for example `prompts/cv_extract.v1.md`. The file
+starts with a small YAML header (name, version, purpose, inputs, output schema name, changes from
+the previous version). `ai.prompts.load(name, version=None)` returns the latest version unless one
+is pinned in `.env` or in an evaluation run. Starting prompt families:
+`cv_extract`, `job_extract`, `agent_system`, `rag_answer`, `judge_match`, `judge_answer`.
+
+## 8. Day-0 implementation notes (additive changes, all reflected in code)
+
+- **Config keys added** (§2): `CORS_ORIGINS`, `ADMIN_EMAILS` (empty = any signed-in user may use
+  `/v1/admin`, dev only), `JWT_EXPIRE_MINUTES`, `LLM_CACHE_DIR`, `PROMPT_PINS` (`cv_extract=1,...`),
+  `ACTIVE_SCORER` (`auto` = learned if `ml/artifacts/learned_v1.joblib` exists, else weighted),
+  `ML_ARTIFACT_DIR`, `RAG_MIN_SCORE` (empty = per-embedder default), `MAX_UPLOAD_BYTES`,
+  `MAX_UPLOAD_PAGES`, `EVAL_HISTORY_PATH`; Docker: `SITE_ADDRESS`, `HTTP_PORT`, `HTTPS_PORT`,
+  `POSTGRES_USER/PASSWORD/DB`, `SEED_ON_START`. `JWT_SECRET` example is now 32+ chars.
+- **Files added to the layout** (§1): `ai/fake_llm.py` (deterministic rules behind FakeProvider),
+  `ai/prompts.py`, `ml/gaps.py`, `ml/fixture_views.py`, `ingest/sources/http.py`,
+  `backend/app/services/demo_data.py`, `evals/{run,sandbox,metrics}.py`,
+  `evals/suites/judge_agreement.py`, `data/synthetic/generate_fixtures.py`, `requirements-extras.txt`
+  (fastembed), `infra/{Dockerfile.api,Dockerfile.web,Caddyfile,Caddyfile.web,api-entrypoint.sh,deploy/}`.
+- **Shapes added** (§4): `ingest.contracts.NormalizedPosting`, `IngestCounts`; `ml.contracts.FactView`,
+  concrete `ProfileView` / `PostingView` models; `ai.contracts.LLMError`, `WRITE_TOOLS`, `MAX_AGENT_STEPS`.
+- **Agent protocol**: the final step is `{"action":"final","answer","confidence","source_ids"}`; the
+  code builds `AgentAnswer` and takes `sources` from tool results (never from the model).
+  `proposed_action = {type: "update_application", args: {posting_id, status, notes}, summary, run_id}`.
+- **Feed response** (§5) also returns `hidden_blocked`, `hidden_weak`, `active_scorer`. Private
+  analyses (`scope=private`) never appear in the feed, not even the owner's; they appear in the owner's
+  job detail, RAG and applications.
+- **Feedback**: for `target_type=match`, `target_id` is the posting id.
+- **Scorers** all return 0..1. Labels use thresholds (weighted: strong >= 0.70, possible >= 0.45; learned:
+  from the artifact) plus a must-have skill floor (strong >= 50 %, possible >= 25 %, or >= 50 % when a gate
+  is UNKNOWN). Basic-level skills (level 1) count half.
+- **postings.quality** JSON holds `repost_of` (id of the gone posting with the same content hash) and
+  `last_miss_date` (lifecycle). Private analyses use `source="private"`.
+- **Timestamps** use a `UTCDateTime` type so SQLite returns timezone-aware UTC like PostgreSQL.
+- **Prompt files** have `# System` and `# User` sections after the YAML header; `{{placeholders}}` may
+  appear in both. Versions are strings (`"1"`).
+- **Fixtures**: `postings.jsonl` rows also carry `description_html`, `profession`, `status`, and
+  `duplicate_of` for the 2 exact duplicates (fx-020, fx-030) and the repost (fx-040 of closed fx-012).
+  There are 5 closed postings. `agent_questions.yaml` has 16 questions (fields documented in the file).
+- **DOCX page limit** is approximated (3,000 characters per page); PDFs use the real page count.

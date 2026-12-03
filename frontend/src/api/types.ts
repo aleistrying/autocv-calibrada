@@ -1,0 +1,112 @@
+/**
+ * Hand-written API types that mirror backend/app/schemas.py, ml/contracts.py and ai/contracts.py.
+ * `npm run gen:api` writes the generated equivalent to src/api/schema.d.ts; once the backend
+ * stabilises, these can be replaced by aliases to the generated types.
+ */
+export type WorkMode = "onsite" | "hybrid" | "remote" | "unknown";
+export type AppStatus = "saved" | "applied" | "interview" | "offer" | "rejected" | "withdrawn";
+export type GateStatus = "PASS" | "FAIL" | "UNKNOWN";
+export type FitLabel = "strong" | "possible" | "weak";
+export type Education = "none" | "diploma" | "bachelor" | "master" | "phd";
+
+export interface ApiErrorBody { code: string; message: string; trace_id: string }
+
+export interface AuthConfig { google_client_id: string; demo_login: boolean }
+export interface User { id: number; email: string; display_name: string; auth_provider: string; is_demo: boolean }
+export interface TokenOut { access_token: string; token_type: "bearer"; user: User }
+export interface Health {
+  status: "ok" | "degraded"; db: string; embedder: string; llm_provider: string; llm_model: string;
+  scheduler: string; active_scorer: string;
+}
+
+export interface Preferences {
+  target_titles: string[]; locations: string[]; work_modes: WorkMode[]; min_salary_cad: number | null;
+  education_level: Education | null; hard_constraints: string[]; feed_cap: number; posted_within_days: number;
+  updated_at?: string | null;
+}
+export interface Fact {
+  id: number; kind: string; value: string; level: number | null; years: number | null;
+  evidence_quote: string | null; source: string; confirmed: boolean; valid_until: string | null; created_at: string;
+}
+export interface FactPatch {
+  kind?: string; value?: string; level?: number | null; years?: number | null;
+  evidence_quote?: string | null; confirmed?: boolean; valid_until?: string | null;
+}
+export interface FactCreate {
+  kind: string; value: string; level?: number | null; years?: number | null;
+  evidence_quote?: string | null; valid_until?: string | null;
+}
+export interface CVDocument { id: number; filename: string; mime: string; size_bytes: number; text_chars: number; uploaded_at: string }
+export interface Profile { user: User; preferences: Preferences; facts: Fact[]; cv_documents: CVDocument[] }
+export interface ProfilePut { preferences?: Omit<Preferences, "updated_at">; new_facts?: FactCreate[] }
+export interface CVUploadOut { document: CVDocument; facts: Fact[]; redactions: Record<string, number> }
+
+export interface Requirements {
+  must_skills: string[]; nice_skills: string[]; education_min: Education | null;
+  education_equivalent_experience: boolean | null; years_experience_min: number | null;
+  languages_required: string[]; languages_preferred: string[]; licences_required: string[];
+  work_authorization_text: string | null; domain: string[]; evidence: Record<string, string>;
+}
+export interface Posting {
+  id: number; scope: string; source: string; url: string | null; title: string; company: string;
+  location_text: string | null; city: string | null; province: string | null; work_mode: WorkMode;
+  salary_min: number | null; salary_max: number | null; salary_currency: string | null; salary_unit: string;
+  published_at: string | null; deadline: string | null; status: string; last_seen: string;
+}
+export interface PostingDetail extends Posting { description: string; requirements: Requirements | null }
+
+export interface Gate { name: string; status: GateStatus; reason: string; posting_quote: string | null }
+export interface Reason { text: string; source: "cv" | "posting" | "preference"; quote: string | null }
+export interface Explanation { feature: string; contribution: number; plain: string }
+export interface ScorerOutput { name: string; value: number }
+export interface MatchResult {
+  posting_id: number; eligibility: GateStatus; gates: Gate[]; fit: number; fit_label: FitLabel;
+  active_scorer: string; scorers: ScorerOutput[]; coverage: number; reasons: Reason[];
+  missing_skills: string[]; explanations: Explanation[]; scorer_version: string;
+}
+export interface FeedItem { posting: Posting; match: MatchResult; application_status: AppStatus | null }
+export interface Feed {
+  items: FeedItem[]; checked_count: number; last_checked_at: string | null;
+  hidden_blocked: number; hidden_weak: number; active_scorer: string;
+}
+export interface FeedParams {
+  posted_within_days?: number; city?: string; work_mode?: string; education?: string;
+  sort?: "fit" | "date" | "salary"; include_blocked?: boolean;
+}
+export interface ApplicationEvent { from_status: string | null; to_status: string; at: string }
+export interface Application {
+  id: number; posting_id: number; status: AppStatus; notes: string; deadline: string | null;
+  created_at: string; updated_at: string; posting: Posting; events: ApplicationEvent[];
+}
+export interface JobDetail { posting: PostingDetail; match: MatchResult | null; application: Application | null }
+export interface AnalyzeOut { posting: PostingDetail; match: MatchResult }
+export interface SkillGapItem { skill: string; job_count: number; required_count: number; nice_count: number; posting_ids: number[] }
+export interface SkillGaps { items: SkillGapItem[]; posting_ids: number[] }
+
+export interface Source { kind: "posting" | "fact"; id: number; title: string; quote: string }
+export interface ToolCall { tool: string; args: Record<string, unknown>; why: string }
+export interface ProposedAction {
+  type: "update_application"; args: { posting_id: number; status: AppStatus; notes?: string };
+  summary: string; run_id: number;
+}
+export interface AgentAnswer {
+  answer: string; tools_used: ToolCall[]; sources: Source[]; no_match: boolean;
+  confidence: "high" | "medium" | "low"; proposed_action: ProposedAction | null; run_id: number | null;
+}
+export interface AgentApproveOut { ok: boolean; message: string; application: Application }
+
+export interface IngestRun {
+  id: number; source: string; started_at: string; finished_at: string | null; status: string;
+  counts: Record<string, number>; error: string | null;
+}
+export interface IngestStartOut { run_id: number; run_ids: number[] }
+export interface LLMStatsRow {
+  purpose: string; prompt_name: string; prompt_version: string; provider: string; model: string;
+  calls: number; errors: number; cache_hits: number; p50_ms: number; p95_ms: number;
+  input_tokens: number; output_tokens: number;
+}
+export interface LLMStats { total_calls: number; error_rate: number; cache_hit_rate: number; p50_ms: number; p95_ms: number; rows: LLMStatsRow[] }
+export interface EvalRun {
+  id: number; run_id: string; suite: string; variant: string; dataset: string; dataset_hash: string;
+  git_sha: string | null; created_at: string; n: number; metrics: Record<string, number>; notes: string;
+}

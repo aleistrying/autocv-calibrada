@@ -1,0 +1,78 @@
+"""Application settings, read from environment variables and `.env` (see docs/CONTRACTS.md §2)."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    """All configuration keys. Defaults run the whole app offline with fake providers."""
+
+    model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
+
+    APP_ENV: str = "dev"
+    DATABASE_URL: str = "sqlite:///./var/calibrada.db"
+    JWT_SECRET: str = "change-me-to-a-long-random-string-32-chars-min"
+    JWT_EXPIRE_MINUTES: int = 60 * 12
+    DEMO_LOGIN: bool = True
+    GOOGLE_CLIENT_ID: str = ""
+    CORS_ORIGINS: str = "http://localhost:5173"
+    ADMIN_EMAILS: str = ""  # comma-separated; empty = every signed-in user may use /v1/admin (dev only)
+
+    LLM_PROVIDER: str = "fake"
+    LLM_MODEL: str = ""
+    LLM_BASE_URL: str = ""
+    LLM_API_KEY: str = ""
+    LLM_CLI_COMMAND: str = ""
+    LLM_TIMEOUT_S: int = 60
+    LLM_CACHE_DIR: str = "./var/llm_cache"
+    JUDGE_PROVIDER: str = ""
+    JUDGE_MODEL: str = ""
+    PROMPT_PINS: str = ""  # e.g. "cv_extract=1,agent_system=1"; empty = latest version
+
+    EMBED_PROVIDER: str = "fake"
+    EMBED_MODEL: str = "BAAI/bge-small-en-v1.5"
+
+    ACTIVE_SCORER: str = "auto"  # auto = "learned" if its artifact exists, else "weighted"
+    ML_ARTIFACT_DIR: str = "./ml/artifacts"
+    RAG_MIN_SCORE: float | None = None  # None = per-embedder default (see ai/rag.py)
+
+    SLACK_WEBHOOK_URL: str = ""
+    INGEST_CRON: str = "0 8 * * *"
+    SCHEDULER_ENABLED: bool = False
+    FILE_STORE_DIR: str = "./var/files"
+    MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024
+    MAX_UPLOAD_PAGES: int = 20
+    EVAL_HISTORY_PATH: str = "./evals/history/runs.jsonl"
+
+    def path(self, value: str) -> Path:
+        """Resolve a relative path setting against the repository root."""
+        p = Path(value)
+        return p if p.is_absolute() else (REPO_ROOT / p)
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
+    @property
+    def resolved_database_url(self) -> str:
+        """SQLite relative paths are resolved against the repo root so every command uses one file."""
+        url = self.DATABASE_URL
+        if url.startswith("sqlite:///./"):
+            db_path = REPO_ROOT / url.removeprefix("sqlite:///./")
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+            return f"sqlite:///{db_path}"
+        return url
+
+    @property
+    def is_postgres(self) -> bool:
+        return self.DATABASE_URL.startswith("postgresql")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Cached settings. Tests call `get_settings.cache_clear()` after changing env vars."""
+    return Settings()

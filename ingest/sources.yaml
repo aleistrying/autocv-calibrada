@@ -1,0 +1,24 @@
+# Ingest sources. The fixture source always works offline; public boards are optional.
+#
+# Verify a token before adding it (prints how many jobs and how many are in Canada):
+#   python -m ingest.pipeline --check greenhouse:<token>
+#   python -m ingest.pipeline --check lever:<company>
+#
+# Checked on 2026-12-02 from a home connection (they can change at any time):
+#   greenhouse: faire (72 jobs, ~11 in Canada), hootsuite (18 jobs, ~2 in Canada)
+#   lever: wealthsimple (responds, 0 open postings that day)
+#   404 (not on that platform): greenhouse wealthsimple/1password/cohere/clio, lever 1password/cohere/koho
+fixture:
+  enabled: true
+greenhouse:
+  enabled: false        # set true to fetch the boards below (needs network)
+  boards:
+    - token: faire
+      company: Faire
+    - token: hootsuite
+      company: Hootsuite
+lever:
+  enabled: false
+  companies:
+    - company: wealthsimple
+      display_name: Wealthsimple

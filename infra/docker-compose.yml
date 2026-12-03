@@ -1,0 +1,78 @@
+# Primary way to run AutoCV Calibrada:  python scripts/dev.py up   (= docker compose -f infra/docker-compose.yml --env-file .env up -d --build)
+# Open http://localhost (Caddy). Everything is configured through .env; images contain no secrets.
+# `python scripts/dev.py db` with a postgres DATABASE_URL starts only the db service (no-Docker-app workflow).
+name: calibrada
+
+x-postgres: &pg
+  POSTGRES_USER: ${POSTGRES_USER:-calibrada}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-calibrada}
+  POSTGRES_DB: ${POSTGRES_DB:-calibrada}
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment: *pg
+    ports:
+      - "127.0.0.1:5432:5432"   # local tools only; never exposed publicly
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-calibrada}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.api
+      args:
+        EMBED_PROVIDER: ${EMBED_PROVIDER:-fake}
+    env_file: ../.env
+    environment:
+      # The container always talks to the compose db, whatever DATABASE_URL says for local runs.
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-calibrada}:${POSTGRES_PASSWORD:-calibrada}@db:5432/${POSTGRES_DB:-calibrada}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - api_var:/app/var
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.web
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - web
+    restart: unless-stopped
+
+  ollama:   # optional: docker compose --profile ollama up -d ; then LLM_PROVIDER=ollama, LLM_BASE_URL=http://ollama:11434/v1
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    volumes:
+      - ollama_models:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  pg_data:
+  api_var:
+  caddy_data:
+  caddy_config:
+  ollama_models:

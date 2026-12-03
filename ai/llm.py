@@ -1,0 +1,306 @@
+"""LLM providers behind one interface, plus caching, JSON validation and metadata-only logging.
+
+Use `complete_json(...)` from feature code. It:
+  1. builds the request from a versioned prompt file,
+  2. returns a cached answer when the same input was seen before,
+  3. strips Qwen3 `<think>...</think>` blocks and code fences, parses JSON, validates it with Pydantic,
+  4. retries once with the validation error, then raises `LLMError`,
+  5. logs metadata (never prompt text) to the `llm_calls` table.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import re
+import shlex
+import subprocess
+import time
+from functools import lru_cache
+from pathlib import Path
+from typing import TypeVar
+
+import httpx
+from pydantic import BaseModel, ValidationError
+from sqlalchemy.orm import Session
+
+from ai.contracts import LLMError, LLMRequest, LLMResponse
+from ai.prompts import load as load_prompt
+from backend.app.config import get_settings
+
+log = logging.getLogger("calibrada.llm")
+T = TypeVar("T", bound=BaseModel)
+
+_THINK = re.compile(r"<think>.*?</think>", re.S | re.I)
+_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.M)
+
+
+# ---------------------------------------------------------------- text helpers
+def strip_think(text: str) -> str:
+    """Remove Qwen3-style reasoning blocks, including an unterminated leading one."""
+    text = _THINK.sub("", text)
+    if "</think>" in text:  # opening tag was cut off by the provider
+        text = text.split("</think>", 1)[1]
+    return text.replace("<think>", "").strip()
+
+
+def extract_json(text: str) -> dict:
+    """Parse the first JSON object in a model reply (tolerates prose and ``` fences around it)."""
+    cleaned = _FENCE.sub("", strip_think(text)).strip()
+    try:
+        value = json.loads(cleaned)
+        if isinstance(value, dict):
+            return value
+    except json.JSONDecodeError:
+        pass
+    start, end = cleaned.find("{"), cleaned.rfind("}")
+    if start == -1 or end <= start:
+        raise ValueError("no JSON object in reply")
+    value = json.loads(cleaned[start:end + 1])
+    if not isinstance(value, dict):
+        raise ValueError("reply JSON is not an object")
+    return value
+
+
+def _approx_tokens(text: str) -> int:
+    return max(1, len(text) // 4)
+
+
+# ---------------------------------------------------------------- providers
+class FakeProvider:
+    """Deterministic provider for tests/CI. Routes by prompt name to rule-based answers (ai/fake_llm.py).
+
+    `script` makes it return canned replies in order (used to test retries and think-tag stripping).
+    """
+
+    name = "fake"
+
+    def __init__(self, script: list[str] | None = None, model: str = "fake-rules-v1"):
+        self.script = list(script) if script is not None else None
+        self.model = model
+
+    def complete(self, req: LLMRequest) -> LLMResponse:
+        from ai import fake_llm
+
+        start = time.perf_counter()
+        text = self.script.pop(0) if self.script is not None else fake_llm.respond(req)
+        return LLMResponse(text=text, parsed=None, provider=self.name, model=self.model,
+                           input_tokens=_approx_tokens(req.system + req.user),
+                           output_tokens=_approx_tokens(text),
+                           latency_ms=int((time.perf_counter() - start) * 1000), cache_hit=False)
+
+
+class OpenAICompatProvider:
+    """Any OpenAI-compatible /chat/completions endpoint (OpenAI, Groq, Gemini, OpenRouter, Ollama...)."""
+
+    name = "openai_compat"
+
+    def __init__(self, base_url: str, api_key: str, model: str, timeout_s: int):
+        if not base_url or not model:
+            raise LLMError(f"{self.name}: set LLM_BASE_URL and LLM_MODEL in .env")
+        self.base_url = base_url.rstrip("/")
+        self.api_key = api_key
+        self.model = model
+        self.timeout_s = timeout_s
+
+    def _messages(self, req: LLMRequest) -> list[dict]:
+        return [{"role": "system", "content": req.system}, {"role": "user", "content": req.user}]
+
+    def complete(self, req: LLMRequest) -> LLMResponse:
+        body: dict = {"model": self.model, "messages": self._messages(req), "temperature": req.temperature}
+        if req.json_schema is not None:
+            body["response_format"] = {"type": "json_object"}
+        headers = {"Authorization": f"Bearer {self.api_key or 'none'}"}
+        start = time.perf_counter()
+        try:
+            r = httpx.post(f"{self.base_url}/chat/completions", json=body, headers=headers,
+                           timeout=self.timeout_s)
+            r.raise_for_status()
+            data = r.json()
+        except httpx.HTTPStatusError as e:
+            raise LLMError(f"{self.name}: HTTP {e.response.status_code} {e.response.text[:200]}") from e
+        except (httpx.HTTPError, ValueError) as e:
+            raise LLMError(f"{self.name}: {type(e).__name__}: {e}") from e
+        text = data["choices"][0]["message"].get("content") or ""
+        usage = data.get("usage") or {}
+        return LLMResponse(text=text, parsed=None, provider=self.name, model=self.model,
+                           input_tokens=usage.get("prompt_tokens"), output_tokens=usage.get("completion_tokens"),
+                           latency_ms=int((time.perf_counter() - start) * 1000), cache_hit=False)
+
+
+class OllamaProvider(OpenAICompatProvider):
+    """Ollama through its OpenAI-compatible endpoint (default http://localhost:11434/v1)."""
+
+    name = "ollama"
+
+    def __init__(self, base_url: str, model: str, timeout_s: int):
+        super().__init__(base_url or "http://localhost:11434/v1", "ollama", model, timeout_s)
+
+    def _messages(self, req: LLMRequest) -> list[dict]:
+        msgs = super()._messages(req)
+        if self.model.lower().startswith("qwen3"):
+            msgs[0]["content"] += "\n/no_think"  # Qwen3 soft switch; we still strip <think> just in case
+        return msgs
+
+
+class CLIProvider:
+    """Runs LLM_CLI_COMMAND with the whole prompt on stdin and reads the answer from stdout."""
+
+    name = "cli"
+
+    def __init__(self, command: str, timeout_s: int, model: str = ""):
+        if not command:
+            raise LLMError("cli: set LLM_CLI_COMMAND in .env (for example: claude -p)")
+        self.command = command
+        self.timeout_s = timeout_s
+        self.model = model or command.split()[0]
+
+    def complete(self, req: LLMRequest) -> LLMResponse:
+        prompt = f"{req.system}\n\n{req.user}"
+        if req.json_schema is not None:
+            prompt += "\n\nReply with one JSON object only, no prose, no code fences."
+        start = time.perf_counter()
+        try:
+            proc = subprocess.run(shlex.split(self.command, posix=os.name != "nt"), input=prompt,
+                                  capture_output=True, text=True, timeout=self.timeout_s, encoding="utf-8")
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise LLMError(f"cli: {type(e).__name__}: {e}") from e
+        if proc.returncode != 0:
+            raise LLMError(f"cli: exit {proc.returncode}: {proc.stderr[:200]}")
+        return LLMResponse(text=proc.stdout, parsed=None, provider=self.name, model=self.model,
+                           input_tokens=_approx_tokens(prompt), output_tokens=_approx_tokens(proc.stdout),
+                           latency_ms=int((time.perf_counter() - start) * 1000), cache_hit=False)
+
+
+def make_provider(kind: str, model: str = ""):
+    s = get_settings()
+    model = model or s.LLM_MODEL
+    if kind == "fake":
+        return FakeProvider()
+    if kind == "ollama":
+        return OllamaProvider(s.LLM_BASE_URL, model or "qwen3:4b", s.LLM_TIMEOUT_S)
+    if kind == "openai_compat":
+        return OpenAICompatProvider(s.LLM_BASE_URL, s.LLM_API_KEY, model, s.LLM_TIMEOUT_S)
+    if kind == "cli":
+        return CLIProvider(s.LLM_CLI_COMMAND, s.LLM_TIMEOUT_S, model)
+    raise LLMError(f"Unknown LLM_PROVIDER={kind!r} (fake | ollama | openai_compat | cli)")
+
+
+@lru_cache
+def get_provider(role: str = "main"):
+    """Configured provider. role="judge" uses JUDGE_PROVIDER/JUDGE_MODEL when set."""
+    s = get_settings()
+    if role == "judge" and s.JUDGE_PROVIDER:
+        return make_provider(s.JUDGE_PROVIDER, s.JUDGE_MODEL)
+    return make_provider(s.LLM_PROVIDER)
+
+
+# ---------------------------------------------------------------- cache + logging
+_memory_cache: dict[str, str] = {}
+
+
+def _cache_key(provider, req: LLMRequest) -> str:
+    raw = json.dumps([provider.name, provider.model, req.prompt_name, req.prompt_version, req.system,
+                      req.user, req.json_schema], sort_keys=True)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _cache_get(key: str, provider) -> str | None:
+    if provider.name == "fake":  # deterministic already; caching would hide scripted test replies
+        return None
+    if key in _memory_cache:
+        return _memory_cache[key]
+    path = get_settings().path(get_settings().LLM_CACHE_DIR) / f"{key}.json"
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))["text"]
+    return None
+
+
+def _cache_put(key: str, provider, text: str) -> None:
+    if provider.name == "fake":
+        return
+    _memory_cache[key] = text
+    folder: Path = get_settings().path(get_settings().LLM_CACHE_DIR)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{key}.json").write_text(json.dumps({"text": text}), encoding="utf-8")
+
+
+def clear_cache() -> None:
+    _memory_cache.clear()
+
+
+def log_call(session: Session | None, purpose: str, req: LLMRequest, provider, resp: LLMResponse | None,
+             ok: bool, error: str | None, cache_hit: bool, latency_ms: int) -> None:
+    """Metadata only. Uses the caller's session when given (avoids SQLite lock contention)."""
+    from backend.app.db import SessionLocal
+    from backend.app.models import LLMCall
+
+    row = LLMCall(purpose=purpose, prompt_name=req.prompt_name, prompt_version=req.prompt_version,
+                  provider=provider.name, model=provider.model,
+                  input_tokens=resp.input_tokens if resp else None,
+                  output_tokens=resp.output_tokens if resp else None,
+                  latency_ms=latency_ms, ok=ok, error=(error or "")[:300] or None, cache_hit=cache_hit)
+    try:
+        if session is not None:
+            session.add(row)
+            session.flush()
+        else:
+            with SessionLocal() as own:
+                own.add(row)
+                own.commit()
+    except Exception as e:  # logging must never break the feature
+        log.warning("could not log llm call: %s", e)
+
+
+# ---------------------------------------------------------------- main entry points
+def build_request(prompt_name: str, values: dict, schema: type[BaseModel] | None,
+                  version: str | None = None) -> LLMRequest:
+    prompt = load_prompt(prompt_name, version)
+    return LLMRequest(prompt_name=prompt.name, prompt_version=prompt.version, system=prompt.render_system(**values),
+                      user=prompt.render(**values),
+                      json_schema=schema.model_json_schema() if schema is not None else None)
+
+
+def complete_json(prompt_name: str, values: dict, schema: type[T], purpose: str,
+                  session: Session | None = None, provider=None, version: str | None = None) -> T:
+    """Run a prompt and return a validated `schema` instance. One retry on invalid JSON, then LLMError."""
+    provider = provider or get_provider()
+    req = build_request(prompt_name, values, schema, version)
+    key = _cache_key(provider, req)
+    cached = _cache_get(key, provider)
+    if cached is not None:
+        try:
+            result = schema.model_validate(extract_json(cached))
+            log_call(session, purpose, req, provider, None, True, None, True, 0)
+            return result
+        except (ValueError, ValidationError):
+            pass
+
+    attempt_req = req
+    last_error = ""
+    for _attempt in range(2):
+        start = time.perf_counter()
+        resp = None
+        try:
+            resp = provider.complete(attempt_req)
+            parsed = extract_json(resp.text)
+            result = schema.model_validate(parsed)
+        except LLMError as e:
+            log_call(session, purpose, req, provider, None, False, str(e), False,
+                     int((time.perf_counter() - start) * 1000))
+            raise
+        except (ValueError, ValidationError) as e:
+            last_error = str(e).splitlines()[0][:200]
+            log_call(session, purpose, req, provider, resp, False, f"invalid_json: {last_error}", False,
+                     resp.latency_ms if resp else 0)
+            attempt_req = req.model_copy(update={"user": req.user + (
+                f"\n\nYour previous reply was not valid JSON for the required schema ({last_error}). "
+                "Reply again with exactly one JSON object and nothing else.")})
+            continue
+        log_call(session, purpose, req, provider, resp, True, None, False, resp.latency_ms)
+        _cache_put(key, provider, resp.text)
+        return result
+    raise LLMError(f"{provider.name}/{provider.model} returned invalid JSON for {req.prompt_name} "
+                   f"after 1 retry: {last_error}")

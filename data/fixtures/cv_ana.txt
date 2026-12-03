@@ -1,0 +1,31 @@
+Ana Demo
+Data Analyst | Ottawa, ON
+ana.demo@example.com | (613) 555-0142 | 123 Example Street, Ottawa, ON K1A 0B1
+
+SUMMARY
+Data analyst with 4 years of experience turning messy operational data into clear dashboards
+for public sector and healthcare teams.
+
+EXPERIENCE
+Data Analyst, Example Public Health Agency (fictional), Ottawa - 2022 to present
+- Wrote SQL queries against a 40-table data warehouse every day for 4 years.
+- Built 25 Power BI dashboards used by regional managers.
+- Automated weekly Excel reports with Python and pandas, saving 6 hours a week.
+- Presented findings to non-technical managers.
+
+Junior Analyst, Example Retail Co. (fictional), Ottawa - 2021 to 2022
+- Built Tableau reports for store performance.
+
+EDUCATION
+Bachelor of Science in Statistics, Example University (fictional), 2021
+
+SKILLS
+SQL, Python, Power BI, Excel, Tableau (basic), statistics, data visualization, R (basic)
+
+LANGUAGES
+English (fluent), French (basic)
+
+CERTIFICATIONS
+Microsoft Certified: Power BI Data Analyst Associate (expired June 2025)
+
+Permanent resident of Canada.

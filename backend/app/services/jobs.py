@@ -1,0 +1,207 @@
+"""Feed assembly, job detail, scoring cache (matches table) and private "Check a job" analyses."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import UTC, date, datetime, timedelta
+
+from sqlalchemy import delete, func, or_, select
+from sqlalchemy.orm import Session
+
+from backend.app.errors import AppError
+from backend.app.models import Application, Fact, FactEmbedding, IngestRun, Match, Posting, Preferences, User
+from backend.app.schemas import FeedItem, FeedOut, PostingOut
+from ingest.contracts import Requirements
+from ml.contracts import FactView, MatchResult, PostingView, ProfileView
+from ml.score import active_scorer_name, load_learned, score_many
+
+SORTS = {"fit", "date", "salary"}
+
+
+# ------------------------------------------------------------------ views
+def get_preferences(session: Session, user: User) -> Preferences:
+    prefs = session.get(Preferences, user.id)
+    if prefs is None:
+        prefs = Preferences(user_id=user.id, target_titles=[], locations=[], work_modes=[], hard_constraints=[])
+        session.add(prefs)
+        session.flush()
+    return prefs
+
+
+def profile_view(session: Session, user: User, today: date | None = None) -> ProfileView:
+    """Confirmed, unexpired facts (with embeddings) + preferences."""
+    today = today or date.today()
+    prefs = get_preferences(session, user)
+    rows = session.execute(
+        select(Fact, FactEmbedding.embedding).outerjoin(FactEmbedding, FactEmbedding.fact_id == Fact.id)
+        .where(Fact.user_id == user.id, Fact.confirmed.is_(True),
+               or_(Fact.valid_until.is_(None), Fact.valid_until >= today))
+        .order_by(Fact.id)).all()
+    facts = [FactView(id=f.id, kind=f.kind, value=f.value, level=f.level, years=f.years,
+                      evidence_quote=f.evidence_quote, valid_until=f.valid_until, embedding=emb)
+             for f, emb in rows]
+    return ProfileView(user_id=user.id, facts=facts, target_titles=prefs.target_titles or [],
+                       locations=prefs.locations or [], work_modes=prefs.work_modes or [],
+                       min_salary_cad=prefs.min_salary_cad, education_level=prefs.education_level,
+                       hard_constraints=prefs.hard_constraints or [], posted_within_days=prefs.posted_within_days)
+
+
+def posting_view(p: Posting) -> PostingView:
+    return PostingView(id=p.id, title=p.title, company=p.company, description=p.description, city=p.city,
+                       province=p.province, country=p.country, location_text=p.location_text, work_mode=p.work_mode,
+                       salary_min=p.salary_min, salary_max=p.salary_max, salary_unit=p.salary_unit,
+                       salary_currency=p.salary_currency, published_at=p.published_at, deadline=p.deadline,
+                       status=p.status, requirements=Requirements(**(p.requirements or {})))
+
+
+def profile_hash(profile: ProfileView) -> str:
+    """Changes whenever facts, preferences or the active scorer change (then matches are recomputed)."""
+    data = profile.model_dump(mode="json", exclude={"facts": {"__all__": {"embedding"}}})
+    learned = load_learned()
+    data["_scorer"] = [active_scorer_name(), learned["version"] if learned else None]
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
+def visible_postings(session: Session, user: User, active_only: bool = True):
+    """Public postings + this user's private ones. Tenant filter lives here, in the query."""
+    stmt = select(Posting).where(or_(Posting.scope == "public",
+                                     (Posting.scope == "private") & (Posting.owner_user_id == user.id)))
+    if active_only:
+        stmt = stmt.where(Posting.status == "active")
+    return stmt
+
+
+def get_visible_posting(session: Session, user: User, posting_id: int) -> Posting:
+    posting = session.scalar(visible_postings(session, user, active_only=False).where(Posting.id == posting_id))
+    if posting is None:
+        raise AppError(404, "not_found", "Job not found.")
+    return posting
+
+
+# ------------------------------------------------------------------ scoring cache
+def rescore_user(session: Session, user: User, force: bool = False) -> int:
+    """Recompute matches for every visible active posting when the profile or catalog changed."""
+    profile = profile_view(session, user)
+    phash = profile_hash(profile)
+    postings = session.scalars(visible_postings(session, user)).all()
+    existing = {m.posting_id: m for m in session.scalars(select(Match).where(Match.user_id == user.id))}
+    stale = force or any(m.profile_hash != phash for m in existing.values()) or \
+        any(p.id not in existing for p in postings)
+    if not stale:
+        return 0
+    results = score_many(profile, [posting_view(p) for p in postings])
+    now = datetime.now(UTC)
+    for r in results:
+        m = existing.get(r.posting_id)
+        if m is None:
+            session.add(Match(user_id=user.id, posting_id=r.posting_id, result=r.model_dump(mode="json"),
+                              scorer_version=r.scorer_version, profile_hash=phash, computed_at=now))
+        else:
+            m.result, m.scorer_version, m.profile_hash, m.computed_at = (r.model_dump(mode="json"),
+                                                                         r.scorer_version, phash, now)
+    visible_ids = {p.id for p in postings}
+    gone_ids = [pid for pid in existing if pid not in visible_ids]
+    if gone_ids:
+        session.execute(delete(Match).where(Match.user_id == user.id, Match.posting_id.in_(gone_ids)))
+    session.flush()
+    return len(results)
+
+
+def rescore_all(session: Session) -> None:
+    for user in session.scalars(select(User)).all():
+        rescore_user(session, user)
+
+
+def match_for(session: Session, user: User, posting: Posting) -> MatchResult:
+    """Cached match, or a fresh one (for gone postings or postings scored before the last change)."""
+    m = session.scalar(select(Match).where(Match.user_id == user.id, Match.posting_id == posting.id))
+    if m is not None and m.profile_hash == profile_hash(profile_view(session, user)):
+        return MatchResult(**m.result)
+    context = [posting_view(p) for p in session.scalars(visible_postings(session, user)).all()]
+    return score_one(session, user, posting, context)
+
+
+def score_one(session: Session, user: User, posting: Posting, context: list[PostingView]) -> MatchResult:
+    others = [c for c in context if c.id != posting.id]
+    return score_many(profile_view(session, user), others + [posting_view(posting)])[-1]
+
+
+# ------------------------------------------------------------------ feed
+def get_feed(session: Session, user: User, posted_within_days: int | None = None, city: str | None = None,
+             work_mode: str | None = None, education: str | None = None, sort: str = "fit",
+             include_blocked: bool = False, limit: int | None = None) -> FeedOut:
+    """Capped feed of strong/possible jobs. Never padded with weak jobs; FAIL hidden unless include_blocked."""
+    if sort not in SORTS:
+        raise AppError(422, "validation_error", f"sort must be one of {sorted(SORTS)}")
+    rescore_user(session, user)
+    session.commit()
+    prefs = get_preferences(session, user)
+    cap = limit or prefs.feed_cap
+    window = posted_within_days or prefs.posted_within_days
+    since = datetime.now(UTC) - timedelta(days=window)
+    stmt = (select(Posting, Match).join(Match, (Match.posting_id == Posting.id) & (Match.user_id == user.id))
+            .where(Posting.scope == "public", Posting.status == "active"))  # private analyses stay out of the feed
+    if city:
+        stmt = stmt.where(or_(func.lower(Posting.city) == city.lower(), Posting.work_mode == "remote"))
+    if work_mode:
+        stmt = stmt.where(Posting.work_mode == work_mode)
+    rows = [(p, MatchResult(**m.result)) for p, m in session.execute(stmt).all()
+            if p.published_at is None or _aware(p.published_at) >= since]
+    if education:
+        rows = [(p, r) for p, r in rows if (p.requirements or {}).get("education_min") in (None, "none", education)]
+    checked = len(rows)
+    blocked = [x for x in rows if x[1].eligibility == "FAIL"]
+    candidates = rows if include_blocked else [x for x in rows if x[1].eligibility != "FAIL"]
+    good = [x for x in candidates if x[1].fit_label in ("strong", "possible")]
+    weak = len([x for x in candidates if x[1].fit_label == "weak"])
+    key = {"fit": lambda x: (x[1].fit_label != "strong", -x[1].fit),
+           "date": lambda x: -(_aware(x[0].published_at).timestamp() if x[0].published_at else 0),
+           "salary": lambda x: -(x[0].salary_max or 0) * (2000 if x[0].salary_unit == "hour" else 1)}[sort]
+    good.sort(key=key)
+    apps = dict(session.execute(select(Application.posting_id, Application.status)
+                                .where(Application.user_id == user.id)).all())
+    items = [FeedItem(posting=PostingOut.model_validate(p), match=r, application_status=apps.get(p.id))
+             for p, r in good[:cap]]
+    last = session.scalar(select(func.max(IngestRun.finished_at)).where(IngestRun.status == "ok"))
+    return FeedOut(items=items, checked_count=checked, last_checked_at=last,
+                   hidden_blocked=0 if include_blocked else len(blocked), hidden_weak=weak,
+                   active_scorer=active_scorer_name())
+
+
+# ------------------------------------------------------------------ private analysis ("Check a job")
+def analyze_private(session: Session, user: User, text: str, title: str | None,
+                    company: str | None) -> tuple[Posting, MatchResult]:
+    """Store a pasted job as scope=private (owner only), extract, index for the owner's RAG, score."""
+    from ai.extract import extract_requirements
+    from ai.rag import index_posting
+    from ingest.normalize import content_hash, parse_location, parse_salary, parse_work_mode
+
+    first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "Pasted job")[:120]
+    title = title or first_line
+    company = company or "Unknown company"
+    chash = content_hash(title, company, text)
+    city, province, country = parse_location(text[:500])
+    smin, smax, currency, unit = parse_salary(text)
+    reqs = extract_requirements(text, session=session)
+    posting = Posting(scope="private", owner_user_id=user.id, source="private",
+                      source_id=f"u{user.id}:{chash[:16]}:{int(datetime.now(UTC).timestamp())}", title=title,
+                      company=company, location_text=None, city=city, province=province, country=country or "CA",
+                      work_mode=parse_work_mode(text[:3000]), salary_min=smin, salary_max=smax,
+                      salary_currency=currency, salary_unit=unit, description=text,
+                      requirements=reqs.model_dump(), published_at=datetime.now(UTC), content_hash=chash,
+                      status="active")
+    session.add(posting)
+    session.flush()
+    index_posting(session, posting)
+    context = [posting_view(p) for p in session.scalars(visible_postings(session, user)).all()]
+    result = score_one(session, user, posting, context)
+    profile = profile_view(session, user)
+    session.add(Match(user_id=user.id, posting_id=posting.id, result=result.model_dump(mode="json"),
+                      scorer_version=result.scorer_version, profile_hash=profile_hash(profile)))
+    session.commit()
+    return posting, result
+
+
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
