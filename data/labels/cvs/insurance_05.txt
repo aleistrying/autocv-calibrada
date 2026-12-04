@@ -1,0 +1,23 @@
+insurance_05
+Business Intelligence Analyst
+Synthetic CV for evaluation purposes only.
+
+PROFESSIONAL EXPERIENCE
+4 years of experience as a Business Intelligence Analyst.
+
+EDUCATION
+Completed education at bachelor level.
+
+TECHNICAL SKILLS
+Advanced proficiency in sql.
+Advanced proficiency in excel.
+Intermediate proficiency in python.
+Advanced proficiency in power bi.
+Intermediate proficiency in statistics.
+
+LANGUAGES
+Advanced proficiency in english.
+
+INDUSTRY EXPERIENCE
+Professional experience in retail.
+Professional experience in finance.

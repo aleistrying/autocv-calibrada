@@ -1,0 +1,22 @@
+data_04
+Business Intelligence Analyst
+Synthetic CV for evaluation purposes only.
+
+PROFESSIONAL EXPERIENCE
+2 years of experience as a Business Intelligence Analyst.
+
+EDUCATION
+Completed education at bachelor level.
+
+TECHNICAL SKILLS
+Advanced proficiency in power bi.
+Advanced proficiency in excel.
+Intermediate proficiency in etl.
+Intermediate proficiency in data visualization.
+
+LANGUAGES
+Advanced proficiency in english.
+Basic proficiency in french.
+
+INDUSTRY EXPERIENCE
+Professional experience in retail.

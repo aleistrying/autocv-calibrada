@@ -1,0 +1,24 @@
+software_03
+DevOps Engineer
+Synthetic CV for evaluation purposes only.
+
+PROFESSIONAL EXPERIENCE
+6 years of experience as a DevOps Engineer.
+
+EDUCATION
+Completed education at bachelor level.
+
+TECHNICAL SKILLS
+Advanced proficiency in aws.
+Advanced proficiency in kubernetes.
+Advanced proficiency in docker.
+Advanced proficiency in ci/cd.
+Advanced proficiency in linux.
+Intermediate proficiency in python.
+
+LANGUAGES
+Advanced proficiency in english.
+
+INDUSTRY EXPERIENCE
+Professional experience in software.
+Professional experience in cloud computing.

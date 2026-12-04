@@ -1,0 +1,23 @@
+data_05
+Financial Analyst
+Synthetic CV for evaluation purposes only.
+
+PROFESSIONAL EXPERIENCE
+4 years of experience as a Financial Analyst.
+
+EDUCATION
+Completed education at bachelor level.
+
+TECHNICAL SKILLS
+Advanced proficiency in excel.
+Intermediate proficiency in sql.
+Advanced proficiency in financial modeling.
+Basic proficiency in power bi.
+Basic proficiency in python.
+
+LANGUAGES
+Advanced proficiency in english.
+
+INDUSTRY EXPERIENCE
+Professional experience in finance.
+Professional experience in accounting.

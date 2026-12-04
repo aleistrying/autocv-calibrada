@@ -1,0 +1,21 @@
+cybersecurity_02
+Junior Security Analyst
+Synthetic CV for evaluation purposes only.
+
+PROFESSIONAL EXPERIENCE
+1 years of experience as a Junior Security Analyst.
+
+EDUCATION
+Completed education at diploma level.
+
+TECHNICAL SKILLS
+Basic proficiency in siem.
+Basic proficiency in splunk.
+Intermediate proficiency in network security.
+Intermediate proficiency in linux.
+
+LANGUAGES
+Advanced proficiency in english.
+
+INDUSTRY EXPERIENCE
+Professional experience in information technology.

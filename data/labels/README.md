@@ -11,11 +11,11 @@ Columns: `user` (ana/ben), `posting_source_id` (fx-001...), `profession`, `label
 Label the fit of the person to the job **as described**, ignoring whether the posting is still
 open (status is a lifecycle gate, not fit).
 
-| Label | When |
-|---|---|
-| strong | Same profession, at least two thirds of the must-have skills, and no required licence or language is missing. Location and work mode fit the person's hard constraints. |
+| Label    | When                                                                                                                                                                                                        |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| strong   | Same profession, at least two thirds of the must-have skills, and no required licence or language is missing. Location and work mode fit the person's hard constraints.                                     |
 | possible | Adjacent profession, or one third to two thirds of the must-have skills, and nothing required is clearly missing. Also: a good skill fit with an open question (clearance, licence the CV doesn't mention). |
-| not | Different profession, under one third of the must-have skills, a required licence/language/degree is missing, or the job is outside the person's hard location constraint. |
+| not      | Different profession, under one third of the must-have skills, a required licence/language/degree is missing, or the job is outside the person's hard location constraint.                                  |
 
 ## How to collect real labels (blind)
 
@@ -24,3 +24,75 @@ open (status is a lifecycle gate, not fit).
    resolved, and Cohen's kappa between the two is reported.
 3. Keep a held-out split that `ml/train.py` never sees (the sample labels are used for both
    training and the matching suite, so `learned` metrics on them are optimistic).
+
+
+
+## Human Annotation Rubric — Phase 1
+
+### Objective
+
+Evaluate how well a candidate's documented qualifications and preferences align with a job posting. The label represents professional fit, not the probability of being hired.
+
+### Dataset
+
+- 50 synthetic candidate profiles.
+- 10 professional categories.
+- 37 non-duplicate job postings.
+- 400 unique candidate-posting pairs.
+- Eight postings per candidate.
+
+### Labels
+
+| Label        | Definition                                                                                                                                                                              |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `strong`   | Relevant professional background or clearly transferable experience, evidence for at least two-thirds of the required skills, and no unresolved or contradicted mandatory requirements. |
+| `possible` | Partial skill alignment, adjacent professional experience, transferable skills, or relevant qualifications with important requirements that need confirmation.                          |
+| `not`      | Insufficient relevant skills, no meaningful professional alignment, or a clearly unmet mandatory requirement.                                                                           |
+
+### Annotation rules
+
+1. Evaluate only the information provided in the candidate profile and job posting.
+2. Distinguish mandatory requirements from preferred qualifications.
+3. Do not treat missing information as confirmed failure.
+4. Consider transferable skills and relevant experience when evaluating career changers.
+5. Treat basic skill proficiency as partial evidence rather than advanced proficiency.
+6. Consider equivalent experience when explicitly accepted by the employer.
+7. A preferred language is not a mandatory requirement.
+8. Respect explicitly stated hard location and work-mode constraints.
+9. Ignore posting lifecycle status and expiration dates when evaluating professional fit.
+10. Do not use model scores, automated recommendations, LLMs, or other annotators' answers to assign labels.
+
+### Decision examples
+
+| Scenario                                                                                  | Suggested label   |
+| ----------------------------------------------------------------------------------------- | ----------------- |
+| Relevant experience, sufficient required skills and confirmed mandatory qualifications    | `strong`        |
+| Relevant skills but mandatory professional licence not documented                         | `possible`      |
+| Candidate explicitly lacks a mandatory professional licence                               | `not`           |
+| Career changer with sufficient transferable skills and confirmed mandatory qualifications | `strong`        |
+| Candidate has some relevant skills but requires additional training                       | `possible`      |
+| Candidate has no meaningful relevant or transferable qualifications                       | `not`           |
+| Candidate meets mandatory requirements but lacks a preferred language                     | Evaluate normally |
+| Candidate cannot satisfy a mandatory location constraint                                  | `not`           |
+
+### Annotation procedure
+
+Review the candidate's CV, preferences, job description and requirements.
+
+Assign exactly one label: `strong`, `possible`, or `not`.
+
+Provide a short justification based on the available evidence.
+
+Annotate independently without access to model scores, sampling categories or other annotators' labels.
+
+### Inter-annotator agreement
+
+Selected pairs will be independently evaluated by two annotators. Cohen's kappa will be calculated before adjudication.
+
+Disagreements will be reviewed using the same rubric, and the final adjudicated label will be stored separately from the original annotations.
+
+### Limitations
+
+The profiles and postings are synthetic. The dataset evaluates matching behavior under controlled scenarios and does not represent the full Canadian labour market.
+
+The labels represent evidence-based professional fit, not employer decisions or actual hiring outcomes.

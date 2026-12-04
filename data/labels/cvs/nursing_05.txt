@@ -1,0 +1,23 @@
+nursing_05
+Healthcare Data Analyst
+Synthetic CV for evaluation purposes only.
+
+PROFESSIONAL EXPERIENCE
+4 years of experience as a Healthcare Data Analyst.
+
+EDUCATION
+Completed education at bachelor level.
+
+TECHNICAL SKILLS
+Advanced proficiency in electronic health records.
+Advanced proficiency in data visualization.
+Advanced proficiency in sql.
+Intermediate proficiency in python.
+Advanced proficiency in power bi.
+
+LANGUAGES
+Advanced proficiency in english.
+
+INDUSTRY EXPERIENCE
+Professional experience in healthcare.
+Professional experience in data.

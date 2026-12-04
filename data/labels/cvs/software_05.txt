@@ -1,0 +1,25 @@
+software_05
+Data Engineer
+Synthetic CV for evaluation purposes only.
+
+PROFESSIONAL EXPERIENCE
+4 years of experience as a Data Engineer.
+
+EDUCATION
+Completed education at bachelor level.
+
+TECHNICAL SKILLS
+Advanced proficiency in python.
+Advanced proficiency in sql.
+Advanced proficiency in etl.
+Intermediate proficiency in aws.
+Intermediate proficiency in docker.
+Intermediate proficiency in git.
+Basic proficiency in rest apis.
+
+LANGUAGES
+Advanced proficiency in english.
+
+INDUSTRY EXPERIENCE
+Professional experience in data.
+Professional experience in finance.

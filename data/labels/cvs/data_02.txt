@@ -1,0 +1,21 @@
+data_02
+Junior Data Analyst
+Synthetic CV for evaluation purposes only.
+
+PROFESSIONAL EXPERIENCE
+1 years of experience as a Junior Data Analyst.
+
+EDUCATION
+Completed education at diploma level.
+
+TECHNICAL SKILLS
+Intermediate proficiency in sql.
+Intermediate proficiency in excel.
+Basic proficiency in tableau.
+Basic proficiency in python.
+
+LANGUAGES
+Advanced proficiency in english.
+
+INDUSTRY EXPERIENCE
+Professional experience in retail.

@@ -1,0 +1,22 @@
+software_02
+Junior Software Developer
+Synthetic CV for evaluation purposes only.
+
+PROFESSIONAL EXPERIENCE
+1 years of experience as a Junior Software Developer.
+
+EDUCATION
+Completed education at diploma level.
+
+TECHNICAL SKILLS
+Intermediate proficiency in python.
+Intermediate proficiency in git.
+Basic proficiency in django.
+Intermediate proficiency in html.
+Intermediate proficiency in css.
+
+LANGUAGES
+Advanced proficiency in english.
+
+INDUSTRY EXPERIENCE
+Professional experience in software.
