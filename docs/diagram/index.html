@@ -304,7 +304,7 @@ const VIEWS = {
       { id: 'approve', x: 2110, y: 650, k: 'human', i: 'usercheck', t: 'You approve', s: 'Approve / Cancel card', o: 'David',
         d: 'Human in the loop for every write the agent proposes.', f: ['frontend/src/components/AssistantSheet.tsx'] },
 
-      { id: 'exps', x: 1360, y: 850, k: 'step', i: 'flask', t: 'Experiments', s: 'X01–X19 · baseline vs candidates', o: 'Alejandro',
+      { id: 'exps', x: 1360, y: 850, k: 'step', i: 'flask', t: 'Experiments', s: 'X01–X20 · baseline vs candidates', o: 'Alejandro',
         d: 'Every idea (scorers, embeddings, prompts, models, loop guards, guardrails, CoT, self-consistency…) runs against a fixed baseline on the same data. A candidate wins only if guard metrics do not get worse.',
         f: ['evals/experiments.yaml', 'evals/experiments.py', 'docs/EXPERIMENTS.md'] },
       { id: 'suites', x: 1610, y: 850, k: 'step', i: 'list', t: 'Eval suites', s: 'matching · retrieval · extraction · agent · rag_quality', o: 'Alejandro',
