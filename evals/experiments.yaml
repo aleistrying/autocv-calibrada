@@ -35,15 +35,15 @@
 - id: X03
   title: 'Learned ranker vs the hand-weighted baseline, and logistic vs XGBoost'
   owner: Lili
-  status: ready
-  flag: 'LEARNED_MODEL (logistic | xgboost) for the XGBoost candidate'
+  status: planned
+  flag: 'Phase 2: per-user labels from thumbs up/down; LEARNED_MODEL (logistic | xgboost)'
   suites: [matching]
   mode: within_run
   baseline: weighted
   candidates: [learned]
   primary_metric: pr_auc
   metrics: [precision_at_10, ndcg_at_10, pr_auc]
-  notes: 'Only meaningful on held-out human labels; on the sample labels it is optimistic.'
+  notes: 'Phase 2. Phase 1 ranks with the weighted formula. Fix the split in ml/train.py (group by posting) first.'
 
 - id: X04
   title: 'Embedding model for retrieval (hash baseline vs bge-small)'
@@ -246,3 +246,17 @@
 #   Tree of Thought: built for search/puzzle tasks; ours are extraction, classification and tool routing, and it
 #   multiplies LLM calls 5-20x on models that already take seconds to minutes per call. Self-consistency (X17)
 #   is the cheap version of "sample several and choose".
+
+- id: X20
+  title: 'Who decides the fit? Our weighted formula vs an LLM deciding everything'
+  owner: Lili
+  status: planned
+  flag: 'MATCH_DECIDER (weighted | llm): llm sends confirmed facts + extracted requirements to judge_match for every pair'
+  suites: [matching]
+  mode: env
+  baseline: {name: weighted, env: {MATCH_DECIDER: weighted}}
+  candidates:
+    - {name: llm-only, env: {MATCH_DECIDER: llm}}
+  primary_metric: strong_f1
+  metrics: [strong_precision, strong_recall, strong_f1, ndcg_at_10]
+  notes: 'Scored on the same blind human labels. Also report run time and number of LLM calls. X18 covers formula + LLM on borderline only.'

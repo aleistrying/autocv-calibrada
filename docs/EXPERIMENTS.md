@@ -26,7 +26,7 @@ Every run also lands in `evals/history/runs.jsonl`, the `eval_runs` table (the L
 |---|---|---|---|---|
 | X01 | Scorers (matching) | Lili | dense_cosine → skill_coverage, jaccard, tfidf, bm25, maxsim, hybrid_rrf, weighted, learned | nDCG@10 |
 | X02 | Stop words for lexical scorers | Lili | keep → remove | PR-AUC |
-| X03 | Learned ranker (ML, optional) | Lili | weighted → learned (logistic; XGBoost as a second variant) | PR-AUC |
+| X03 | Learned ranker (**Phase 2**, per user from 👍/👎) | Lili | weighted → learned (logistic; XGBoost as a second variant) | PR-AUC |
 | X04 | Embedding model (context) | Brayan | hash → bge-small | recall@5 |
 | X05 | bge query prefix (context) | Brayan | none → instruction prefix | recall@5 |
 | X06 | RAG no-match floor (guardrail) | Brayan | 0.6 → 0.5 / 0.7 | no-match accuracy |
@@ -43,6 +43,7 @@ Every run also lands in `evals/history/runs.jsonl`, the `eval_runs` table (the L
 | X17 | Self-consistency for the judge | Brayan | 1 sample → 3 / 5 | kappa vs humans |
 | X18 | LLM adjudication of borderline matches | Lili | off → borderline only | strong-match F1 |
 | X19 | LLM cache (tracing / cost) | Alejandro | no cache → cache | p95 latency, at equal quality |
+| X20 | Who decides the fit | Lili + Brayan | weighted formula → LLM decides everything | strong-match F1 (+ calls, time) |
 
 Not run: **Tree of Thought**. It costs many model calls per answer, and none of our tasks (extraction, short
 grounded answers, a 4-step agent) has the search-over-plans shape where it helps. Self-consistency (X17)

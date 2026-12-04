@@ -28,9 +28,10 @@ test questions with the two worst failures and their fixes.
 5. **Agent eval** (PR 5). Grow the questions to **18**: 4 per main tool, 2 no-match, 2 injection. Report answer accuracy,
    tool accuracy and p95 latency for each prompt version (`agent_system.v1 → v3`). Write up the two worst
    failures and the fix in `prompts/CHANGELOG.md` and the README.
-6. **LLM-as-judge** (PR 6). Use `judge_answer` for semantic answer grading and RAG faithfulness, and `judge_match` for the
-   borderline band only. Use a rubric with few-shot anchors and temperature 0, preferably a different or stronger model than
-   the generator. Measure kappa against the human labels (judge_agreement suite). Deterministic checks run first;
+6. **LLM-as-judge** (PR 6). Use `judge_answer` for semantic answer grading and RAG faithfulness, and `judge_match` as the **LLM fit judge** on the
+   top and borderline jobs only (it adds a readable reason; it never decides alone in Phase 1). Use a rubric with few-shot anchors and temperature 0, preferably a different or stronger model than
+   the generator. Measure kappa against the human labels (judge_agreement suite): if the judge agrees with us about as
+   often as we agree with each other, say so with that number. Help Lili run X20 (LLM-only vs our formula). Deterministic checks run first;
    the judge never overrides a FAIL gate.
 
 ## Tests you own (aim for 8+)

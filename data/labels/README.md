@@ -19,6 +19,10 @@ open (status is a lifecycle gate, not fit).
 
 ## How to collect real labels (blind)
 
+Phase 1: 200 pairs, 40 per teammate, 40 of them labelled twice. They are for **evaluation only**
+(the answer key for the matching suite and for checking the LLM fit judge). The Phase 1 ranker is the
+weighted formula, so nothing is trained on them; the learned ranker is Phase 2, per user, from 👍/👎.
+
 1. Export pairs without any scores: `user, posting_source_id, title, requirements`.
 2. Two people label each pair independently with this rubric; disagreements are discussed and
    resolved, and Cohen's kappa between the two is reported.

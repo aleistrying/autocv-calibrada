@@ -36,7 +36,8 @@ class Settings(BaseSettings):
     EMBED_PROVIDER: str = "fake"
     EMBED_MODEL: str = "BAAI/bge-small-en-v1.5"
 
-    ACTIVE_SCORER: str = "auto"  # auto = "learned" if its artifact exists, else "weighted"
+    # Phase 1 ranks with the deterministic weighted formula. "auto" = "learned" if its artifact exists (Phase 2).
+    ACTIVE_SCORER: str = "weighted"
     ML_ARTIFACT_DIR: str = "./ml/artifacts"
     RAG_MIN_SCORE: float | None = None  # None = per-embedder default (see ai/rag.py)
 
