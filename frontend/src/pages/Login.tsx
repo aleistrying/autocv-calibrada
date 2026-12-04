@@ -4,11 +4,13 @@
  * GOOGLE_CLIENT_ID. Demo buttons appear when DEMO_LOGIN=true.
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { api } from "../api/client";
 import { useAuth } from "../auth";
+import { useToast } from "../components/toast";
 import { Button, Card, ErrorBox, Loading } from "../components/ui";
+import type { TokenOut } from "../api/types";
 
 // Minimal typing for the Google Identity Services global we use.
 interface GoogleId {
@@ -42,8 +44,14 @@ function loadGsi(): Promise<void> {
 export function Login() {
   const { user, login } = useAuth();
   const config = useQuery({ queryKey: ["auth-config"], queryFn: api.authConfig });
-  const demo = useMutation({ mutationFn: api.loginDemo, onSuccess: login });
-  const google = useMutation({ mutationFn: api.loginGoogle, onSuccess: login });
+  const toast = useToast();
+  const signedIn = (t: TokenOut) => {
+    login(t);
+    toast(`Welcome ${t.user.display_name}`);
+  };
+  const demo = useMutation({ mutationFn: api.loginDemo, onSuccess: signedIn });
+  const google = useMutation({ mutationFn: api.loginGoogle, onSuccess: signedIn });
+  const [gsiError, setGsiError] = useState<unknown>(null);
   const googleBtn = useRef<HTMLDivElement>(null);
   const clientId = config.data?.google_client_id ?? "";
   const googleMutate = google.mutate;
@@ -57,7 +65,7 @@ export function Login() {
         window.google.accounts.id.initialize({ client_id: clientId, callback: (r) => googleMutate(r.credential) });
         window.google.accounts.id.renderButton(googleBtn.current, { theme: "outline", size: "large", width: 280 });
       })
-      .catch(() => undefined);
+      .catch((e: unknown) => setGsiError(e));
     return () => {
       cancelled = true;
     };
@@ -71,8 +79,9 @@ export function Login() {
       <p className="text-ink-muted">Honest job matching for Canada: fewer, better matches, each with its reasons.</p>
       <Card className="flex flex-col gap-3">
         {config.isPending && <Loading />}
-        <ErrorBox error={config.error} />
+        <ErrorBox error={config.error} onRetry={() => void config.refetch()} />
         {clientId && <div ref={googleBtn} aria-label="Sign in with Google" />}
+        <ErrorBox error={gsiError} />
         {config.data?.demo_login && (
           <>
             <Button variant="primary" onClick={() => demo.mutate("ana")} disabled={demo.isPending}>
@@ -86,6 +95,7 @@ export function Login() {
         {config.data && !clientId && !config.data.demo_login && (
           <p className="text-sm">No sign-in method is configured. Set GOOGLE_CLIENT_ID or DEMO_LOGIN=true.</p>
         )}
+        {(demo.isPending || google.isPending) && <Loading label="Signing in…" />}
         <ErrorBox error={demo.error ?? google.error} />
       </Card>
       <p className="text-xs text-ink-muted">Demo users are synthetic. Never upload someone else's CV.</p>

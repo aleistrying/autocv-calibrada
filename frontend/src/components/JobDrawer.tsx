@@ -10,6 +10,7 @@ import { api } from "../api/client";
 import type { AppStatus } from "../api/types";
 import { formatDate, formatSalary, placeLine } from "../format";
 import { MatchDetails } from "./MatchDetails";
+import { useToast } from "./toast";
 import { Button, ErrorBox, Loading } from "./ui";
 
 const DrawerContext = createContext<{ open: (id: number) => void } | null>(null);
@@ -49,6 +50,7 @@ function JobDetailBody({ id }: { id: number }) {
   const qc = useQueryClient();
   const job = useQuery({ queryKey: ["job", id], queryFn: () => api.job(id) });
   const [thanks, setThanks] = useState<string | null>(null);
+  const toast = useToast();
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["job", id] });
@@ -60,7 +62,10 @@ function JobDetailBody({ id }: { id: number }) {
       const existing = job.data?.application;
       return existing ? api.patchApplication(existing.id, { status }) : api.createApplication(id, status);
     },
-    onSuccess: refresh,
+    onSuccess: (_, status) => {
+      refresh();
+      toast(status === "saved" ? "Saved to Applications" : "Marked as applied");
+    },
   });
   const feedback = useMutation({
     mutationFn: (value: 1 | -1) => api.feedback("match", id, value),
