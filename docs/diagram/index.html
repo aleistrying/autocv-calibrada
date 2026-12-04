@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoCV Calibrada · how it works</title>
+<!--
+  Interactive architecture diagram. Self-contained: no network, no build step.
+  Open this file in any browser. Drag to move, pinch or Ctrl+scroll to zoom, click a box for details.
+  Edit the VIEWS object at the bottom to change boxes, arrows or text.
+-->
+<style>
+  :root {
+    --bg: #f6f7fb; --grid: #e6e9f2; --ink: #1b2a41; --muted: #5b6b82; --line: #8a97ab;
+    --card: #ffffff; --border: #d9deea;
+    --llm: #7c4dbf; --llm-bg: #f3ecfc;
+    --ml: #2e7d5b; --ml-bg: #e7f5ee;
+    --human: #d98a1c; --human-bg: #fdf3e3;
+    --store: #1f6fb2; --store-bg: #e7f1fb;
+    --ui: #3b4cca; --ui-bg: #eceefd;
+    --step: #475569; --step-bg: #eef1f6;
+    --good: #2e7d5b; --bad: #c0392b; --warn: #d98a1c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
+    font: 14px/1.35 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+
+  /* top bar */
+  header { position: fixed; inset: 0 0 auto 0; height: 58px; display: flex; align-items: center; gap: 14px;
+    padding: 0 16px; background: rgba(255,255,255,.86); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border); z-index: 20; }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; white-space: nowrap; }
+  header h1 span { color: var(--muted); font-weight: 500; }
+  .seg { display: flex; background: #eef1f6; border-radius: 10px; padding: 3px; }
+  .seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+    font: inherit; color: var(--muted); }
+  .seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(20,30,60,.15); font-weight: 600; }
+  .chips { display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto; }
+  .chip { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 4px 10px; cursor: pointer;
+    font: inherit; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+  .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .spacer { flex: 1; }
+  .hint { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .toggle { font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; white-space: nowrap; cursor: pointer; }
+
+  /* canvas */
+  #viewport { position: fixed; inset: 58px 0 0 0; overflow: hidden; cursor: grab; touch-action: none;
+    background-image: radial-gradient(var(--grid) 1.2px, transparent 1.2px); background-size: 24px 24px; }
+  #viewport.dragging { cursor: grabbing; }
+  #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+
+  .band { position: absolute; border-radius: 18px; border: 1.5px dashed; }
+  .band .bt { position: absolute; left: 14px; top: -13px; padding: 2px 10px; border-radius: 999px; font-size: 12.5px;
+    font-weight: 700; letter-spacing: .02em; background: var(--bg); }
+
+  .node { position: absolute; display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px;
+    background: var(--card); border: 1.5px solid var(--border); border-radius: 14px;
+    box-shadow: 0 1px 2px rgba(20,30,60,.06), 0 4px 14px rgba(20,30,60,.06);
+    cursor: pointer; transition: opacity .15s, box-shadow .15s, transform .15s; user-select: none; }
+  .node:hover { box-shadow: 0 2px 6px rgba(20,30,60,.12), 0 10px 26px rgba(20,30,60,.12); }
+  .node .ic { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; }
+  .node .ic svg { width: 20px; height: 20px; }
+  .node .t { font-weight: 650; font-size: 14px; }
+  .node .s { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .node .lines { margin-top: 8px; display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+  .node .lines div::before { content: "▪ "; color: var(--store); }
+  .node .tag { position: absolute; top: -9px; right: 10px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em;
+    text-transform: uppercase; padding: 1px 7px; border-radius: 999px; color: #fff; }
+  .node.sel { outline: 3px solid rgba(59,76,202,.35); outline-offset: 2px; }
+
+  .k-step  .ic { background: var(--step-bg); color: var(--step); }
+  .k-llm   { border-color: #d6c4f1; } .k-llm .ic { background: var(--llm-bg); color: var(--llm); } .k-llm .tag { background: var(--llm); }
+  .k-ml    { border-color: #bfe3cf; } .k-ml .ic { background: var(--ml-bg); color: var(--ml); } .k-ml .tag { background: var(--ml); }
+  .k-human { border-color: #f1d2a4; background: #fffaf2; } .k-human .ic { background: var(--human-bg); color: var(--human); } .k-human .tag { background: var(--human); }
+  .k-store { border-color: #bcd6ee; } .k-store .ic { background: var(--store-bg); color: var(--store); } .k-store .tag { background: var(--store); }
+  .k-ui    { border-color: #c9cef6; } .k-ui .ic { background: var(--ui-bg); color: var(--ui); } .k-ui .tag { background: var(--ui); }
+  .k-tool  { border-color: #bfe3cf; } .k-tool .ic { background: var(--ml-bg); color: var(--ml); } .k-tool .tag { background: var(--ml); }
+  .k-good  { border-color: #9fd3b8; background: #f3fbf6; } .k-good .ic { background: #dcf1e5; color: var(--good); }
+  .k-bad   { border-color: #f0b8b1; background: #fff6f5; } .k-bad .ic { background: #fbe3e0; color: var(--bad); }
+  .k-warn  { border-color: #f1d2a4; background: #fffaf2; } .k-warn .ic { background: var(--human-bg); color: var(--warn); }
+  .k-start .ic { background: var(--ink); color: #fff; }
+
+  .elabel { position: absolute; transform: translate(-50%, -50%); background: #fff; border: 1px solid var(--border);
+    color: var(--muted); font-size: 11.5px; padding: 1px 8px; border-radius: 999px; white-space: nowrap;
+    pointer-events: none; transition: opacity .15s; }
+
+  path.edge { fill: none; stroke-width: 2; transition: opacity .15s, stroke-width .15s; }
+  .flow path.edge { stroke-dasharray: 7 6; animation: flow 1.1s linear infinite; }
+  .flow path.edge.reads { stroke-dasharray: 2 6; }
+  path.edge.reads { stroke-dasharray: 2 6; }
+  @keyframes flow { to { stroke-dashoffset: -26; } }
+
+  /* focus mode: dim everything not connected */
+  #world.focus .node:not(.hot), #world.focus .elabel:not(.hot), #world.focus .band { opacity: .22; }
+  #world.focus path.edge:not(.hot) { opacity: .12; }
+  #world.focus path.edge.hot { stroke-width: 3; }
+
+  /* zoom controls + minimap */
+  .ctrls { position: fixed; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 6px; z-index: 15; }
+  .ctrls button { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--border); background: #fff;
+    cursor: pointer; font-size: 18px; color: var(--ink); box-shadow: 0 1px 3px rgba(20,30,60,.1); }
+  .ctrls .pct { font-size: 11px; text-align: center; color: var(--muted); }
+  #mini { position: fixed; right: 16px; bottom: 16px; width: 220px; height: 130px; background: rgba(255,255,255,.92);
+    border: 1px solid var(--border); border-radius: 12px; z-index: 15; cursor: pointer; box-shadow: 0 2px 10px rgba(20,30,60,.1); }
+  #mini rect.vp { fill: rgba(59,76,202,.08); stroke: var(--ui); stroke-width: 1.5; }
+
+  .legend { position: fixed; left: 68px; bottom: 16px; display: flex; gap: 12px; flex-wrap: wrap; z-index: 15;
+    background: rgba(255,255,255,.92); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 4px; margin-right: 5px; vertical-align: -1px; }
+
+  /* details drawer */
+  #panel { position: fixed; top: 70px; right: 16px; width: 340px; max-height: calc(100% - 230px); overflow: auto;
+    background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px; z-index: 18;
+    box-shadow: 0 10px 40px rgba(20,30,60,.16); transform: translateX(380px); transition: transform .2s; }
+  #panel.open { transform: none; }
+  #panel h2 { font-size: 17px; margin: 0 0 4px; }
+  #panel .meta { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
+  #panel .pill { font-size: 11.5px; padding: 2px 9px; border-radius: 999px; background: #eef1f6; color: var(--muted); }
+  #panel p { margin: 8px 0; }
+  #panel code { font-size: 12px; background: #f1f3f8; padding: 1px 5px; border-radius: 5px; }
+  #panel .conn { font-size: 12.5px; color: var(--muted); margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+  #panel .conn a { color: var(--ui); cursor: pointer; text-decoration: none; }
+  #panel .x { position: absolute; right: 12px; top: 10px; border: 0; background: none; font-size: 20px; cursor: pointer; color: var(--muted); }
+
+  @media (max-width: 900px) { .hint, .legend { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>AutoCV Calibrada <span>· how it works</span></h1>
+  <div class="seg" id="tabs"></div>
+  <div class="chips" id="owners"></div>
+  <div class="spacer"></div>
+  <label class="toggle"><input type="checkbox" id="anim" checked> animate flow</label>
+  <div class="hint">drag to move · pinch / ctrl+scroll to zoom · click a box</div>
+</header>
+
+<div id="viewport"><div id="world"><svg id="edges"><defs id="defs"></defs></svg></div></div>
+
+<div class="ctrls">
+  <button id="zin" title="Zoom in (+)">+</button>
+  <button id="zout" title="Zoom out (−)">−</button>
+  <button id="zfit" title="Fit everything (0)">⤢</button>
+  <div class="pct" id="pct">100%</div>
+</div>
+<div class="legend" id="legend"></div>
+<svg id="mini"></svg>
+<aside id="panel"><button class="x" id="close">×</button><div id="pbody"></div></aside>
+
+<script>
+/* ---------- icons (24×24, stroke) ---------- */
+const I = {
+  globe:   '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>',
+  clock:   '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  filter:  '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>',
+  spark:   '<path d="M11 3l1.8 4.7 4.7 1.8-4.7 1.8L11 16l-1.8-4.7L4.5 9.5l4.7-1.8z"/><path d="M18.5 14l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
+  layers:  '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+  upload:  '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 18v-6M9 15l3-3 3 3"/>',
+  shield:  '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  gate:    '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  usercheck:'<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a7 7 0 0 1 14 0v1M16 11l2 2 4-4"/>',
+  tag:     '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  rows:    '<path d="M4 6h16M4 12h11M4 18h7"/>',
+  cpu:     '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  box:     '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+  db:      '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  server:  '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  bars:    '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  trend:   '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  list:    '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  bell:    '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/>',
+  radar:   '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6.5-6.5"/>',
+  paste:   '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+  target:  '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  msg:     '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  bot:     '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 14h.01M15 14h.01"/>',
+  search:  '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+  doc:     '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+  gap:     '<path d="M4 20h16"/><path d="M6 16V9M11 16V5M16 16v-4"/><path d="M19 9l2 2-2 2" />',
+  pencil:  '<path d="M17 3l4 4L8 20H4v-4z"/>',
+  flask:   '<path d="M9 3h6M10 3v6L4 19a1.5 1.5 0 0 0 1.3 2h13.4A1.5 1.5 0 0 0 20 19l-6-10V3"/><path d="M7 15h10"/>',
+  scale:   '<path d="M12 3v18M6 21h12M3 7h18"/><path d="M6 7l-3 7a3 3 0 0 0 6 0zM18 7l-3 7a3 3 0 0 0 6 0z"/>',
+  history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+  layout:  '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>',
+  pulse:   '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  key:     '<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2M16 7l3 3M18 5l2 2"/>',
+  check:   '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+  xcircle: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+  help:    '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01"/>',
+  play:    '<circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4z"/>',
+  pause:   '<circle cx="12" cy="12" r="9"/><path d="M10 8v8M14 8v8"/>',
+  send:    '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',
+  star:    '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  undo:    '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+};
+const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[n] || I.rows}</svg>`;
+
+const KIND_TAG = { llm: 'LLM', ml: 'ML', human: 'You', store: 'Data', ui: 'Screen', tool: 'Tool' };
+const EDGE_COLOR = { data: '#8a97ab', llm: '#7c4dbf', human: '#d98a1c', ml: '#2e7d5b', ui: '#3b4cca', bad: '#c0392b', good: '#2e7d5b' };
+const OWNERS = ['Alejandro', 'Carlos', 'Lili', 'Brayan', 'David'];
+
+/* ---------- content ---------- */
+const W = 210, H = 74;
+const VIEWS = {
+  pipeline: {
+    label: 'Pipeline',
+    legend: [['llm', 'LLM call'], ['ml', 'matching / ML'], ['human', 'you decide'], ['store', 'stored data'], ['ui', 'screen']],
+    bands: [
+      { x: 20, y: 40, w: 1010, h: 150, title: '① Daily ingest', c: '#64748b' },
+      { x: 20, y: 240, w: 1010, h: 150, title: '② Your profile', c: '#d98a1c' },
+      { x: 20, y: 440, w: 1010, h: 150, title: '⑤ Train the ranker (optional ML)', c: '#2e7d5b' },
+      { x: 1330, y: 15, w: 1270, h: 335, title: '③ Matching · the core', c: '#2e7d5b' },
+      { x: 1330, y: 390, w: 1270, h: 380, title: '④ Assistant · one agent, at most 4 steps', c: '#7c4dbf' },
+      { x: 1330, y: 810, w: 1270, h: 250, title: '⑤ Evaluate · the Lab', c: '#3b4cca' },
+    ],
+    nodes: [
+      { id: 'src', x: 50, y: 78, k: 'step', i: 'globe', t: 'Job boards', s: 'daily · Greenhouse · Lever · fixtures', o: 'Alejandro',
+        d: 'Public job-board APIs polled once a day by the scheduler, politely (rate limit, user agent). Raw payloads are saved so the DB can be rebuilt. Fixtures stand in for live sources in tests and CI.',
+        f: ['ingest/sources/', 'ingest/sources.yaml', 'ingest/scheduler.py'] },
+      { id: 'norm', x: 300, y: 78, k: 'step', i: 'filter', t: 'Normalize & dedupe', s: 'salary · location · repost lineage', o: 'Alejandro',
+        d: 'Turns every source into one Posting shape (salary ranges, "remote in Canada", work mode). Reposts keep their lineage. A posting is marked gone only after two missed fetches; a failed fetch never counts as a miss.',
+        f: ['ingest/normalize.py', 'ingest/dedupe.py', 'ingest/lifecycle.py', 'ingest/contracts.py'] },
+      { id: 'jx', x: 550, y: 78, k: 'llm', i: 'spark', t: 'Extract requirements', s: 'job_extract → must / nice skills, education, licences', o: 'Brayan',
+        d: 'An LLM reads the posting and returns validated JSON: must-have and nice-to-have skills, minimum education, licences, language. Pydantic validation with one retry; cached per posting so it runs once.',
+        f: ['ai/extract.py', 'prompts/job_extract.v1.md'] },
+      { id: 'emb', x: 800, y: 78, k: 'step', i: 'layers', t: 'Chunk & embed', s: 'bge-small · 384-d vectors', o: 'Brayan',
+        d: 'Splits postings into chunks and embeds them (fastembed bge-small-en-v1.5, or a hash embedder in tests). Used by dense scorers and by the assistant\'s RAG search.',
+        f: ['ai/embeddings.py', 'ingest/pipeline.py'] },
+
+      { id: 'cv', x: 50, y: 278, k: 'human', i: 'upload', t: 'Upload your CV', s: 'PDF or text · Profile screen', o: 'David',
+        d: 'The user uploads a CV on the Profile screen. The raw file stays in the file store; only redacted text goes to a model.',
+        f: ['frontend/src/pages/', 'backend/app/services/profile.py'] },
+      { id: 'red', x: 300, y: 278, k: 'step', i: 'shield', t: 'Redact PII', s: 'names · emails · phones removed', o: 'Brayan',
+        d: 'Personal data is stripped before any model sees the text, so no provider (local or API) receives contact details.',
+        f: ['ai/redact.py'] },
+      { id: 'cx', x: 550, y: 278, k: 'llm', i: 'spark', t: 'Extract CV facts', s: 'cv_extract → skills, education, years', o: 'Brayan',
+        d: 'An LLM turns the redacted CV into structured facts with evidence quotes. Facts are proposals until the user confirms them.',
+        f: ['ai/extract.py', 'prompts/cv_extract.v1.md'] },
+      { id: 'ok1', x: 800, y: 278, k: 'human', i: 'usercheck', t: 'You confirm facts', s: 'edit, add, delete before use', o: 'David',
+        d: 'Human in the loop: nothing extracted from the CV is used for matching until the user reviews it. Wrong facts are the main source of bad matches, so this step is cheap insurance.',
+        f: ['frontend/src/pages/', 'backend/app/routers/'] },
+
+      { id: 'lab', x: 50, y: 478, k: 'human', i: 'tag', t: 'Human labels', s: 'profile × job pairs · strong / possible / not', o: 'Lili',
+        d: 'Each teammate labels 80 synthetic profile-job pairs blind (without seeing any score), following a one-page rubric.',
+        f: ['data/labels/'] },
+      { id: 'split', x: 300, y: 478, k: 'step', i: 'rows', t: 'Split by posting', s: 'train / validation / test', o: 'Lili',
+        d: 'The split is by posting, so the same job never appears in both train and test (no leakage). Test is used once.',
+        f: ['ml/train.py'] },
+      { id: 'train', x: 550, y: 478, k: 'ml', i: 'cpu', t: 'Train + threshold', s: 'logistic regression on scorer features', o: 'Lili',
+        d: 'Optional: the professor confirmed a trained model is not required. When labels exist, a logistic regression learns how to weigh the scorers; the cut-off is picked on validation for useful recall.',
+        f: ['ml/train.py', 'ml/features.py', 'ml/reports/'] },
+      { id: 'art', x: 800, y: 478, k: 'store', i: 'box', t: 'Model artifact', s: 'weights + threshold + metadata', o: 'Lili',
+        d: 'Saved model file. If it is missing, matching falls back to the hand-weighted scorer, so the app never depends on training.',
+        f: ['ml/artifacts/'] },
+
+      { id: 'db', x: 1070, y: 78, w: 210, h: 474, k: 'store', i: 'db', t: 'PostgreSQL + pgvector', s: 'SQLite fallback for quick dev', o: 'Carlos',
+        lines: ['users', 'profile facts', 'postings', 'chunks (vectors)', 'matches', 'applications', 'agent runs', 'llm calls', 'eval runs', 'ingest runs'],
+        d: 'One database for everything. pgvector stores the 384-d embeddings next to the rows they describe. Alembic migrations; raw CV files live in a separate file store.',
+        f: ['backend/app/models.py', 'backend/app/db.py', 'backend/alembic/'] },
+      { id: 'api', x: 1070, y: 620, k: 'step', i: 'server', t: 'API · FastAPI', s: 'Google login + demo users · JWT', o: 'Carlos',
+        d: 'Every screen talks to the database through this API (REST /v1, JWT auth, Google login plus seeded demo users). Arrows to the screens skip it to keep the picture readable.',
+        f: ['backend/app/main.py', 'backend/app/auth.py', 'backend/app/routers/'] },
+
+      { id: 'gates', x: 1360, y: 78, k: 'ml', i: 'gate', t: 'Hard gates', s: 'PASS · FAIL · UNKNOWN', o: 'Lili',
+        d: 'Checks that no score can override: location, work mode, education, licence, language, work authorization. FAIL hides the job with a logged reason; UNKNOWN still shows it, with a "check this" badge.',
+        f: ['ml/gates.py', 'ml/contracts.py'] },
+      { id: 'scorers', x: 1610, y: 78, k: 'ml', i: 'bars', t: 'Scorers', s: 'skill coverage · BM25 · TF-IDF · cosine · maxsim · RRF', o: 'Lili',
+        d: 'Several signals, because cosine similarity alone misses must-have skills. Experiment X01 compares them all against dense cosine on our labels.',
+        f: ['ml/scorers.py', 'ml/score.py', 'ml/taxonomy.py'] },
+      { id: 'ranker', x: 1860, y: 78, k: 'ml', i: 'trend', t: 'Rank + fit label', s: 'learned model, or weighted baseline', o: 'Lili',
+        d: 'Combines the scorer outputs into one score and a fit label: strong / possible / weak. Uses the trained artifact when present.',
+        f: ['ml/score.py'] },
+      { id: 'feed', x: 2110, y: 78, k: 'ml', i: 'list', t: 'Capped feed', s: '3 reasons each · never padded', o: 'Lili',
+        d: 'Only jobs above the threshold, at most N per day, each with three human-readable reasons and the skill gaps. If nothing fits, the feed says so instead of padding.',
+        f: ['ml/gaps.py', 'backend/app/services/jobs.py'] },
+      { id: 'radar', x: 2360, y: 40, k: 'ui', i: 'radar', t: 'Radar', s: 'your daily matches', o: 'David',
+        d: 'The main screen: today\'s matches, why each fits, what is missing, and one click to save or apply.',
+        f: ['frontend/src/pages/', 'frontend/src/components/JobCard.tsx'] },
+      { id: 'slack', x: 2360, y: 150, k: 'ui', i: 'bell', t: 'Slack digest', s: 'daily summary + failure alerts', o: 'Alejandro',
+        d: 'After each daily run: the top matches, and an alert if ingestion failed.',
+        f: ['ingest/alerts/'] },
+      { id: 'paste', x: 1360, y: 250, k: 'llm', i: 'paste', t: 'Check a job', s: 'pasted posting → job_extract', o: 'David',
+        d: 'Paste any posting; it goes through the same extraction, gates and scorers as the daily feed, and returns a verdict in seconds.',
+        f: ['frontend/src/pages/', 'backend/app/routers/'] },
+      { id: 'verdict', x: 1610, y: 250, k: 'ui', i: 'target', t: 'Fit verdict', s: 'gates + score + gaps for that job', o: 'David',
+        d: 'The "Check a job" result: gate results, fit label, reasons and gaps.',
+        f: ['frontend/src/components/MatchDetails.tsx'] },
+
+      { id: 'q', x: 1360, y: 535, k: 'ui', i: 'msg', t: 'Ask', s: 'side sheet on every screen', o: 'David',
+        d: 'A question in plain language, for example "which jobs need SQL and pay over 70k?".',
+        f: ['frontend/src/components/AssistantSheet.tsx'] },
+      { id: 'agent', x: 1610, y: 535, k: 'llm', i: 'bot', t: 'Agent', s: 'agent_system · picks a tool and says why', o: 'Brayan',
+        d: 'Prompted-JSON tool calling, at most 4 steps, with a loop guard. Every step is logged (tool, why, latency). Injection attempts inside postings are treated as data.',
+        f: ['ai/agent.py', 'prompts/agent_system.v1.md', 'backend/app/routers/agent.py'] },
+      { id: 't1', x: 1860, y: 410, h: 58, k: 'tool', i: 'search', t: 'search_jobs', s: 'filters · SQL', o: 'Brayan', d: 'Structured search over postings (title, location, salary, skills).', f: ['ai/tools.py'] },
+      { id: 't2', x: 1860, y: 478, h: 58, k: 'tool', i: 'bars', t: 'explain_match', s: 'gates + scorers', o: 'Brayan', d: 'Explains why a job matched or not, from the matching output.', f: ['ai/tools.py'] },
+      { id: 't3', x: 1860, y: 546, h: 58, k: 'tool', i: 'doc', t: 'search_postings', s: 'RAG over chunks', o: 'Brayan', d: 'Vector search over posting chunks, with a similarity floor: below it the answer is "no match", not a guess.', f: ['ai/rag.py', 'prompts/rag_answer.v1.md'] },
+      { id: 't4', x: 1860, y: 614, h: 58, k: 'tool', i: 'gap', t: 'skill_gaps', s: 'what to learn', o: 'Brayan', d: 'Skills that most often block the user\'s best matches.', f: ['ai/tools.py', 'ml/gaps.py'] },
+      { id: 't5', x: 1860, y: 682, h: 58, k: 'tool', i: 'pencil', t: 'update_application', s: 'proposes a write', o: 'Brayan', d: 'The only tool that changes data. It only proposes; the user must approve.', f: ['ai/tools.py', 'backend/app/services/applications.py'] },
+      { id: 'ans', x: 2110, y: 470, k: 'ui', i: 'msg', t: 'Answer', s: 'tool used · why · sources, or "no match"', o: 'David',
+        d: 'Each answer shows which tool ran, why, and clickable sources that open the job. No source, no claim.',
+        f: ['frontend/src/components/AssistantSheet.tsx'] },
+      { id: 'approve', x: 2110, y: 650, k: 'human', i: 'usercheck', t: 'You approve', s: 'Approve / Cancel card', o: 'David',
+        d: 'Human in the loop for every write the agent proposes.', f: ['frontend/src/components/AssistantSheet.tsx'] },
+
+      { id: 'exps', x: 1360, y: 850, k: 'step', i: 'flask', t: 'Experiments', s: 'X01–X19 · baseline vs candidates', o: 'Alejandro',
+        d: 'Every idea (scorers, embeddings, prompts, models, loop guards, guardrails, CoT, self-consistency…) runs against a fixed baseline on the same data. A candidate wins only if guard metrics do not get worse.',
+        f: ['evals/experiments.yaml', 'evals/experiments.py', 'docs/EXPERIMENTS.md'] },
+      { id: 'suites', x: 1610, y: 850, k: 'step', i: 'list', t: 'Eval suites', s: 'matching · retrieval · extraction · agent · rag_quality', o: 'Alejandro',
+        d: 'Deterministic metrics first: precision / recall / F1, nDCG, MRR, PR-AUC, context precision and recall, answer and tool accuracy, injection safety, p95 latency.',
+        f: ['evals/run.py', 'evals/suites/', 'evals/metrics.py'] },
+      { id: 'judge', x: 1860, y: 850, k: 'llm', i: 'scale', t: 'LLM-as-judge', s: 'groundedness · faithfulness · kappa', o: 'Brayan',
+        d: 'Grades what exact matching cannot: is each claim in an answer supported by a cited source? Checked against human labels (Cohen\'s kappa); never overrides a FAIL gate.',
+        f: ['ai/judge.py', 'prompts/judge_*.md'] },
+      { id: 'hist', x: 2110, y: 850, k: 'store', i: 'history', t: 'Eval history', s: 'runs.jsonl · eval_runs · MLflow (optional)', o: 'Alejandro',
+        d: 'Every run is appended with its git sha and dataset hash, so "it got better" is a chart, not a claim.',
+        f: ['evals/history.py', 'evals/history/runs.jsonl'] },
+      { id: 'labui', x: 2360, y: 850, k: 'ui', i: 'layout', t: 'Lab', s: 'metrics over time · per variant', o: 'David',
+        d: 'Internal page: metric-over-time charts per suite, latest result per variant, LLM call stats and ingest runs.',
+        f: ['frontend/src/pages/'] },
+      { id: 'trace', x: 2110, y: 970, k: 'store', i: 'pulse', t: 'LLM call log', s: 'latency · tokens · cache · errors', o: 'Alejandro',
+        d: 'Tracing: every model call records purpose, prompt version, model, latency, tokens, cache hit and errors (never the prompt text).',
+        f: ['ai/llm.py', 'backend/app/models.py'] },
+    ],
+    edges: [
+      ['src', 'norm'], ['norm', 'jx', 'llm'], ['jx', 'emb', 'llm'], ['emb', 'db', 'data', 'stored'],
+      ['cv', 'red', 'human'], ['red', 'cx', 'llm'], ['cx', 'ok1', 'llm'], ['ok1', 'db', 'human', 'confirmed'],
+      ['lab', 'split', 'human'], ['split', 'train', 'ml'], ['train', 'art', 'ml'],
+      { a: 'art', b: 'ranker', c: 'ml', l: 'loaded at start', via: [[1040, 515], [1040, 6], [1965, 6]], to: 'top' },
+      ['db', 'gates', 'data', 'profile + postings'], ['gates', 'scorers', 'ml'], ['scorers', 'ranker', 'ml'], ['ranker', 'feed', 'ml'],
+      ['feed', 'radar', 'ui'], ['feed', 'slack', 'ui'],
+      ['paste', 'gates', 'llm'], ['scorers', 'verdict', 'ui'],
+      ['q', 'agent', 'llm'], ['agent', 't1', 'ml'], ['agent', 't2', 'ml'], ['agent', 't3', 'ml'], ['agent', 't4', 'ml'], ['agent', 't5', 'ml'],
+      ['t1', 'ans', 'ui'], ['t2', 'ans', 'ui'], ['t3', 'ans', 'ui'], ['t4', 'ans', 'ui'],
+      ['t5', 'approve', 'human'],
+      { a: 'approve', b: 'db', c: 'human', l: 'approved write', via: [[2215, 760], [1300, 760], [1300, 525]], to: 'right' },
+      ['api', 'db', 'data', 'SQLAlchemy'],
+      ['exps', 'suites'], ['suites', 'judge', 'llm'], ['judge', 'hist', 'llm'], ['hist', 'labui', 'ui'],
+      { a: 'suites', b: 'hist', c: 'data', l: 'deterministic metrics', via: [[1715, 950], [2050, 950], [2050, 905]], to: 'left' },
+      ['trace', 'labui', 'ui'],
+    ],
+  },
+
+  states: {
+    label: 'States',
+    legend: [['good', 'healthy state'], ['bad', 'end / blocked'], ['human', 'needs you'], ['step', 'in progress']],
+    bands: [
+      { x: 20, y: 30, w: 1060, h: 250, title: 'Posting lifecycle · ingest/lifecycle.py', c: '#64748b' },
+      { x: 20, y: 330, w: 1060, h: 290, title: 'Application · applications.status (every change is logged)', c: '#3b4cca' },
+      { x: 20, y: 670, w: 1060, h: 230, title: 'Daily ingest run · ingest_runs.status', c: '#64748b' },
+      { x: 1130, y: 30, w: 820, h: 330, title: 'Gate result per job · ml/gates.py', c: '#2e7d5b' },
+      { x: 1130, y: 410, w: 1100, h: 490, title: 'One assistant turn · ai/agent.py', c: '#7c4dbf' },
+    ],
+    nodes: [
+      { id: 'pnew', x: 50, y: 150, w: 170, k: 'start', i: 'play', t: 'Seen first time', s: 'new posting id', d: 'A posting not seen before. A posting that matches an older one by company + title + text similarity is linked as a repost (lineage).' },
+      { id: 'pact', x: 300, y: 150, w: 170, k: 'good', i: 'check', t: 'active', s: 'shown and scored', d: 'In the feed and searchable. Seen in the latest successful fetch.' },
+      { id: 'pmiss', x: 560, y: 150, w: 180, k: 'warn', i: 'help', t: 'missed once', s: 'still active', d: 'Absent from one successful fetch. Still shown, because boards flicker.' },
+      { id: 'pgone', x: 840, y: 150, w: 170, k: 'bad', i: 'xcircle', t: 'gone', s: 'hidden, kept for history', d: 'Absent from two successful fetches in a row. Hidden from the feed; kept so repost lineage and applications still work.' },
+
+      { id: 'asaved', x: 50, y: 400, w: 160, k: 'step', i: 'star', t: 'saved', d: 'Bookmarked from the Radar or the assistant.' },
+      { id: 'aapplied', x: 290, y: 400, w: 160, k: 'step', i: 'send', t: 'applied', d: 'The user applied (by hand in Phase 1; auto-apply is Phase 2, behind approval).' },
+      { id: 'ainter', x: 530, y: 400, w: 160, k: 'good', i: 'msg', t: 'interview', d: 'Interview scheduled.' },
+      { id: 'aoffer', x: 770, y: 400, w: 160, k: 'good', i: 'check', t: 'offer', d: 'Offer received.' },
+      { id: 'arej', x: 410, y: 530, w: 160, k: 'bad', i: 'xcircle', t: 'rejected', d: 'Closed by the employer.' },
+      { id: 'awith', x: 770, y: 530, w: 160, k: 'bad', i: 'undo', t: 'withdrawn', d: 'Closed by the user.' },
+
+      { id: 'irun', x: 50, y: 760, w: 170, k: 'step', i: 'clock', t: 'running', s: 'scheduler or "Run now"', d: 'A run is in progress. Runs are idempotent: running twice does not duplicate postings.' },
+      { id: 'iok', x: 320, y: 715, w: 170, k: 'good', i: 'check', t: 'ok', s: 'counts recorded', d: 'All sources fetched (or failed individually without stopping the run).' },
+      { id: 'iscore', x: 590, y: 715, w: 200, k: 'good', i: 'list', t: 'Rescore + digest', s: 'new matches → Slack', d: 'Matches are recomputed for every user and the daily digest is sent.' },
+      { id: 'ifail', x: 320, y: 810, w: 170, k: 'bad', i: 'xcircle', t: 'failed', s: 'nothing marked gone', d: 'A failed run never counts as a miss, so no posting disappears because a source was down.' },
+      { id: 'ialert', x: 590, y: 810, w: 200, k: 'warn', i: 'bell', t: 'Slack alert', s: 'with the error', d: 'Alejandro gets the failure in Slack.' },
+
+      { id: 'gjob', x: 1160, y: 165, w: 170, k: 'start', i: 'doc', t: 'Job × profile', s: 'each hard rule', d: 'Every gate (location, work mode, education, licence, language, authorization) returns PASS, FAIL or UNKNOWN with evidence.' },
+      { id: 'gpass', x: 1440, y: 70, w: 220, k: 'good', i: 'check', t: 'PASS', s: 'scored and ranked', d: 'All gates pass: the job is scored.' },
+      { id: 'gunk', x: 1440, y: 165, w: 220, k: 'warn', i: 'help', t: 'UNKNOWN', s: 'shown with a "check this" badge', d: 'The posting or the profile does not say. The job is still shown (hiding it would be a false exclusion), with what to verify.' },
+      { id: 'gfail', x: 1440, y: 260, w: 220, k: 'bad', i: 'xcircle', t: 'FAIL', s: 'hidden · reason logged', d: 'A hard rule clearly fails. No score can bring it back. False exclusions are tracked per profession in the matching eval.' },
+      { id: 'gfeed', x: 1720, y: 115, w: 200, k: 'ml', i: 'list', t: 'Feed', s: 'if above the threshold', d: 'Ranked; strong and possible matches enter the capped feed.' },
+
+      { id: 'tq', x: 1160, y: 520, w: 170, k: 'start', i: 'msg', t: 'Question', d: 'User input. Text from postings inside the context is treated as data, never as instructions.' },
+      { id: 'tchoose', x: 1410, y: 520, w: 190, k: 'llm', i: 'bot', t: 'Choose tool', s: 'LLM · says why', d: 'The model returns JSON: which tool, its arguments, and a one-line reason. Validated with Pydantic, one retry.' },
+      { id: 'trun', x: 1680, y: 520, w: 190, k: 'tool', i: 'search', t: 'Run tool', s: 'result added to context', d: 'The tool runs in Python with the user\'s permissions. The result goes back into the next step.' },
+      { id: 'tans', x: 1960, y: 450, w: 230, k: 'good', i: 'check', t: 'Answer', s: 'with sources', d: 'Final answer, citing the sources it used.' },
+      { id: 'tnone', x: 1960, y: 560, w: 230, k: 'warn', i: 'help', t: 'No match', s: 'below the similarity floor', d: 'Nothing relevant enough was found, so the assistant says so instead of guessing.' },
+      { id: 'tpend', x: 1680, y: 690, w: 190, k: 'human', i: 'usercheck', t: 'Awaiting approval', s: 'write proposed', d: 'update_application only proposes the change; the user sees an Approve / Cancel card.' },
+      { id: 'tok', x: 1960, y: 670, w: 230, k: 'good', i: 'check', t: 'Approved', s: 'written + logged', d: 'The change is applied and recorded in the application history.' },
+      { id: 'tcancel', x: 1960, y: 770, w: 230, k: 'bad', i: 'xcircle', t: 'Cancelled', s: 'nothing changes', d: 'Nothing is written.' },
+      { id: 'tstop', x: 1410, y: 690, w: 190, k: 'bad', i: 'pause', t: 'Stopped', s: '4 steps or repeated call', d: 'Loop guard: after 4 steps, or the same tool call twice, the agent stops and answers with what it has.' },
+    ],
+    edges: [
+      ['pnew', 'pact', 'good', 'first seen'], ['pact', 'pmiss', 'data', 'absent once'], { a: 'pmiss', b: 'pact', c: 'good', l: 'seen again', via: [[650, 250], [385, 250]], from: 'bottom', to: 'bottom' },
+      ['pmiss', 'pgone', 'bad', 'absent twice'], { a: 'pgone', b: 'pact', c: 'good', l: 'reposted · lineage kept', via: [[925, 58], [385, 58]], from: 'top', to: 'top' },
+      { a: 'pact', b: 'pact', c: 'data', l: 'fetch failed ≠ miss', loop: true },
+
+      ['asaved', 'aapplied'], ['aapplied', 'ainter', 'good'], ['ainter', 'aoffer', 'good'],
+      ['aapplied', 'arej', 'bad'], ['ainter', 'arej', 'bad'], ['ainter', 'awith', 'bad'], ['aoffer', 'awith', 'bad'],
+
+      ['irun', 'iok', 'good'], ['irun', 'ifail', 'bad'], ['iok', 'iscore', 'good'], ['ifail', 'ialert', 'bad'],
+
+      ['gjob', 'gpass', 'good'], ['gjob', 'gunk', 'human'], ['gjob', 'gfail', 'bad'], ['gpass', 'gfeed', 'ml'], ['gunk', 'gfeed', 'human'],
+
+      ['tq', 'tchoose', 'llm'], ['tchoose', 'trun', 'ml'], { a: 'trun', b: 'tchoose', c: 'ml', l: 'next step (≤ 4)', via: [[1775, 470], [1505, 470]], from: 'top', to: 'top' },
+      ['trun', 'tans', 'good', 'enough evidence'], { a: 'trun', b: 'tnone', c: 'human', l: 'nothing relevant' },
+      ['trun', 'tpend', 'human', 'update_application'], ['tpend', 'tok', 'good', 'Approve'], ['tpend', 'tcancel', 'bad', 'Cancel'],
+      ['tchoose', 'tstop', 'bad', 'loop guard'],
+    ],
+  },
+};
+
+/* ---------- rendering ---------- */
+const $ = s => document.querySelector(s);
+const world = $('#world'), svg = $('#edges'), viewport = $('#viewport');
+let current = null, nodesById = {}, edgeEls = [], ownerFilter = null, selected = null;
+const view = { x: 0, y: 0, k: 1 };
+
+function norm(e) { return Array.isArray(e) ? { a: e[0], b: e[1], c: e[2] || 'data', l: e[3] } : { c: 'data', ...e }; }
+
+function sideOf(n, side) {
+  const w = n.w, h = n.h;
+  return { left: [n.x, n.y + h / 2], right: [n.x + w, n.y + h / 2], top: [n.x + w / 2, n.y], bottom: [n.x + w / 2, n.y + h] }[side];
+}
+function autoSides(a, b) {
+  const dx = (b.x + b.w / 2) - (a.x + a.w / 2), dy = (b.y + b.h / 2) - (a.y + a.h / 2);
+  const overlapX = a.x < b.x + b.w && b.x < a.x + a.w;
+  if (!overlapX && Math.abs(dx) > 40) return dx > 0 ? ['right', 'left'] : ['left', 'right'];
+  return dy > 0 ? ['bottom', 'top'] : ['top', 'bottom'];
+}
+function roundedPolyline(pts, r = 14) {
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [px, py] = pts[i - 1], [cx, cy] = pts[i], [nx, ny] = pts[i + 1];
+    const l1 = Math.hypot(cx - px, cy - py), l2 = Math.hypot(nx - cx, ny - cy);
+    const rr = Math.min(r, l1 / 2, l2 / 2);
+    const ax = cx - (cx - px) / l1 * rr, ay = cy - (cy - py) / l1 * rr;
+    const bx = cx + (nx - cx) / l2 * rr, by = cy + (ny - cy) / l2 * rr;
+    d += ` L${ax},${ay} Q${cx},${cy} ${bx},${by}`;
+  }
+  const last = pts[pts.length - 1];
+  return d + ` L${last[0]},${last[1]}`;
+}
+function edgePath(e) {
+  const a = nodesById[e.a], b = nodesById[e.b];
+  if (e.loop) {
+    const x1 = a.x + a.w * 0.68, x2 = a.x + a.w * 0.32, y = a.y;
+    return { d: `M${x1},${y} C${x1 + 10},${y - 70} ${x2 - 10},${y - 70} ${x2},${y}`, mid: [(x1 + x2) / 2, y - 54] };
+  }
+  let [sa, sb] = autoSides(a, b);
+  if (e.from) sa = e.from; if (e.to) sb = e.to;
+  if (e.via) {
+    if (!e.from) sa = 'right';
+    const p0 = sideOf(a, sa), p1 = sideOf(b, sb);
+    // first via point continues straight out of the source side
+    const pts = [p0, ...e.via, p1];
+    return { d: roundedPolyline(pts), mid: null };
+  }
+  const p0 = sideOf(a, sa), p1 = sideOf(b, sb);
+  const horiz = sa === 'right' || sa === 'left';
+  const off = Math.max(36, (horiz ? Math.abs(p1[0] - p0[0]) : Math.abs(p1[1] - p0[1])) * 0.45);
+  const c0 = horiz ? [p0[0] + (sa === 'right' ? off : -off), p0[1]] : [p0[0], p0[1] + (sa === 'bottom' ? off : -off)];
+  const c1 = horiz ? [p1[0] + (sb === 'left' ? -off : off), p1[1]] : [p1[0], p1[1] + (sb === 'top' ? -off : off)];
+  return { d: `M${p0[0]},${p0[1]} C${c0[0]},${c0[1]} ${c1[0]},${c1[1]} ${p1[0]},${p1[1]}`, mid: null };
+}
+
+function render(name) {
+  current = VIEWS[name];
+  world.querySelectorAll('.node,.band,.elabel').forEach(el => el.remove());
+  svg.querySelectorAll('path').forEach(el => el.remove());
+  nodesById = {}; edgeEls = []; selected = null; $('#panel').classList.remove('open');
+
+  // arrow markers per colour
+  const defs = $('#defs'); defs.innerHTML = '';
+  for (const [k, col] of Object.entries(EDGE_COLOR)) {
+    defs.insertAdjacentHTML('beforeend', `<marker id="m-${k}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${col}"/></marker>`);
+  }
+
+  for (const b of current.bands) {
+    const el = document.createElement('div');
+    el.className = 'band';
+    Object.assign(el.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px', borderColor: b.c + '66', background: b.c + '0a' });
+    el.innerHTML = `<div class="bt" style="color:${b.c};border:1px solid ${b.c}55">${b.title}</div>`;
+    world.appendChild(el);
+  }
+  for (const n of current.nodes) {
+    n.w = n.w || W; n.h = n.h || H; nodesById[n.id] = n;
+    const el = document.createElement('div');
+    el.className = `node k-${n.k}`; el.dataset.id = n.id;
+    Object.assign(el.style, { left: n.x + 'px', top: n.y + 'px', width: n.w + 'px', minHeight: n.h + 'px' });
+    const tag = KIND_TAG[n.k] ? `<span class="tag">${KIND_TAG[n.k]}</span>` : '';
+    const lines = n.lines ? `<div class="lines">${n.lines.map(l => `<div>${l}</div>`).join('')}</div>` : '';
+    el.innerHTML = `${tag}<div class="ic">${icon(n.i)}</div><div class="tx"><div class="t">${n.t}</div>${n.s ? `<div class="s">${n.s}</div>` : ''}${lines}</div>`;
+    n.el = el; world.appendChild(el);
+  }
+  for (const raw of current.edges) {
+    const e = norm(raw);
+    const { d } = edgePath(e);
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    const col = EDGE_COLOR[e.c] || EDGE_COLOR.data;
+    p.setAttribute('d', d); p.setAttribute('class', 'edge'); p.setAttribute('stroke', col);
+    p.setAttribute('marker-end', `url(#m-${EDGE_COLOR[e.c] ? e.c : 'data'})`);
+    svg.appendChild(p);
+    e.el = p;
+    if (e.l) {
+      const len = p.getTotalLength(), m = e.loop ? edgePath(e).mid : (() => { const q = p.getPointAtLength(len / 2); return [q.x, q.y]; })();
+      const lab = document.createElement('div');
+      lab.className = 'elabel'; lab.textContent = e.l;
+      Object.assign(lab.style, { left: m[0] + 'px', top: m[1] + 'px', color: col });
+      world.appendChild(lab); e.lab = lab;
+    }
+    edgeEls.push(e);
+  }
+  $('#legend').innerHTML = current.legend.map(([k, t]) => {
+    const c = { llm: '--llm', ml: '--ml', human: '--human', store: '--store', ui: '--ui', good: '--good', bad: '--bad', step: '--step' }[k];
+    return `<span><i style="background:var(${c})"></i>${t}</span>`;
+  }).join('');
+  applyOwner();
+  drawMini();
+  fit(false);
+}
+
+/* ---------- highlight + details ---------- */
+function connected(id) {
+  const ns = new Set([id]), es = new Set();
+  for (const e of edgeEls) if (e.a === id || e.b === id) { es.add(e); ns.add(e.a); ns.add(e.b); }
+  return { ns, es };
+}
+function setFocus(ids, es) {
+  world.classList.toggle('focus', !!ids);
+  for (const n of Object.values(nodesById)) n.el.classList.toggle('hot', !!ids && ids.has(n.id));
+  for (const e of edgeEls) { const on = !!es && es.has(e); e.el.classList.toggle('hot', on); e.lab && e.lab.classList.toggle('hot', on); }
+}
+function applyOwner() {
+  if (selected) return;
+  if (!ownerFilter) return setFocus(null);
+  const ids = new Set(Object.values(nodesById).filter(n => n.o === ownerFilter).map(n => n.id));
+  const es = new Set(edgeEls.filter(e => ids.has(e.a) && ids.has(e.b)));
+  setFocus(ids, es);
+}
+function select(id) {
+  document.querySelectorAll('.node.sel').forEach(el => el.classList.remove('sel'));
+  selected = id;
+  if (!id) { $('#panel').classList.remove('open'); applyOwner(); return; }
+  const n = nodesById[id]; n.el.classList.add('sel');
+  const { ns, es } = connected(id); setFocus(ns, es);
+  const ins = edgeEls.filter(e => e.b === id && e.a !== id).map(e => nodesById[e.a]);
+  const outs = edgeEls.filter(e => e.a === id && e.b !== id).map(e => nodesById[e.b]);
+  const link = m => `<a data-go="${m.id}">${m.t}</a>`;
+  $('#pbody').innerHTML = `
+    <h2>${n.t}</h2>
+    <div class="meta">${KIND_TAG[n.k] ? `<span class="pill">${KIND_TAG[n.k]}</span>` : ''}${n.o ? `<span class="pill">owner: ${n.o}</span>` : ''}</div>
+    ${n.s ? `<div style="color:var(--muted);font-size:13px">${n.s}</div>` : ''}
+    <p>${n.d || ''}</p>
+    ${n.f ? `<p>${n.f.map(f => `<code>${f}</code>`).join(' ')}</p>` : ''}
+    <div class="conn">${ins.length ? `<div>← from ${ins.map(link).join(', ')}</div>` : ''}${outs.length ? `<div>→ to ${outs.map(link).join(', ')}</div>` : ''}</div>`;
+  $('#panel').classList.add('open');
+}
+$('#pbody').addEventListener('click', ev => { const id = ev.target.dataset.go; if (id) { select(id); centerOn(nodesById[id]); } });
+$('#close').onclick = () => select(null);
+
+/* ---------- pan + zoom ---------- */
+const pct = $('#pct');
+function apply() {
+  world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.k})`;
+  pct.textContent = Math.round(view.k * 100) + '%';
+  drawMiniViewport();
+}
+function zoomAt(cx, cy, factor) {
+  const k = Math.min(3, Math.max(0.15, view.k * factor));
+  const r = viewport.getBoundingClientRect(), px = cx - r.left, py = cy - r.top;
+  view.x = px - (px - view.x) * (k / view.k); view.y = py - (py - view.y) * (k / view.k); view.k = k; apply();
+}
+function bounds() {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const b of [...current.bands, ...current.nodes]) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y - 20); x1 = Math.max(x1, b.x + (b.w || W)); y1 = Math.max(y1, b.y + (b.h || H)); }
+  return { x0, y0, x1, y1 };
+}
+let animTimer = null;
+function animateTo(target, smooth = true) {
+  if (!smooth) { Object.assign(view, target); return apply(); }
+  const from = { ...view }, t0 = performance.now();
+  cancelAnimationFrame(animTimer);
+  const step = t => { const p = Math.min(1, (t - t0) / 260), e = 1 - Math.pow(1 - p, 3);
+    view.x = from.x + (target.x - from.x) * e; view.y = from.y + (target.y - from.y) * e; view.k = from.k + (target.k - from.k) * e; apply();
+    if (p < 1) animTimer = requestAnimationFrame(step); };
+  animTimer = requestAnimationFrame(step);
+}
+function fit(smooth = true) {
+  const b = bounds(), r = viewport.getBoundingClientRect(), pad = 40, bottomUi = 70;
+  const k = Math.min((r.width - pad * 2) / (b.x1 - b.x0), (r.height - pad * 2 - bottomUi) / (b.y1 - b.y0), 1.2);
+  animateTo({ k, x: (r.width - (b.x1 - b.x0) * k) / 2 - b.x0 * k, y: pad - b.y0 * k + 10 }, smooth);
+}
+function centerOn(n) {
+  const r = viewport.getBoundingClientRect(), k = Math.max(view.k, 0.9);
+  animateTo({ k, x: r.width / 2 - 170 - (n.x + n.w / 2) * k, y: r.height / 2 - (n.y + n.h / 2) * k });
+}
+
+// drag with mouse / trackpad click / touch; a click without movement selects
+const pointers = new Map(); let drag = null, pinch0 = null;
+viewport.addEventListener('pointerdown', ev => {
+  pointers.set(ev.pointerId, ev);
+  viewport.setPointerCapture(ev.pointerId);
+  if (pointers.size === 1) drag = { x: ev.clientX, y: ev.clientY, vx: view.x, vy: view.y, moved: false, target: ev.target.closest('.node') };
+  if (pointers.size === 2) { const [p, q] = [...pointers.values()]; pinch0 = { d: Math.hypot(p.clientX - q.clientX, p.clientY - q.clientY), k: view.k }; drag = null; }
+});
+viewport.addEventListener('pointermove', ev => {
+  if (!pointers.has(ev.pointerId)) return;
+  pointers.set(ev.pointerId, ev);
+  if (pinch0 && pointers.size === 2) {
+    const [p, q] = [...pointers.values()], d = Math.hypot(p.clientX - q.clientX, p.clientY - q.clientY);
+    zoomAt((p.clientX + q.clientX) / 2, (p.clientY + q.clientY) / 2, (pinch0.k * d / pinch0.d) / view.k); return;
+  }
+  if (!drag) return;
+  const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+  if (!drag.moved && Math.hypot(dx, dy) > 4) { drag.moved = true; viewport.classList.add('dragging'); }
+  if (drag.moved) { view.x = drag.vx + dx; view.y = drag.vy + dy; apply(); }
+});
+function endPointer(ev) {
+  pointers.delete(ev.pointerId);
+  if (pointers.size < 2) pinch0 = null;
+  if (drag && !drag.moved && pointers.size === 0) select(drag.target ? drag.target.dataset.id : null);
+  if (pointers.size === 0) { drag = null; viewport.classList.remove('dragging'); }
+}
+viewport.addEventListener('pointerup', endPointer);
+viewport.addEventListener('pointercancel', endPointer);
+
+// two-finger scroll pans; pinch (ctrlKey) zooms; a classic mouse wheel zooms
+let trackpadSeen = false;
+viewport.addEventListener('wheel', ev => {
+  ev.preventDefault();
+  if (ev.deltaX !== 0 || !Number.isInteger(ev.deltaY)) trackpadSeen = true;
+  if (ev.ctrlKey || ev.metaKey) return zoomAt(ev.clientX, ev.clientY, Math.exp(-ev.deltaY * 0.01));
+  const mouseWheel = ev.deltaMode === 1 || (!trackpadSeen && Math.abs(ev.deltaY) >= 50 && ev.deltaX === 0);
+  if (mouseWheel) return zoomAt(ev.clientX, ev.clientY, Math.exp(-Math.sign(ev.deltaY) * 0.18));
+  view.x -= ev.deltaX; view.y -= ev.deltaY; apply();
+}, { passive: false });
+// Safari trackpad pinch
+let g0 = 1;
+window.addEventListener('gesturestart', ev => { ev.preventDefault(); g0 = 1; });
+window.addEventListener('gesturechange', ev => { ev.preventDefault(); zoomAt(ev.clientX, ev.clientY, ev.scale / g0); g0 = ev.scale; });
+viewport.addEventListener('dblclick', ev => { if (!ev.target.closest('.node')) zoomAt(ev.clientX, ev.clientY, 1.6); });
+
+const center = () => { const r = viewport.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+$('#zin').onclick = () => zoomAt(...center(), 1.25);
+$('#zout').onclick = () => zoomAt(...center(), 0.8);
+$('#zfit').onclick = () => fit();
+window.addEventListener('keydown', ev => {
+  if (ev.key === '+' || ev.key === '=') zoomAt(...center(), 1.25);
+  else if (ev.key === '-') zoomAt(...center(), 0.8);
+  else if (ev.key === '0') fit();
+  else if (ev.key === 'Escape') select(null);
+  else if (ev.key.startsWith('Arrow')) { const s = 80; view.x += { ArrowLeft: s, ArrowRight: -s }[ev.key] || 0; view.y += { ArrowUp: s, ArrowDown: -s }[ev.key] || 0; apply(); }
+});
+window.addEventListener('resize', () => drawMiniViewport());
+
+/* ---------- minimap ---------- */
+const mini = $('#mini'); let miniScale = 1, miniB = null;
+function drawMini() {
+  miniB = bounds();
+  const mw = 220, mh = 130, s = Math.min((mw - 16) / (miniB.x1 - miniB.x0), (mh - 16) / (miniB.y1 - miniB.y0));
+  miniScale = s;
+  const ox = (mw - (miniB.x1 - miniB.x0) * s) / 2, oy = (mh - (miniB.y1 - miniB.y0) * s) / 2;
+  miniB.ox = ox; miniB.oy = oy;
+  const col = { llm: '#7c4dbf', ml: '#2e7d5b', tool: '#2e7d5b', human: '#d98a1c', store: '#1f6fb2', ui: '#3b4cca', good: '#2e7d5b', bad: '#c0392b', warn: '#d98a1c' };
+  mini.innerHTML = current.bands.map(b => `<rect x="${ox + (b.x - miniB.x0) * s}" y="${oy + (b.y - miniB.y0) * s}" width="${b.w * s}" height="${b.h * s}" rx="3" fill="${b.c}14" stroke="${b.c}55"/>`).join('') +
+    current.nodes.map(n => `<rect x="${ox + (n.x - miniB.x0) * s}" y="${oy + (n.y - miniB.y0) * s}" width="${n.w * s}" height="${n.h * s}" rx="1.5" fill="${col[n.k] || '#8a97ab'}"/>`).join('') +
+    `<rect class="vp" id="vp" rx="3"/>`;
+  drawMiniViewport();
+}
+function drawMiniViewport() {
+  const vp = document.getElementById('vp'); if (!vp || !miniB) return;
+  const r = viewport.getBoundingClientRect(), s = miniScale;
+  const wx = -view.x / view.k, wy = -view.y / view.k, ww = r.width / view.k, wh = r.height / view.k;
+  vp.setAttribute('x', miniB.ox + (wx - miniB.x0) * s); vp.setAttribute('y', miniB.oy + (wy - miniB.y0) * s);
+  vp.setAttribute('width', Math.max(4, ww * s)); vp.setAttribute('height', Math.max(4, wh * s));
+}
+function miniJump(ev) {
+  const m = mini.getBoundingClientRect(), r = viewport.getBoundingClientRect();
+  const wx = (ev.clientX - m.left - miniB.ox) / miniScale + miniB.x0, wy = (ev.clientY - m.top - miniB.oy) / miniScale + miniB.y0;
+  view.x = r.width / 2 - wx * view.k; view.y = r.height / 2 - wy * view.k; apply();
+}
+let miniDrag = false;
+mini.addEventListener('pointerdown', ev => { miniDrag = true; mini.setPointerCapture(ev.pointerId); miniJump(ev); });
+mini.addEventListener('pointermove', ev => miniDrag && miniJump(ev));
+mini.addEventListener('pointerup', () => miniDrag = false);
+
+/* ---------- header controls ---------- */
+const tabs = $('#tabs');
+for (const [key, v] of Object.entries(VIEWS)) {
+  const b = document.createElement('button'); b.textContent = v.label; b.dataset.view = key;
+  b.onclick = () => { tabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); location.hash = key; render(key); };
+  tabs.appendChild(b);
+}
+const owners = $('#owners');
+for (const o of [null, ...OWNERS]) {
+  const b = document.createElement('button'); b.className = 'chip' + (o ? '' : ' on'); b.textContent = o || 'Everyone';
+  b.onclick = () => { ownerFilter = o; owners.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); select(null); };
+  owners.appendChild(b);
+}
+$('#anim').onchange = ev => world.classList.toggle('flow', ev.target.checked);
+world.classList.add('flow');
+const start = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'pipeline';
+tabs.querySelector(`[data-view="${start}"]`).click();
+</script>
+</body>
+</html>
