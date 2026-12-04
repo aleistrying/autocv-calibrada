@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-Suite = Literal["matching", "agent", "extraction", "retrieval", "judge_agreement"]
+Suite = Literal["matching", "agent", "extraction", "retrieval", "rag_quality", "judge_agreement"]
 
 
 class EvalRun(BaseModel):

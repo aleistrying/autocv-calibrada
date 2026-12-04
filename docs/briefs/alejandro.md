@@ -40,6 +40,11 @@ Read `docs/briefs/00-everyone.md` first.
 Dedupe, two-miss rule, failed fetch ≠ miss, salary parser cases, adapters on recorded payloads, scheduler
 idempotency, Slack formatting, eval history write/read.
 
+
+## Experiments you own (see `docs/EXPERIMENTS.md`)
+X12 (model choice; needs the GPU fix) and X19 (cache). Also: the CI eval job, the MLflow mirror
+(`MLFLOW_TRACKING_URI`), and tracing through `llm_calls`.
+
 ## Phase 2+ (after Dec 10)
 More sources (Job Bank, Adzuna), worker queue and isolated browser containers for auto-apply, cloud
 adapters (S3, managed Postgres, queue), per-user schedules and budgets.

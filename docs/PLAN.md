@@ -140,13 +140,20 @@ row (suite, variant, dataset hash, git sha, metrics). Runs are appended to `eval
 
 | Suite | Measures | Owner |
 |---|---|---|
-| matching | P@5, P@10, nDCG@10, MRR, PR-AUC, false exclusions per profession, per scorer | Lili |
-| extraction | field accuracy of CV facts and posting requirements, JSON validity rate, per prompt version | Brayan |
-| retrieval | recall@5, MRR for RAG queries; no-match correctness | Brayan |
+| matching | P@5, P@10, nDCG@10, MRR, PR-AUC, false exclusions per profession, per scorer; precision/recall/F1 of the strong and shown thresholds | Lili |
+| extraction | field accuracy, must/nice skill precision, recall and F1, JSON validity rate, per prompt version | Brayan |
+| retrieval | precision@5, recall@5, context precision, MRR, nDCG@5 for RAG queries; no-match correctness | Brayan |
+| rag_quality | groundedness, claim-level faithfulness, unsupported claim rate, answer relevancy, citation rate (LLM-as-judge) | Brayan |
 | agent | answer accuracy, tool accuracy, no-match accuracy, injection resistance, p95 latency, per prompt version | Brayan |
 | judge_agreement | Cohen's kappa of the LLM judge vs our human labels | Brayan + Lili |
 | LLM ops (live) | calls, errors, latency, tokens, cache hits by purpose and prompt version | Alejandro |
 | user feedback (live) | 👍/👎 on matches and answers → future labels | Carlos |
+
+**Experiments against a baseline:** `evals/experiments.yaml` registers 19 experiments (scorers, embeddings,
+retrieval, prompt versions, models, agent loop guards, context trimming, guardrails, chain of thought and
+self-consistency for the judge, borderline adjudication, cache). `python scripts/dev.py exp --id X01` runs
+one and writes a before/after table. Optional MLflow mirror via `MLFLOW_TRACKING_URI`. Details, owners and
+the metrics glossary are in `docs/EXPERIMENTS.md`.
 
 **PR rule:** a PR that changes a prompt, a scorer, a model or retrieval settings must paste the
 before/after `python scripts/dev.py eval` table. That's how "the model got better" becomes evidence

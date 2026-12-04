@@ -44,6 +44,12 @@ CAD isn't blocked from CAD drafting; insurance + cyber gets the domain bonus; nu
 data analyst); unknown ≠ FAIL; French preferred; split has no posting on both sides; threshold loaded
 from the artifact; scorer outputs within range.
 
+
+## Experiments you own (see `docs/EXPERIMENTS.md`)
+X01 (scorers vs cosine, ready now), X02 (stop words), X03 (learned vs weighted) and X18 (LLM adjudication of
+borderline matches). The matching suite also reports precision, recall and F1 of the strong/shown thresholds
+(`feed_threshold`): use those to pick the thresholds, not by eye.
+
 ## Phase 2+ (after Dec 10)
 Retrain from 👍/👎 and application outcomes, add a cross-encoder reranker, calibrate probabilities, run
 market-insight aggregates for the learning module.

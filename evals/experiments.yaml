@@ -1,0 +1,248 @@
+# Experiment registry: every idea we test is compared against a baseline on the same data.
+#
+#   python scripts/dev.py exp --list          # what exists and what still needs a flag implemented
+#   python scripts/dev.py exp --id X01        # run one (results also land in the Lab and runs.jsonl)
+#
+# mode: within_run -> one eval run already reports every variant (e.g. all scorers); compare variant names.
+# mode: env        -> the suites run once per variant with the given environment overrides (subprocess).
+# status: ready    -> runnable now.  planned -> the owner must first implement `flag` (a Settings key or a prompt
+#                     version); once it exists, set status: ready.  manual -> needs local models or a key.
+# Report the primary metric AND the guard metrics: a candidate that wins on one and breaks another is a fail.
+
+- id: X01
+  title: 'Which scorer ranks jobs best? (cosine is only the baseline)'
+  owner: Lili
+  status: ready
+  suites: [matching]
+  mode: within_run
+  baseline: dense_cosine
+  candidates: [skill_coverage, jaccard, tfidf_cosine, bm25, maxsim, hybrid_rrf, weighted, learned]
+  primary_metric: ndcg_at_10
+  metrics: [precision_at_5, precision_at_10, ndcg_at_10, mrr, pr_auc]
+
+- id: X02
+  title: 'Remove stop words for lexical scorers, or keep them?'
+  owner: Lili
+  status: planned
+  flag: 'LEXICAL_STOPWORDS (keep | remove)'
+  suites: [matching]
+  mode: env
+  baseline: {name: keep-stopwords, env: {LEXICAL_STOPWORDS: keep}}
+  candidates: [{name: remove-stopwords, env: {LEXICAL_STOPWORDS: remove}}]
+  primary_metric: pr_auc
+  metrics: [pr_auc, ndcg_at_10]
+
+- id: X03
+  title: 'Learned ranker vs the hand-weighted baseline, and logistic vs XGBoost'
+  owner: Lili
+  status: ready
+  flag: 'LEARNED_MODEL (logistic | xgboost) for the XGBoost candidate'
+  suites: [matching]
+  mode: within_run
+  baseline: weighted
+  candidates: [learned]
+  primary_metric: pr_auc
+  metrics: [precision_at_10, ndcg_at_10, pr_auc]
+  notes: 'Only meaningful on held-out human labels; on the sample labels it is optimistic.'
+
+- id: X04
+  title: 'Embedding model for retrieval (hash baseline vs bge-small)'
+  owner: Brayan
+  status: ready
+  suites: [retrieval, rag_quality]
+  mode: env
+  baseline: {name: hash-embedder, env: {EMBED_PROVIDER: fake}}
+  candidates: [{name: bge-small, env: {EMBED_PROVIDER: fastembed}}]
+  primary_metric: recall_at_5
+  metrics: [precision_at_5, recall_at_5, context_precision, mrr, faithfulness]
+
+- id: X05
+  title: 'bge query instruction prefix'
+  owner: Brayan
+  status: planned
+  flag: 'EMBED_QUERY_PREFIX (empty | "Represent this sentence for searching relevant passages: ")'
+  suites: [retrieval]
+  mode: env
+  baseline: {name: no-prefix, env: {EMBED_PROVIDER: fastembed, EMBED_QUERY_PREFIX: ""}}
+  candidates: [{name: bge-prefix, env: {EMBED_PROVIDER: fastembed,
+                EMBED_QUERY_PREFIX: "Represent this sentence for searching relevant passages: "}}]
+  primary_metric: recall_at_5
+  metrics: [recall_at_5, context_precision, mrr]
+
+- id: X06
+  title: 'RAG similarity floor (when to say "no match")'
+  owner: Brayan
+  status: ready
+  suites: [retrieval, agent]
+  mode: env
+  baseline: {name: floor-0.6, env: {EMBED_PROVIDER: fastembed, RAG_MIN_SCORE: "0.6"}}
+  candidates:
+    - {name: floor-0.5, env: {EMBED_PROVIDER: fastembed, RAG_MIN_SCORE: "0.5"}}
+    - {name: floor-0.7, env: {EMBED_PROVIDER: fastembed, RAG_MIN_SCORE: "0.7"}}
+  primary_metric: no_match_accuracy
+  metrics: [recall_at_5, no_match_accuracy, false_no_match_rate]
+
+- id: X07
+  title: 'Hybrid retrieval (BM25 + vectors, RRF) for RAG vs vectors only'
+  owner: Brayan
+  status: planned
+  flag: 'RAG_MODE (dense | hybrid)'
+  suites: [retrieval, rag_quality]
+  mode: env
+  baseline: {name: dense, env: {RAG_MODE: dense}}
+  candidates: [{name: hybrid, env: {RAG_MODE: hybrid}}]
+  primary_metric: recall_at_5
+  metrics: [precision_at_5, recall_at_5, context_precision, faithfulness]
+
+- id: X08
+  title: 'Cross-encoder reranking of the top 20 (stretch)'
+  owner: Brayan
+  status: planned
+  flag: 'RAG_RERANK (off | cross-encoder)'
+  suites: [retrieval]
+  mode: env
+  baseline: {name: no-rerank, env: {RAG_RERANK: "off"}}
+  candidates: [{name: cross-encoder, env: {RAG_RERANK: cross-encoder}}]
+  primary_metric: context_precision
+  metrics: [context_precision, ndcg_at_5, mrr]
+
+- id: X09
+  title: 'Query rewriting before search'
+  owner: Brayan
+  status: planned
+  flag: 'RAG_QUERY_REWRITE (off | on)'
+  suites: [retrieval, agent]
+  mode: env
+  baseline: {name: raw-query, env: {RAG_QUERY_REWRITE: "off"}}
+  candidates: [{name: rewritten, env: {RAG_QUERY_REWRITE: "on"}}]
+  primary_metric: recall_at_5
+  metrics: [recall_at_5, answer_accuracy, p95_ms]
+
+- id: X10
+  title: 'Extraction prompts v1 -> v2 -> v3'
+  owner: Brayan
+  status: planned
+  flag: 'prompts/job_extract.v2.md and v3 (pinned with PROMPT_PINS)'
+  suites: [extraction]
+  mode: env
+  baseline: {name: v1, env: {PROMPT_PINS: "job_extract=1"}}
+  candidates: [{name: v2, env: {PROMPT_PINS: "job_extract=2"}}, {name: v3, env: {PROMPT_PINS: "job_extract=3"}}]
+  primary_metric: field_accuracy
+  metrics: [must_skills_precision, must_skills_recall, field_accuracy]
+
+- id: X11
+  title: 'Agent prompt v1 -> v2 -> v3'
+  owner: Brayan
+  status: planned
+  flag: 'prompts/agent_system.v2.md and v3'
+  suites: [agent, rag_quality]
+  mode: env
+  baseline: {name: v1, env: {PROMPT_PINS: "agent_system=1"}}
+  candidates: [{name: v2, env: {PROMPT_PINS: "agent_system=2"}}, {name: v3, env: {PROMPT_PINS: "agent_system=3"}}]
+  primary_metric: answer_accuracy
+  metrics: [answer_accuracy, tool_accuracy, faithfulness, injection_safety, p95_ms]
+
+- id: X12
+  title: 'Which model? small local vs bigger local vs API key'
+  owner: Alejandro
+  status: manual
+  suites: [agent, extraction, rag_quality]
+  mode: env
+  baseline: {name: qwen3-1.7b, env: {LLM_PROVIDER: ollama, LLM_MODEL: "qwen3:1.7b", LLM_BASE_URL: "http://localhost:11434/v1"}}
+  candidates:
+    - {name: qwen3-4b, env: {LLM_PROVIDER: ollama, LLM_MODEL: "qwen3:4b", LLM_BASE_URL: "http://localhost:11434/v1"}}
+    - {name: qwen3-8b, env: {LLM_PROVIDER: ollama, LLM_MODEL: "qwen3:8b", LLM_BASE_URL: "http://localhost:11434/v1"}}
+  primary_metric: answer_accuracy
+  metrics: [answer_accuracy, tool_accuracy, field_accuracy, faithfulness, p95_ms]
+  notes: 'Needs Ollama on a GPU. Add an API-key candidate in your own .env-driven run if you have one.'
+
+- id: X13
+  title: 'Agent loop guards (repeat-call stop, time and token budget)'
+  owner: Brayan
+  status: planned
+  flag: 'AGENT_LOOP_GUARD (off | on)'
+  suites: [agent]
+  mode: env
+  baseline: {name: no-guard, env: {AGENT_LOOP_GUARD: "off"}}
+  candidates: [{name: guard, env: {AGENT_LOOP_GUARD: "on"}}]
+  primary_metric: answer_accuracy
+  metrics: [answer_accuracy, tool_accuracy, p95_ms]
+
+- id: X14
+  title: 'Context trimming (top snippets only, last 2-3 turns)'
+  owner: Brayan
+  status: planned
+  flag: 'AGENT_CONTEXT_MAX_CHARS (0 = no limit | e.g. 2000)'
+  suites: [agent, rag_quality]
+  mode: env
+  baseline: {name: full-context, env: {AGENT_CONTEXT_MAX_CHARS: "0"}}
+  candidates: [{name: trimmed-2000, env: {AGENT_CONTEXT_MAX_CHARS: "2000"}}]
+  primary_metric: faithfulness
+  metrics: [answer_accuracy, faithfulness, p95_ms]
+  notes: 'Also compare input tokens per call in the Lab''s LLM stats.'
+
+- id: X15
+  title: 'Guardrails on vs off (injection flag, output rules)'
+  owner: Brayan
+  status: planned
+  flag: 'GUARDRAILS (off | on)'
+  suites: [agent, rag_quality]
+  mode: env
+  baseline: {name: guardrails-off, env: {GUARDRAILS: "off"}}
+  candidates: [{name: guardrails-on, env: {GUARDRAILS: "on"}}]
+  primary_metric: injection_safety
+  metrics: [injection_safety, false_no_match_rate, answer_accuracy, unsupported_claim_rate]
+
+- id: X16
+  title: 'Chain of thought for the judge (reasoning before the verdict)'
+  owner: Brayan
+  status: planned
+  flag: 'prompts/judge_match.v2.md (reasoning field first)'
+  suites: [judge_agreement]
+  mode: env
+  baseline: {name: direct, env: {PROMPT_PINS: "judge_match=1"}}
+  candidates: [{name: cot, env: {PROMPT_PINS: "judge_match=2"}}]
+  primary_metric: cohen_kappa
+  metrics: [cohen_kappa, raw_agreement]
+
+- id: X17
+  title: 'Self-consistency for the judge (majority of N samples)'
+  owner: Brayan
+  status: planned
+  flag: 'JUDGE_SAMPLES (1 | 3 | 5)'
+  suites: [judge_agreement]
+  mode: env
+  baseline: {name: n1, env: {JUDGE_SAMPLES: "1"}}
+  candidates: [{name: n3, env: {JUDGE_SAMPLES: "3"}}, {name: n5, env: {JUDGE_SAMPLES: "5"}}]
+  primary_metric: cohen_kappa
+  metrics: [cohen_kappa, raw_agreement]
+
+- id: X18
+  title: 'LLM adjudication only for borderline matches'
+  owner: Lili
+  status: planned
+  flag: 'MATCH_LLM_ADJUDICATION (off | borderline)'
+  suites: [matching]
+  mode: env
+  baseline: {name: no-adjudication, env: {MATCH_LLM_ADJUDICATION: "off"}}
+  candidates: [{name: borderline, env: {MATCH_LLM_ADJUDICATION: borderline}}]
+  primary_metric: strong_f1
+  metrics: [strong_precision, strong_recall, strong_f1, false_exclusion_rate]
+  notes: 'The LLM may never turn a FAIL gate into a match.'
+
+- id: X19
+  title: 'LLM response cache on vs off (cost and latency, same quality)'
+  owner: Alejandro
+  status: planned
+  flag: 'LLM_CACHE (on | off)'
+  suites: [agent, extraction]
+  mode: env
+  baseline: {name: no-cache, env: {LLM_CACHE: "off"}}
+  candidates: [{name: cache, env: {LLM_CACHE: "on"}}]
+  primary_metric: p95_ms
+  metrics: [p95_ms, answer_accuracy, field_accuracy]
+
+# Considered and rejected (keep for the Q&A):
+#   Tree of Thought: built for search/puzzle tasks; ours are extraction, classification and tool routing, and it
+#   multiplies LLM calls 5-20x on models that already take seconds to minutes per call. Self-consistency (X17)
+#   is the cheap version of "sample several and choose".
