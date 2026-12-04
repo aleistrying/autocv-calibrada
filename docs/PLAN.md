@@ -44,8 +44,9 @@ prep package for each job: answers to common questions, which get saved as reusa
 fills forms on a mock portal first, then on permitted real portals; it pauses for missing answers,
 CAPTCHA or MFA and submits only after you approve that exact form. Status tracking from email
 (read-only Gmail) and portal checks. Deadline export to calendar (ICS). More sources: the Job Bank
-open-data CSV and Adzuna (free key). Thumbs up/down and application outcomes become training labels for
-the learned ranker.
+open-data CSV and Adzuna (free key). **Learned ranker (moved here from Phase 1):** thumbs up/down and application outcomes become each
+user's own training labels; a logistic regression over the same signals learns *that user's* weights,
+starting from the Phase 1 formula and only replacing it once it beats it on that user's held-out clicks.
 
 ### Phase 3 — Always on (cloud)
 Same code, different adapters: Docker images on EC2/ECS, managed Postgres, S3 for raw CVs, a
@@ -65,7 +66,7 @@ sample sizes), vocation discovery.
 |---|---|---|
 | **Wed Dec 2** | Alejandro: skeleton repo running end to end with fake providers; docs; briefs | `scripts/dev.py dev` shows the radar for demo user Ana |
 | **Thu Dec 3** | Alejandro pushes the repo and invites everyone. Each person runs `python scripts/dev.py doctor` and `setup`, chooses an LLM option (§6) and opens a small first PR. Show the skeleton in class. | 5 first PRs open |
-| **Fri Dec 4** | Build. Lili sends the labelling sheet; **everyone labels 80 pairs by Fri night**. | CI green on main |
+| **Fri Dec 4** | Build. Lili sends the labelling sheet; **everyone labels 40 pairs by Fri night**. | CI green on main |
 | **Sat Dec 5** | Build. Real sources ingesting, learned ranker v1, agent with real tools, all screens on the real API. | full journey on real code |
 | **Sun Dec 6** | Integration call (2–3 h) → **Phase 1 feature-complete at 23:59** | journey e2e passes |
 | **Fri Dec 4** (also) | Alejandro: first cloud deploy of the skeleton, so every later merge can be redeployed with `git pull && docker compose up -d --build` | public URL works |
@@ -86,7 +87,7 @@ sample sizes), vocation discovery.
 | **Brayan** | LLM, prompts, RAG, agent, judge | `ai/`, `prompts/`, agent/extraction/retrieval/judge eval suites | agent, prompts v1→v3, RAG, judge |
 | **David** | Frontend + UX | `frontend/`, `tests/e2e/` | drives the live demo, UX choices |
 
-Everyone: labels 80 pairs, reviews PRs, writes their README section and their slide, adds their entry to `AI_USE.md`, and
+Everyone: labels 40 pairs, reviews PRs, writes their README section and their slide, adds their entry to `AI_USE.md`, and
 can answer questions about any part.
 
 **Review ring** (every person must have reviewed PRs and must review others): Alejandro → Carlos → Lili
@@ -117,18 +118,25 @@ several scorers side by side, and the evaluation picks the winner:
 | `maxsim` | each must-have → best matching confirmed fact, averaged (late interaction) | "do I have evidence for *each* requirement?" | needs good facts |
 | `hybrid_rrf` | reciprocal rank fusion of BM25 + dense | robust across professions | less explainable |
 | `weighted` | category scores: skills/duties 40, experience 15, location 15, education 10, domain 10, preferences 10, unknown ≠ 0 | transparent | hand-tuned weights |
-| `learned` | logistic regression (XGBoost optional) over all the signals above + gate flags, trained on our labels | combines everything, threshold calibrated | needs labels |
-| LLM judge (uncertain band only) | rubric prompt on the few borderline jobs | nuance | cost, bias: never overrides a FAIL |
+| `learned` (**Phase 2**) | logistic regression over all the signals above + gate flags, trained per user from 👍/👎 | personal weights | needs each user's clicks |
+| LLM fit judge (top + borderline jobs only) | `judge_match` rubric prompt; checked against our human labels | nuance, a readable reason | cost, bias: never overrides a FAIL |
+
+**Phase 1 decision: the ranker is the `weighted` formula.** It is deterministic (same input, same
+answer), explainable category by category, needs no training data, and is the weighting of factors we
+proposed to the professor. Every other scorer is reported next to it in the Lab, and experiment X20
+compares it with letting an LLM decide everything.
 
 **How we compare them** (matching suite in the Lab): precision@5 and @10, nDCG@10, MRR, PR-AUC, and the
 **false-exclusion rate per profession**, which is the share of truly fitting jobs we hid. That last one is how we
 measure "the mechanical engineer doesn't get software jobs, but the career changer isn't blocked either".
 The feed's threshold is chosen on a validation split and frozen. The test split is evaluated once.
 
-**Labels:** 400 user–posting pairs (50 synthetic profiles × 10 professions, including near misses), each person
-labels 80 **blind** (no scores visible) using the 1-page rubric in `data/labels/README.md`; 80 pairs
-are labelled twice for Cohen's kappa. Never generate labels with our own scorer or an LLM. The model
-would just learn our formula back.
+**Labels (evaluation only in Phase 1):** 200 user–posting pairs (20 synthetic profiles × 10 professions,
+including near misses and career changers). Each person labels 40 **blind** (no scores visible) using the
+1-page rubric in `data/labels/README.md`; 40 pairs are labelled twice for Cohen's kappa. They are the
+answer key for the matching suite and for checking the LLM fit judge. They do not train anything in
+Phase 1. Never generate labels with our own scorer or an LLM: we would only be measuring agreement with
+ourselves.
 
 ---
 
@@ -149,9 +157,9 @@ row (suite, variant, dataset hash, git sha, metrics). Runs are appended to `eval
 | LLM ops (live) | calls, errors, latency, tokens, cache hits by purpose and prompt version | Alejandro |
 | user feedback (live) | 👍/👎 on matches and answers → future labels | Carlos |
 
-**Experiments against a baseline:** `evals/experiments.yaml` registers 19 experiments (scorers, embeddings,
+**Experiments against a baseline:** `evals/experiments.yaml` registers 20 experiments (scorers, embeddings,
 retrieval, prompt versions, models, agent loop guards, context trimming, guardrails, chain of thought and
-self-consistency for the judge, borderline adjudication, cache). `python scripts/dev.py exp --id X01` runs
+self-consistency for the judge, borderline adjudication, cache, and LLM-decides-everything vs our formula). `python scripts/dev.py exp --id X01` runs
 one and writes a before/after table. Optional MLflow mirror via `MLFLOW_TRACKING_URI`. Details, owners and
 the metrics glossary are in `docs/EXPERIMENTS.md`.
 
@@ -244,5 +252,5 @@ weak laptop can reuse a database seeded on a stronger machine.
 Name *AutoCV Calibrada* · React+Vite+TS / FastAPI / Postgres+pgvector (SQLite fallback) ·
 Docker Compose as the primary run path and a cloud deployment on EC2 in Phase 1 · fastembed bge-small ·
 provider-agnostic LLM layer · plain-Python agent · Google sign-in + demo users · Greenhouse/Lever +
-fixtures as Phase 1 sources (no LinkedIn scraping) · learned ranker as an evaluated option, not a
-must · auto-apply in Phase 2 behind approval · learning module in Phase 4.
+fixtures as Phase 1 sources (no LinkedIn scraping) · Phase 1 ranker = the weighted formula (deterministic), with
+the learned ranker in Phase 2, trained from each user's 👍/👎 · auto-apply in Phase 2 behind approval · learning module in Phase 4.
