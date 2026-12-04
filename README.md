@@ -29,6 +29,10 @@ changes anything without your approval.
 
 ## How it works
 
+> **Interactive version:** open [`docs/diagram/index.html`](docs/diagram/index.html) in a browser (no install, works offline).
+> Drag to move, pinch or Ctrl+scroll to zoom, click any box for what it does, its owner and its files.
+> A second tab shows the state machines (posting lifecycle, applications, ingest runs, gates, one assistant turn).
+
 ```mermaid
 flowchart TB
   U(["👤 User"]) <--> FE["Frontend · React<br/>Radar · Check a job · Applications · Profile · Ask · Lab"]
