@@ -2,6 +2,8 @@
 
 Metrics per scorer: precision@5, precision@10, nDCG@10 (strong=2, possible=1), MRR, PR-AUC.
 Variant "gates": false-exclusion rate (relevant pairs blocked by a FAIL gate), overall and per profession.
+Variant "feed_threshold": precision / recall / F1 of what the feed actually decides, with the active scorer's
+thresholds: "shown as strong" vs human "strong", and "shown at all" (strong or possible) vs human strong|possible.
 """
 
 from __future__ import annotations
@@ -11,7 +13,7 @@ from collections import defaultdict
 
 from backend.app.config import REPO_ROOT
 from evals.history import dataset_hash, make_run
-from evals.metrics import mrr, ndcg_at_k, pr_auc, precision_at_k
+from evals.metrics import binary_prf, mrr, ndcg_at_k, pr_auc, precision_at_k
 from ml.fixture_views import (
     REFERENCE_NOW,
     fixture_postings,
@@ -35,6 +37,7 @@ def run(run_id: str, labels_path=LABELS) -> list:
     pooled: dict[str, tuple[list[int], list[float]]] = defaultdict(lambda: ([], []))
     excluded: dict[str, list[int]] = defaultdict(list)
     n_pairs = 0
+    decisions: dict[str, list[int]] = defaultdict(list)
     for user in sorted({r["user"] for r in labels}):
         user_labels = {id_map[r["posting_source_id"]]: r["label"] for r in labels
                        if r["user"] == user and id_map.get(r["posting_source_id"]) in views}
@@ -42,6 +45,12 @@ def run(run_id: str, labels_path=LABELS) -> list:
         results = score_many(profile_view(user), cands, REFERENCE_NOW, active="weighted")
         n_pairs += len(results)
         for m in results:
+            human = user_labels[m.posting_id]
+            visible = m.eligibility != "FAIL"
+            decisions["true_strong"].append(int(human == "strong"))
+            decisions["pred_strong"].append(int(visible and m.fit_label == "strong"))
+            decisions["true_shown"].append(int(GAIN[human] > 0))
+            decisions["pred_shown"].append(int(visible and m.fit_label in ("strong", "possible")))
             if GAIN[user_labels[m.posting_id]] > 0:
                 excluded[profession[m.posting_id]].append(int(m.eligibility == "FAIL"))
         for scorer in [s.name for s in results[0].scorers]:
@@ -65,6 +74,12 @@ def run(run_id: str, labels_path=LABELS) -> list:
         values["pr_auc"] = pr_auc(*pooled[scorer])
         note = "trained on these labels: optimistic until the team adds held-out labels" if scorer == "learned" else ""
         runs.append(make_run("matching", scorer, labels_path.name, h, n_pairs, values, run_id, note))
+    sp, sr, sf = binary_prf(decisions["true_strong"], decisions["pred_strong"])
+    vp, vr, vf = binary_prf(decisions["true_shown"], decisions["pred_shown"])
+    runs.append(make_run("matching", "feed_threshold", labels_path.name, h, n_pairs,
+                         {"strong_precision": sp, "strong_recall": sr, "strong_f1": sf,
+                          "shown_precision": vp, "shown_recall": vr, "shown_f1": vf}, run_id,
+                         "decisions of the weighted scorer at its thresholds, FAIL gates hidden"))
     all_ex = [x for xs in excluded.values() for x in xs]
     gate_metrics = {"false_exclusion_rate": sum(all_ex) / len(all_ex) if all_ex else 0.0}
     gate_metrics |= {f"false_exclusion_{p}": sum(x) / len(x) for p, x in sorted(excluded.items())}

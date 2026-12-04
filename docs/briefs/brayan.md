@@ -38,6 +38,14 @@ Provider JSON retry → error; think-tag stripping; redaction; RAG never returns
 posting; no-match path; injection posting doesn't trigger a write; writes only through approve; each
 fixture question picks the expected tool with the fake provider; prompt loader picks pinned versions.
 
+
+## Experiments you own (see `docs/EXPERIMENTS.md`)
+X04–X11 and X13–X17: embeddings, query prefix, RAG floor, hybrid retrieval, rerank, query rewriting, prompt
+versions, loop guards, context trimming, guardrails, chain of thought and self-consistency in the judge. For each
+`planned` one: add the flag as a `Settings` key whose default is today's behaviour, set `status: ready`, run
+`python scripts/dev.py exp --id X..`, and paste the report table in the PR. You also own `rag_quality`
+(groundedness, faithfulness) and `judge_faithfulness`: make the real-model numbers trustworthy.
+
 ## Phase 2+ (after Dec 10)
 Application-question answering from confirmed facts, a Playwright mock portal and form filling with
 pause/approve, email status classification, cross-encoder reranking.
