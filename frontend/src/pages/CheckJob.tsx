@@ -5,14 +5,20 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api } from "../api/client";
-import { MatchDetails } from "../components/MatchDetails";
-import { Button, Card, ErrorBox, Field, PageTitle, inputClass } from "../components/ui";
+import { JobCard } from "../components/JobCard";
+import { Button, Card, ErrorBox, Field, Loading, PageTitle, inputClass } from "../components/ui";
+
+const MIN_CHARS = 50;
+const MAX_CHARS = 20_000;
 
 export function CheckJob() {
   const [text, setText] = useState("");
   const [title, setTitle] = useState("");
   const [company, setCompany] = useState("");
   const analyze = useMutation({ mutationFn: () => api.analyze(text, title, company) });
+
+  const missing = Math.max(0, MIN_CHARS - text.trim().length);
+  const count = `${text.length.toLocaleString("en-CA")} / ${MAX_CHARS.toLocaleString("en-CA")} characters`;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -32,22 +38,35 @@ export function CheckJob() {
               <input className={inputClass} value={company} onChange={(e) => setCompany(e.target.value)} maxLength={300} />
             </Field>
           </div>
-          <Field label="Job description" hint={`${text.length} / 20,000 characters (at least 50)`}>
-            <textarea className={inputClass} rows={10} value={text} maxLength={20000} onChange={(e) => setText(e.target.value)} />
+          <Field label="Job description" hint={missing ? `${count} · ${missing} more needed` : count}>
+            <textarea
+              className={inputClass}
+              rows={10}
+              value={text}
+              maxLength={MAX_CHARS}
+              placeholder="Paste the full job posting here"
+              onChange={(e) => setText(e.target.value)}
+            />
           </Field>
-          <Button variant="primary" type="submit" disabled={text.trim().length < 50 || analyze.isPending}>
+          <Button variant="primary" type="submit" disabled={missing > 0 || analyze.isPending}>
             {analyze.isPending ? "Scoring…" : "Score this job"}
           </Button>
         </form>
-        <ErrorBox error={analyze.error} />
+        <ErrorBox error={analyze.error} onRetry={() => analyze.mutate()} />
       </Card>
+      {analyze.isPending && <Loading label="Reading the posting and checking requirements…" />}
       {analyze.data && (
-        <Card className="mt-4">
-          <h2 className="mb-2 text-lg font-semibold">
-            {analyze.data.posting.title} · {analyze.data.posting.company}
+        <section className="mt-4" aria-labelledby="result-heading">
+          <h2 id="result-heading" className="text-lg font-semibold">
+            Result
           </h2>
-          <MatchDetails match={analyze.data.match} />
-        </Card>
+          <p className="mb-2 text-sm text-ink-muted">
+            <span aria-hidden>🔒 </span>Private, source not verified. Open the card to see why, or to save it.
+          </p>
+          <ul>
+            <JobCard item={{ posting: analyze.data.posting, match: analyze.data.match, application_status: null }} />
+          </ul>
+        </section>
       )}
     </>
   );
