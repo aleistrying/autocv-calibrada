@@ -42,3 +42,19 @@ test("a failing feed shows an error with retry", async ({ page }) => {
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByTestId("job-card").first()).toBeVisible();
 });
+
+test("an unknown requirement shows a chip on the card", async ({ page }) => {
+  // The demo data has no unknown requirement in the feed, so force one onto the first job.
+  await page.route("**/v1/jobs/feed**", async (route) => {
+    const response = await route.fetch();
+    const feed = await response.json();
+    const match = feed.items[0].match;
+    match.eligibility = "UNKNOWN";
+    match.gates = [{ name: "licence", status: "UNKNOWN", reason: "Needs your answer.", posting_quote: null }];
+    await route.fulfill({ response, json: feed });
+  });
+  await signIn(page);
+  const card = page.getByTestId("job-card").first();
+  await expect(card).toContainText("Needs your answer");
+  await expect(card.getByRole("list", { name: "Not checked yet" })).toContainText("licence unknown");
+});
