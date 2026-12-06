@@ -1,0 +1,131 @@
+/**
+ * Assistant sheet and Lab (Playwright). Same setup as journey.spec.ts: API on :8000 with a seeded DB
+ * and fake providers. Write actions are mocked, so the demo DB is never changed by these tests.
+ */
+import { expect, test, type Page } from "@playwright/test";
+
+async function signIn(page: Page) {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Continue as Ana (demo)" }).click();
+  await expect(page.getByRole("heading", { name: "Radar" })).toBeVisible();
+}
+
+async function noSideScroll(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+}
+
+async function openAssistant(page: Page) {
+  await page.getByRole("button", { name: /Ask/ }).click();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Assistant" })).toBeVisible();
+}
+
+const PROPOSAL = {
+  answer: "I can move that job to Applied.",
+  tools_used: [{ tool: "update_application", args: {}, why: "The user asked to change an application status, which needs their approval." }],
+  sources: [],
+  no_match: false,
+  confidence: "high",
+  proposed_action: { type: "update_application", args: { posting_id: 1, status: "applied" }, summary: "Move “Data Analyst” to Applied", run_id: 999 },
+  run_id: 999,
+};
+
+test("assistant: tools with why, sources open the job, feedback, and a no-match answer", async ({ page }) => {
+  await signIn(page);
+  await openAssistant(page);
+  const sheet = page.getByRole("dialog");
+
+  // Ask stays off until there is a question.
+  const ask = sheet.getByRole("button", { name: "Ask", exact: true });
+  await expect(ask).toBeDisabled();
+  await sheet.getByRole("button", { name: "Which jobs match me in Ottawa?" }).click();
+  await expect(ask).toBeEnabled();
+  await ask.click();
+
+  // The answer shows the question, the tool in plain words with its reason, and the sources.
+  await expect(sheet.getByText("You asked:")).toBeVisible();
+  const chip = sheet.getByTestId("tool-chip").first();
+  await expect(chip).toContainText("Search your matches");
+  await expect(chip).toContainText("why:");
+  await noSideScroll(page);
+
+  // Thumbs on the answer.
+  await sheet.getByRole("button", { name: "Useful answer", exact: true }).click();
+  await expect(sheet.getByText("Thanks, your feedback helps check the assistant.")).toBeVisible();
+
+  // A posting source opens the job drawer.
+  const source = sheet.locator("section").getByRole("button").filter({ hasText: /Analyst/ }).first();
+  const title = ((await source.textContent()) ?? "").trim();
+  await source.click();
+  await expect(page.getByRole("dialog").getByText("This is fit, not a hiring probability.")).toBeVisible();
+  expect(title.length).toBeGreaterThan(0);
+  await page.keyboard.press("Escape");
+
+  // A question the jobs cannot answer is shown as "no match", not as a failure.
+  await openAssistant(page);
+  const next = page.getByRole("dialog");
+  await next.getByLabel("Your question").fill("Do you know the weather on Mars?");
+  await next.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(next.getByText("No match in your jobs or profile")).toBeVisible();
+  await noSideScroll(page);
+});
+
+test("assistant: a failing call shows an error with retry; changes need Approve, and Cancel changes nothing", async ({ page }) => {
+  await signIn(page);
+  await openAssistant(page);
+  const sheet = page.getByRole("dialog");
+
+  // The API fails once; Try again repeats the same question.
+  let calls = 0;
+  await page.route("**/v1/agent/ask", async (route) => {
+    calls += 1;
+    if (calls === 1) return route.fulfill({ status: 500, json: { code: "internal", message: "Something went wrong on our side.", trace_id: "abc123" } });
+    return route.fulfill({ json: PROPOSAL });
+  });
+  await sheet.getByLabel("Your question").fill("Please mark the Data Analyst job as applied");
+  await sheet.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(sheet.getByRole("alert")).toContainText("Something went wrong on our side.");
+  await sheet.getByRole("button", { name: "Try again" }).click();
+
+  // Nothing changes until Approve.
+  const action = sheet.getByRole("region", { name: "Proposed action" });
+  await expect(action).toContainText("Move “Data Analyst” to Applied");
+  await expect(action).toContainText("Nothing changes until you approve.");
+  await action.getByRole("button", { name: "Cancel" }).click();
+  await expect(sheet.getByText("Cancelled. Nothing was changed.")).toBeVisible();
+  await expect(action).toHaveCount(0);
+
+  // Ask again and approve (the server call is mocked).
+  await page.route("**/v1/agent/approve", (route) => route.fulfill({ json: { ok: true, message: "Moved Data Analyst to Applied.", application: {} } }));
+  await sheet.getByRole("button", { name: "Ask", exact: true }).click();
+  await sheet.getByRole("region", { name: "Proposed action" }).getByRole("button", { name: "Approve" }).click();
+  await expect(sheet.getByText("Moved Data Analyst to Applied.").first()).toBeVisible();
+  await expect(sheet.getByRole("region", { name: "Proposed action" })).toHaveCount(0);
+});
+
+test("lab: suites with plain titles, charts, LLM stats and ingest runs", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("link", { name: "Lab" }).click();
+  // The Lab page is loaded on demand (charts).
+  await expect(page.getByRole("heading", { name: "Lab", exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: /^Matching:/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: /^Answer quality:/ })).toBeVisible();
+  await expect(page.getByText("Latest run per variant").first()).toBeVisible();
+  await expect(page.getByText("Share of the answer's claims that its sources support.")).toBeVisible();
+  await expect(page.getByText("(lower is better)").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "LLM calls" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ingest runs" })).toBeVisible();
+  await noSideScroll(page);
+});
+
+test("lab: a failing load shows an error with retry", async ({ page }) => {
+  await signIn(page);
+  let fail = true;
+  await page.route("**/v1/evals/runs**", (route) =>
+    fail ? route.fulfill({ status: 500, json: { code: "internal", message: "Something went wrong on our side.", trace_id: "lab1" } }) : route.continue(),
+  );
+  await page.getByRole("link", { name: "Lab" }).click();
+  await expect(page.getByRole("alert").first()).toContainText("Something went wrong on our side.");
+  fail = false;
+  await page.getByRole("button", { name: "Try again" }).first().click();
+  await expect(page.getByRole("heading", { name: /^Matching:/ })).toBeVisible();
+});
