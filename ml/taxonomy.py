@@ -8,24 +8,53 @@ from backend.app.config import REPO_ROOT
 
 TAXONOMY_CSV = REPO_ROOT / "data" / "taxonomy" / "skills.csv"
 
+CASE_SENSITIVE_TERMS = {
+    "go": "Go",
+    "rust": "Rust",
+    "swift": "Swift",
+    "ruby": "Ruby",
+}
+
+def _normalize(text: str) -> str:
+    """Normalize whitespace and letter case."""
+    return re.sub(r"\s+", " ", text.strip().lower())
+
 
 @lru_cache
 def _load() -> tuple[dict[str, str], dict[str, str]]:
-    alias_to_canonical: dict[str, str] = {}
-    category: dict[str, str] = {}
+    """Load taxonomy and reject conflicting aliases."""
+    alias_to_canonical = {}
+    category = {}
+
     with open(TAXONOMY_CSV, encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            canonical = row["canonical"].strip().lower()
+            canonical = _normalize(row["canonical"])
             category[canonical] = row["category"].strip()
-            alias_to_canonical[canonical] = canonical
-            for alias in filter(None, (a.strip().lower() for a in row["aliases"].split("|"))):
-                alias_to_canonical[alias] = canonical
+
+            aliases = [canonical, *row["aliases"].split("|")]
+
+            for alias in aliases:
+                key = _normalize(alias)
+
+                if not key:
+                    continue
+
+                existing = alias_to_canonical.get(key)
+
+                if existing is not None and existing != canonical:
+                    raise ValueError(
+                        f"Taxonomy alias collision: {key!r} maps to "
+                        f"{existing!r} and {canonical!r}"
+                    )
+
+                alias_to_canonical[key] = canonical
+
     return alias_to_canonical, category
 
 
 def canonicalize(skill: str) -> str:
-    """Map an alias ("PowerBI", "sklearn") to its canonical name; unknown skills are lower-cased."""
-    key = re.sub(r"\s+", " ", skill.strip().lower())
+    """Return the canonical name of a skill."""
+    key = _normalize(skill)
     return _load()[0].get(key, key)
 
 
@@ -39,20 +68,69 @@ def category_of(skill: str) -> str | None:
 
 @lru_cache
 def _patterns() -> list[tuple[re.Pattern, str]]:
-    pats = []
-    for alias, canonical in sorted(_load()[0].items(), key=lambda kv: -len(kv[0])):
-        if len(alias) <= 2:  # "r", "py": match the upper-case form only, as a whole word
-            pats.append((re.compile(rf"(?<![\w&]){re.escape(alias.upper())}(?![\w&+#])"), canonical))
+    """Compile skill patterns while preserving ambiguous terms."""
+    patterns = []
+
+    aliases = sorted(
+        _load()[0].items(),
+        key=lambda item: -len(item[0]),
+    )
+
+    for alias, canonical in aliases:
+        if alias in CASE_SENSITIVE_TERMS:
+            term = CASE_SENSITIVE_TERMS[alias]
+            pattern = re.compile(
+                rf"(?<![\w&]){re.escape(term)}(?![\w&+#])"
+            )
+        elif len(alias) <= 2:
+            pattern = re.compile(
+                rf"(?<![\w&]){re.escape(alias.upper())}(?![\w&+#])"
+            )
         else:
-            pats.append((re.compile(rf"(?<![\w]){re.escape(alias)}(?![\w+#])", re.I), canonical))
-    return pats
+            pattern = re.compile(
+                rf"(?<![\w]){re.escape(alias)}(?![\w+#])",
+                re.IGNORECASE,
+            )
+
+        patterns.append((pattern, canonical))
+
+    return patterns
 
 
 def find_skills(text: str) -> list[str]:
-    """Canonical skills mentioned in free text, in first-seen order."""
-    found: list[str] = []
+    """Extract unique skills in their order of appearance."""
+    text = re.sub(r"\s+", " ", text.strip())
+
+    matches = []
+
     for pattern, canonical in _patterns():
-        if canonical not in found and pattern.search(text):
-            found.append(canonical)
-    order = {c: (m.start() if (m := p.search(text)) else 0) for p, c in _patterns() if c in found}
-    return sorted(found, key=lambda c: order.get(c, 0))
+        for match in pattern.finditer(text):
+            matches.append(
+                (match.start(), match.end(), canonical)
+            )
+
+    # Prefer longer matches when text spans overlap.
+    matches.sort(
+        key=lambda item: (-(item[1] - item[0]), item[0])
+    )
+
+    selected = []
+
+    for start, end, canonical in matches:
+        overlaps = any(
+            start < existing_end and end > existing_start
+            for existing_start, existing_end, _ in selected
+        )
+
+        if not overlaps:
+            selected.append((start, end, canonical))
+
+    # Restore the original order of appearance.
+    selected.sort(key=lambda item: item[0])
+
+    # Remove repeated canonical skills while preserving order.
+    return list(
+        dict.fromkeys(
+            canonical for _, _, canonical in selected
+        )
+    )

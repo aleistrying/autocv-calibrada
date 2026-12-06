@@ -7,16 +7,39 @@ hard constraints; otherwise a mismatch is a PASS with an honest reason and a low
 
 from __future__ import annotations
 
-import re
 from datetime import UTC, datetime
 
 from ml.contracts import Gate, GateStatus, PostingView, ProfileView
+from ml.qualifications import education_rank, licences_match
 
-EDU_RANK = {"none": 0, "diploma": 1, "bachelor": 2, "master": 3, "phd": 4}
 EDU_WORDS = {"diploma": "a college diploma", "bachelor": "a bachelor's degree", "master": "a master's degree",
              "phd": "a PhD"}
-LICENCE_STOPWORDS = {"licence", "license", "certificate", "of", "qualification", "registration", "must", "hold",
-                     "ontario", "the", "a", "an", "general", "intern"}
+
+CANADIAN_CITIZENSHIP_FACTS = {
+    "canadian citizen",
+    "citizen of canada",
+    "canadian citizenship",
+}
+
+CANADIAN_WORK_AUTHORIZATION_FACTS = {
+    "permanent resident of canada",
+    "canadian permanent resident",
+    "authorized to work in canada",
+    "legally authorized to work in canada",
+    "eligible to work in canada",
+}
+
+NEGATIVE_CITIZENSHIP_FACTS = {
+    "not a canadian citizen",
+    "not a citizen of canada",
+    "does not hold canadian citizenship",
+}
+
+NEGATIVE_WORK_AUTHORIZATION_FACTS = {
+    "not authorized to work in canada",
+    "not legally authorized to work in canada",
+    "not eligible to work in canada",
+}
 
 
 def _quote(posting: PostingView, field: str) -> str | None:
@@ -26,14 +49,39 @@ def _quote(posting: PostingView, field: str) -> str | None:
 def _city(value: str) -> str:
     return value.split(",")[0].strip().lower()
 
+def _is_canada_wide_remote(posting: PostingView) -> bool:
+    """Identify explicitly Canada-wide remote locations."""
+    location = " ".join(
+        (posting.location_text or "").lower().split()
+    )
+
+    return location in {
+        "remote (canada)",
+        "remote - canada",
+        "remote canada",
+        "canada (remote)",
+        "canada - remote",
+        "canada remote",
+        "remote, canada",
+        "canada, remote",
+    }
+
 
 def user_education_rank(profile: ProfileView) -> int | None:
-    ranks = [EDU_RANK[f.value.lower()] for f in profile.facts_of("education") if f.value.lower() in EDU_RANK]
+    """Return the highest recognized education rank."""
+
+    ranks = []
+
+    for fact in profile.facts_of("education"):
+        rank = education_rank(fact.value)
+
+        if rank is not None:
+            ranks.append(rank)
+
     if ranks:
         return max(ranks)
-    if profile.education_level in EDU_RANK:
-        return EDU_RANK[profile.education_level]
-    return None
+
+    return education_rank(profile.education_level)
 
 
 def user_years(profile: ProfileView) -> float | None:
@@ -61,117 +109,413 @@ def gate_posted_window(profile: ProfileView, posting: PostingView, now: datetime
 
 
 def gate_location(profile: ProfileView, posting: PostingView) -> Gate:
+    """Evaluate geographic compatibility without assuming remote eligibility."""
     hard = "location" in profile.hard_constraints
-    if posting.country not in (None, "CA"):
-        return Gate(name="location", status="FAIL", reason="This job is outside Canada.")
+    quote = posting.location_text
+
+    if posting.country is None:
+        return Gate(
+            name="location",
+            status="UNKNOWN",
+            reason="The job country is not confirmed.",
+            posting_quote=quote,
+        )
+
+    if posting.country != "CA":
+        return Gate(
+            name="location",
+            status="FAIL",
+            reason="This job is outside Canada.",
+            posting_quote=quote,
+        )
+
     if posting.work_mode == "remote":
-        return Gate(name="location", status="PASS", reason="Remote in Canada, so it works from any city.",
-                    posting_quote=posting.location_text)
-    if not posting.city:
-        return Gate(name="location", status="UNKNOWN", reason="The posting doesn't say where the job is.")
+        if _is_canada_wide_remote(posting):
+            return Gate(
+                name="location",
+                status="PASS",
+                reason="Remote in Canada, so it works from any city.",
+                posting_quote=quote,
+            )
+
+        return Gate(
+            name="location",
+            status="UNKNOWN",
+            reason="Remote location restrictions need confirmation.",
+            posting_quote=quote,
+        )
+
     if not profile.locations:
-        return Gate(name="location", status="PASS", reason="You haven't limited your cities.")
-    wanted = {_city(c) for c in profile.locations}
-    if posting.city.lower() in wanted:
-        return Gate(name="location", status="PASS", reason=f"In {posting.city}, one of your cities.",
-                    posting_quote=posting.location_text)
+        return Gate(
+            name="location",
+            status="PASS",
+            reason="You haven't limited your cities.",
+            posting_quote=quote,
+        )
+
+    if not posting.city:
+        return Gate(
+            name="location",
+            status="UNKNOWN",
+            reason="The posting doesn't specify a city.",
+            posting_quote=quote,
+        )
+
+    wanted = {_city(city) for city in profile.locations}
+
+    if _city(posting.city) in wanted:
+        return Gate(
+            name="location",
+            status="PASS",
+            reason=f"In {posting.city}, one of your cities.",
+            posting_quote=quote,
+        )
+
     if hard:
-        return Gate(name="location", status="FAIL",
-                    reason=f"In {posting.city}; you only want {', '.join(sorted(c.title() for c in wanted))}.",
-                    posting_quote=posting.location_text)
-    return Gate(name="location", status="PASS", reason=f"In {posting.city}, outside your preferred cities.",
-                posting_quote=posting.location_text)
+        return Gate(
+            name="location",
+            status="FAIL",
+            reason=f"In {posting.city}; outside your required cities.",
+            posting_quote=quote,
+        )
+
+    return Gate(
+        name="location",
+        status="PASS",
+        reason=f"In {posting.city}, outside your preferred cities.",
+        posting_quote=quote,
+    )
 
 
 def gate_work_mode(profile: ProfileView, posting: PostingView) -> Gate:
-    if posting.work_mode == "unknown":
-        return Gate(name="work_mode", status="UNKNOWN", reason="The posting doesn't say on-site, hybrid or remote.")
-    if not profile.work_modes or posting.work_mode in profile.work_modes:
-        return Gate(name="work_mode", status="PASS", reason=f"{posting.work_mode.capitalize()} suits you.")
-    status: GateStatus = "FAIL" if "work_mode" in profile.hard_constraints else "PASS"
-    return Gate(name="work_mode", status=status,
-                reason=f"{posting.work_mode.capitalize()}; you prefer {', '.join(profile.work_modes)}.")
+    """Evaluate hard and soft work-mode preferences."""
+    mode = posting.work_mode
+    quote = _quote(posting, "work_mode")
+
+    if mode == "unknown":
+        return Gate(
+            name="work_mode",
+            status="UNKNOWN",
+            reason="The posting doesn't specify the work mode.",
+            posting_quote=quote,
+        )
+
+    if not profile.work_modes:
+        return Gate(
+            name="work_mode",
+            status="PASS",
+            reason="You haven't restricted your work modes.",
+            posting_quote=quote,
+        )
+
+    if mode in profile.work_modes:
+        return Gate(
+            name="work_mode",
+            status="PASS",
+            reason=f"{mode.capitalize()} matches your preferences.",
+            posting_quote=quote,
+        )
+
+    hard = "work_mode" in profile.hard_constraints
+    status: GateStatus = "FAIL" if hard else "PASS"
+
+    return Gate(
+        name="work_mode",
+        status=status,
+        reason=f"{mode.capitalize()}; you prefer {', '.join(profile.work_modes)}.",
+        posting_quote=quote,
+    )
 
 
 def gate_education(profile: ProfileView, posting: PostingView) -> Gate:
+    """Evaluate education without assuming experience equivalence."""
     req = posting.requirements
     quote = _quote(posting, "education_min")
+
     if req.education_min in (None, "none"):
-        return Gate(name="education", status="PASS", reason="No degree is required.")
-    need = EDU_RANK[req.education_min]
+        return Gate(
+            name="education",
+            status="PASS",
+            reason="No degree requirement is specified.",
+            posting_quote=quote,
+        )
+
+    need = education_rank(req.education_min)
     have = user_education_rank(profile)
-    if have is not None and have >= need:
-        return Gate(name="education", status="PASS", reason=f"Asks for {EDU_WORDS[req.education_min]}; you have it.",
-                    posting_quote=quote)
+    degree = EDU_WORDS[req.education_min]
+
+    if have is not None and need is not None and have >= need:
+        return Gate(
+            name="education",
+            status="PASS",
+            reason=f"Asks for {degree}; you have it.",
+            posting_quote=quote,
+        )
+
     if req.education_equivalent_experience:
-        years = user_years(profile)
-        if years is not None and years >= (req.years_experience_min or 0) + 2:
-            return Gate(name="education", status="PASS",
-                        reason="Accepts equivalent experience, and you have enough years.", posting_quote=quote)
-        if years is None or have is None:
-            return Gate(name="education", status="UNKNOWN",
-                        reason="Accepts equivalent experience; tell us your years of experience.",
-                        posting_quote=quote)
+        return Gate(
+            name="education",
+            status="UNKNOWN",
+            reason="Accepts equivalent experience; equivalence needs confirmation.",
+            posting_quote=quote,
+        )
+
     if have is None:
-        return Gate(name="education", status="UNKNOWN",
-                    reason=f"Asks for {EDU_WORDS[req.education_min]}; we don't know your education yet.",
-                    posting_quote=quote)
-    return Gate(name="education", status="FAIL", reason=f"Requires {EDU_WORDS[req.education_min]}.",
-                posting_quote=quote)
+        return Gate(
+            name="education",
+            status="UNKNOWN",
+            reason=f"Asks for {degree}; we don't know your education yet.",
+            posting_quote=quote,
+        )
 
-
-def _licence_tokens(text: str) -> set[str]:
-    return {t for t in re.findall(r"[a-z0-9]+", text.lower().replace(".", "")) if t not in LICENCE_STOPWORDS}
+    return Gate(
+        name="education",
+        status="FAIL",
+        reason=f"Requires {degree}.",
+        posting_quote=quote,
+    )
 
 
 def gate_licence(profile: ProfileView, posting: PostingView) -> Gate:
+    """Evaluate required professional qualifications."""
     required = posting.requirements.licences_required
     quote = _quote(posting, "licences_required")
+
     if not required:
-        return Gate(name="licence", status="PASS", reason="No licence is required.")
-    held = [_licence_tokens(f.value) for f in profile.facts_of("licence")]
-    missing = [lic for lic in required if not any(_licence_tokens(lic) <= h for h in held if h)]
+        return Gate(
+            name="licence",
+            status="PASS",
+            reason="No licence is required.",
+            posting_quote=quote,
+        )
+
+    held = [
+        fact.value
+        for fact in profile.facts_of("licence")
+        if fact.value.strip()
+    ]
+
+    missing = [
+        licence
+        for licence in required
+        if not any(
+            licences_match(licence, value)
+            for value in held
+        )
+    ]
+
     if not missing:
-        return Gate(name="licence", status="PASS", reason=f"You hold {', '.join(required)}.", posting_quote=quote)
-    if not held:
-        return Gate(name="licence", status="UNKNOWN", reason=f"Needs your answer: do you hold {missing[0]}?",
-                    posting_quote=quote)
-    return Gate(name="licence", status="FAIL", reason=f"Requires {missing[0]}.", posting_quote=quote)
+        return Gate(
+            name="licence",
+            status="PASS",
+            reason=f"You hold {', '.join(required)}.",
+            posting_quote=quote,
+        )
+
+    return Gate(
+        name="licence",
+        status="UNKNOWN",
+        reason=f"Needs your answer: do you hold {missing[0]}?",
+        posting_quote=quote,
+    )
 
 
 def gate_language(profile: ProfileView, posting: PostingView) -> Gate:
-    """Only REQUIRED languages gate. "French preferred" / "French is an asset" is never a gate."""
-    required = [lang.lower() for lang in posting.requirements.languages_required]
-    quote = _quote(posting, "languages_required")
-    if not required:
-        return Gate(name="language", status="PASS", reason="No extra language is required.")
-    levels = {f.value.lower(): (f.level if f.level is not None else 2) for f in profile.facts_of("language")}
-    unknown = [lang for lang in required if lang not in levels]
-    weak = [lang for lang in required if lang in levels and levels[lang] < 2]
-    if weak:
-        return Gate(name="language", status="FAIL",
-                    reason=f"Requires fluent {weak[0].capitalize()}; you listed a basic level.", posting_quote=quote)
-    if unknown:
-        return Gate(name="language", status="UNKNOWN",
-                    reason=f"Needs your answer: do you speak {unknown[0].capitalize()}?", posting_quote=quote)
-    return Gate(name="language", status="PASS", reason="You speak the required languages.", posting_quote=quote)
+    """Evaluate required languages without assuming proficiency."""
+    required = [
+        lang.strip().lower()
+        for lang in posting.requirements.languages_required
+        if lang.strip()
+    ]
 
+    quote = _quote(posting, "languages_required")
+
+    if not required:
+        return Gate(
+            name="language",
+            status="PASS",
+            reason="No extra language is required.",
+            posting_quote=quote,
+        )
+
+    levels: dict[str, int | None] = {}
+
+    for fact in profile.facts_of("language"):
+        language = fact.value.strip().lower()
+
+        if not language:
+            continue
+
+        level = fact.level
+
+        if level not in (0, 1, 2, 3):
+            level = None
+
+        if language not in levels:
+            levels[language] = level
+        elif level is not None:
+            previous = levels[language]
+
+            if previous is None or level > previous:
+                levels[language] = level
+
+    weak = [
+        lang
+        for lang in required
+        if levels.get(lang) in (0, 1)
+    ]
+
+    unknown = [
+        lang
+        for lang in required
+        if levels.get(lang) is None
+    ]
+
+    if weak:
+        return Gate(
+            name="language",
+            status="FAIL",
+            reason=f"Your listed {weak[0].capitalize()} level is insufficient.",
+            posting_quote=quote,
+        )
+
+    if unknown:
+        return Gate(
+            name="language",
+            status="UNKNOWN",
+            reason=f"Needs your answer: what is your {unknown[0].capitalize()} level?",
+            posting_quote=quote,
+        )
+
+    return Gate(
+        name="language",
+        status="PASS",
+        reason="You meet the required language levels.",
+        posting_quote=quote,
+    )
+
+def _normalize_authorization(value: str) -> str:
+    """Normalize authorization statements for exact matching."""
+    return " ".join(
+        value.strip().lower().rstrip(".").split()
+    )
 
 def gate_authorization(profile: ProfileView, posting: PostingView) -> Gate:
-    text = (posting.requirements.work_authorization_text or "").lower()
+    """Evaluate authorization without assuming legal eligibility."""
+    text = _normalize_authorization(
+        posting.requirements.work_authorization_text or ""
+    )
+
     quote = _quote(posting, "work_authorization_text")
+
+    def result(status: GateStatus, reason: str) -> Gate:
+        return Gate(
+            name="authorization",
+            status=status,
+            reason=reason,
+            posting_quote=quote,
+        )
+
     if not text:
-        return Gate(name="authorization", status="PASS", reason="No special work authorization is mentioned.")
+        return result(
+            "PASS",
+            "No special work authorization is mentioned.",
+        )
+
     if "clearance" in text:
-        return Gate(name="authorization", status="UNKNOWN",
-                    reason="Needs your answer: can you obtain the security clearance?", posting_quote=quote)
-    held = " ".join(f.value.lower() for f in profile.facts_of("authorization"))
-    if not held:
-        return Gate(name="authorization", status="UNKNOWN", reason="Needs your answer: are you eligible to work?",
-                    posting_quote=quote)
-    if "citizen" in text and "citizen" not in held:
-        return Gate(name="authorization", status="FAIL", reason="Requires Canadian citizenship.", posting_quote=quote)
-    return Gate(name="authorization", status="PASS", reason="Your work authorization fits.", posting_quote=quote)
+        return result(
+            "UNKNOWN",
+            "Needs confirmation: can you obtain the required security clearance?",
+        )
+
+    held = {
+        _normalize_authorization(fact.value)
+        for fact in profile.facts_of("authorization")
+        if fact.value.strip()
+    }
+
+    citizenship_requirements = {
+        "must be a canadian citizen",
+        "canadian citizenship required",
+        "canadian citizenship is required",
+        "must hold canadian citizenship",
+        "must be a citizen of canada",
+    }
+
+    work_requirements = {
+        "must be authorized to work in canada",
+        "must be legally authorized to work in canada",
+        "must be eligible to work in canada",
+        "authorization to work in canada required",
+        "legally authorized to work in canada",
+    }
+
+    if text in citizenship_requirements:
+        positive = bool(held & CANADIAN_CITIZENSHIP_FACTS)
+        negative = bool(held & NEGATIVE_CITIZENSHIP_FACTS)
+
+        if positive and negative:
+            return result(
+                "UNKNOWN",
+                "Conflicting citizenship information needs confirmation.",
+            )
+
+        if negative:
+            return result(
+                "FAIL",
+                "Requires Canadian citizenship.",
+            )
+
+        if positive:
+            return result(
+                "PASS",
+                "You have confirmed Canadian citizenship.",
+            )
+
+        return result(
+            "UNKNOWN",
+            "Needs confirmation: are you a Canadian citizen?",
+        )
+
+    if text in work_requirements:
+        positive = bool(
+            held & (
+                CANADIAN_CITIZENSHIP_FACTS
+                | CANADIAN_WORK_AUTHORIZATION_FACTS
+            )
+        )
+
+        negative = bool(
+            held & NEGATIVE_WORK_AUTHORIZATION_FACTS
+        )
+
+        if positive and negative:
+            return result(
+                "UNKNOWN",
+                "Conflicting work authorization information needs confirmation.",
+            )
+
+        if negative:
+            return result(
+                "FAIL",
+                "Requires authorization to work in Canada.",
+            )
+
+        if positive:
+            return result(
+                "PASS",
+                "Your confirmed work authorization matches.",
+            )
+
+        return result(
+            "UNKNOWN",
+            "Needs confirmation: are you authorized to work in Canada?",
+        )
+
+    return result(
+        "UNKNOWN",
+        "The specific work authorization requirement needs confirmation.",
+    )
 
 
 def evaluate_gates(profile: ProfileView, posting: PostingView, now: datetime | None = None) -> list[Gate]:
