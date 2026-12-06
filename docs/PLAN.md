@@ -82,6 +82,13 @@ and it is matched against timed profile facts: program, school, expected graduat
 enrolled"). Softer wording ("preferred", "typically", "exceptional candidates considered") and any missing
 profile fact give UNKNOWN, with an "ask the recruiter" reason that quotes the line.
 
+**"Show jobs that ask for a higher degree" setting.** Since fix/gates-education-pursuing a degree above the
+user's lowers the fit (`EDUCATION_GAP_PENALTY`) with a "many still consider you" reason instead of blocking the
+job; only program-only postings and regulated titles (nurse, lawyer, P.Eng., architect) still FAIL. A
+preferences toggle, ON by default, lets the user hide those jobs instead. Today it is a module default
+(`ml/gates.py:SHOW_HIGHER_DEGREE_JOBS`); the setting needs a `preferences` column and a `ProfileView` field, a
+shared-contract change reviewed by its owner.
+
 **Timed immigration and availability facts.** These are new fact kinds:
 - the study permit, with its off-campus hours cap during sessions and no cap in scheduled breaks;
 - co-op work-permit status;

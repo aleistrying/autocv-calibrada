@@ -147,3 +147,22 @@ Written before the team started, from how this skeleton is built. Fix this list 
   postings, too slow for tens of thousands (Phase 3 workers).
 - The first Playwright run raced when two browser projects saved the same job; POST /v1/applications
   now handles the unique-constraint race and the e2e config runs one worker.
+- Education gate (fix/gates-education-pursuing, 2026-12-06), from two real ML internship / ML engineer postings
+  that showed "Requires a master's degree" while the person rating them marked them "ask". Cause: the fake
+  job_extract rules took the HIGHEST degree on a line ("Bachelor's or Master's" -> master) and read a degree
+  that only shortens the years ("3+ years, or 2+ with a Master's") as a degree requirement; the gate then
+  FAILed any degree gap. Now: the fake rules give the lowest degree on the line and skip "with a <degree>"
+  shortcuts (all versions); the gate reads the quoted line, so "currently pursuing / enrolled in" is UNKNOWN
+  (student status, not a degree), "preferred / an asset" is PASS, and a required higher degree is PASS with
+  "many still consider you" and `EDUCATION_GAP_PENALTY` (0.10) off the weighted fit. FAIL stays only for
+  program-only postings ("only open to students of ...") for a non-student, and regulated titles
+  (`REGULATED_TITLE`: nurse, lawyer, P.Eng., intern/licensed architect). Still open:
+  - The rules are regexes on the quoted line and the title. A regulated role whose title has none of those
+    words ("Staff Nurse") gets the penalty instead of the FAIL; a quote that drops "pursuing" loses the
+    student reading.
+  - A student is detected from words like "expected" or "in progress" on an education fact; the real
+    student-status gate in `docs/PLAN.md` (enrolment and graduation facts) replaces this.
+  - "Show jobs that ask for a higher degree" is a module default (`ml/gates.py:SHOW_HIGHER_DEGREE_JOBS`),
+    not a user setting yet: a real setting needs a `preferences` column (shared contract).
+  - 0.10 is a first value; tune it with `python scripts/dev.py agree`. The fixture labels don't move
+    (no labelled fixture pair changed gate status), so the matching eval can't show it.

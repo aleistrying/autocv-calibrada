@@ -329,53 +329,87 @@ def gate_work_mode(profile: ProfileView, posting: PostingView) -> Gate:
     )
 
 
+# Education rules (lead's decision, 2026-12-06): a degree above the user's level lowers the fit, it does not
+# block. It stays a hard FAIL only in two explicit cases: program-only postings, and regulated roles where the
+# law requires the degree. The rules read the posting line the extractor quoted as evidence, so they work the
+# same for the fake rules and for a real model.
+
+# Preference default (a real setting needs a shared-contract change, see docs/PLAN.md): True means a job asking
+# for a higher degree is still shown, lower down; False hides it (FAIL) as before.
+SHOW_HIGHER_DEGREE_JOBS = True
+
+# "Currently pursuing / enrolled in a master's or PhD": a rule about being a student, not a degree to hold.
+STUDENT_STATUS = re.compile(r"\b(pursuing|enrolled|enrol?ment|current(ly)? (a )?(student|undergraduate|graduate|"
+                            r"master'?s|ph\.?d)|returning to (school|studies))\b", re.I)
+# Only students of one named program may apply ("only open to students in the X program").
+PROGRAM_ONLY = re.compile(r"\b(only open to|open only to|restricted to|exclusively for)\b.{0,40}\b(students?|"
+                          r"program|programme)\b", re.I)
+# "Master's preferred", "a PhD is a plus": wanted, not required. A line that also says required/must is a must.
+PREFERRED_ONLY = re.compile(r"\b(preferred|nice to have|an asset|is a plus|bonus|ideally|desirable)\b", re.I)
+SAYS_REQUIRED = re.compile(r"\b(required|requires?|must|mandatory)\b", re.I)
+# Regulated roles where the degree is a legal condition of the title (keep this list short and tested):
+# nursing (BScN for an RN), law (JD/LLB for a lawyer), professional engineering (P.Eng.) and architecture
+# (an accredited master's to register, even as an intern architect).
+REGULATED_TITLE = re.compile(r"\b(registered nurse|nurse practitioner|rn|lawyer|barrister|solicitor|attorney|"
+                             r"p\.? ?eng|professional engineer|(intern|licensed|registered) architect)\b|"
+                             r"^architect$", re.I)  # not "Solutions/Software Architect": those are IT titles
+# A profile education line like "MSc, expected 2027" or "BSc (in progress)" means the user is a student now.
+STUDENT_FACT = re.compile(r"\b(expected|in progress|ongoing|currently|candidate|present)\b", re.I)
+GAP_SUFFIX = "many still consider you."  # ends the reason of a let-through higher-degree job
+HELD_WORDS = {0: "no degree", 1: "a diploma", 2: "a bachelor's", 3: "a master's", 4: "a PhD"}
+
+
+def _is_student(profile: ProfileView) -> bool:
+    return any(STUDENT_FACT.search(f"{f.value} {f.evidence_quote or ''}") for f in profile.facts_of("education"))
+
+
+def education_gap(gate: Gate) -> bool:
+    """True for an education gate that let a higher-degree job through: the scorer then takes
+    EDUCATION_GAP_PENALTY off the fit instead of the job being blocked."""
+    return gate.name == "education" and gate.status == "PASS" and gate.reason.endswith(GAP_SUFFIX)
+
+
 def gate_education(profile: ProfileView, posting: PostingView) -> Gate:
-    """Evaluate education without assuming experience equivalence."""
+    """Evaluate education without assuming experience equivalence. A higher degree than the user's is a PASS
+    with a reason and a lower fit; FAIL only for program-only postings and regulated roles."""
     req = posting.requirements
     quote = _quote(posting, "education_min")
 
+    def result(status: GateStatus, reason: str) -> Gate:
+        return Gate(name="education", status=status, reason=reason, posting_quote=quote)
+
     if req.education_min in (None, "none"):
-        return Gate(
-            name="education",
-            status="PASS",
-            reason="No degree requirement is specified.",
-            posting_quote=quote,
-        )
+        return result("PASS", "No degree requirement is specified.")
+
+    line = quote or ""
+    if PROGRAM_ONLY.search(line):
+        if _is_student(profile):
+            return result("UNKNOWN", "Only open to students of a named program: check that yours qualifies.")
+        return result("FAIL", "Only open to students of a named program.")
+    if STUDENT_STATUS.search(line):
+        return result("UNKNOWN", "Asks for current students; ask the recruiter if graduates are considered.")
 
     need = education_rank(req.education_min)
     have = user_education_rank(profile)
     degree = EDU_WORDS[req.education_min]
 
     if have is not None and need is not None and have >= need:
-        return Gate(
-            name="education",
-            status="PASS",
-            reason=f"Asks for {degree}; you have it.",
-            posting_quote=quote,
-        )
+        return result("PASS", f"Asks for {degree}; you have it.")
+
+    if PREFERRED_ONLY.search(line) and not SAYS_REQUIRED.search(line):
+        return result("PASS", f"Prefers {degree}; not required.")
 
     if req.education_equivalent_experience:
-        return Gate(
-            name="education",
-            status="UNKNOWN",
-            reason="Accepts equivalent experience; equivalence needs confirmation.",
-            posting_quote=quote,
-        )
+        return result("UNKNOWN", "Accepts equivalent experience; equivalence needs confirmation.")
 
     if have is None:
-        return Gate(
-            name="education",
-            status="UNKNOWN",
-            reason=f"Asks for {degree}; we don't know your education yet.",
-            posting_quote=quote,
-        )
+        return result("UNKNOWN", f"Asks for {degree}; we don't know your education yet.")
 
-    return Gate(
-        name="education",
-        status="FAIL",
-        reason=f"Requires {degree}.",
-        posting_quote=quote,
-    )
+    if REGULATED_TITLE.search(posting.title) or not SHOW_HIGHER_DEGREE_JOBS:
+        return result("FAIL", f"Requires {degree}.")
+
+    held = HELD_WORDS.get(have, "less")
+    return result("PASS", f"Asks for {degree.replace(' degree', '')}; you have {held}: {GAP_SUFFIX}")
 
 
 def gate_licence(profile: ProfileView, posting: PostingView) -> Gate:

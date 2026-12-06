@@ -43,6 +43,8 @@ def _version(version: str | int) -> int:
 EDU_PATTERNS = [("phd", r"\b(ph\.?d|doctorate)\b"), ("master", r"\bmaster'?s?\b|\bm\.sc\b|\bmba\b"),
                 ("bachelor", r"\bbachelor'?s?\b|\bb\.sc\b|\bb\.eng\b|\bb\.a\.?\b"),
                 ("diploma", r"\b(college )?diploma\b|\badvanced diploma\b")]
+# "(or 2+ with a Master's)": the degree only lowers the years asked for (job_extract, all versions).
+DEGREE_SHORTCUT = re.compile(r"\bwith (an? )?(master'?s?|m\.sc|ph\.?d|doctorate|bachelor'?s?)\b", re.I)
 LICENCE_PATTERNS = [r"Engineer-in-Training \(EIT\)", r"\bEIT\b", r"\bP\.Eng\.?", r"\bCPA\b", r"\bLLQP\b",
                     r"CNO registration(?: \((?:RN|RPN)\))?", r"\b309A\b[^,.\n]*", r"\b313A\b[^,.\n]*",
                     r"\bG2 gas licence\b", r"LSO (?:paralegal|lawyer) licence", r"\bRN\b"]
@@ -282,7 +284,11 @@ def job_extract(user: str, version: str | int = 1) -> dict:
             out["licences_required"].append(re.sub(r"^must hold\s+", "", line, flags=re.I))
             ev.setdefault("licences_required", line)
             continue
-        edu = next((lvl for lvl, pat in EDU_PATTERNS if re.search(pat, line, re.I)), None)
+        # Every version's prompt asks for education_MIN, so a line naming several degrees ("Bachelor's or
+        # Master's") gives the lowest one, and a degree that only shortens the years ("3+ years, or 2+ with a
+        # Master's") is not an education requirement at all.
+        degree_text = DEGREE_SHORTCUT.sub(" ", line)
+        edu = next((lvl for lvl, pat in reversed(EDU_PATTERNS) if re.search(pat, degree_text, re.I)), None)
         if edu and out["education_min"] is None:
             out["education_min"] = edu
             out["education_equivalent_experience"] = "equivalent experience" in low
