@@ -68,9 +68,17 @@ Written before the team started, from how this skeleton is built. Fix this list 
 
 ## Product/logic caveats already known
 
-- The agent eval baseline has two routing misses with the fake provider: q06 "What does the CAD
-  Technician job pay?" and q18 "What do I need to study to be ready for mechanical engineering jobs?"
-  both go to `search_jobs`. They are left in on purpose; see `prompts/CHANGELOG.md`.
+- With `agent_system.v1` (pin `PROMPT_PINS=agent_system=1`) the fake provider still misses q06 "What
+  does the CAD Technician job pay?" and q18 "What do I need to study to be ready for mechanical
+  engineering jobs?" (both go to `search_jobs`); v2, the default, routes both. The fake provider's v2
+  rules are keyword lists written from the same prompt, so v2's 18/18 shows the rules are consistent,
+  not that a real model will follow the prompt: rerun the agent suite with a real provider before
+  claiming it. See `prompts/CHANGELOG.md`.
+- q13 still cites the Full-Stack Developer intro sentence instead of its React requirement: the quote
+  comes from `ai.rag.best_sentence`, which scores the intro highest because it repeats the job title.
+- `skill_gaps` cites each job's must-have evidence line, even when the gap it reports is a nice-to-have
+  skill, so the fake faithfulness judge can't find the reported skill in the quote (rag_quality q08,
+  q17 and q18).
 - Fixture descriptions are template-generated, so fake extraction scores 1.0 on them. Real postings
   will be much harder; add real (public-board) postings to the extraction set.
 - The `learned` scorer is trained and evaluated on the same 76 synthetic labels: its metrics are
