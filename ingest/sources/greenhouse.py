@@ -13,15 +13,19 @@ API = "https://boards-api.greenhouse.io/v1/boards/{token}/jobs"
 class GreenhouseSource:
     """One Greenhouse board. Only Canadian (or remote-in-Canada) postings are yielded."""
 
-    def __init__(self, token: str, company: str | None = None, get_json: Callable = polite_get_json):
+    def __init__(self, token: str, company: str | None = None, get_json: Callable = polite_get_json,
+                 on_payload: Callable[[object], None] | None = None):
         self.token = token
         self.company = company or token
         self.name = f"greenhouse:{token}"
         self.get_json = get_json  # injectable for tests (recorded JSON, no network)
+        self.on_payload = on_payload  # e.g. archive.saver: keeps the raw payload for rebuilds
         self.skipped_non_canada = 0
 
     def fetch(self) -> Iterable[RawPosting]:
         data = self.get_json(API.format(token=self.token), {"content": "true"})
+        if self.on_payload:
+            self.on_payload(data)
         out = []
         for job in data.get("jobs", []):
             location = (job.get("location") or {}).get("name")

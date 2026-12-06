@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     SLACK_WEBHOOK_URL: str = ""
     INGEST_CRON: str = "0 8 * * *"
     SCHEDULER_ENABLED: bool = False
+    INGEST_LIVE: bool = False  # fetch the public boards in ingest/sources.yaml; off = fixture only (tests, CI)
     FILE_STORE_DIR: str = "./var/files"
     MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024
     MAX_UPLOAD_PAGES: int = 20

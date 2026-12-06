@@ -59,3 +59,16 @@ def test_slack_digest_formatting_and_logging_without_webhook():
     assert "not a hiring probability" in text
     assert "We checked 12 jobs" in format_digest("Ben", [], 12)
     assert send(text) == {"sent": False, "logged": True}
+
+
+def test_failure_alert_formatting():
+    from types import SimpleNamespace
+
+    from ingest.alerts.slack import format_failure_alert
+
+    ok = SimpleNamespace(source="fixture", status="ok", error=None)
+    bad = SimpleNamespace(source="lever:spotify", status="failed", error="HTTPStatusError: 503")
+    assert format_failure_alert([ok]) is None
+    text = format_failure_alert([ok, bad])
+    assert text.startswith("AutoCV Calibrada ingest: 1 of 2 sources failed")
+    assert "• lever:spotify: HTTPStatusError: 503" in text and "never counts as a miss" in text
