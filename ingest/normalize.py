@@ -97,50 +97,106 @@ def is_canadian(location_text: str | None, description: str = "") -> bool:
     return False
 
 
-def parse_work_mode(*texts: str | None) -> str:
+# Explicit work-arrangement phrases that are safe to look for anywhere in a long description (a bare
+# "remote" is not: "work with remote teams"). French: hybride, télétravail, en présentiel.
+_MODE_TAGS = [("hybrid", r"#li-hybrid|\bhybrid (schedule|work|role|model|position)|\bhybride\b"),
+              ("remote", r"#li-remote|fully remote|100% remote|remote-first|télétravail complet|"
+                         r"entièrement à distance"),
+              ("onsite", r"#li-onsite|#li-office|\bfully on-?site|\ben présentiel\b")]
+
+
+def parse_work_mode(*texts: str | None, full_description: str = "") -> str:
+    """Work mode from the location, title and description start; if that says nothing, look for explicit
+    phrases ("hybrid schedule", "#LI-Remote", "calendrier hybride") anywhere in the full description."""
     joined = " ".join(t for t in texts if t).lower()
-    if re.search(r"\bhybrid\b", joined):
+    if re.search(r"\bhybrid(e)?\b", joined):
         return "hybrid"
-    if re.search(r"\bremote\b|work from home|wfh", joined):
+    if re.search(r"\bremote\b|work from home|wfh|télétravail", joined):
         return "remote"
-    if re.search(r"\bon[- ]?site\b|in[- ]office|in person", joined):
+    if re.search(r"\bon[- ]?site\b|in[- ]office|in person|en présentiel", joined):
         return "onsite"
+    low = full_description.lower()
+    for mode, pattern in _MODE_TAGS:
+        if re.search(pattern, low):
+            return mode
     return "unknown"
 
 
-_MONEY = r"\$?\s?(\d{1,3}(?:[,\s]\d{3})+|\d+(?:\.\d+)?)\s*([kK])?"
+# One money amount: optional currency marks before it ("CAD $", "CA$", "US$"), the number (thousands with
+# commas or spaces, optional cents, optional K), and an optional "$" or "CAD" after it ("72 000 $").
+_MONEY = re.compile(r"(?P<pre>(?:(?:CAD|CA\$|C\$|US\$|USD|\$)\s?){0,2})"
+                    r"(?P<num>\d{1,3}(?:[,\u00a0\u202f ]\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"
+                    r"(?P<k>\s?[kK]\b)?(?P<post>\s?\$|\s(?:CAD|USD)\b)?(?P<tail>[+MmBb%])?")
+_RANGE_JOIN = re.compile(r"\s*(?:-|–|—|to|à|and)\s*$")
+_HOURLY = re.compile(r"/\s?h(ou)?r|per hour|an hour|hourly|/\s?heure|de l'heure|par heure|l'heure")
+_MONTHLY = re.compile(r"monthly|per month|a month|/\s?mo(nth)?\b|par mois|mensuel")
+_YEARLY = re.compile(r"per year|annual|/\s?y(ea)?r|a year|salary|par an|annuel")
+_SALARY_WORDS = re.compile(r"salary|pay|range|compensation|ote|wage|salaire|rémunération|échelle|fourchette")
+
+
+def _money_tokens(text: str) -> list[tuple[int, int, float, bool]]:
+    """Every amount in the text as (start, end, value, has_currency_mark).
+
+    Skips "$100M", "$5 million", "$200K+" and "20%"."""
+    out = []
+    for m in _MONEY.finditer(text):
+        if m.group("tail") or re.match(r"\s*(million|billion|mn|bn)\b", text[m.end():m.end() + 12], re.I):
+            continue
+        value = float(re.sub(r"[,\s\u00a0\u202f]", "", m.group("num")))
+        if m.group("k"):
+            value *= 1000
+        has_mark = bool(m.group("pre").strip() or m.group("post"))
+        out.append((m.start(), m.end(), value, has_mark))
+    return out
+
+
+def _candidates(text: str) -> list[tuple[int, int, float, float]]:
+    """Salary candidates (start, end, lo, hi): two amounts joined by "-", "to", "à"... or a single amount.
+    At least one side must carry a currency mark, so "5-7 years" or "8-10 deals" never count."""
+    tokens = _money_tokens(text)
+    out, used = [], set()
+    for i in range(len(tokens) - 1):
+        a, b = tokens[i], tokens[i + 1]
+        if (a[3] or b[3]) and _RANGE_JOIN.match(text[a[1]:b[0]]) and b[0] - a[1] <= 8:
+            out.append((a[0], b[1], a[2], b[2]))
+            used.update((i, i + 1))
+    out += [(t[0], t[1], t[2], t[2]) for i, t in enumerate(tokens) if i not in used and t[3]]
+    return out
 
 
 def parse_salary(text: str) -> tuple[float | None, float | None, str | None, str]:
-    """(min, max, currency, unit) from text such as "$65,000 - $78,000 per year", "$32.50/hour", "$90K–$110K".
+    """(min, max, currency, unit) from text such as "$65,000 - $78,000 per year", "$32.50/hour", "$90K–$110K",
+    "CAD $102,000 - CAD $127,500", "34 $ à 36 $/heure CAD".
 
-    Currency: CAD unless USD is stated (no FX conversion). Unit: hour if an hourly marker is present or the
-    amounts are under 500, year if a yearly marker is present or amounts are >= 10,000.
+    Only amounts with a currency mark count. When a posting lists several ranges (US and Canada), the one
+    next to "CAD" or "Canada" wins. Currency: CAD unless USD is stated (no FX conversion). Unit: hour or
+    year from the words around the amount, else by size (< 500 = hour, >= 10,000 = year). Monthly pay is
+    converted to yearly (x 12) because the contract has only hour/year.
     """
-    m = re.search(_MONEY + r"\s*(?:-|–|—|to)\s*" + _MONEY, text)
-    if m:
-        lo, hi = _amount(m.group(1), m.group(2)), _amount(m.group(3), m.group(4))
-    else:
-        m = re.search(r"(?:\$|CAD\s?)" + _MONEY[3:], text)
-        if not m:
-            return None, None, None, "unknown"
-        lo = hi = _amount(m.group(1), m.group(2))
-    window = text[max(0, m.start() - 40): m.end() + 40].lower()
-    currency = "USD" if re.search(r"\busd\b|us\$", window) else "CAD"
-    if re.search(r"/\s?h(ou)?r|per hour|an hour|hourly|/hr", window) or hi < 500:
-        unit = "hour"
-    elif re.search(r"per year|annual|/\s?y(ea)?r|a year|salary", window) or lo >= 10_000:
-        unit = "year"
-    else:
-        unit = "unknown"
-    if lo > hi:
-        lo, hi = hi, lo
-    return lo, hi, currency, unit
-
-
-def _amount(number: str, k: str | None) -> float:
-    value = float(re.sub(r"[,\s]", "", number))
-    return value * 1000 if k else value
+    best, best_score = None, None
+    for start, end, lo, hi in _candidates(text):
+        before, around = text[max(0, start - 100):start].lower(), text[max(0, start - 40):end + 40].lower()
+        if _MONTHLY.search(around):
+            unit, factor = "month", 12
+        elif _HOURLY.search(around) or hi < 500:
+            unit, factor = "hour", 1
+        elif _YEARLY.search(around) or lo >= 10_000:
+            unit, factor = "year", 1
+        else:
+            unit, factor = "unknown", 1
+        plausible = {"hour": 10 <= lo <= 500, "month": 1_000 <= lo <= 50_000, "year": 15_000 <= lo <= 1_000_000,
+                     "unknown": False}[unit]
+        if not plausible or hi > lo * 4:
+            continue
+        currency = "USD" if re.search(r"\busd\b|us\$", around) else "CAD"
+        score = (2 if re.search(r"\bcad\b|ca\$|canad", before + around) else 0) \
+            + (1 if _SALARY_WORDS.search(before) else 0) + (1 if lo != hi else 0) - (2 if currency == "USD" else 0)
+        if best_score is None or score > best_score:
+            best, best_score = (lo * factor, hi * factor, currency, "year" if unit == "month" else unit), score
+    if best is None:
+        return None, None, None, "unknown"
+    lo, hi, currency, unit = best
+    return min(lo, hi), max(lo, hi), currency, unit
 
 
 def content_hash(title: str, company: str, description: str) -> str:
@@ -152,7 +208,8 @@ def content_hash(title: str, company: str, description: str) -> str:
 def normalize(raw: RawPosting) -> NormalizedPosting:
     description = raw.raw.get("description") or html_to_text(raw.description_html)
     city, province, country = parse_location(raw.location_text)
-    work_mode = raw.raw.get("work_mode") or parse_work_mode(raw.location_text, raw.title, description[:2000])
+    work_mode = raw.raw.get("work_mode") or parse_work_mode(raw.location_text, raw.title, description[:2000],
+                                                                 full_description=description)
     if "salary_min" in raw.raw:
         smin, smax = raw.raw.get("salary_min"), raw.raw.get("salary_max")
         currency, unit = raw.raw.get("salary_currency"), raw.raw.get("salary_unit", "unknown")

@@ -346,3 +346,7 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   them; `load_sources(path, live=None, replay_day=None, raw_dir=...)`; CLI `python -m ingest.pipeline
   --live` / `--replay <day>`. A location that names another country (or "London" with no province) is
   not Canadian.
+- **Salary and work mode** (2026-12-06): `parse_salary` counts only amounts with a currency mark, prefers
+  the range next to "CAD"/"Canada", and converts monthly pay to yearly (x 12; `salary_unit` stays
+  hour/year/unknown). `parse_work_mode(..., full_description=...)` falls back to explicit phrases
+  ("hybrid schedule", "#LI-Remote", "calendrier hybride") anywhere in the description.
