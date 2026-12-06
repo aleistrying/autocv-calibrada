@@ -48,15 +48,103 @@ open-data CSV and Adzuna (free key). **Learned ranker (moved here from Phase 1):
 user's own training labels; a logistic regression over the same signals learns *that user's* weights,
 starting from the Phase 1 formula and only replacing it once it beats it on that user's held-out clicks.
 
+**Career-switch mode.** Today a low skill match only changes gates and titles, so someone moving into a new
+profession (an accountant who wants to become a nurse) sees nothing useful. Preferences get a "Target career"
+switch: target titles decide which jobs are shown, ahead of skill coverage. A separate **Stretch** tab lists jobs
+in the target profession, ordered by how close they are to reachable, each with an honest gap card: missing
+must-haves, required licences or registrations (for example a BScN, NCLEX-RN and registration with the
+provincial regulator for an RN), degree and years. Labels still mean "fit as described"; the Stretch tab is a
+separate view, so the matching evaluation does not change.
+
+**Fact memory from chat.** Facts already have `valid_until`. From chat, the user can say "remember I got AWS
+certified", "remove the Spanish tutor job" or "my permit ends Sep 2027", and the agent proposes the add, update or
+retire as a diff the user approves; nothing is stored without that approval. Each fact keeps `created_at`,
+`updated_at`, its source (CV, chat or form answer), its evidence quote, and `valid_from`/`valid_until`.
+Retired facts stay as history and are only deleted if the user asks for a purge. A fact about to expire triggers a
+reminder ("Your CCNA expired in Nov 2026: update the CV wording?"). Matching uses only facts valid today. Two
+evals: the agent never stores a fact the user didn't approve, and a retired fact never reaches a generated CV.
+
+**Student-status gate.** Real internship postings set rules that no gate reads today: enrolment in one named
+program, a graduation window ("graduating between Dec 2027 and Summer 2028"), terms left after the internship,
+"must be returning to school", co-op-program only, or "current PhD; exceptional non-PhD considered". The
+current authorization gate only covers citizenship, clearance and held permits. Requirement extraction gets a
+`student_requirements` block (program, school, degree level, graduation window, terms remaining, co-op only),
+and it is matched against timed profile facts: program, school, expected graduation, co-op terms, break terms.
+**It is not a hard FAIL by default:** FAIL only when the posting states it as a must ("only open to", "must be
+enrolled"). Softer wording ("preferred", "typically", "exceptional candidates considered") and any missing
+profile fact give UNKNOWN, with an "ask the recruiter" reason that quotes the line.
+
+**Timed immigration and availability facts.** These are new fact kinds:
+- the study permit, with its off-campus hours cap during sessions and no cap in scheduled breaks;
+- co-op work-permit status;
+- required co-op windows (for example May 10 to Aug 20, 2027);
+- break terms;
+- PGWP eligibility from a date;
+- permit expiry.
+
+For each job's start date the matcher works out one of: full-time OK, capped hours, only as an approved co-op
+placement, or only after the PGWP. The card shows it ("Starts May 2027: must be your approved co-op
+placement"). This is always labelled "not legal advice", with the source of each rule.
+
+**Fact freshness.** Beyond `valid_until`, each fact kind has a freshness rule:
+- skills and tools fade slowly unless used recently;
+- certifications have hard expiry dates;
+- "currently enrolled", "open to relocate" and availability need re-confirming every few months.
+
+A stale fact loses weight in matching and triggers a "still true?" prompt. It is never silently deleted; it stays
+in the history with its timestamps.
+
+**Employer verification and direct apply.** A research step runs for each posting:
+- Is the employer real? The domain resolves to a real site, its careers page or ATS board exists, and there is
+  registry or funding news.
+- Is it an agency, lead-gen or ghost job? Signals: near-duplicate titles across posts, no ATS, a domain that only
+  redirects. One real example had an empty redirect domain, no board, and four copy-paste "Easy Apply" posts.
+- Can the same job be found on the employer's own ATS? If so, that link is used to apply.
+
+The card shows a trust badge (verified employer / agency / unverified) with the evidence links.
+
+**Closed-job checker.** Today `ingest/lifecycle.py` marks a posting `gone` after 2 missed successful fetches, and
+a passed deadline is a gate. Instead of plain `gone`, the status gets a reason:
+- `closed_early`: removed before its stated deadline;
+- `deadline_passed`;
+- `removed`: no deadline, two misses;
+- `filled`: the posting or its ATS says it is filled or no longer accepting applications;
+- `reposted`: the same job under a new id, linked by repost lineage.
+
+Each status keeps a timestamp and its evidence: the last-seen date, the ATS response, or the quote.
+
+Jobs the user saved or applied to also get a **detail-page recheck**: the job URL itself is fetched daily for
+saved jobs and weekly for applied ones. This is needed because some ATSs drop a job from the board list before its
+page returns 404. A 404/410 and "no longer accepting applications" text count; a failed fetch never counts.
+
+What the user sees:
+- A saved job that closes sends a notification ("Closed early: removed 9 days before its Dec 18 deadline").
+- An applied job that closes stays in the tracker as "posting closed, application still pending", never deleted.
+- The radar hides closed jobs by default, with a "show closed" toggle.
+- A "too late" badge appears when the deadline is under 24 hours away or has passed.
+
+The Lab reports how often jobs close early and the median days open per source. That feeds "apply within N days"
+advice. Prior art: the lead's own job tracker already raises gone/lost/missed-deadline alerts, and its rules are a
+reference.
+
 ### Phase 3 — Always on (cloud)
 Same code, different adapters: Docker images on EC2/ECS, managed Postgres, S3 for raw CVs, a
 queue with workers for ingest and browser runs, per-user schedules, budgets and usage limits, hosted
 for a few real users.
 
+**Profiles for other people.** One account manages several people, for a career counsellor, a family member or a
+co-op office. Each profile has its own CV, facts, preferences and consent; a profile switcher picks the active one.
+Profiles never see each other's data, and the account owner can export or delete one profile on its own. An audit
+log records who changed what, and when.
+
 ### Phase 4 — Grow (hardest, last)
 Learning module: skill gaps → you pick skills → roadmap with prerequisites → resources → RAG tutor
 → assessment (80% overall, 60% per concept). Market insights (skill demand by role/region with
 sample sizes), vocation discovery.
+
+**Career-path research agent** (feeds the Phase 2 Stretch tab and the learning roadmap). Given a target profession
+and province, it finds the regulator, the licence and exam, the education route, typical time and cost, and pay
+ranges. Every claim is linked to its source and has a trust label.
 
 ---
 

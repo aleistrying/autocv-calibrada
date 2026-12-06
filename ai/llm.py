@@ -150,18 +150,52 @@ class OpenAICompatProvider:
 
 
 class OllamaProvider(OpenAICompatProvider):
-    """Ollama through its OpenAI-compatible endpoint (default http://localhost:11434/v1)."""
+    """Ollama through its native /api/chat endpoint (LLM_BASE_URL may still end in /v1; it is stripped).
+
+    Native, not OpenAI-compatible, because only the native API takes `num_ctx`. Ollama's default context is
+    4096 tokens and longer prompts are cut WITHOUT an error, which silently dropped most of a long posting
+    (an extraction prompt with few-shot examples is ~1.5k tokens before the posting starts).
+    """
 
     name = "ollama"
 
-    def __init__(self, base_url: str, model: str, timeout_s: int):
-        super().__init__(base_url or "http://localhost:11434/v1", "ollama", model, timeout_s)
+    def __init__(self, base_url: str, model: str, timeout_s: int, num_ctx: int = 8192):
+        root = (base_url or "http://localhost:11434").rstrip("/").removesuffix("/v1")
+        super().__init__(root, "ollama", model, timeout_s)
+        self.num_ctx = num_ctx
 
     def _messages(self, req: LLMRequest) -> list[dict]:
         msgs = super()._messages(req)
         if self.model.lower().startswith("qwen3"):
             msgs[0]["content"] += "\n/no_think"  # Qwen3 soft switch; we still strip <think> just in case
         return msgs
+
+    def complete(self, req: LLMRequest) -> LLMResponse:
+        body: dict = {"model": self.model, "messages": self._messages(req), "stream": False,
+                      "options": {"temperature": req.temperature, "num_ctx": self.num_ctx}}
+        if req.json_schema is not None:
+            body["format"] = "json"
+        start = time.perf_counter()
+        try:
+            r = httpx.post(f"{self.base_url}/api/chat", json=body, timeout=self.timeout_s)
+            r.raise_for_status()
+            data = r.json()
+        except httpx.HTTPStatusError as e:
+            raise LLMError(f"{self.name}: HTTP {e.response.status_code}") from e  # status only, never the body
+        except httpx.HTTPError as e:
+            raise LLMError(f"{self.name}: {type(e).__name__}: {str(e)[:120]}") from e
+        except ValueError as e:
+            raise LLMError(f"{self.name}: reply is not JSON") from e
+        try:
+            text = data["message"].get("content") or ""
+        except (KeyError, TypeError, AttributeError) as e:
+            raise LLMError(f"{self.name}: unexpected reply shape (no message)") from e
+        prompt_tokens = data.get("prompt_eval_count")
+        if prompt_tokens and prompt_tokens >= self.num_ctx:
+            log.warning("ollama: prompt filled the %d-token context; raise LLM_NUM_CTX", self.num_ctx)
+        return LLMResponse(text=text, parsed=None, provider=self.name, model=self.model,
+                           input_tokens=prompt_tokens, output_tokens=data.get("eval_count"),
+                           latency_ms=int((time.perf_counter() - start) * 1000), cache_hit=False)
 
 
 class CLIProvider:
@@ -199,7 +233,7 @@ def make_provider(kind: str, model: str = ""):
     if kind == "fake":
         return FakeProvider()
     if kind == "ollama":
-        return OllamaProvider(s.LLM_BASE_URL, model or "qwen3:4b", s.LLM_TIMEOUT_S)
+        return OllamaProvider(s.LLM_BASE_URL, model or "qwen3:4b", s.LLM_TIMEOUT_S, s.LLM_NUM_CTX)
     if kind == "openai_compat":
         return OpenAICompatProvider(s.LLM_BASE_URL, s.LLM_API_KEY, model, s.LLM_TIMEOUT_S)
     if kind == "cli":
