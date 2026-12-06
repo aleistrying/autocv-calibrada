@@ -411,7 +411,7 @@ clearly better and about 50% slower at p95; Sonnet's strong labels were fewer an
 | RAG with visible sources and a no-match rule | `search_postings` + `rag_answer` | Brayan |
 | Alerts or automation | daily scheduler + Slack digest | Alejandro |
 | Runs locally from README in a few commands | `scripts/dev.py setup / db / dev` | Alejandro |
-| Branches, PRs, ≥ 8 tests in CI, no secrets | branch protection, 760+ tests and every eval suite in CI, `.env` ignored | everyone |
+| Branches, PRs, ≥ 8 tests in CI, no secrets | every change after the Day-0 skeleton through a PR into `main` (by convention: GitHub branch protection needs a paid plan on a private repo), 760+ tests and every eval suite in CI, `.env` ignored | everyone |
 | `/health`, error logging | `routers/health.py`, trace ids | Carlos |
 | Show where an AI answer came from / how sure | sources, confidence, "fit, not hiring probability" | Brayan + David |
 | Explain one way it could harm a user + what we built | README "Known limits" (done) | Carlos |

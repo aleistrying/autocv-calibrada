@@ -20,7 +20,8 @@ and metrics; these items are yours:
 - tests: provider JSON retry → error, think-tag stripping, redaction.
 
 ## Setup items
-- Done (Dec 3): skeleton committed, GitHub repo created, teammates invited, briefs sent.
+- Done (Dec 3): skeleton committed, GitHub repo created, teammates invited, briefs sent. Branch protection on
+  `main` is not available for a private repo on the free plan, so "PRs only, CI green" is kept by convention.
 - **Open:** create the Google OAuth client ID (Web; authorized JS origins `http://localhost:5173` and later the
   deployed URL) and share the **client ID** (not a secret) in the group chat.
 - **Open:** create the Slack incoming webhook for our channel; anyone can use their own webhook in their `.env`.
