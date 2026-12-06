@@ -103,6 +103,30 @@ in the history with its timestamps.
 
 The card shows a trust badge (verified employer / agency / unverified) with the evidence links.
 
+**Closed-job checker.** Today `ingest/lifecycle.py` marks a posting `gone` after 2 missed successful fetches, and
+a passed deadline is a gate. Instead of plain `gone`, the status gets a reason:
+- `closed_early`: removed before its stated deadline;
+- `deadline_passed`;
+- `removed`: no deadline, two misses;
+- `filled`: the posting or its ATS says it is filled or no longer accepting applications;
+- `reposted`: the same job under a new id, linked by repost lineage.
+
+Each status keeps a timestamp and its evidence: the last-seen date, the ATS response, or the quote.
+
+Jobs the user saved or applied to also get a **detail-page recheck**: the job URL itself is fetched daily for
+saved jobs and weekly for applied ones. This is needed because some ATSs drop a job from the board list before its
+page returns 404. A 404/410 and "no longer accepting applications" text count; a failed fetch never counts.
+
+What the user sees:
+- A saved job that closes sends a notification ("Closed early: removed 9 days before its Dec 18 deadline").
+- An applied job that closes stays in the tracker as "posting closed, application still pending", never deleted.
+- The radar hides closed jobs by default, with a "show closed" toggle.
+- A "too late" badge appears when the deadline is under 24 hours away or has passed.
+
+The Lab reports how often jobs close early and the median days open per source. That feeds "apply within N days"
+advice. Prior art: the lead's own job tracker already raises gone/lost/missed-deadline alerts, and its rules are a
+reference.
+
 ### Phase 3 — Always on (cloud)
 Same code, different adapters: Docker images on EC2/ECS, managed Postgres, S3 for raw CVs, a
 queue with workers for ingest and browser runs, per-user schedules, budgets and usage limits, hosted
