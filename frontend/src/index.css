@@ -1,24 +1,158 @@
-/* Global styles. Tailwind v4 reads the theme from the @theme block; values mirror src/design/tokens.ts. */
+/*
+ * Global styles and the theme. The colour tokens live here as CSS variables (light first, dark under
+ * prefers-color-scheme) and Tailwind reads them through the @theme block, so every `bg-card`,
+ * `text-ink`, `bg-ok-bg` class switches with the theme. src/design/tokens.ts documents the same values
+ * with their contrast ratios.
+ */
 @import "tailwindcss";
 @import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
 @import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
 
-@theme {
-  --color-bg: #FAF7F2;
-  --color-surface: #FFFFFF;
-  --color-ink: #1B2A41;
-  --color-ink-muted: #4A5568;
-  --color-line: #E5DED3;
-  --color-accent: #E8A33D;
-  --color-strong: #2E7D5B;
-  --color-possible: #8A5A00;
-  --color-blocked: #6B7280;
-  --color-danger: #B42318;
+:root {
+  color-scheme: light;
+  --bg: #faf7f2; /* warm paper */
+  --card: #ffffff;
+  --sunken: #f3eee6; /* chips, hover, quiet blocks */
+  --ink: #1b2a41; /* 14.4:1 on card */
+  --mute: #4f5b6e; /* 6.9:1 on card, 6.0:1 on sunken */
+  --line: #e5ded3; /* decorative borders only */
+  --line-strong: #8c7e6a; /* input borders, 4.0:1 (UI parts need 3:1) */
+  --acc: #e8a33d; /* marigold: the one primary action and focus accents */
+  --acc-ink: #1b2a41; /* text on marigold, 6.7:1 */
+  --ok: #17683f;
+  --ok-bg: #e3f3e9; /* 5.9:1 */
+  --warn: #8a5a00;
+  --warn-bg: #fcefd6; /* 5.2:1 */
+  --bad: #b42318;
+  --bad-bg: #fde7e4; /* 5.6:1 */
+  --scrim: rgb(27 42 65 / 0.45);
+  --shadow: 0 1px 2px rgb(27 42 65 / 0.06), 0 4px 16px rgb(27 42 65 / 0.06);
+  --chart-1: #1b2a41;
+  --chart-2: #17683f;
+  --chart-3: #8a5a00;
+  --chart-4: #6b7280;
+  --chart-5: #7c3aed;
+  --chart-6: #0e7490;
+  --chart-7: #b42318;
+  --chart-8: #cb8318;
+  --chart-9: #334155;
+
+  /* Motion tokens: animate only to explain a change. */
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 280ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in: cubic-bezier(0.3, 0, 0.8, 0.15);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #10151f;
+    --card: #18202d;
+    --sunken: #212a39;
+    --ink: #e9edf4; /* 13.9:1 on card */
+    --mute: #a5afc0; /* 7.4:1 on card, 6.5:1 on sunken */
+    --line: #2c3647;
+    --line-strong: #6b7891; /* 3.7:1 */
+    --acc: #e8a33d;
+    --acc-ink: #1b2a41;
+    --ok: #5ccb92;
+    --ok-bg: #13301f; /* 7.1:1 */
+    --warn: #f0b95a;
+    --warn-bg: #33280f; /* 8.1:1 */
+    --bad: #f28b82;
+    --bad-bg: #3a1c1c; /* 6.5:1 */
+    --scrim: rgb(0 0 0 / 0.6);
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.25);
+    --chart-1: #e9edf4;
+    --chart-2: #5ccb92;
+    --chart-3: #f0b95a;
+    --chart-4: #a5afc0;
+    --chart-5: #b49cf7;
+    --chart-6: #5ec8e0;
+    --chart-7: #f28b82;
+    --chart-8: #e8a33d;
+    --chart-9: #8fa3bf;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-surface: var(--card);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--mute);
+  --color-mute: var(--mute);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--acc);
+  --color-acc: var(--acc);
+  --color-acc-ink: var(--acc-ink);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-bad: var(--bad);
+  --color-bad-bg: var(--bad-bg);
+  --color-danger: var(--bad);
+  --color-scrim: var(--scrim);
+  --shadow-card: var(--shadow);
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
-html { font-size: 16px; }
-body { background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); margin: 0; }
+html {
+  font-size: 16px;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Checkboxes and radios: 24 px targets (WCAG 2.5.8) in the accent colour. */
+input[type="checkbox"],
+input[type="radio"] {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--acc);
+}
 
 /* Visible keyboard focus everywhere. */
-:focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; border-radius: 4px; }
+:focus-visible {
+  outline: 3px solid var(--acc);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Sheets and drawers: fade the scrim, slide the panel in from the right (where it lives). */
+@keyframes scrim-in {
+  from { opacity: 0; }
+}
+@keyframes panel-in {
+  from { transform: translateX(16px); opacity: 0; }
+}
+@keyframes rise-in {
+  from { transform: translateY(6px); opacity: 0; }
+}
+.anim-scrim[data-state="open"] { animation: scrim-in var(--dur-2) var(--ease-out); }
+.anim-panel[data-state="open"] { animation: panel-in var(--dur-3) var(--ease-out); }
+.anim-rise { animation: rise-in var(--dur-2) var(--ease-out); }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
