@@ -1,24 +1,45 @@
-# Ingest sources. The fixture source always works offline; public boards are optional.
+# Ingest sources. The fixture source always works offline. The public boards below are fetched only when
+# INGEST_LIVE=true (or `python -m ingest.pipeline --live`), so tests and CI never need the network.
+# Every live fetch saves its raw payload under var/raw/<day>/ ; rebuild with `--replay <day>`.
 #
 # Verify a token before adding it (prints how many jobs and how many are in Canada):
 #   python -m ingest.pipeline --check greenhouse:<token>
 #   python -m ingest.pipeline --check lever:<company>
 #
-# Checked on 2026-12-02 from a home connection (they can change at any time):
-#   greenhouse: faire (72 jobs, ~11 in Canada), hootsuite (18 jobs, ~2 in Canada)
-#   lever: wealthsimple (responds, 0 open postings that day)
-#   404 (not on that platform): greenhouse wealthsimple/1password/cohere/clio, lever 1password/cohere/koho
+# Verified on 2026-12-06 (Canadian postings / total; boards change daily):
+#   greenhouse: faire 10/73, instacart 41/104, lyft 67/147, affirm 76/226, okta 67/358, pinterest 13/145,
+#               databricks 27/846, airbnb 14/191, dropbox 23/78, samsara 33/291, mongodb 22/432,
+#               robinhood 15/179, brex 34/260, geotab 16/57
+#   lever:      spotify 5/110
+# Checked and left out: stripe 68/750 (large payload, kept for later), gitlab 48/231 (mostly "Canada or US"),
+#   hootsuite 2, twilio 5, reddit 7, coinbase 9, datadog/figma/palantir 0 (their hits were London/Dublin),
+#   thinkific/ramp/zoox/lever wealthsimple/plusgrade 0 open postings.
+#   404 on that platform: greenhouse doordash/benevity/ecobee/wave/league/loopio/freshbooks/jobber/plaid/
+#   wealthsimple/achievers/pointclickcare/tealbook/ada/1password/cohere/clio; lever neofinancial/dialogue/
+#   properly/hopper/league/clearco/ritual/voiceflow/lightspeedhq/nuvei/humi/tailscale/kinaxis/ssense/
+#   mistral/attentive/shopify/1password/cohere/koho.
+# Job Bank open data (open.canada.ca, monthly UTF-16 TSV): title, NOC, province/city, salary and terms but
+#   NO description, so it is a Phase 2 source for wage/location context only.
 fixture:
   enabled: true
 greenhouse:
-  enabled: false        # set true to fetch the boards below (needs network)
+  enabled: true
   boards:
-    - token: faire
-      company: Faire
-    - token: hootsuite
-      company: Hootsuite
+    - {token: faire, company: Faire}
+    - {token: instacart, company: Instacart}
+    - {token: lyft, company: Lyft}
+    - {token: affirm, company: Affirm}
+    - {token: okta, company: Okta}
+    - {token: pinterest, company: Pinterest}
+    - {token: databricks, company: Databricks}
+    - {token: airbnb, company: Airbnb}
+    - {token: dropbox, company: Dropbox}
+    - {token: samsara, company: Samsara}
+    - {token: mongodb, company: MongoDB}
+    - {token: robinhood, company: Robinhood}
+    - {token: brex, company: Brex}
+    - {token: geotab, company: Geotab}
 lever:
-  enabled: false
+  enabled: true
   companies:
-    - company: wealthsimple
-      display_name: Wealthsimple
+    - {company: spotify, display_name: Spotify}

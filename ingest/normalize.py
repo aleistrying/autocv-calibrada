@@ -19,6 +19,13 @@ CITY_PROVINCE = {"toronto": "ON", "ottawa": "ON", "mississauga": "ON", "hamilton
                  "vancouver": "BC", "burnaby": "BC", "victoria": "BC", "surrey": "BC", "richmond": "BC",
                  "calgary": "AB", "edmonton": "AB", "winnipeg": "MB", "regina": "SK", "saskatoon": "SK",
                  "halifax": "NS", "fredericton": "NB", "moncton": "NB", "st. john's": "NL", "charlottetown": "PE"}
+# City names that also exist outside Canada (London UK, Richmond VA...): they count only next to a
+# province or "Canada".
+AMBIGUOUS_CITIES = {"london", "windsor", "richmond", "victoria", "kingston", "hamilton", "surrey", "waterloo"}
+# Places that mark a location as outside Canada when nothing Canadian is named next to them.
+FOREIGN = re.compile(r"\b(us|usa|united states|u\.s\.|uk|united kingdom|england|ireland|dublin|poland|spain|"
+                     r"portugal|germany|berlin|france|paris|netherlands|amsterdam|india|bangalore|bengaluru|"
+                     r"brazil|mexico|australia|sydney|singapore|japan|tokyo|emea|apac|latam|europe)\b")
 BLOCK_TAGS = {"p", "div", "br", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section"}
 
 
@@ -61,19 +68,30 @@ def parse_location(location_text: str | None) -> tuple[str | None, str | None, s
     province = next((code for code, name in PROVINCES.items()
                      if re.search(rf"\b{code}\b", location_text) or name in low), None)
     city = next((c for c in CITY_PROVINCE if re.search(rf"\b{re.escape(c)}\b", low)), None)
+    if city in AMBIGUOUS_CITIES and not province and "canada" not in low:
+        city = None  # "London" alone is far more often London, UK
     city = {"montréal": "montreal"}.get(city, city) if city else None
     if city and not province:
         province = CITY_PROVINCE[city]
     country = "CA" if (province or city or "canada" in low) else None
-    if re.search(r"\b(usa|united states|u\.s\.|uk|united kingdom|india|germany|remote - us)\b", low) and not province:
-        country = "OTHER"
+    named_in_full = "canada" in low or any(name in low for name in PROVINCES.values())
+    unambiguous_city = city is not None and city not in AMBIGUOUS_CITIES
+    if FOREIGN.search(low) and not (named_in_full or unambiguous_city):
+        country = "OTHER"  # "Remote US", "Amsterdam, NL" (NL is not Newfoundland here), "Dublin/London"
     return (city.title() if city else None), province, country
 
 
 def is_canadian(location_text: str | None, description: str = "") -> bool:
-    _, province, country = parse_location(location_text)
+    """True for a Canadian location, or a bare "Remote" whose description mentions Canada.
+
+    A location that names another country ("Remote Poland", "London") is never Canadian, even if the
+    description mentions Canada somewhere (global companies often do).
+    """
+    _, _, country = parse_location(location_text)
     if country == "CA":
         return True
+    if country == "OTHER":
+        return False
     if location_text and "remote" in location_text.lower():
         return "canada" in description.lower()[:3000]
     return False

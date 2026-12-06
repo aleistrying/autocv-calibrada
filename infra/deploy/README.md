@@ -50,7 +50,12 @@ LLM_PROVIDER=openai_compat                       # free tier, e.g. Groq or Gemin
 LLM_BASE_URL=https://api.groq.com/openai/v1
 LLM_MODEL=llama-3.1-8b-instant
 LLM_API_KEY=<your key>
+INGEST_LIVE=true                                 # fetch the boards in ingest/sources.yaml (~460 postings)
 ```
+
+With `INGEST_LIVE=true` each "Run now" or scheduled run fetches the public boards, saves the raw payloads in
+the `api_var` volume (`var/raw/<day>/`) and extracts requirements for new postings only (cached by content
+hash). On a free-tier key the first run is slow because of rate limits; reuse the seeded DB instead when you can.
 
 Or a local model on the instance (t3.medium or larger, slow on CPU):
 `LLM_PROVIDER=ollama`, `LLM_BASE_URL=http://ollama:11434/v1`, `LLM_MODEL=qwen3:1.7b`, and add

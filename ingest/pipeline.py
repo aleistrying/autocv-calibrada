@@ -3,6 +3,7 @@
 
     python -m ingest.pipeline                       # all enabled sources in ingest/sources.yaml
     python -m ingest.pipeline --check greenhouse:faire
+    python -m ingest.pipeline --replay 2026-12-06   # rebuild from saved payloads, no network
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time
 from pathlib import Path
 
 import yaml
@@ -23,6 +24,7 @@ from ingest.contracts import IngestCounts, SourceAdapter
 from ingest.dedupe import upsert_posting
 from ingest.lifecycle import apply_misses
 from ingest.normalize import normalize
+from ingest.sources import archive
 from ingest.sources.fixture import FixtureSource
 from ingest.sources.greenhouse import GreenhouseSource
 from ingest.sources.lever import LeverSource
@@ -31,17 +33,36 @@ log = logging.getLogger("calibrada.ingest")
 SOURCES_YAML = REPO_ROOT / "ingest" / "sources.yaml"
 
 
-def load_sources(path: Path = SOURCES_YAML) -> list[SourceAdapter]:
+def load_sources(path: Path = SOURCES_YAML, live: bool | None = None, replay_day: date | None = None,
+                 raw_dir: Path = archive.RAW_DIR) -> list[SourceAdapter]:
+    """Build the enabled adapters.
+
+    Public boards are used only when `live` (default: the INGEST_LIVE setting) or `replay_day` is set, so
+    tests and CI never touch the network. Live fetches save their payload under `raw_dir`; with
+    `replay_day` the adapters read that day's saved payloads instead of the network.
+    """
+    from backend.app.config import get_settings
+
     cfg = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    boards_on = bool(replay_day) or (get_settings().INGEST_LIVE if live is None else live)
+    today = datetime.now(UTC).date()
+
+    def io(name: str) -> dict:
+        if replay_day:
+            return {"get_json": archive.replay_get_json(archive.payload_path(name, replay_day, raw_dir))}
+        return {"on_payload": archive.saver(name, today, raw_dir)}
+
     sources: list[SourceAdapter] = []
     if (cfg.get("fixture") or {}).get("enabled", True):
         sources.append(FixtureSource())
     gh = cfg.get("greenhouse") or {}
-    if gh.get("enabled"):
-        sources += [GreenhouseSource(b["token"], b.get("company")) for b in gh.get("boards", [])]
+    if boards_on and gh.get("enabled"):
+        sources += [GreenhouseSource(b["token"], b.get("company"), **io(f"greenhouse:{b['token']}"))
+                    for b in gh.get("boards", [])]
     lv = cfg.get("lever") or {}
-    if lv.get("enabled"):
-        sources += [LeverSource(c["company"], c.get("display_name")) for c in lv.get("companies", [])]
+    if boards_on and lv.get("enabled"):
+        sources += [LeverSource(c["company"], c.get("display_name"), **io(f"lever:{c['company']}"))
+                    for c in lv.get("companies", [])]
     return sources
 
 
@@ -137,13 +158,19 @@ def main() -> None:
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", help="greenhouse:<token> or lever:<company>; prints health, writes nothing")
+    ap.add_argument("--live", action="store_true", help="fetch the public boards even if INGEST_LIVE=false")
+    ap.add_argument("--replay", type=date.fromisoformat, metavar="YYYY-MM-DD",
+                    help="rebuild from the payloads saved under var/raw/<day>/ instead of fetching")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO)
     if args.check:
         print(json.dumps(check(args.check), indent=2))
         return
+    sources = load_sources(live=True if args.live else None, replay_day=args.replay)
+    # A replay acts as if it ran that day, so the two-miss rule counts days the same way.
+    now = datetime.combine(args.replay, time(12), tzinfo=UTC) if args.replay else None
     with session_scope() as session:
-        for run in run_ingest(session):
+        for run in run_ingest(session, sources, now):
             print(f"{run.source}: {run.status} {run.counts} {run.error or ''}")
 
 
