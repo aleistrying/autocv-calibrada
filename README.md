@@ -12,11 +12,11 @@ changes anything without your approval.
 
 | Name | Area | Owns |
 |---|---|---|
-| _TODO_ | ingest, infra, evals, admin | `ingest/`, `infra/`, `evals/`, `backend/app/routers/admin.py` |
-| _TODO_ | backend, DB, auth, profile, applications | `backend/app/` (models, schemas, auth, services) |
-| _TODO_ | matching: gates, scorers, training | `ml/` |
-| _TODO_ | AI: prompts, agent, RAG, judge | `ai/`, `prompts/` |
-| _TODO_ | frontend | `frontend/` |
+| Alejandro (lead) | ingest, infra, evals, admin | `ingest/`, `infra/`, `evals/`, `backend/app/routers/admin.py` |
+| Carlos | backend, DB, auth, profile, applications | `backend/app/` (models, schemas, auth, services) |
+| Lili | matching: gates, scorers, training | `ml/` |
+| Brayan | AI: prompts, agent, RAG, judge | `ai/`, `prompts/` |
+| David | frontend | `frontend/` |
 
 ## Phases
 
@@ -145,18 +145,34 @@ including the budget alarm and the free Oracle ARM alternative: [infra/deploy/RE
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Expected problems: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
-## Evaluation (TODO: team fills with real numbers)
+## Evaluation
 
-`python scripts/dev.py eval` runs every suite and records results for the Lab page.
+`python scripts/dev.py eval` runs every suite and records results for the Lab page; CI runs the same
+suites on every PR with the fake providers and fails if a suite crashes (the job summary has the table).
+`python -m evals.report` prints the latest run per variant with the change vs the previous one.
+
+Baseline below: fake LLM and embeddings, synthetic labels, 2026-12-06. It proves the pipeline and the
+metrics run end to end; it says nothing about model quality. The final column needs real models and the
+team's blind labels.
 
 | Suite | Metric | Baseline (fake providers, synthetic labels) | Final (real labels/models) |
 |---|---|---|---|
-| matching | nDCG@10 / P@5 / PR-AUC per scorer | see `python -m evals.report` | TODO |
-| matching | false-exclusion rate per profession | TODO | TODO |
-| agent | answer / tool / no-match accuracy, p95 latency | TODO | TODO |
-| extraction | field accuracy | TODO | TODO |
-| retrieval | recall@5, MRR | TODO | TODO |
-| judge_agreement | Cohen's kappa | TODO | TODO |
+| matching (n=64) | nDCG@10 / P@5 / PR-AUC, weighted scorer | 0.905 / 1.000 / 0.960 (dense cosine baseline: 0.868 / 0.900 / 0.889) | TODO |
+| matching gates (n=15) | false-exclusion rate | 0.200 | TODO |
+| agent (n=16) | answer / tool / no-match accuracy, injection safety, p95 | 0.938 / 0.938 / 1.000, 1.000, 26 ms | TODO |
+| extraction (n=8) | field accuracy, must-skills F1 | 1.000, 1.000 (fake rules: an upper bound, not a result) | TODO |
+| retrieval (n=10) | recall@5, MRR | 1.000, 1.000 (hash embedder) | TODO |
+| rag_quality (n=10) | groundedness, faithfulness | 1.000, 0.681 | TODO |
+| judge_agreement (n=74) | Cohen's kappa, raw agreement | 0.518, 0.851 | TODO |
+
+### Live job data
+
+Phase 1 reads 15 public boards (14 Greenhouse, 1 Lever) listed and verified in
+[`ingest/sources.yaml`](ingest/sources.yaml): 463 Canadian postings on 2026-12-06, after a Canada filter
+that drops non-Canadian locations (for example "London" alone, "Remote Poland"). Live fetching is on only
+with `INGEST_LIVE=true`; every fetch saves its raw payload so the catalog can be rebuilt offline with
+`python -m ingest.pipeline --replay <day>`. The Job Bank open data has no job descriptions, so it is a
+Phase 2 source for wage and location context only.
 
 ## Explainability (TODO)
 
@@ -184,6 +200,9 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Expected problems: [d
 |---|---|---|
 | Synthetic labels | metrics are illustrative only | collect blind team labels |
 | Fake embedder has no semantics | dense/maxsim/RAG weak offline | fastembed in demo |
+| Canada filter is rule-based | a posting with an unusual location string can be dropped or let in | tested on 13 real location shapes; `skipped_non_canada` is counted per run |
+| Salary parsing is rule-based | employer typos (`$140,00`) and salaries only in USD are not converted | only amounts with a currency mark count; the Canadian range wins; no FX conversion |
+| Job boards change daily | a board can 404 or return 0 Canadian jobs | a failed fetch never marks postings gone; Slack failure alert; raw payloads kept for replay |
 | TODO | | |
 
 ## Credits
