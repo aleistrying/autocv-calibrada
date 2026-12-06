@@ -94,7 +94,7 @@ function CvUpload() {
         <input
           key={inputKey}
           type="file"
-          className="max-w-full"
+          className="max-w-full file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-lg file:border file:border-line file:bg-surface file:px-4 file:font-semibold file:text-ink hover:file:bg-bg"
           accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           onChange={(e) => e.target.files?.[0] && send(e.target.files[0])}
           disabled={upload.isPending}
