@@ -94,6 +94,23 @@ Written before the team started, from how this skeleton is built. Fix this list 
   v1/v2 latency difference from it.
 - Fixture descriptions are template-generated, so fake extraction scores 1.0 on them. Real postings
   will be much harder; add real (public-board) postings to the extraction set.
+- Extraction v1 to v3 (2026-12-06): the fake provider's extraction rules were written from the v2/v3
+  prompts, and the 2 inline postings and 3 new CVs in `evals/datasets/extraction.yaml` were written by
+  the same agent, so v3's 1.000 (postings) and 0.995 (CVs) only show the rules and prompts agree. A
+  real-model run of all three pins is pending, and those labels (plus the Ana/Ben CV labels) are
+  model-drafted and need a human review. See `prompts/CHANGELOG.md`.
+- Requirements are cached by content hash with no prompt version attached: a posting extracted with
+  `job_extract.v1` keeps those requirements after v3 becomes the default. Re-extract (clear
+  `postings.requirements`) after changing the prompt if you want old postings to use the new one.
+- Only ingest reuses requirements by content hash (`ingest.pipeline.ensure_requirements`). A pasted
+  job ("Check a job", `backend.app.services.jobs.analyze_private`) always calls the extractor; with a
+  real provider the LLM response cache still answers a repeated paste without a model call.
+- Fixed 2026-12-06: a posting whose requirements had been cleared stores a JSON `null`, which
+  `IS NOT NULL` does not exclude, so the content-hash lookup could pick that empty row and extract the
+  same content again. The lookup now skips the posting itself and empty values (test:
+  `test_same_content_hash_never_calls_the_llm_twice`).
+- CV skill levels are now usually null (v2+ only fills a level the CV states). Matching treats a null
+  level like a working level (`ml/scorers.py`), which is what v1's default of 2 did, so scores do not move.
 - The `learned` scorer is trained and evaluated on the same 76 synthetic labels: its metrics are
   optimistic until a held-out, human-labelled split exists.
 - Corpus scorers (tfidf, bm25, hybrid_rrf) are relative to the candidate set, so a value is not

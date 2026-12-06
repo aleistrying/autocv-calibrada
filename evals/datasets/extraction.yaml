@@ -1,2 +1,240 @@
-# Postings whose `requirements` in data/fixtures/postings.jsonl are the gold labels for extraction.
-postings: [fx-001, fx-005, fx-007, fx-010, fx-015, fx-026, fx-029, fx-035]
+# Labelled set for the extraction suite: 10 postings (job_extract) and 5 CVs (cv_extract).
+#
+# Postings given as a fixture id (fx-...) use that posting's `requirements` in data/fixtures/postings.jsonl
+# as gold; the fixture text was generated from those requirements (data/synthetic/generate_fixtures.py).
+# Inline postings and every CV label were MODEL-DRAFTED on 2026-12-06 (best reading of the text) and
+# NEED REVIEW BY A HUMAN before they are quoted as ground truth. All text here is synthetic: fictional
+# people, companies and contact details (example.com, 555 numbers). No real CV.
+#
+# Label rules (the same ones the v2 prompts state):
+# - unknown is null (scalars) or [] (lists); "equivalent experience" not mentioned is null, not false;
+# - responsibilities are not requirements; a line marked "is an asset"/"is a plus" is nice-to-have;
+# - CV level only when a proficiency word is stated for that skill (basic=1, intermediate=2, advanced=3);
+# - CV years only when tied to that skill; "with N years of experience" is the experience fact;
+# - CV licences only when held now (not "in progress", "candidate", "working toward", "expired");
+# - CV domains only when a summary line names the sector.
+# CV facts are [kind, value, level, years]. Skills use canonical names from data/taxonomy/skills.csv.
+
+postings:
+  - fx-001
+  - fx-005
+  - fx-007
+  - fx-010
+  - fx-015
+  - fx-026
+  - fx-029
+  - fx-035
+  - id: ex-p01
+    text: |
+      Harbour City Logistics is looking for a Data Analyst to join our Halifax team (Hybrid).
+
+      About the role
+      You will build Power BI dashboards for our warehouse network and work with operations leads.
+
+      What we're looking for
+      - 3 to 5 years of experience in a data analyst role
+      - Advanced SQL is required
+      - Experience with Python for data cleaning
+      - Experience with Tableau is an asset
+      - Bilingualism (English and French) is an asset
+
+      Applicants must be legally eligible to work in Canada.
+      Salary: $65,000 to $75,000 per year.
+    gold:
+      must_skills: [sql, python]
+      nice_skills: [tableau]
+      education_min: null
+      education_equivalent_experience: null
+      years_experience_min: 3
+      languages_required: []
+      languages_preferred: [french]
+      licences_required: []
+      work_authorization_text: Applicants must be legally eligible to work in Canada.
+  - id: ex-p02
+    text: |
+      Northern Lights Credit Union is hiring a Junior Accountant in Winnipeg, MB.
+
+      Responsibilities:
+      - Prepare month-end journal entries and account reconciliations
+      - Support the annual audit
+
+      Requirements:
+      - College diploma in accounting or a related field
+      - Experience with account reconciliation
+      - Strong Excel skills
+      - QuickBooks experience is a plus
+
+      Assets:
+      - Enrolled in the CPA program
+
+      Salary: $52,000 - $58,000 per year.
+    gold:
+      must_skills: [account reconciliation, excel]
+      nice_skills: [quickbooks]
+      education_min: diploma
+      education_equivalent_experience: null
+      years_experience_min: null
+      languages_required: []
+      languages_preferred: []
+      licences_required: []
+      work_authorization_text: null
+
+cvs:
+  - id: cv-ana
+    file: data/fixtures/cv_ana.txt
+    facts:
+      - [skill, sql, null, 4]
+      - [skill, power bi, null, null]
+      - [skill, excel, null, null]
+      - [skill, python, null, null]
+      - [skill, pandas, null, null]
+      - [skill, tableau, 1, null]
+      - [skill, statistics, null, null]
+      - [skill, data visualization, null, null]
+      - [skill, r, 1, null]
+      - [education, bachelor, null, null]
+      - [experience, any, null, 4]
+      - [language, english, 3, null]
+      - [language, french, 1, null]
+      - [authorization, any, null, null]
+      - [domain, public sector, null, null]
+      - [domain, healthcare, null, null]
+  - id: cv-ben
+    file: data/fixtures/cv_ben.txt
+    facts:
+      - [skill, solidworks, null, 5]
+      - [skill, mechanical design, null, null]
+      - [skill, autocad, null, null]
+      - [skill, gd&t, null, null]
+      - [skill, fea, null, null]
+      - [skill, revit, 1, null]
+      - [skill, matlab, null, null]
+      - [skill, python, 1, null]
+      - [education, bachelor, null, null]
+      - [experience, any, null, 5]
+      - [language, english, 3, null]
+      - [licence, eit, null, null]
+      - [authorization, any, null, null]
+      - [domain, manufacturing, null, null]
+      - [domain, construction, null, null]
+  - id: ex-cv03
+    text: |
+      Mia Sample
+      Staff Accountant | Winnipeg, MB
+      mia.sample@example.com | 204-555-0117
+
+      SUMMARY
+      Accountant with 3 years of experience in month-end close for a credit union and a retail chain.
+
+      EXPERIENCE
+      Staff Accountant, Example Credit Union (fictional), Winnipeg - 2023 to present
+      - Reconciled 40 general ledger accounts every month in Excel.
+      - Prepared journal entries in QuickBooks.
+
+      Accounting Clerk, Example Outdoor Stores (fictional), Winnipeg - 2022 to 2023
+      - Processed accounts payable for 12 retail locations.
+
+      EDUCATION
+      College diploma in Business Accounting, Example College (fictional), 2022
+
+      CERTIFICATIONS
+      CPA candidate, writing the CFE in 2027
+
+      SKILLS
+      Excel (advanced), QuickBooks, account reconciliation, accounts payable
+
+      LANGUAGES
+      English (fluent), Spanish (native)
+
+      Canadian citizen.
+    facts:
+      - [skill, month-end closing, null, null]
+      - [skill, general ledger, null, null]
+      - [skill, excel, 3, null]
+      - [skill, journal entries, null, null]
+      - [skill, quickbooks, null, null]
+      - [skill, accounts payable, null, null]
+      - [skill, account reconciliation, null, null]
+      - [education, diploma, null, null]
+      - [experience, any, null, 3]
+      - [language, english, 3, null]
+      - [language, spanish, 3, null]
+      - [authorization, any, null, null]
+      - [domain, finance, null, null]
+      - [domain, retail, null, null]
+  - id: ex-cv04
+    text: |
+      Liam Example
+      Junior Software Developer | Mississauga, ON
+      liam.example@example.com | (905) 555-0163
+
+      SUMMARY
+      Software developer with 2 years of experience building web applications in Python and JavaScript.
+
+      EXPERIENCE
+      Software Developer, Example Booking Inc. (fictional), Mississauga - 2024 to present
+      - Built REST APIs in Django for a booking web application.
+      - Wrote React components for the customer portal.
+      - Packaged services with Docker.
+
+      EDUCATION
+      Advanced diploma in Computer Programming, Example College (fictional), 2024
+
+      SKILLS
+      Python (advanced), JavaScript (intermediate), Django, React (basic), Git, Docker (basic)
+
+      Open work permit, valid until 2028.
+    facts:
+      - [skill, python, 3, null]
+      - [skill, javascript, 2, null]
+      - [skill, rest apis, null, null]
+      - [skill, django, null, null]
+      - [skill, react, 1, null]
+      - [skill, docker, 1, null]
+      - [skill, git, null, null]
+      - [education, diploma, null, null]
+      - [experience, any, null, 2]
+      - [authorization, any, null, null]
+      - [domain, software, null, null]
+  - id: ex-cv05
+    text: |
+      Arjun Placeholder
+      Industrial Electrician | Hamilton, ON
+      arjun.placeholder@example.com | 905-555-0188
+
+      SUMMARY
+      Licensed industrial electrician with 6 years of experience maintaining production lines in manufacturing plants.
+
+      EXPERIENCE
+      Industrial Electrician, Example Steel Products (fictional), Hamilton - 2020 to present
+      - Troubleshot motor controls and drives on three production lines.
+      - Programmed PLC changes in Allen-Bradley Studio 5000 for 4 years.
+      - Read blueprints and wiring schematics for panel upgrades.
+
+      EDUCATION
+      College diploma, Electrical Engineering Technician, Example College (fictional), 2019
+
+      LICENCES
+      309A Industrial Electrician certificate of qualification
+      G2 gas licence (in progress)
+
+      SKILLS
+      PLC programming, electrical troubleshooting, blueprint reading (advanced), preventive maintenance
+
+      LANGUAGES
+      English (fluent), Punjabi (native)
+
+      Permanent resident of Canada.
+    facts:
+      - [skill, motor controls, null, null]
+      - [skill, plc programming, null, 4]
+      - [skill, electrical troubleshooting, null, null]
+      - [skill, blueprint reading, 3, null]
+      - [skill, preventive maintenance, null, null]
+      - [education, diploma, null, null]
+      - [experience, any, null, 6]
+      - [licence, 309a industrial electrician certificate of qualification, null, null]
+      - [language, english, 3, null]
+      - [language, punjabi, 3, null]
+      - [authorization, any, null, null]
+      - [domain, manufacturing, null, null]
