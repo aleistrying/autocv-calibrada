@@ -76,9 +76,15 @@ Written before the team started, from how this skeleton is built. Fix this list 
   claiming it. See `prompts/CHANGELOG.md`.
 - q13 still cites the Full-Stack Developer intro sentence instead of its React requirement: the quote
   comes from `ai.rag.best_sentence`, which scores the intro highest because it repeats the job title.
-- `skill_gaps` cites each job's must-have evidence line, even when the gap it reports is a nice-to-have
-  skill, so the fake faithfulness judge can't find the reported skill in the quote (rag_quality q08,
-  q17 and q18).
+- `skill_gaps` now quotes the posting line that names each gap skill (fixed 2026-12-06; rag_quality
+  faithfulness 0.713 on main, 0.797 v1 / 0.818 v2 after). It finds the line with the skill taxonomy, so
+  a gap spelled in a way the taxonomy doesn't know gets an empty quote rather than a wrong one.
+- The remaining unsupported claims in rag_quality (q03, q04, q15, q16) come from the fixed wording of
+  `explain_match` and `search_jobs` answers in the fake provider ("You have 3 of 3 must-have skills",
+  "(strong, fit 0.97)"), not from the sources being wrong.
+- The agent suite's p95_ms with fake providers is set by one-time warm-ups (first rescoring, first
+  taxonomy scan), so it moves by 10 to 20 ms between runs and between prompt versions; don't read a
+  v1/v2 latency difference from it.
 - Fixture descriptions are template-generated, so fake extraction scores 1.0 on them. Real postings
   will be much harder; add real (public-board) postings to the extraction set.
 - The `learned` scorer is trained and evaluated on the same 76 synthetic labels: its metrics are

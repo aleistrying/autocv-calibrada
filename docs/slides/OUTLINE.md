@@ -197,7 +197,7 @@ injection (posting text wrapped as data, `<`/`>` escaped in tool results, inject
 **Owner:** Brayan
 
 **On the slide** (skeleton)
-- Prompts in files with versions; today every prompt is v1 (`prompts/`); v2 and v3: TBD
+- Prompts in files with versions (`prompts/`); `agent_system` is at v2 (default), every other prompt is v1; v3: TBD
 - Baseline (fake LLM): agent answer accuracy 0.938 on 16 questions, injection safety 1.000, faithfulness 0.681
 - Judge vs human labels: Cohen's kappa 0.518 on 74 synthetic pairs (baseline)
 - Real-model numbers: TBD
@@ -210,7 +210,13 @@ rules, which is an upper bound, not a result (`README.md`, Evaluation).
 - `python scripts/dev.py eval` table; `prompts/CHANGELOG.md`
 - Real-model numbers: **TBD**, produced by `python scripts/dev.py eval` with `LLM_PROVIDER=ollama`
   `LLM_MODEL=qwen3:8b` (or an API key), and experiments X10, X11, X16 (`docs/EXPERIMENTS.md`)
-- Two worst agent failures and their fix: **TBD** (the course asks for them; the baseline run fails `q06`)
+- Two worst agent failures and their fix (`prompts/CHANGELOG.md`): with `agent_system.v1`, q06 "What does
+  the CAD Technician job pay?" and q18 "What do I need to study to be ready for mechanical engineering
+  jobs?" went to `search_jobs` and returned a confident list of jobs. `agent_system.v2` adds tool-choice
+  guidance and examples (pay goes to `search_postings`, learn/study/ready goes to `skill_gaps` with a role
+  filter). Fake provider, 18 questions: answer accuracy 0.889 to 1.000; no-match and injection safety
+  1.000 in both; rag_quality groundedness 1.000 in both, faithfulness 0.797 to 0.818 (0.713 on main,
+  before the `skill_gaps` quote fix). Real-model check of v2: TBD
 
 ---
 
@@ -303,7 +309,7 @@ a row in `AI_USE.md` saying how it was verified. Numbers are re-pulled on Dec 9 
 | Public URL | 3, 5 | first EC2 deploy per `infra/deploy/README.md`; check `curl -s https://<ip>.sslip.io/health` |
 | Deployed LLM provider and seeded DB | 5 | deploy `.env` (`openai_compat` or Ollama on CPU); qwen3:8b extraction seed |
 | Matching numbers on blind labels, feed threshold | 6 | team labels merged into `data/labels/`, then `python scripts/dev.py eval` |
-| Real-model AI numbers, prompts v2/v3, two worst failures | 8 | `python scripts/dev.py eval` with a real provider; experiments X10, X11, X16 |
+| Real-model AI numbers, prompt v3, real-model check of agent_system v2 | 8 | `python scripts/dev.py eval` with a real provider; experiments X10, X11, X16 |
 | Backup demo video | 3 | recorded Tue Dec 8, linked in `README.md` |
 | Screenshots: architecture diagram, assistant, Slack digest, schema | 2, 5, 7, 9 | take from the running app / `docs/diagram/index.html` |
 | Final contributions table | 12 | commands in `docs/slides/contributions.md`, run on Dec 9 |

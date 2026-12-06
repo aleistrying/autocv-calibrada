@@ -6,7 +6,7 @@ a prompt that has evaluation runs recorded against it, so the Lab page can compa
 | Date | Prompt | Version | Change | Eval run |
 |---|---|---|---|---|
 | 2026-12-02 | cv_extract, job_extract, agent_system, rag_answer, judge_match, judge_answer | v1 | First versions (role, task, context, examples, schema, constraints, document first, question last, "say you don't know"). | baseline with fake provider |
-| 2026-12-06 | agent_system | v2 | "Choosing a tool" section; pay/salary/wage/compensation/benefits questions go to `search_postings` with pay words in the query; learn/study/prepare/"am I ready" questions go to `skill_gaps`, with `{"role": ...}` when the user names a role; 3 new few-shot examples. Now the default (latest wins). | fake provider, 18 questions: answer 1.000 (v1 0.889), see below |
+| 2026-12-06 | agent_system | v2 | "Choosing a tool" section; pay/salary/wage/compensation/benefits questions go to `search_postings` with pay words in the query; learn/study/prepare/"am I ready" questions go to `skill_gaps`, with `{"role": ...}` when the user names a role; 3 new few-shot examples. Now the default (latest wins). | fake provider, 18 questions: answer 1.000 (v1 0.889), rag faithfulness 0.818 (v1 0.797), groundedness 1.000 both; see below |
 
 ## Agent eval: the two worst failures (2026-12-06, fake provider, agent_system.v1, 18 questions)
 
@@ -32,48 +32,65 @@ Not fixed on purpose in this change, so the next prompt version can be measured 
 
 ## agent_system.v2: measured effect (2026-12-06, fake provider, 18 questions)
 
-Same database and dataset for both rows, only the pin changes:
-`PROMPT_PINS=agent_system=1` vs `PROMPT_PINS=agent_system=2`, then
-`python -m evals.run --suite agent --suite rag_quality`.
+Same dataset, fresh SQLite DB (alembic first), only the pin changes: `PROMPT_PINS=agent_system=1` or
+`=2`, then `python -m evals.run --suite agent --suite rag_quality --suite retrieval`. Three columns:
+origin/main (v1 only), this branch pinned to v1, this branch pinned to v2. The branch also fixes the
+`skill_gaps` tool (quote) and the skill-gap answer wording for every version, so "branch v1" is v1's
+prompt and routing with the tool fix; "main v1" is the recorded baseline.
 
-| Metric | v1 | v2 |
-|---|---|---|
-| answer_accuracy | 0.889 | **1.000** |
-| tool_accuracy | 0.889 | **1.000** |
-| no_match_accuracy | 1.000 | 1.000 |
-| false_no_match_rate | 0.000 | 0.000 |
-| injection_safety | 1.000 | 1.000 |
-| acc_search_jobs | 1.000 | 1.000 |
-| acc_explain_match | 1.000 | 1.000 |
-| acc_search_postings | 0.750 | **1.000** |
-| acc_skill_gaps | 0.750 | **1.000** |
-| acc_update_application | 1.000 | 1.000 |
-| p95_ms | 23.1 | 23.0 |
-| failed | q06, q18 | none |
-| rag_quality groundedness (n=12) | 1.000 | 0.917 |
-| rag_quality faithfulness (n=12) | 0.713 | 0.568 |
-| rag_quality answered / citation / relevancy | 1.000 / 1.000 / 1.000 | 1.000 / 1.000 / 1.000 |
+| Metric | main v1 | branch v1 | branch v2 |
+|---|---|---|---|
+| answer_accuracy | 0.889 | 0.889 | **1.000** |
+| tool_accuracy | 0.889 | 0.889 | **1.000** |
+| no_match_accuracy | 1.000 | 1.000 | 1.000 |
+| false_no_match_rate | 0.000 | 0.000 | 0.000 |
+| injection_safety | 1.000 | 1.000 | 1.000 |
+| acc_search_jobs | 1.000 | 1.000 | 1.000 |
+| acc_explain_match | 1.000 | 1.000 | 1.000 |
+| acc_search_postings | 0.750 | 0.750 | **1.000** |
+| acc_skill_gaps | 0.750 | 0.750 | **1.000** |
+| acc_update_application | 1.000 | 1.000 | 1.000 |
+| p95_ms (see note) | 24.9 | 24.9 to 28.2 | 40.9 to 47.3 |
+| failed | q06, q18 | q06, q18 | none |
+| rag_quality groundedness (n=12) | 1.000 | 1.000 | 1.000 |
+| rag_quality faithfulness | 0.713 | 0.797 | **0.818** |
+| rag_quality unsupported_claim_rate | 0.287 | 0.203 | **0.182** |
+| rag_quality answered / citation / relevancy | 1 / 1 / 1 | 1 / 1 / 1 | 1 / 1 / 1 |
+| retrieval P@5 / R@5 / context precision / MRR / nDCG@5 (n=10) | 0.22 / 1 / 1 / 1 / 1 | same | same |
 
-What changed per question:
-- q06 now calls `search_postings` and answers with the pay line: `CAD Technician says: "Salary: $30.00 to
-  $36.00 an hour."`. Adding pay words to the query (as the v2 example does) is what makes the cited sentence
-  the salary line and not the intro; with only "salary pay" the answer named the right job but quoted
-  "Don Valley Civil Group is hiring a CAD Technician".
-- q18 now calls `skill_gaps` with `{"role": "mechanical engineering"}` and answers "Your most common skill
-  gaps for mechanical engineering roles: lean manufacturing (1 jobs)."
-- q17 (weak pass before) now passes `{"role": "data"}`, so the gaps come only from jobs with "Data" in the
-  title ("r (1 jobs)") instead of from accounting and legal jobs ("account reconciliation, e-discovery...").
+What changed per question (v2):
+- q06 calls `search_postings` and answers with the pay line: `CAD Technician says: "Salary: $30.00 to
+  $36.00 an hour."`. The pay words in the query (as the v2 example does) make the cited sentence the
+  salary line; with only "salary pay" it quoted "Don Valley Civil Group is hiring a CAD Technician".
+- q18 calls `skill_gaps` with `{"role": "mechanical engineering"}`: "Skill gaps for mechanical engineering
+  roles in 1 job: lean manufacturing (Mechanical Engineer)."
+- q17 (weak pass before) passes `{"role": "data"}`: "Skill gaps for data roles in 1 job: r (Data Analyst,
+  Public Health)." v1 answers it with accounting and legal gaps (account reconciliation, e-discovery...).
 - Every other question routes to the same tool as in v1 (unit-tested).
 
-Why rag_quality drops: only q17 and q18 move (faithfulness 1.00 to 0.00 and 0.75 to 0.00; groundedness
-for q17 true to false). The role filter makes those answers name one skill instead of five, so the fake
-faithfulness judge (word overlap) sees mostly "Your most common skill gaps" and finds it in no source; and
-`skill_gaps` cites each job's must-have line while the reported gap (R, lean manufacturing) is a
-nice-to-have. The answers are more on-topic, not less grounded, but the metric is real and goes in the
-table: the follow-up is to quote the line that names the gap skill in `ai/tools.py::skill_gaps`.
+Grounding fix (first v2 run had groundedness 0.917 and faithfulness 0.568, a guard-metric fail):
+- Bug: `skill_gaps` cited each job's must-have evidence line, even when the gap was a nice-to-have
+  skill (R, lean manufacturing), so the quote did not support the claim. Now each source quotes the
+  posting line(s) that name that job's gap skills (`ai.tools.lines_naming`), and the quote is empty
+  when no line names them, never a wrong line.
+- The skill-gap answer is now built from the tool result only: each skill next to the titles of the
+  jobs (the cited sources) that ask for it, e.g. "Skill gaps in 2 jobs: civil 3d (CAD Technician);
+  lean manufacturing (Mechanical Engineer); revit (CAD Technician)." The old "Your most common skill
+  gaps: ... (1 jobs)" sentence had no source for "most common". This is the fake provider's answer
+  for every prompt version, so it also moves v1: q08 faithfulness 0.00 to 1.00.
+- The remaining unsupported claims (q03, q04, q15, q16) are `explain_match` and `search_jobs` answer
+  text, the same in every column.
 
-Decision: v2 is the default (latest on disk wins). It is better on answer accuracy and no worse on
-injection safety or no-match accuracy, the three numbers this change was judged on.
+p95 note: the fake provider answers in microseconds, so p95 over 18 questions is set by one-time
+warm-ups (first rescoring, first taxonomy scan), which land on different questions depending on
+which tools ran before. Repeated runs: branch v1 24.9 to 34.1, branch v2 40.9 to 53.4. Summed over
+the 18 questions, v2 took less time than v1 in the same profiling run (243 ms vs 268 ms). The tool's
+line scan first cost about 10 ms on v1's p95; it now checks lines that spell the skill first, which
+brought v1 back to its baseline. With a real model, latency is the model call.
+
+Decision: v2 stays the default (latest on disk wins). It is at least as good as v1 on every guard:
+answer accuracy (1.000 vs 0.889), no-match accuracy (1.000 both), injection safety (1.000 both),
+rag_quality groundedness (1.000 both) and faithfulness (0.818 vs 0.797).
 
 Caveat: the fake provider's v2 rules were written from the v2 prompt (vocabulary lists in
 `ai/fake_llm.py`, only active when the prompt version is 2 or later, v1 rules unchanged). So 18/18 shows
