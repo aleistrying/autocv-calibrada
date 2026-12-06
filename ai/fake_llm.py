@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 
 from ai.contracts import LLMRequest
 from ml.taxonomy import find_skills
@@ -64,6 +65,75 @@ NOT_HELD = re.compile(r"working toward|in progress|pursuing|candidate|expired|pl
 OVERALL_YEARS = re.compile(r"with (\d+(?:\.\d+)?)\s*\+?\s*years", re.I)
 
 
+# cv_extract.v3: overall years written as a word ("with five years of experience").
+NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+                "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20}
+_NUM = r"(\d+(?:\.\d+)?|" + "|".join(NUMBER_WORDS) + r")"
+OVERALL_YEARS_V3 = re.compile(rf"\bwith (?:over |more than |nearly |about )?{_NUM}\s*\+?\s*years|"
+                              rf"^(?:over |more than |nearly |about )?{_NUM}\s*\+?\s*years of (?:\w+ )?experience",
+                              re.I)
+# cv_extract.v3: years from the date ranges of an "Experience" section ("Jun 2021 to Present", "2019-2022").
+EXPERIENCE_HEAD = re.compile(r"^(work |professional |relevant )?(experience|employment history|work history)\s*:?$",
+                             re.I)
+SECTION_HEAD = re.compile(r"^(education|skills|technical skills|projects|certifications?|licen[cs]es|languages|"
+                          r"volunteer\w*|awards|publications|interests|summary|profile|references)\s*:?$", re.I)
+MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov",
+                                      "dec"], start=1)}
+_WHEN = r"(?:([a-z]{3})[a-z]*\.?\s+)?((?:19|20)\d\d)"
+DATE_RANGE = re.compile(rf"{_WHEN}\s*(?:-|–|—|to)\s*(?:{_WHEN}|(present|current|now|today))", re.I)
+
+
+def _month_index(month: str | None, year: str, default_month: int) -> int:
+    """Months since year 0, so ranges can be merged; an unknown month uses `default_month`."""
+    m = MONTHS.get((month or "").lower()[:3], default_month)
+    return int(year) * 12 + m - 1
+
+
+def years_from_ranges(lines: list[str], today: date) -> tuple[float | None, str | None]:
+    """Total years covered by the date ranges in the Experience section: the UNION of the ranges (overlapping
+    jobs count once), each capped at `today`. A year with no month starts in January; an end year with no
+    month ends in January of that year, so "2019-2022" is 3 years. Returns (years, first range line)."""
+    spans, quote, inside = [], None, False
+    now = today.year * 12 + today.month - 1
+    for line in lines:
+        if EXPERIENCE_HEAD.match(line):
+            inside = True
+            continue
+        if inside and SECTION_HEAD.match(line):
+            inside = False
+        if not inside:
+            continue
+        for m in DATE_RANGE.finditer(line):
+            start = _month_index(m.group(1), m.group(2), 1)
+            end = now if m.group(5) else _month_index(m.group(3), m.group(4), 1)
+            end = min(end, now)
+            if end > start:
+                spans.append((start, end))
+                quote = quote or line
+    if not spans:
+        return None, None
+    total, cur_start, cur_end = 0, None, None
+    for start, end in sorted(spans):
+        if cur_end is None or start > cur_end:
+            total += (cur_end - cur_start) if cur_end is not None else 0
+            cur_start, cur_end = start, end
+        else:
+            cur_end = max(cur_end, end)
+    total += cur_end - cur_start
+    return round(total / 12, 1), quote
+
+
+def _overall_years_v3(lines: list[str], today: date) -> tuple[float, str] | None:
+    """Stated overall years (digits or a word) win; otherwise the Experience section's date ranges."""
+    for line in lines:
+        m = OVERALL_YEARS_V3.search(line)
+        if m:
+            word = (m.group(1) or m.group(2)).lower()
+            return float(NUMBER_WORDS.get(word) or word), line
+    years, quote = years_from_ranges(lines, today)
+    return (years, quote) if years else None
+
+
 def _skill_item(line: str, skill: str) -> str:
     """The comma/semicolon-separated part of `line` that names `skill`, e.g. "Tableau (basic)"."""
     return next((item for item in re.split(r"[,;]", line) if skill in find_skills(item)), line)
@@ -74,8 +144,9 @@ def _stated_level(text: str) -> int | None:
     return SKILL_LEVEL[word] if word else None
 
 
-def cv_extract(user: str, version: str | int = 1) -> dict:
+def cv_extract(user: str, version: str | int = 1, today: date | None = None) -> dict:
     v = _version(version)
+    today = today or date.today()
     text = _tag(user, "cv") or user
     lines = [ln.strip(" -•\t") for ln in text.splitlines() if ln.strip()]
     facts: list[dict] = []
@@ -108,7 +179,11 @@ def cv_extract(user: str, version: str | int = 1) -> dict:
                                                         line, re.I):
                 facts.append({"kind": "education", "value": level, "evidence_quote": line})
                 break
-    for line in lines:
+    overall = _overall_years_v3(lines, today) if v >= 3 else None
+    if overall:  # v3: years written as words, or from Experience date ranges
+        facts.append({"kind": "experience", "value": "Professional experience", "years": overall[0],
+                      "evidence_quote": overall[1]})
+    for line in lines if v < 3 else []:
         m = OVERALL_YEARS.search(line)
         if m:
             facts.append({"kind": "experience", "value": "Professional experience",

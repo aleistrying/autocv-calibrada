@@ -7,6 +7,7 @@ hard constraints; otherwise a mismatch is a PASS with an honest reason and a low
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 
 from ml.contracts import Gate, GateStatus, PostingView, ProfileView
@@ -98,14 +99,92 @@ def gate_status(posting: PostingView, now: datetime) -> Gate:
     return Gate(name="status", status="PASS", reason="The posting is open.")
 
 
+def posted_days(posting: PostingView, now: datetime) -> int | None:
+    return None if posting.published_at is None else (now - _aware(posting.published_at)).days
+
+
 def gate_posted_window(profile: ProfileView, posting: PostingView, now: datetime) -> Gate:
-    if posting.published_at is None:
+    """Age of the posting. Old but still open is a PASS (the weighted fit takes a small freshness penalty,
+    see ml/scorers.py FRESHNESS_PENALTY); only a posting that is no longer active fails here. Closed or
+    deadline-passed postings also fail the `status` gate."""
+    days = posted_days(posting, now)
+    if days is None:
         return Gate(name="posted_window", status="UNKNOWN", reason="We don't know when this was posted.")
-    days = (now - _aware(posting.published_at)).days
     if days <= profile.posted_within_days:
         return Gate(name="posted_window", status="PASS", reason=f"Posted {max(days, 0)} days ago.")
+    if posting.status == "active":
+        return Gate(name="posted_window", status="PASS", reason=f"Posted {days} days ago; still open.")
     return Gate(name="posted_window", status="FAIL",
                 reason=f"Posted {days} days ago, older than your {profile.posted_within_days}-day window.")
+
+
+# ------------------------------------------------------------------ seniority and years
+# Seniority read from the posting title. Entry is checked first, so "Senior Intern" stays entry-level.
+ENTRY_TITLE = re.compile(r"\b(intern|interns|internship|co-?op|new grads?|new graduate|junior|jr\.?|graduate|"
+                         r"student|trainee|entry[- ]level)\b", re.I)
+SENIOR_TITLE = re.compile(r"\b(senior|sr\.?|principal|lead|manager|director|head of)\b|"
+                          r"\bstaff (?:software |data |ml |machine learning |security |backend |frontend )?"
+                          r"(?:engineer|developer|scientist)\b", re.I)
+SENIOR_LEVEL = re.compile(r"\b(III|IV|V|VI)\b|\b[3-9]\s*$")  # case-sensitive: roman numerals as written
+MID_TITLE = re.compile(r"\bII\b|\b2\s*$|\b(?i:intermediate|mid[- ]level)\b")
+TITLE_YEARS = {"mid": 2.0, "senior": 5.0}  # assumed when the posting states no years (title only)
+
+
+def seniority(title: str) -> str | None:
+    """Seniority from the title: entry, mid, senior, or None when the title does not say."""
+    if ENTRY_TITLE.search(title):
+        return "entry"
+    if SENIOR_TITLE.search(title) or SENIOR_LEVEL.search(title):
+        return "senior"
+    if MID_TITLE.search(title):
+        return "mid"
+    return None
+
+
+def required_years(posting: PostingView) -> tuple[float | None, bool]:
+    """(years needed, stated in the posting?). Entry-level titles need none. Stated years win; otherwise a
+    mid title assumes 2 and a senior title 5 (stated=False, so the title alone never FAILs)."""
+    level = seniority(posting.title)
+    if level == "entry":
+        return None, False
+    stated = posting.requirements.years_experience_min
+    if stated:
+        return float(stated), True
+    return TITLE_YEARS.get(level or ""), False
+
+
+def gate_experience(profile: ProfileView, posting: PostingView) -> Gate:
+    """Years of experience vs what the posting asks (or its title implies). One gate, one reason.
+
+    FAIL only when the posting STATES the years and the CV is short by 2 or more. UNKNOWN when we couldn't
+    find the user's years and the role needs 3+ years or has a mid/senior title, or when only the title
+    implies a gap of 2+. UNKNOWN here caps the label at "possible" (ml/score.py cap_label).
+    """
+    quote = _quote(posting, "years_experience_min")
+    if seniority(posting.title) == "entry":
+        return Gate(name="experience", status="PASS", reason="Entry-level role; no years of experience needed.",
+                    posting_quote=quote)
+    need, stated = required_years(posting)
+    if need is None:
+        return Gate(name="experience", status="PASS", reason="No years of experience are required.",
+                    posting_quote=quote)
+    have = user_years(profile)
+    level = seniority(posting.title)
+    if have is None:
+        if need >= 3 or level in ("mid", "senior"):
+            return Gate(name="experience", status="UNKNOWN",
+                        reason=f"Needs {need:g}+ years; we couldn't find your years of experience on your CV",
+                        posting_quote=quote)
+        return Gate(name="experience", status="PASS", reason=f"Asks for {need:g}+ years.", posting_quote=quote)
+    if need - have >= 2:
+        if stated:
+            return Gate(name="experience", status="FAIL", reason=f"Needs {need:g}+ years; your CV shows {have:g}.",
+                        posting_quote=quote)
+        return Gate(name="experience", status="UNKNOWN",
+                    reason=f"A {level} title usually needs about {need:g} years; your CV shows {have:g}.",
+                    posting_quote=quote)
+    return Gate(name="experience", status="PASS", reason=f"Needs {need:g}+ years; your CV shows {have:g}.",
+                posting_quote=quote)
 
 
 def gate_location(profile: ProfileView, posting: PostingView) -> Gate:
@@ -522,7 +601,7 @@ def evaluate_gates(profile: ProfileView, posting: PostingView, now: datetime | N
     now = now or datetime.now(UTC)
     return [gate_location(profile, posting), gate_work_mode(profile, posting), gate_education(profile, posting),
             gate_licence(profile, posting), gate_language(profile, posting), gate_authorization(profile, posting),
-            gate_posted_window(profile, posting, now), gate_status(posting, now)]
+            gate_posted_window(profile, posting, now), gate_status(posting, now), gate_experience(profile, posting)]
 
 
 def eligibility(gates: list[Gate]) -> GateStatus:

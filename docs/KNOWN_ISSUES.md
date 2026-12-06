@@ -116,8 +116,27 @@ Written before the team started, from how this skeleton is built. Fix this list 
   `IS NOT NULL` does not exclude, so the content-hash lookup could pick that empty row and extract the
   same content again. The lookup now skips the posting itself and empty values (test:
   `test_same_content_hash_never_calls_the_llm_twice`).
-- CV skill levels are now usually null (v2+ only fills a level the CV states). Matching treats a null
-  level like a working level (`ml/scorers.py`), which is what v1's default of 2 did, so scores do not move.
+- CV skill levels are now usually null (v2+ only fills a level the CV states). Since
+  fix/ml-scoring-realism a null level counts fully (1.0) in must-have coverage and only a stated basic level
+  is discounted. Counting a null level 0.5 was tried first: on 158 real postings rated by a user it tied every
+  fully covered posting with the neutral 0.5 of a posting with no known skills, and Spearman fell 0.21 -> 0.05.
+  So a plain keyword list still counts as held; a real extractor that reads levels is what discounts it.
+- Scoring realism (fix/ml-scoring-realism, 2026-12-06), from a real user's 175 postings vs their own
+  ratings (Spearman 0.16, 35 "strong" rated <= 2/5, mostly mid/senior titles for an intern-level CV).
+  Still open:
+  - Seniority is read from the title with word lists (`ml/gates.py`). "Lead" in "Lead Generation
+    Specialist" reads as senior; "Account Manager" reads as senior; a level written as "Level 3" is not read.
+  - Soft skills are an explicit list (`ml/scorers.py:SOFT_SKILLS`), not the whole taxonomy category `general`,
+    which also holds real requirements (project management, customer service, documentation) that stay scored.
+    Lili may prefer a `soft` taxonomy category instead of the list.
+  - The fixture labels can't show the fix: Ana and Ben both have a years fact, no fixture posting has a
+    mid/senior title without years or is older than 30 days and active. Matching metrics moved only from
+    level weighting (see the PR). The 175-posting comparison stays outside the repo (personal data).
+  - The CV years rules (years in words, Experience date ranges) were added to the fake provider for
+    `cv_extract.v3` without a prompt change, so v3's fake output now does more than the v3 prompt asks.
+    A real model needs a prompt version that asks for overall years from date ranges.
+  - `job_extract`: a must line that states years ("5+ years of Python") is used for the years only, so
+    its skills are not read (all versions).
 - The `learned` scorer is trained and evaluated on the same 76 synthetic labels: its metrics are
   optimistic until a held-out, human-labelled split exists.
 - Corpus scorers (tfidf, bm25, hybrid_rrf) are relative to the candidate set, so a value is not

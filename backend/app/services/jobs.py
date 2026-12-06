@@ -138,8 +138,9 @@ def get_feed(session: Session, user: User, posted_within_days: int | None = None
     session.commit()
     prefs = get_preferences(session, user)
     cap = limit or prefs.feed_cap
-    window = posted_within_days or prefs.posted_within_days
-    since = datetime.now(UTC) - timedelta(days=window)
+    # An explicit "posted within N days" filter drops older postings. The saved preference does not: an old
+    # posting that is still open stays in the feed with a small freshness penalty (ml/gates.py posted_window).
+    since = datetime.now(UTC) - timedelta(days=posted_within_days) if posted_within_days else None
     stmt = (select(Posting, Match).join(Match, (Match.posting_id == Posting.id) & (Match.user_id == user.id))
             .where(Posting.scope == "public", Posting.status == "active"))  # private analyses stay out of the feed
     if city:
@@ -147,7 +148,7 @@ def get_feed(session: Session, user: User, posted_within_days: int | None = None
     if work_mode:
         stmt = stmt.where(Posting.work_mode == work_mode)
     rows = [(p, MatchResult(**m.result)) for p, m in session.execute(stmt).all()
-            if p.published_at is None or _aware(p.published_at) >= since]
+            if since is None or p.published_at is None or _aware(p.published_at) >= since]
     if education:
         rows = [(p, r) for p, r in rows if (p.requirements or {}).get("education_min") in (None, "none", education)]
     checked = len(rows)

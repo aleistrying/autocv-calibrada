@@ -13,8 +13,7 @@ from backend.app.config import get_settings
 from ml.contracts import Explanation, Gate, MatchResult, PostingView, ProfileView, Reason, ScorerOutput
 from ml.features import FEATURE_NAMES, PLAIN, feature_dict, to_row
 from ml.gates import eligibility, evaluate_gates
-from ml.scorers import WEIGHTS, WeightedScorer, build_scorers, must_coverage, user_skills
-from ml.taxonomy import canonical_set
+from ml.scorers import WEIGHTS, WeightedScorer, build_scorers, hard_set, must_coverage, user_skills
 
 DEFAULT_THRESHOLDS = {"strong": 0.70, "possible": 0.45}
 SKILL_FLOOR = {"strong": 0.5, "possible": 0.25}  # a label also needs this much must-have coverage
@@ -90,6 +89,14 @@ def fit_label(fit: float, cov: float | None, thresholds: dict[str, float], elig:
     return "weak"
 
 
+def cap_label(label: str, gates: list[Gate]) -> str:
+    """An open years-of-experience question (experience gate UNKNOWN) caps the label at "possible":
+    we can't call a role that needs years "strong" when we couldn't find the user's years."""
+    if label == "strong" and any(g.name == "experience" and g.status == "UNKNOWN" for g in gates):
+        return "possible"
+    return label
+
+
 def _short(text: str, limit: int = 90) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
@@ -97,7 +104,7 @@ def _short(text: str, limit: int = 90) -> str:
 def build_reasons(profile: ProfileView, posting: PostingView, gates: list[Gate]) -> list[Reason]:
     """Exactly three plain-language reasons when available: skills, a gate, location/preferences."""
     reasons: list[Reason] = []
-    must = sorted(canonical_set(posting.requirements.must_skills))
+    must = sorted(hard_set(posting.requirements.must_skills))  # soft skills are shown in the posting, not counted
     have = user_skills(profile)
     if must:
         matched = [s for s in must if s in have]
@@ -174,10 +181,11 @@ def score_many(profile: ProfileView, postings: list[PostingView], now: datetime 
             explanations = weighted_explanations(cats)
             version = f"{active}-v1"
         cov = must_coverage(profile, posting)
-        missing = sorted(canonical_set(posting.requirements.must_skills) - user_skills(profile))
+        missing = sorted(hard_set(posting.requirements.must_skills) - user_skills(profile))
+        label = cap_label(fit_label(fit, cov, thresholds, eligibility(gates)), gates)
         results.append(MatchResult(
             posting_id=posting.id, eligibility=eligibility(gates), gates=gates, fit=round(fit, 4),
-            fit_label=fit_label(fit, cov, thresholds, eligibility(gates)), active_scorer=active,
+            fit_label=label, active_scorer=active,
             scorers=[ScorerOutput(name=k, value=round(v, 4)) for k, v in values.items()],
             coverage=round(coverage, 4), reasons=build_reasons(profile, posting, gates), missing_skills=missing,
             explanations=explanations, scorer_version=version))
