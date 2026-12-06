@@ -270,3 +270,15 @@ def test_ollama_errors_are_status_only(monkeypatch):
     with pytest.raises(LLMError, match=r"^ollama: HTTP 500$"):
         OllamaProvider("", "qwen3:8b", 5).complete(LLMRequest(prompt_name="p", prompt_version="1", system="s",
                                                               user="u"))
+
+
+def test_openai_compat_can_omit_json_mode_and_temperature(monkeypatch):
+    """Some compatible endpoints (Anthropic's) reject response_format json_object and temperature."""
+    calls: list = []
+    _mock_post(monkeypatch, 200, {"choices": [{"message": {"content": '{"ok": true}'}}]}, calls)
+    req = LLMRequest(prompt_name="p", prompt_version="1", system="s", user="u", json_schema={"type": "object"})
+    OpenAICompatProvider("https://api.example.test/v1", "k", "m", 5).complete(req)
+    OpenAICompatProvider("https://api.example.test/v1", "k", "m", 5, json_mode=False,
+                         send_temperature=False).complete(req)
+    assert calls[0]["json"]["response_format"] == {"type": "json_object"} and "temperature" in calls[0]["json"]
+    assert "response_format" not in calls[1]["json"] and "temperature" not in calls[1]["json"]
