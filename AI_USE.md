@@ -13,7 +13,12 @@ prompt short or link to it. Everyone fills their own rows. Do not paste private 
 
 ## In the product
 
-ComponentModelWhy AIHuman controlCV fact extraction`LLM_PROVIDER` / `LLM_MODEL`turns free text into factsuser confirms, edits or removes every factJob requirement extractionsamestructured requirements for gatesevidence quote shown in the job drawerAssistantsameanswers with toolstool + why + sources shown; writes need ApproveJudge`JUDGE_PROVIDER` / `JUDGE_MODEL`second opinion for evaluation onlycompared with human labels (Cohen's kappa)
+| Component | Model | Why AI | Human control |
+|---|---|---|---|
+| CV fact extraction | `LLM_PROVIDER` / `LLM_MODEL` | turns free text into facts | user confirms, edits or removes every fact |
+| Job requirement extraction | same | structured requirements for gates | evidence quote shown in the job drawer |
+| Assistant | same | answers with tools | tool + why + sources shown; writes need Approve |
+| Judge | `JUDGE_PROVIDER` / `JUDGE_MODEL` | second opinion for evaluation only | compared with human labels (Cohen's kappa) |
 
 ## Rules we follow
 
