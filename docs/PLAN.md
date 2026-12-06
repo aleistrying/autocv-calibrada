@@ -35,6 +35,9 @@ Built in Phase 1 beyond the table above (all Done):
   reading real tracking sheets with half-point ratings (#42).
 - Model zoo: the weighted formula against logistic regression, random forest, gradient boosting, SVM and kNN
   on the same features, `python scripts/dev.py zoo` (#44). No trained model ranks better than the formula.
+- Frontend UI/UX pass (#50): light/dark theme tokens, one SVG icon set instead of emojis, 2-column Radar
+  cards with filters behind one button, unknown chips that open their question in the drawer, Assistant
+  sources as cards with Approve under the answer, `data-testid`s for the auto-demo. Area owner: David.
 - Graded preferences (#43): the title preference is abbreviation-aware word overlap or the titles' embedding
   cosine, whichever is higher; salary is a curve on the posting's yearly max ÷ the user's minimum.
 - Education rules as a documented matrix (`docs/EDUCATION_RULES.md`, #40); experience gate and soft skills
