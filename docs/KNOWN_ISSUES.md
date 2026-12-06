@@ -117,9 +117,10 @@ Written before the team started, from how this skeleton is built. Fix this list 
   same content again. The lookup now skips the posting itself and empty values (test:
   `test_same_content_hash_never_calls_the_llm_twice`).
 - CV skill levels are now usually null (v2+ only fills a level the CV states). Since
-  fix/ml-scoring-realism a null level counts 0.5 in must-have coverage (like basic), so a plain keyword
-  list is not full mastery; a CV that states no levels can reach at most 0.5 coverage. It is still not a
-  skill gap (`skill_gaps` only lists missing or basic-level skills).
+  fix/ml-scoring-realism a null level counts fully (1.0) in must-have coverage and only a stated basic level
+  is discounted. Counting a null level 0.5 was tried first: on 158 real postings rated by a user it tied every
+  fully covered posting with the neutral 0.5 of a posting with no known skills, and Spearman fell 0.21 -> 0.05.
+  So a plain keyword list still counts as held; a real extractor that reads levels is what discounts it.
 - Scoring realism (fix/ml-scoring-realism, 2026-12-06), from a real user's 175 postings vs their own
   ratings (Spearman 0.16, 35 "strong" rated <= 2/5, mostly mid/senior titles for an intern-level CV).
   Still open:

@@ -349,7 +349,7 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
 - **Scorers** all return 0..1. Labels use thresholds (weighted: strong >= 0.70, possible >= 0.45; learned:
   from the artifact) plus a must-have skill floor (strong >= 50 %, possible >= 25 %, or >= 50 % when a gate
   is UNKNOWN). Must-have coverage is level-weighted (fix/ml-scoring-realism; `level` is 0-3): advanced (3)
-  1.0, working (2) 0.75, basic (1) 0.5, a skill listed with no level 0.5, level 0 nothing.
+  1.0, working (2) 0.75, basic (1) 0.5, a skill listed with no level 1.0 (we can't tell, so it is not discounted), level 0 nothing.
 - **Scoring realism** (fix/ml-scoring-realism, additive):
   - Gate `experience` (9th gate, `ml/gates.py:gate_experience`). Seniority comes from the title (entry:
     intern, co-op, new grad, junior, graduate, student, trainee; mid: II, a trailing 2, intermediate;

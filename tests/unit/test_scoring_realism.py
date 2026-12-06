@@ -131,7 +131,8 @@ def test_old_but_active_posting_stays_in_the_feed(seeded):
 def test_basic_and_advanced_coverage_differ():
     posting = _posting()
     advanced, working, basic, unlevelled = (must_coverage(_profile(level=lv), posting) for lv in (3, 2, 1, None))
-    assert (advanced, working, basic, unlevelled) == (1.0, 0.75, 0.5, 0.5)
+    # No stated level counts fully: discounting it tied fully covered postings with unknown ones (see scorers.py).
+    assert (advanced, working, basic, unlevelled) == (1.0, 0.75, 0.5, 1.0)
 
 
 def test_basic_level_is_a_gap_but_unlevelled_is_not():

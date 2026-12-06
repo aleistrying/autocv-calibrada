@@ -24,9 +24,10 @@ WEIGHTS = {"skills": 40, "experience": 15, "location": 15, "education": 10, "dom
 RRF_K = 60
 # Fact.level is 0-3 (backend/app/models.py, cv_extract prompt): 0 none, 1 basic, 2 working, 3 advanced.
 # Coverage weight per level: advanced/expert 1.0, working/intermediate 0.75, basic/beginner 0.5, none 0.
-# A skill listed with no level counts 0.5 like basic, so a bare keyword list is not full mastery.
+# A skill with no stated level counts fully (1.0). Measured on 158 real postings rated by a user: counting it 0.5
+# tied every fully covered posting with the neutral 0.5 of a posting with no known skills (Spearman 0.21 -> 0.05).
 LEVEL_WEIGHT = {0: 0.0, 1: 0.5, 2: 0.75, 3: 1.0}
-NO_LEVEL_WEIGHT = 0.5
+NO_LEVEL_WEIGHT = 1.0  # no stated level: we cannot tell, so it counts fully; only an explicit basic level is discounted
 # Soft skills: shown, never scored or listed as gaps. An explicit list, not the whole "general" taxonomy category,
 # because that category also holds real requirements (project management, customer service, documentation...).
 SOFT_SKILLS = frozenset({
