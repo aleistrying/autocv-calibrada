@@ -230,6 +230,30 @@ posting may state pay". That is a citation habit of the agent, not a judge probl
 could ask it to cite every posting it mentions. Fake provider: faithfulness 0.818 → 1.000, because its word-overlap
 judge now finds "strong" and "fit 0.97" in the fields; its earlier 0.818 came from exactly this blindness.
 
+### CV extraction recall: the prompt told the model to drop facts
+
+`cv_extract` on the 5 synthetic eval CVs, Haiku, two fresh (uncached) samples per version:
+
+| | fact precision | fact recall | fact F1 | field accuracy | evidence quotes valid |
+|---|---:|---:|---:|---:|---:|
+| v4 | 0.967 / 0.953 | 0.810 / 0.822 | 0.876 / 0.877 | 0.953 | 0.983 |
+| **v5** | 0.848 / 0.875 | **0.923 / 0.938** | **0.884 / 0.901** | 0.955 | 1.000 |
+
+Diagnosis, per CV, of the 13 facts v4 missed: 7 were skills named only in an experience bullet or a job title
+("Automated weekly Excel reports with Python and pandas", "Reconciled 40 general ledger accounts", "Built REST APIs
+in Django", "Mechanical Design Engineer"), 5 were sectors named by the kind of employer ("a credit union and a retail
+chain", "industrial equipment", "building projects"), 1 was a licence written by its long name. The three other
+suspects were ruled out: redaction removed only contact words (a word-level diff of each CV), every reply was one
+call with valid JSON and 1.2k-2.9k output tokens (no truncation, no retry), and the CVs are far below the
+30,000-character cut. The cause is the prompt: v2-v4 say "precision matters more than recall" and allow a domain
+only "when one line names the sector". That is also the likely story of "machine learning" missing from a real CV:
+a skill in the summary or a bullet rather than the skills list. v5 replaces that line, says where skills are, widens
+the domain rule to the kind of employer, and asks for short licence names; v5's remaining misses are 3 domains
+("public health" instead of healthcare + public sector; software) and 2 spellings. Precision falls because v5 also
+extracts true facts the gold set doesn't list (see `docs/KNOWN_ISSUES.md`); the user confirms every fact, so a
+missed skill (never reaches the matcher) costs more than an extra one (one click to remove). Fake provider:
+unchanged (0.986), since v5 has no fake rule of its own.
+
 ## Metrics glossary
 
 Every number in this repo's eval tables is one of these. The code is `evals/metrics.py` unless another file

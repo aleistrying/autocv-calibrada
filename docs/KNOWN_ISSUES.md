@@ -123,9 +123,16 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
 - Extraction v1 to v3 (2026-12-06): the fake provider's extraction rules were written from the v2/v3
   prompts, so its v3 1.000 (postings) and 0.995 (CVs) only show the rules and prompts agree. On Claude Haiku,
   `job_extract` must-skill F1 is 1.000 for every version and `cv_extract` fact F1 is 0.836 / 0.893 / 0.874 / 0.871
-  (v1-v4), so v2 is the real gain and v3/v4 don't add to it on these 5 CVs. Still open: the 2 inline postings and
-  3 new CVs in `evals/datasets/extraction.yaml` (plus the Ana/Ben CV labels) are model-drafted and need a human
-  review. See `prompts/CHANGELOG.md`.
+  (v1-v4), so v2 is the real gain and v3/v4 don't add to it on these 5 CVs. v5 (fix/ai-real-model-findings) lifts
+  recall 0.81 -> 0.92-0.94 and F1 to 0.88-0.90 but lowers precision to 0.85-0.88: most of its "extra" facts are true
+  but not in the gold set ("shop drawings", "data analysis", "software development"), and two are spelling
+  ("motor control" vs gold "motor controls"; "309a" vs gold "309a industrial electrician certificate of
+  qualification", while Ben's gold says "eit"). Still open: the 2 inline postings and 3 new CVs in
+  `evals/datasets/extraction.yaml` (plus the Ana/Ben CV labels) are model-drafted and need a human review, which
+  should also settle those spellings. See `prompts/CHANGELOG.md`.
+- Redaction is not what drops CV terms (checked on the 5 eval CVs: only contact words removed), but the address
+  pattern has a narrow false positive: a number, capitalised words and a street suffix such as "Dr", "Pl" or "Ct"
+  ("2 Machine Learning Projects Dr. Smith supervised") is replaced by [ADDRESS]. Rare in real CVs; not changed.
 - Requirements are cached by content hash with no prompt version attached: a posting extracted with
   `job_extract.v1` keeps those requirements after v3 becomes the default. Re-extract (clear
   `postings.requirements`) after changing the prompt if you want old postings to use the new one.
