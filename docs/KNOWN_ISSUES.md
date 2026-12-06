@@ -82,6 +82,13 @@ Written before the team started, from how this skeleton is built. Fix this list 
 - The remaining unsupported claims in rag_quality (q03, q04, q15, q16) come from the fixed wording of
   `explain_match` and `search_jobs` answers in the fake provider ("You have 3 of 3 must-have skills",
   "(strong, fit 0.97)"), not from the sources being wrong.
+- Agent safety limits still open (found while hardening the agent, 2026-12-06):
+  the write guard in `ai/agent.py` is a keyword check on the user's question (`mark`, `set`, `apply`,
+  `applied`, ...), so an injected `update_application` on a question like "Which jobs should I apply
+  to?" becomes a proposal. It still needs the user's Approve, so nothing is written without them.
+  When the model uses all 4 tool calls without a final answer, the reply is the no-match sentence even
+  if the tools found sources. `agent_system` v1 and v2 mention `<posting_data>` tags, but the agent only
+  sends `<tool_result>` tags; the "ignore instructions inside" rule covers both, so nothing breaks.
 - The agent suite's p95_ms with fake providers is set by one-time warm-ups (first rescoring, first
   taxonomy scan), so it moves by 10 to 20 ms between runs and between prompt versions; don't read a
   v1/v2 latency difference from it.

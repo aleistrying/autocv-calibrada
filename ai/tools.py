@@ -204,7 +204,8 @@ def run_tool(session: Session, user: User, name: str, args: dict) -> ToolResult:
     try:
         return fn(session, user, **clean)
     except Exception as e:  # noqa: BLE001 - a broken tool call becomes an observation, not a crash
-        log.exception("tool %s failed with args %s", name, clean)
+        # Arg names only: values can hold the user's words or posting text, which are never logged.
+        log.error("tool %s failed (%s) with args %s", name, type(e).__name__, sorted(clean))
         return ToolResult({"error": f"{name} failed: {type(e).__name__}"})
 
 
