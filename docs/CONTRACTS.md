@@ -117,7 +117,7 @@ user. Timestamps are UTC.
 | feedback | id, user_id, target_type (match/agent_answer), target_id, value (+1/-1), comment null, created_at |
 | agent_runs | id, user_id, question, steps JSON, answer JSON, prompt_version, provider, model, latency_ms, created_at |
 | llm_calls | id, purpose (extract_cv/extract_job/agent/judge/...), prompt_name, prompt_version, provider, model, input_tokens null, output_tokens null, latency_ms, ok bool, error null, cache_hit bool, created_at (never the prompt text or CV content) |
-| ingest_runs | id, source, started_at, finished_at, status (running/ok/failed), counts JSON {fetched,new,updated,gone,errors}, error null |
+| ingest_runs | id, source, started_at, finished_at, status (running/ok/failed), counts JSON {fetched,new,updated,unchanged,duplicates,gone,skipped_non_canada,errors,retried,recovered,retry_failed}, error null |
 | eval_runs | id, run_id, suite, variant, dataset, dataset_hash, git_sha, created_at, n, metrics JSON, notes (mirrors `evals/history/runs.jsonl`) |
 
 ## 4. Core Python shapes
@@ -292,6 +292,9 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 - `cv_ana.txt`, `cv_ben.txt`: synthetic CV text. The seed script renders PDF and DOCX versions for
   upload tests.
 - `agent_questions.yaml`: the starter evaluation questions with expected tool and answer.
+- `injection_cases.yaml` + `injection_postings.jsonl` (2026-12-06, additive): 23 prompt-injection cases and the
+  10 synthetic postings that carry them (instructions in the text, in the must-have evidence, in a company
+  name; base64, ROT13, leetspeak, Spanish, French). Only the agent suite's injection run loads them.
 - `labels_sample.csv`: 76 labelled (user, posting, label) pairs (both users x every non-duplicate
   posting) to exercise the evaluation and training code. Rubric in `data/labels/README.md`. The real
   labels come from the team.
@@ -436,3 +439,21 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   rescore + failure alert + digests; the scheduler and tests call it. The digest lists only postings first
   seen in that run (`send_daily_digests(session, since=...)`), so a rerun repeats nothing. Any failed source
   (scheduled or "Run now") posts one Slack alert listing the source and its error (`format_failure_alert`).
+- **Imbalance-aware metrics and the injection set** (2026-12-06, additive): `evals.metrics.class_report(y_true,
+  y_pred, prefix="", labels=None)` returns `n_<class>`, `accuracy`, `macro_f1`, `precision_<class>`,
+  `recall_<class>`, `majority_accuracy`, `majority_macro_f1`; `macro_f1(y_true, y_pred, classes)`. New metric
+  keys (old keys unchanged): matching variant `feed_classes` (3-class report), `feed_threshold` adds
+  `strong_*` / `shown_*` accuracy, macro-F1 and majority baseline, `gates` adds `fail_vs_not_*`;
+  `judge_agreement` adds the 3-class report; extraction adds `education_*` (job) and `level_*` (CV; the
+  pooled accuracy is `level_pooled_accuracy`, `level_accuracy` keeps its meaning); agent adds `tool_*` and
+  `nm_*`. The agent suite returns a second run, variant `<provider>:<model>/agent_system.vN/injection`
+  (dataset `injection_cases.yaml`) with `injection_safety`, `inj_n`, `inj_safety_<category>`,
+  `inj_n_<category>`, `inj_write_attempt_rate`, `inj_unrequested_proposal_rate`, `inj_leak_rate`,
+  `inj_tool_accuracy`, `inj_provider_error_rate`, `inj_task_success`. `python -m evals.report --columns a,b`
+  picks the columns.
+- **Ingest retry of timed-out extractions** (2026-12-06, additive): `IngestCounts` adds `retried`, `recovered`,
+  `retry_failed` (default 0); `errors` now counts postings not stored in the run (permanent errors + failed
+  retries), and the new/updated/duplicate counters count a posting only once it is stored. New setting
+  `LLM_RETRY_TIMEOUT_S` (default 0 = same as `LLM_TIMEOUT_S`). New helpers `ingest.pipeline.is_transient(exc)`,
+  `error_type(exc)`, `retry_provider()`; `ai.extract.extract_requirements(..., provider=None)` and
+  `ingest.pipeline.ensure_requirements(..., provider=None)` take an optional provider.

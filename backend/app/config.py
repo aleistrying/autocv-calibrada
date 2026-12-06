@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     LLM_API_KEY: str = ""
     LLM_CLI_COMMAND: str = ""
     LLM_TIMEOUT_S: int = 60
+    LLM_RETRY_TIMEOUT_S: int = 0  # ingest's in-run retry of timed-out extractions; 0 = same as LLM_TIMEOUT_S
     LLM_JSON_MODE: bool = True  # openai_compat: send response_format json_object (off for Anthropic's endpoint)
     LLM_SEND_TEMPERATURE: bool = True  # openai_compat: send temperature (off for models that reject it)
     LLM_NUM_CTX: int = 8192  # Ollama context; its own default (4096) silently cuts long postings
