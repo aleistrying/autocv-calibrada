@@ -30,8 +30,8 @@ test("Ana logs in, saves a job, sees it tracked, and asks the assistant", async 
   await expect(page.getByRole("button", { name: title }).first()).toBeVisible();
 
   // Assistant answers with a tool chip.
-  await page.getByRole("button", { name: /Assistant/ }).click();
+  await page.getByRole("button", { name: /Ask/ }).click();
   await page.getByLabel("Your question").fill("Which jobs match me in Ottawa?");
-  await page.getByRole("button", { name: "Ask" }).click();
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.getByTestId("tool-chip").first()).toBeVisible();
 });

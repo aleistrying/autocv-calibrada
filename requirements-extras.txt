@@ -3,3 +3,6 @@
 #   xgboost/shap -> optional learned-scorer experiments (ml/train.py --model xgboost)
 -r requirements.txt
 fastembed==0.9.1
+#   mlflow -> optional experiment tracking UI: set MLFLOW_TRACKING_URI=sqlite:///var/mlflow.db, then
+#             mlflow ui --backend-store-uri sqlite:///var/mlflow.db   (http://127.0.0.1:5000)
+mlflow==3.18.0

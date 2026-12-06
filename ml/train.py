@@ -4,7 +4,8 @@
     python -m ml.train --labels data/labels/team_labels.csv
 
 Saves ml/artifacts/learned_v1.joblib (model, feature names, thresholds chosen on a validation split)
-and ml/reports/learned_v1.json. Once the artifact exists, ACTIVE_SCORER=auto uses it.
+and ml/reports/learned_v1.json. Phase 2: once the artifact exists, ACTIVE_SCORER=auto uses it
+(Phase 1 ranks with ACTIVE_SCORER=weighted).
 Positive class = label "strong" or "possible". XGBoost/SHAP are optional extras (not wired by default).
 """
 

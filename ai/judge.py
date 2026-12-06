@@ -17,6 +17,21 @@ class JudgeMatch(BaseModel):
     rationale: str = ""
 
 
+class Claim(BaseModel):
+    claim: str
+    supported: bool
+
+
+class JudgeFaithfulness(BaseModel):
+    claims: list[Claim] = []
+    relevant: bool = False
+
+    @property
+    def faithfulness(self) -> float:
+        """Supported claims / all claims (1.0 when the answer makes no factual claim)."""
+        return sum(c.supported for c in self.claims) / len(self.claims) if self.claims else 1.0
+
+
 class JudgeAnswer(BaseModel):
     grounded: bool
     rationale: str = ""
@@ -38,3 +53,10 @@ def judge_match(profile: ProfileView, posting: PostingView, session: Session | N
 def judge_answer(question: str, answer: str, sources: list[str], session: Session | None = None) -> JudgeAnswer:
     return complete_json("judge_answer", {"question": question, "answer": answer, "sources": "\n".join(sources)},
                          JudgeAnswer, purpose="judge", session=session, provider=get_provider("judge"))
+
+
+def judge_faithfulness(question: str, answer: str, sources: list[str],
+                       session: Session | None = None) -> JudgeFaithfulness:
+    """Claim-level check: which statements in the answer are backed by the sources, and is it on-topic."""
+    return complete_json("judge_faithfulness", {"question": question, "answer": answer, "sources": "\n".join(sources)},
+                         JudgeFaithfulness, purpose="judge", session=session, provider=get_provider("judge"))

@@ -161,6 +161,10 @@ def eval_() -> None:
     run([py(), "-m", "evals.report"])
 
 
+def exp() -> None:
+    run([py(), "-m", "evals.experiments", *sys.argv[2:]])
+
+
 def train() -> None:
     run([py(), "-m", "ml.train", *sys.argv[2:]])
 
@@ -171,7 +175,7 @@ def doctor() -> None:
 
 COMMANDS = {
     "up": up, "down": down, "logs": logs, "setup": setup, "doctor": doctor, "db": db, "seed": seed,
-    "api": api, "web": web, "dev": dev, "test": test, "eval": eval_, "train": train,
+    "api": api, "web": web, "dev": dev, "test": test, "eval": eval_, "exp": exp, "train": train,
 }
 
 if __name__ == "__main__":

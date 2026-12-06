@@ -67,6 +67,37 @@ def record_run(run: EvalRun, session=None) -> None:
                 own.commit()
     except Exception as e:  # noqa: BLE001 - jsonl is the source of truth; the table is a mirror
         log.warning("eval run not inserted into eval_runs (%s). Run migrations: python scripts/dev.py db", e)
+    log_to_mlflow(run)
+
+
+def log_to_mlflow(run: EvalRun) -> bool:
+    """Optional mirror to MLflow when MLFLOW_TRACKING_URI is set. Never required; never breaks an eval.
+
+    One MLflow experiment per suite ("calibrada-<suite>"), one MLflow run per variant, with the dataset hash,
+    git sha and our run id as parameters, so MLflow's compare view lines up with runs.jsonl and the Lab.
+    """
+    uri = get_settings().MLFLOW_TRACKING_URI
+    if not uri:
+        return False
+    try:
+        import mlflow
+    except ImportError:
+        log.warning("MLFLOW_TRACKING_URI is set but mlflow is not installed: pip install -r requirements-extras.txt")
+        return False
+    try:
+        mlflow.set_tracking_uri(uri)
+        mlflow.set_experiment(f"calibrada-{run.suite}")
+        with mlflow.start_run(run_name=run.variant[:250]):
+            mlflow.log_params({"suite": run.suite, "variant": run.variant[:250], "dataset": run.dataset,
+                               "dataset_hash": run.dataset_hash, "git_sha": run.git_sha or "", "run_id": run.run_id,
+                               "n": run.n})
+            mlflow.log_metrics(run.metrics)
+            if run.notes:
+                mlflow.set_tag("notes", run.notes[:500])
+        return True
+    except Exception as e:  # noqa: BLE001 - tracking is best-effort
+        log.warning("eval run not logged to MLflow (%s)", e)
+        return False
 
 
 def load_runs(suite: str | None = None) -> list[EvalRun]:

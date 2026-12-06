@@ -48,8 +48,8 @@ export function Loading({ label = "Loading…" }: { label?: string }) {
   );
 }
 
-/** Shows an API error with its trace id so a bug report can be matched to the server log. */
-export function ErrorBox({ error }: { error: unknown }) {
+/** Shows an API error with its trace id (to match the server log) and, if given, a retry button. */
+export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   if (!error) return null;
   const msg = error instanceof Error ? error.message : String(error);
   const trace = error instanceof ApiError ? error.traceId : undefined;
@@ -58,6 +58,11 @@ export function ErrorBox({ error }: { error: unknown }) {
       <span aria-hidden>⚠ </span>
       {msg}
       {trace && <span className="ml-2 text-xs opacity-70">(trace {trace})</span>}
+      {onRetry && (
+        <Button className="mt-2 flex" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
     </div>
   );
 }

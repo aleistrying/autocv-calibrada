@@ -41,6 +41,11 @@ user's journey must actually complete. The demo is 6 of the 12 minutes and it al
 
 Regenerate API types whenever the backend changes: `npm run gen:api` (API running).
 
+
+## Lab additions
+Show the new `rag_quality` metrics (groundedness, faithfulness, unsupported claim rate) and the retrieval
+precision/recall in the Lab charts. Stretch: a per-answer trace timeline (tool calls, latency) from `llm_calls`.
+
 ## Phase 2+ (after Dec 10)
 A tailored CV preview and approval screen, an application prep view, an action inbox for "needs your answer"
 questions from auto-apply, and a calendar view of deadlines.

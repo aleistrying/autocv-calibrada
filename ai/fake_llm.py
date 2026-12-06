@@ -20,7 +20,8 @@ def _tag(text: str, name: str) -> str:
 
 def respond(req: LLMRequest) -> str:
     handlers = {"cv_extract": cv_extract, "job_extract": job_extract, "agent_system": agent_step,
-                "rag_answer": rag_answer, "judge_match": judge_match, "judge_answer": judge_answer}
+                "rag_answer": rag_answer, "judge_match": judge_match, "judge_answer": judge_answer,
+                "judge_faithfulness": judge_faithfulness}
     handler = handlers.get(req.prompt_name)
     if handler is None:
         return json.dumps({"answer": "fake provider has no rule for this prompt"})
@@ -303,3 +304,25 @@ def judge_answer(user: str) -> dict:
     sources = _tag(user, "sources").lower()
     grounded = bool(answer) and any(w in sources for w in re.findall(r"[a-z]{5,}", answer)[:10])
     return {"grounded": grounded, "rationale": "Checked word overlap with the sources."}
+
+
+_STOP = {"this", "that", "with", "from", "your", "have", "which", "about", "there", "their", "these", "match",
+         "matches", "role", "roles", "jobs", "posting", "postings", "would", "could", "should", "found"}
+
+
+def _content_words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9+#$.]{4,}", text.lower()) if w not in _STOP}
+
+
+def judge_faithfulness(user: str) -> dict:
+    """Deterministic stand-in: a claim is supported when most of its content words appear in the sources."""
+    answer, sources, question = _tag(user, "answer"), _tag(user, "sources").lower(), _tag(user, "question")
+    claims = []
+    for part in re.split(r"(?<=[.!?;])\s+|\n+", answer):
+        words = _content_words(part)
+        if not words:
+            continue
+        covered = sum(1 for w in words if w.strip(".") in sources) / len(words)
+        claims.append({"claim": part.strip()[:200], "supported": covered >= 0.5})
+    relevant = bool(_content_words(question) & _content_words(answer)) or bool(claims)
+    return {"claims": claims, "relevant": relevant}

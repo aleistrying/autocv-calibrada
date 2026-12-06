@@ -62,7 +62,7 @@ Paste this, replacing `<you>`:
 > fake providers for tests, and never commit secrets or add AI co-author trailers.
 
 ## 5. Everyone's shared chores
-- **Labels:** 80 job/profile pairs each, by **Fri Dec 4 night**, using the sheet and 1-page rubric
+- **Labels:** 40 job/profile pairs each, by **Fri Dec 4 night**, using the sheet and 1-page rubric
   Lili sends. Label **blind**: don't look at any score.
 - Your README section, your slide (≤ 12 slides total) and speaking part, your `AI_USE.md` line.
 - Integration call **Sun Dec 6** afternoon (2–3 h).

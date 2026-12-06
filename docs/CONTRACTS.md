@@ -42,7 +42,8 @@ autocv-calibrada/
                          rag.py, tools.py, agent.py, judge.py
   prompts/               *.md prompt files, versioned by filename (see §7), CHANGELOG.md
   evals/                 contracts.py, history.py (record/load runs), suites/{matching,agent,
-                         extraction,retrieval}.py, datasets/, history/runs.jsonl, report.py
+                         extraction,retrieval,rag_quality}.py, datasets/, history/runs.jsonl, report.py,
+                         experiments.yaml + experiments.py (baseline vs candidates)
   data/                  fixtures/, taxonomy/skills.csv, labels/, synthetic/, README.md (sources, licences)
   frontend/              Vite + React + TS + Tailwind; src/{api,design,components,pages}
   tests/                 unit/, integration/, e2e/
@@ -68,6 +69,7 @@ LLM_API_KEY=
 LLM_CLI_COMMAND=                                    # cli mode, prompt on stdin, answer on stdout, e.g. "claude -p"
 LLM_TIMEOUT_S=60
 JUDGE_PROVIDER=                                     # optional separate provider/model for LLM-as-judge
+MLFLOW_TRACKING_URI=                                # optional: mirror every eval run to MLflow; empty = off
 JUDGE_MODEL=
 
 EMBED_PROVIDER=fake                                 # fake | fastembed
@@ -230,7 +232,7 @@ NO_MATCH_TEXT = "I couldn't find that in your jobs or profile."
 # evals/contracts.py  (Alejandro; every suite uses it)
 class EvalRun(BaseModel):
     run_id: str; created_at: datetime; git_sha: str | None
-    suite: Literal["matching","agent","extraction","retrieval","judge_agreement"]
+    suite: Literal["matching","agent","extraction","retrieval","rag_quality","judge_agreement"]
     variant: str                          # scorer name, prompt version, model, ...
     dataset: str; dataset_hash: str; n: int
     metrics: dict[str, float]             # e.g. precision_at_10, ndcg_at_10, mrr, pr_auc, tool_accuracy, answer_accuracy, p95_ms
@@ -290,7 +292,7 @@ One file per version: `prompts/<name>.v<N>.md`, for example `prompts/cv_extract.
 starts with a small YAML header (name, version, purpose, inputs, output schema name, changes from
 the previous version). `ai.prompts.load(name, version=None)` returns the latest version unless one
 is pinned in `.env` or in an evaluation run. Starting prompt families:
-`cv_extract`, `job_extract`, `agent_system`, `rag_answer`, `judge_match`, `judge_answer`.
+`cv_extract`, `job_extract`, `agent_system`, `rag_answer`, `judge_match`, `judge_answer`, `judge_faithfulness`.
 
 ## 8. Day-0 implementation notes (additive changes, all reflected in code)
 
@@ -326,3 +328,13 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `duplicate_of` for the 2 exact duplicates (fx-020, fx-030) and the repost (fx-040 of closed fx-012).
   There are 5 closed postings. `agent_questions.yaml` has 16 questions (fields documented in the file).
 - **DOCX page limit** is approximated (3,000 characters per page); PDFs use the real page count.
+
+## 9. Evaluation additions (feat/evals-grounding-experiments)
+
+- New suite `rag_quality` and `ai.judge.judge_faithfulness(question, answer, sources) -> JudgeFaithfulness`
+  (`claims: list[Claim(text, supported, source_ids)]`, `.faithfulness` = supported ÷ total). Prompt:
+  `prompts/judge_faithfulness.v1.md`.
+- `evals/metrics.py` adds `set_prf`, `binary_prf`, `context_precision`, `context_recall`.
+- `evals/experiments.yaml` is the experiment registry. A `planned` experiment's `flag` is a new `Settings`
+  key whose default is the baseline behaviour, so adding one is additive and never changes current results.
+- `evals.run` accepts `--run-id` and `--tag`; `record_run` also mirrors to MLflow when `MLFLOW_TRACKING_URI` is set.
