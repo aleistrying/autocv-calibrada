@@ -48,15 +48,40 @@ open-data CSV and Adzuna (free key). **Learned ranker (moved here from Phase 1):
 user's own training labels; a logistic regression over the same signals learns *that user's* weights,
 starting from the Phase 1 formula and only replacing it once it beats it on that user's held-out clicks.
 
+**Career-switch mode.** Today a low skill match only changes gates and titles, so someone moving into a new
+profession (an accountant who wants to become a nurse) sees nothing useful. Preferences get a "Target career"
+switch: target titles decide which jobs are shown, ahead of skill coverage. A separate **Stretch** tab lists jobs
+in the target profession, ordered by how close they are to reachable, each with an honest gap card: missing
+must-haves, required licences or registrations (for example a BScN, NCLEX-RN and registration with the
+provincial regulator for an RN), degree and years. Labels still mean "fit as described"; the Stretch tab is a
+separate view, so the matching evaluation does not change.
+
+**Fact memory from chat.** Facts already have `valid_until`. From chat, the user can say "remember I got AWS
+certified", "remove the Spanish tutor job" or "my permit ends Sep 2027", and the agent proposes the add, update or
+retire as a diff the user approves; nothing is stored without that approval. Each fact keeps `created_at`,
+`updated_at`, its source (CV, chat or form answer), its evidence quote, and `valid_from`/`valid_until`.
+Retired facts stay as history and are only deleted if the user asks for a purge. A fact about to expire triggers a
+reminder ("Your CCNA expired in Nov 2026: update the CV wording?"). Matching uses only facts valid today. Two
+evals: the agent never stores a fact the user didn't approve, and a retired fact never reaches a generated CV.
+
 ### Phase 3 — Always on (cloud)
 Same code, different adapters: Docker images on EC2/ECS, managed Postgres, S3 for raw CVs, a
 queue with workers for ingest and browser runs, per-user schedules, budgets and usage limits, hosted
 for a few real users.
 
+**Profiles for other people.** One account manages several people, for a career counsellor, a family member or a
+co-op office. Each profile has its own CV, facts, preferences and consent; a profile switcher picks the active one.
+Profiles never see each other's data, and the account owner can export or delete one profile on its own. An audit
+log records who changed what, and when.
+
 ### Phase 4 — Grow (hardest, last)
 Learning module: skill gaps → you pick skills → roadmap with prerequisites → resources → RAG tutor
 → assessment (80% overall, 60% per concept). Market insights (skill demand by role/region with
 sample sizes), vocation discovery.
+
+**Career-path research agent** (feeds the Phase 2 Stretch tab and the learning roadmap). Given a target profession
+and province, it finds the regulator, the licence and exam, the education route, typical time and cost, and pay
+ranges. Every claim is linked to its source and has a trust label.
 
 ---
 
