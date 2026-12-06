@@ -51,6 +51,31 @@ gives the "several samples" benefit for the judge at a fraction of the cost.
 
 Tracing is not an experiment of its own. Every LLM call is already logged to `llm_calls` (purpose, prompt
 version, model, latency, tokens, errors, cache hit). The Lab shows it, and MLflow mirrors the eval runs.
+A cache hit is logged with its own (disk read) latency and no tokens, so summing tokens gives what was spent.
+
+## X19 result: the LLM response cache (fake provider)
+
+`python -m evals.x19_cache` runs the agent and extraction suites three times in one process with a fresh,
+empty cache folder: **no-cache** (`LLM_CACHE=off`), **cache-cold** (on, empty) and **cache-warm** (on, same
+folder, in-memory cache cleared as after a restart). The cache key is the provider, model, prompt name and
+version, and a SHA-256 of the rendered system + user text and the JSON schema; only the reply is stored (in
+`LLM_CACHE_DIR`), and `llm_calls` gets metadata only.
+
+**Fake provider**, with `LLM_FAKE_LATENCY_MS=50` so it sleeps like a slow model (the plain fake is never
+cached). Run on 2026-12-06, 18 agent questions + the extraction set (51 LLM calls per pass):
+
+| phase | provider calls | cache hits | wall time (s) | agent p95 (ms) | quality identical |
+|---|---:|---:|---:|---:|---|
+| no-cache | 51 | 0 | 3.40 | 130 | yes |
+| cache-cold | 51 | 0 | 3.32 | 121 | yes |
+| cache-warm | 0 | 51 | 0.49 | 17 | yes |
+
+Reading it: a cold cache costs nothing extra (same calls, same time), and a warm one makes zero provider
+calls with every quality metric and every failed-item note unchanged. The time saved is whatever the model
+takes per call, so with the fake it is ~50 ms × 51; with qwen3:8b at seconds per call it is minutes. Within one
+pass there are no repeated prompts, so the win only appears on re-runs (re-scoring, re-extracting an
+unchanged posting, running an eval twice). That is also why `LLM_CACHE=off` matters when timing a model.
+The real-model run (`--latency-ms 0` with a real `LLM_PROVIDER`) is still to do with X12.
 
 ## Metrics glossary
 

@@ -103,7 +103,14 @@ compare models with experiment X12 (`evals/experiments.yaml`) on your own machin
 - **Errors.** A rate limit or server error shows as `openai_compat: HTTP 429` (status only, never the reply
   body) in `llm_calls.error`; check that table before blaming the prompt.
 - **Cache.** Same provider, model, prompt version and input = answered from `var/llm_cache` without a call.
-  Set `LLM_CACHE=off` when you time a model, or every second run looks instant.
+  Set `LLM_CACHE=off` when you time a model, or every second run looks instant. `python -m evals.x19_cache`
+  measures it (calls, cache hits, time, identical metrics); see X19 in `docs/EXPERIMENTS.md`.
+- **MLflow (optional).** `pip install -r requirements-extras.txt`, set `MLFLOW_TRACKING_URI=sqlite:///var/mlflow.db`,
+  then run evals as usual and open `mlflow ui --backend-store-uri sqlite:///var/mlflow.db`. Every eval run
+  becomes an MLflow run in the experiment `calibrada-<suite>`: the suite's metrics, and as parameters the
+  suite, variant, `--tag`, `PROMPT_PINS`, LLM/judge/embedding provider and model, `LLM_CACHE`, dataset hash,
+  git sha and our run id. Empty variable or mlflow not installed = nothing changes; an MLflow error only
+  logs a warning, the eval still records to `runs.jsonl` and the `eval_runs` table.
 
 Real embeddings: `pip install -r requirements-extras.txt`, then `EMBED_PROVIDER=fastembed`
 (BAAI/bge-small-en-v1.5, ~130 MB, downloaded on first use, ONNX, no torch). Stored chunks are
