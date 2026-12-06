@@ -110,20 +110,27 @@ class OpenAICompatProvider:
 
     name = "openai_compat"
 
-    def __init__(self, base_url: str, api_key: str, model: str, timeout_s: int):
+    def __init__(self, base_url: str, api_key: str, model: str, timeout_s: int, json_mode: bool = True,
+                 send_temperature: bool = True):
         if not base_url or not model:
             raise LLMError(f"{self.name}: set LLM_BASE_URL and LLM_MODEL in .env")
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
+        # Not every "OpenAI-compatible" endpoint takes both: Anthropic's rejects response_format json_object and
+        # temperature on newer models. Off = rely on the prompt + extract_json + one retry, as the cli provider does.
+        self.json_mode = json_mode
+        self.send_temperature = send_temperature
         self.timeout_s = timeout_s
 
     def _messages(self, req: LLMRequest) -> list[dict]:
         return [{"role": "system", "content": req.system}, {"role": "user", "content": req.user}]
 
     def complete(self, req: LLMRequest) -> LLMResponse:
-        body: dict = {"model": self.model, "messages": self._messages(req), "temperature": req.temperature}
-        if req.json_schema is not None:
+        body: dict = {"model": self.model, "messages": self._messages(req)}
+        if self.send_temperature:
+            body["temperature"] = req.temperature
+        if req.json_schema is not None and self.json_mode:
             body["response_format"] = {"type": "json_object"}
         headers = {"Authorization": f"Bearer {self.api_key or 'none'}"}
         start = time.perf_counter()
@@ -235,7 +242,8 @@ def make_provider(kind: str, model: str = ""):
     if kind == "ollama":
         return OllamaProvider(s.LLM_BASE_URL, model or "qwen3:4b", s.LLM_TIMEOUT_S, s.LLM_NUM_CTX)
     if kind == "openai_compat":
-        return OpenAICompatProvider(s.LLM_BASE_URL, s.LLM_API_KEY, model, s.LLM_TIMEOUT_S)
+        return OpenAICompatProvider(s.LLM_BASE_URL, s.LLM_API_KEY, model, s.LLM_TIMEOUT_S, s.LLM_JSON_MODE,
+                                    s.LLM_SEND_TEMPERATURE)
     if kind == "cli":
         return CLIProvider(s.LLM_CLI_COMMAND, s.LLM_TIMEOUT_S, model)
     raise LLMError(f"Unknown LLM_PROVIDER={kind!r} (fake | ollama | openai_compat | cli)")
