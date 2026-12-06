@@ -37,6 +37,30 @@ SOFT_SKILLS = frozenset({
 FRESHNESS_PENALTY = 0.05  # taken off the weighted fit when an open posting is older than the user's window
 _TOKEN = re.compile(r"[a-z0-9+#&./-]+")
 
+# Preferences category (see title_preference and salary_preference).
+# Title abbreviations expanded before comparing, so "ML Engineer" and "Machine Learning Engineer" match.
+TITLE_ABBREVIATIONS = {
+    "ml": "machine learning", "ai": "artificial intelligence", "bi": "business intelligence",
+    "nlp": "natural language processing", "qa": "quality assurance", "ux": "user experience",
+    "ui": "user interface", "swe": "software engineer", "sre": "site reliability engineer",
+    "dev": "developer", "eng": "engineer", "mgr": "manager", "sr": "senior", "jr": "junior",
+}
+# Level and filler words say how senior the job is, not what it is (the experience category covers level).
+TITLE_IGNORED = frozenset({
+    "senior", "junior", "lead", "principal", "staff", "intern", "internship", "co", "op", "coop", "new", "grad",
+    "i", "ii", "iii", "iv", "and", "of", "the", "for", "in", "a", "an", "to", "with", "at",
+})
+# Embedding cosine of two titles -> 0..1. With bge-small, unrelated job titles sit around 0.55 and different
+# jobs in the same field around 0.75 (ML Engineer vs Data Analyst: 0.75, vs AI Engineer: 0.87), so 0.75 or
+# less counts 0 and 1.0 counts 1, linearly in between. The fake (hashing) embedder rarely passes 0.75, so with
+# it the title score is in practice the word overlap alone.
+TITLE_COSINE_FLOOR = 0.75
+# Posting's yearly max pay / user's minimum -> 0..1: 1.0 or more counts 1, SALARY_FLOOR or less counts 0,
+# linearly in between (0.8 -> 0.33, 0.9 -> 0.67).
+SALARY_FLOOR = 0.7
+HOURS_PER_YEAR = 2000
+_TITLE_WORD = re.compile(r"[a-z0-9+#]+")
+
 
 # ------------------------------------------------------------------ shared helpers
 def is_soft(skill: str) -> bool:
@@ -107,6 +131,83 @@ def title_matches(target: str, title: str) -> bool:
     """A target title matches when it shares at least two words with the job title (or all, if shorter)."""
     want, have = set(tokenize(target)), set(tokenize(title))
     return len(want & have) >= min(2, len(want))
+
+
+def title_words(title: str) -> list[str]:
+    """Role words of a job title: lowercase, abbreviations expanded (ML -> machine learning), level and
+    filler words dropped (senior, intern, of...), a plural "s" removed (engineers -> engineer)."""
+    words: list[str] = []
+    for raw in _TITLE_WORD.findall(title.lower()):
+        for w in TITLE_ABBREVIATIONS.get(raw, raw).split():
+            if w in TITLE_IGNORED:
+                continue
+            if len(w) > 4 and w.endswith("s") and not w.endswith("ss"):
+                w = w[:-1]
+            words.append(w)
+    return words
+
+
+def title_cosine(target: str, title: str) -> float | None:
+    """Embedding cosine of the two titles' role words mapped to 0..1 (see TITLE_COSINE_FLOOR).
+    None when no embedder is available (e.g. fastembed configured but not installed)."""
+    a, b = " ".join(title_words(target)), " ".join(title_words(title))
+    if not a or not b:
+        return None
+    try:
+        c = cosine(embed_one(a), embed_one(b))
+    except Exception:  # noqa: BLE001 - any embedder failure means "no embeddings": fall back to word overlap
+        return None
+    return max(0.0, min(1.0, (c - TITLE_COSINE_FLOOR) / (1.0 - TITLE_COSINE_FLOOR)))
+
+
+def title_similarity(target: str, title: str) -> float:
+    """0..1: the share of the target's role words found in the job title (1.0 = every word, a text match),
+    or the titles' embedding similarity when that is higher."""
+    want, have = set(title_words(target)), set(title_words(title))
+    if not want:
+        return 0.0
+    overlap = len(want & have) / len(want)
+    if overlap == 1.0:
+        return 1.0
+    meaning = title_cosine(target, title)
+    return max(overlap, meaning or 0.0)
+
+
+def title_preference(profile: ProfileView, posting: PostingView) -> tuple[float, str] | None:
+    """Best target title for this job: (0..1 similarity, plain words). None when the user set no targets."""
+    if not profile.target_titles:
+        return None
+    best, target = max(((title_similarity(t, posting.title), t) for t in profile.target_titles),
+                       key=lambda pair: pair[0])
+    if best >= 1.0:
+        return best, f"title matches your target '{target}'"
+    if best >= 0.5:
+        return best, f"title close to your target '{target}'"
+    if best > 0:
+        return best, f"title partly like your target '{target}'"
+    return best, "title unlike your target titles"
+
+
+def salary_preference(profile: ProfileView, posting: PostingView) -> tuple[float, str] | None:
+    """Posting's yearly max pay vs the user's minimum: (0..1, plain words), see SALARY_FLOOR.
+    None when either side is unknown."""
+    if not (profile.min_salary_cad and posting.salary_max and posting.salary_unit != "unknown"):
+        return None
+    yearly = posting.salary_max * (HOURS_PER_YEAR if posting.salary_unit == "hour" else 1)
+    ratio = yearly / profile.min_salary_cad
+    value = max(0.0, min(1.0, (ratio - SALARY_FLOOR) / (1.0 - SALARY_FLOOR)))
+    if ratio >= 1.0:
+        return value, "pay meets your minimum"
+    return value, f"pay tops out at {ratio:.0%} of your minimum"
+
+
+def preference_breakdown(profile: ProfileView, posting: PostingView) -> tuple[float | None, str]:
+    """Preferences category: mean of the title and salary scores we can compute (None if neither),
+    and what matched in plain words, e.g. "title close to your target 'ML Engineer'; pay meets your minimum"."""
+    parts = [p for p in (title_preference(profile, posting), salary_preference(profile, posting)) if p]
+    if not parts:
+        return None, ""
+    return sum(v for v, _ in parts) / len(parts), "; ".join(text for _, text in parts)
 
 
 def posting_vector(posting: PostingView) -> list[float]:
@@ -275,13 +376,7 @@ class WeightedScorer:
         cats["domain"] = (len(user_domains & {d.lower() for d in req.domain}) / len(req.domain)
                           if req.domain and user_domains else None)
 
-        prefs: list[float] = []
-        if profile.min_salary_cad and posting.salary_max and posting.salary_unit != "unknown":
-            yearly = posting.salary_max * (2000 if posting.salary_unit == "hour" else 1)
-            prefs.append(1.0 if yearly >= profile.min_salary_cad else 0.0)
-        if profile.target_titles:
-            prefs.append(1.0 if any(title_matches(t, posting.title) for t in profile.target_titles) else 0.0)
-        cats["preferences"] = sum(prefs) / len(prefs) if prefs else None
+        cats["preferences"] = preference_breakdown(profile, posting)[0]  # graded title + salary, 0..1
 
         known = {k: v for k, v in cats.items() if v is not None}
         known_weight = sum(WEIGHTS[k] for k in known)
