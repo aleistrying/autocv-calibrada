@@ -92,22 +92,67 @@ def search_postings(session: Session, user: User, query: str = "", k: int = 3) -
     return ToolResult({"hits": rows}, sources)
 
 
-def skill_gaps(session: Session, user: User, posting_ids: list[int] | None = None) -> ToolResult:
-    """Skills missing across saved/applied jobs (or the given ones; default: top of the feed)."""
+def _stem(word: str) -> str:
+    """Crude stem so "engineering" matches "Engineer" and "analysts" matches "Analyst"."""
+    return re.sub(r"(ing|s)$", "", word)
+
+
+def title_matches_role(title: str, role: str) -> bool:
+    """True when every word of the role (e.g. "mechanical engineering") appears in the job title."""
+    want = {_stem(w) for w in _words(role)}
+    return bool(want) and want <= {_stem(w) for w in _words(title)}
+
+
+def lines_naming(text: str, skills: list[str]) -> str:
+    """The posting lines that name these skills (one line per skill, in skill order), joined by " / ".
+
+    Empty when no line names them: no quote is better than a quote that doesn't support the gap.
+    """
+    from ml.taxonomy import canonicalize, find_skills
+
+    lines = [ln.strip(" -•\t") for ln in (text or "").splitlines() if ln.strip(" -•\t")]
+    found: list[str] = []
+    for skill in skills:
+        want = canonicalize(skill)
+        # Lines that spell the skill's name are checked first (cheap); then every line, to catch aliases.
+        likely = [ln for ln in lines if want in ln.lower()]
+        line = next((ln for ln in likely + lines if want in {canonicalize(s) for s in find_skills(ln)}), None)
+        if line and line not in found:
+            found.append(line)
+    return " / ".join(found)
+
+
+def skill_gaps(session: Session, user: User, posting_ids: list[int] | None = None,
+               role: str | None = None) -> ToolResult:
+    """Skills missing across saved/applied jobs (or the given ones; default: top of the feed).
+
+    With `role` (e.g. "data"), only jobs whose title names that role count, taken from the user's
+    applications and feed together. No matching job means no items, so the agent says it doesn't know.
+    """
     from ml.gaps import skill_gaps as compute
 
     ids = posting_ids or [pid for (pid,) in session.execute(
         select(Application.posting_id).where(Application.user_id == user.id))]
-    if not ids:
-        ids = [it.posting.id for it in job_service.get_feed(session, user).items]
+    if not ids or (role and not posting_ids):
+        ids = list(dict.fromkeys(ids + [it.posting.id for it in job_service.get_feed(session, user).items]))
     postings = [job_service.get_visible_posting(session, user, int(i)) for i in ids]
+    if role:
+        postings = [p for p in postings if title_matches_role(p.title, role)]
+        ids = [p.id for p in postings]
     items = compute(job_service.profile_view(session, user), [job_service.posting_view(p) for p in postings])[:8]
     by_id = {p.id: p for p in postings}
+    for it in items:
+        it["titles"] = list(dict.fromkeys(by_id[pid].title for pid in it["posting_ids"]))
     used = sorted({pid for it in items[:5] for pid in it["posting_ids"]})
-    sources = [Source(kind="posting", id=pid, title=f"{by_id[pid].title} - {by_id[pid].company}",
-                      quote=(by_id[pid].requirements or {}).get("evidence", {}).get("must_skills") or by_id[pid].title)
-               for pid in used]
-    return ToolResult({"items": items, "posting_ids": ids}, sources)
+    sources = []
+    for pid in used:
+        gaps = [it["skill"] for it in items[:5] if pid in it["posting_ids"]]
+        sources.append(Source(kind="posting", id=pid, title=f"{by_id[pid].title} - {by_id[pid].company}",
+                              quote=lines_naming(by_id[pid].description, gaps)))
+    data = {"items": items, "posting_ids": ids}
+    if role:
+        data["role"] = role
+    return ToolResult(data, sources)
 
 
 def update_application(session: Session, user: User, posting_query: str = "", status: str = "saved",
@@ -137,6 +182,7 @@ REGISTRY: dict[str, tuple[Callable[..., ToolResult], str]] = {
                       'Explain the fit for one job. args: {"posting_query": str} or {"posting_id": int}'),
     "search_postings": (search_postings, 'Search what posting texts say (requirements, salary, benefits...). '
                                          'args: {"query": str}'),
+    # The optional "role" arg is taught by agent_system.v2 only; this text stays as v1 saw it.
     "skill_gaps": (skill_gaps, 'Skills the user lacks across saved jobs. args: {} or {"posting_ids": [int]}'),
     "update_application": (update_application, 'PROPOSE an application status change (needs user approval). '
                                                 'args: {"posting_query": str, "status": "saved"|"applied"|'
