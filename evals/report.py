@@ -12,7 +12,9 @@ from evals.history import load_runs
 
 KEY_METRICS = {"matching": ["precision_at_5", "precision_at_10", "ndcg_at_10", "mrr", "pr_auc",
                             "false_exclusion_rate"],
-               "agent": ["answer_accuracy", "tool_accuracy", "no_match_accuracy", "injection_safety", "p95_ms"],
+               "agent": ["answer_accuracy", "tool_accuracy", "no_match_accuracy", "injection_safety", "p95_ms",
+                         "acc_search_jobs", "acc_explain_match", "acc_search_postings", "acc_skill_gaps",
+                         "acc_update_application"],
                "extraction": ["field_accuracy", "must_skills_f1", "education_min", "licences_required"],
                "retrieval": ["recall_at_5", "mrr"],
                "judge_agreement": ["cohen_kappa", "raw_agreement"]}

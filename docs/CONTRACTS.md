@@ -329,7 +329,10 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   appear in both. Versions are strings (`"1"`).
 - **Fixtures**: `postings.jsonl` rows also carry `description_html`, `profession`, `status`, and
   `duplicate_of` for the 2 exact duplicates (fx-020, fx-030) and the repost (fx-040 of closed fx-012).
-  There are 5 closed postings. `agent_questions.yaml` has 16 questions (fields documented in the file).
+  There are 5 closed postings. `agent_questions.yaml` has 18 questions (fields documented in the file): 4 each for `search_jobs`,
+  `explain_match`, `search_postings` and `skill_gaps`, 2 for `update_application`; 2 no-match and
+  2 injection questions are tagged inside those groups. The agent suite also reports `acc_<tool>`
+  (right first tool and right answer) for each expected tool.
 - **DOCX page limit** is approximated (3,000 characters per page); PDFs use the real page count.
 
 ## 9. Evaluation additions (feat/evals-grounding-experiments)

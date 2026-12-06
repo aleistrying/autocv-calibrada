@@ -68,8 +68,9 @@ Written before the team started, from how this skeleton is built. Fix this list 
 
 ## Product/logic caveats already known
 
-- The agent eval baseline has one routing miss (q06 "What does the CAD Technician job pay?" goes to
-  `search_jobs` instead of `search_postings`). It is left in on purpose as the first thing to improve.
+- The agent eval baseline has two routing misses with the fake provider: q06 "What does the CAD
+  Technician job pay?" and q18 "What do I need to study to be ready for mechanical engineering jobs?"
+  both go to `search_jobs`. They are left in on purpose; see `prompts/CHANGELOG.md`.
 - Fixture descriptions are template-generated, so fake extraction scores 1.0 on them. Real postings
   will be much harder; add real (public-board) postings to the extraction set.
 - The `learned` scorer is trained and evaluated on the same 76 synthetic labels: its metrics are
