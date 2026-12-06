@@ -189,7 +189,7 @@ Phase 2 source for wage and location context only.
 |---|---|---|---|
 | CV extraction | TODO | `prompts/cv_extract.v1.md` | TODO |
 | Job extraction | TODO | `prompts/job_extract.v1.md` | extraction suite |
-| Assistant | TODO | `prompts/agent_system.v2.md` (v1 kept for comparison) | agent suite |
+| Assistant | TODO | `prompts/agent_system.v3.md` (v1 and v2 kept for comparison) | agent suite |
 | RAG | TODO | `prompts/rag_answer.v1.md` | retrieval suite |
 | Judge | TODO | `prompts/judge_match.v1.md` | judge_agreement suite |
 | Embeddings | TODO | n/a | retrieval suite |

@@ -324,6 +324,18 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   tool args is dropped and every tool gets the token's user. If the loop ends after
   `update_application` proposed an action but before a final answer, the answer is the action's
   summary plus "Approve it to make the change." (previously an empty string).
+- **Agent step exhaustion and write guard** (feat/ai-agent-system-v3; tests in
+  `tests/unit/test_agent_system_v3.py`): when the run's `agent_system` version is 3 or later and the 4
+  tool calls run out without a final answer or a proposal, but tools returned sources, the answer is
+  "I used all 4 tool calls before finishing. What the tools found: " followed by each source's
+  `title: "quote"` (up to 5, joined by "; "), `sources` are those same sources, `no_match` is false,
+  `confidence` is "low", and `steps` gets `{"fallback": "answer built from the tool sources"}`. With no
+  sources it stays the no-match answer; v1 and v2 runs keep the no-match answer. For every version, an
+  `update_application` proposal is kept only when the question has a write word, names the proposed
+  status and names the proposed job (a word of its title or company, or its id); otherwise it is
+  dropped and `steps` records `{"blocked": "write proposed without a user request"}` as before.
+  New helpers: `ai.agent.write_requested(session, question, action) -> bool`,
+  `ai.tools.names_posting(text, posting) -> bool`.
 - **`skill_gaps` role filter** (feat/ai-agent-system-v2, additive): optional arg `role` (e.g. `"data"`)
   keeps only jobs whose title contains every role word (applications and feed together) and echoes
   `role` in the result. Taught by `agent_system.v2`; v1 never passes it. Each item also carries

@@ -3,6 +3,8 @@
 Each step the model returns {"action":"tool",...} or {"action":"final",...}. At most 4 tool calls.
 The user comes from the API token and is injected into every tool. Writes are only PROPOSED;
 /v1/agent/approve executes them. With no sources the answer is the fixed NO_MATCH_TEXT.
+From agent_system v3, a run that uses all 4 tool calls without a final answer still answers, from the
+tool sources only (`_fallback_answer`).
 """
 
 from __future__ import annotations
@@ -29,9 +31,19 @@ from ai.llm import complete_json, get_provider
 from ai.prompts import load as load_prompt
 from ai.tools import run_tool, tools_prompt
 from backend.app.errors import AppError
-from backend.app.models import AgentRun, User
+from backend.app.models import AgentRun, Posting, User
 
 WRITE_INTENT = re.compile(r"\b(mark|set|move|change|update|save|track|withdraw|applied|apply)\b", re.I)
+# The words that name each status in a question; a proposal is kept only if the question names its status.
+STATUS_INTENT = {
+    "saved": re.compile(r"\b(save|saved|track)\b", re.I),
+    "applied": re.compile(r"\b(apply|applied)\b", re.I),
+    "interview": re.compile(r"\binterview(s|ing)?\b", re.I),
+    "offer": re.compile(r"\boffers?\b", re.I),
+    "rejected": re.compile(r"\breject(ed)?\b", re.I),
+    "withdrawn": re.compile(r"\bwithdr(aw|awn|ew)\b", re.I),
+}
+FALLBACK_FROM_VERSION = 3  # first agent_system version whose runs answer from the sources when steps run out
 
 
 class AgentStep(BaseModel):
@@ -54,6 +66,28 @@ def _observation(tool: str, data: dict) -> str:
     return f'<tool_result tool="{name}">{payload}</tool_result>'
 
 
+def write_requested(session: Session, question: str, action: dict) -> bool:
+    """True only when the question asks for THIS change: a write verb, the proposed status and the job.
+
+    The job counts as named when the question has a word of its title or company, or its id ("#12",
+    "job 12"). "Which jobs should I apply to?" names no job, so a proposal on it is dropped. Anything
+    that passes is still only a proposal: nothing is written until the user clicks Approve.
+    """
+    from ai.tools import names_posting
+
+    args = action.get("args") or {}
+    status_words = STATUS_INTENT.get(args.get("status", ""))
+    posting = session.get(Posting, args.get("posting_id") or 0)
+    return bool(WRITE_INTENT.search(question) and status_words and status_words.search(question)
+                and posting is not None and names_posting(question, posting))
+
+
+def _fallback_answer(sources: list[Source]) -> str:
+    """Answer for a run that used every tool call: only the titles and quotes the tools returned."""
+    found = "; ".join(f'{s.title}: "{s.quote}"' if s.quote else s.title for s in sources)
+    return f"I used all {MAX_AGENT_STEPS} tool calls before finishing. What the tools found: {found}."
+
+
 def ask(session: Session, user: User, question: str, provider=None) -> AgentAnswer:
     provider = provider or get_provider()
     start = time.perf_counter()
@@ -63,6 +97,8 @@ def ask(session: Session, user: User, question: str, provider=None) -> AgentAnsw
     proposed: dict | None = None
     observations: list[str] = []
     final: AgentStep | None = None
+    exhausted = False
+    prompt = load_prompt("agent_system")
 
     for step_no in range(MAX_AGENT_STEPS + 1):
         values = {"tools": tools_prompt(), "tool_results": "\n".join(observations) or "(no tool called yet)",
@@ -81,6 +117,7 @@ def ask(session: Session, user: User, question: str, provider=None) -> AgentAnsw
             break
         if step_no == MAX_AGENT_STEPS:
             steps.append({"stopped": f"reached {MAX_AGENT_STEPS} tool calls"})
+            exhausted = True
             break
         if step.tool not in TOOLS:
             observations.append(_observation(str(step.tool), {"error": f"unknown tool; use one of {TOOLS}"}))
@@ -93,7 +130,7 @@ def ask(session: Session, user: User, question: str, provider=None) -> AgentAnsw
         for s in result.sources:
             sources.setdefault(s.id, s)
         if result.proposed_action and step.tool in WRITE_TOOLS:
-            if WRITE_INTENT.search(question):
+            if write_requested(session, question, result.proposed_action):
                 proposed = result.proposed_action
             else:
                 steps.append({"blocked": "write proposed without a user request"})
@@ -102,6 +139,9 @@ def ask(session: Session, user: User, question: str, provider=None) -> AgentAnsw
     answer_text = (final.answer if final else "").strip()
     if proposed and not answer_text:  # stopped before a final step: still say what is waiting for approval
         answer_text = f"{proposed['summary']} Approve it to make the change."
+    if exhausted and not answer_text and sources and int(prompt.version) >= FALLBACK_FROM_VERSION:
+        answer_text = _fallback_answer(list(sources.values())[:5])  # cited below: the same 5 sources
+        steps.append({"fallback": "answer built from the tool sources"})
     cited = [sources[i] for i in (final.source_ids if final else []) if i in sources]
     if not cited and answer_text:
         cited = list(sources.values())[:5]
@@ -111,7 +151,6 @@ def ask(session: Session, user: User, question: str, provider=None) -> AgentAnsw
         sources=[] if no_match else cited, no_match=no_match,
         confidence="low" if no_match else (final.confidence if final else "low"), proposed_action=proposed)
 
-    prompt = load_prompt("agent_system")
     run = AgentRun(user_id=user.id, question=question, steps=steps, answer={}, prompt_version=prompt.version,
                    provider=provider.name, model=provider.model, latency_ms=int((time.perf_counter() - start) * 1000))
     session.add(run)

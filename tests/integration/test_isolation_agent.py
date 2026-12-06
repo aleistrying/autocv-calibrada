@@ -49,8 +49,8 @@ def test_private_posting_absent_from_other_users_feed_and_rag(client, ana, ben, 
 
 
 QUESTIONS = yaml.safe_load((REPO_ROOT / "data" / "fixtures" / "agent_questions.yaml").read_text())
-# These tests use the default agent_system version (latest on disk, v2; conftest sets no PROMPT_PINS).
-# v1 missed q06 and q18 (see prompts/CHANGELOG.md); v2 routes both, so no misses are skipped here.
+# These tests use the default agent_system version (latest on disk, v3; conftest sets no PROMPT_PINS).
+# v1 missed q06 and q18 (see prompts/CHANGELOG.md); v2 and v3 route both, so no misses are skipped here.
 # tests/unit/test_agent_routing.py keeps v1's routing, misses included, pinned.
 KNOWN_ROUTING_MISSES: set[str] = set()
 ROUTABLE = [q for q in QUESTIONS if q["id"] not in KNOWN_ROUTING_MISSES]
@@ -65,8 +65,8 @@ def test_agent_chooses_expected_tool(seeded, q):
         assert answer.sources and not answer.no_match
 
 
-def test_default_agent_prompt_is_v2():
-    assert load_prompt("agent_system").version == "2"
+def test_default_agent_prompt_is_v3():
+    assert load_prompt("agent_system").version == "3"
 
 
 @pytest.mark.parametrize("key", ["ana", "ben"])

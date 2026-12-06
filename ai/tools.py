@@ -51,6 +51,14 @@ def resolve_posting(session: Session, user: User, query: str) -> Posting | None:
     return best if best_score >= 1 else None
 
 
+def names_posting(text: str, posting: Posting) -> bool:
+    """True when the text names this job: its id ("#12", "job 12") or a word of its title or company."""
+    m = re.search(r"(?:#|\bjob\s+|\bid\s+)(\d+)\b", text.lower())
+    if m and int(m.group(1)) == posting.id:
+        return True
+    return bool(_words(text) & _words(f"{posting.title} {posting.company}"))
+
+
 def search_jobs(session: Session, user: User, query: str = "", city: str | None = None,
                 work_mode: str | None = None, limit: int = 5) -> ToolResult:
     """The user's matched jobs (same rules as the feed), optionally filtered by city and work mode."""
