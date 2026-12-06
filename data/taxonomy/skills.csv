@@ -1,10 +1,10 @@
 canonical,aliases,category
 python,py|python3,software
-sql,structured query language|t-sql|tsql|postgresql|mysql,data
+sql,structured query language,data
 power bi,powerbi|power-bi|microsoft power bi,data
 excel,microsoft excel|ms excel|advanced excel,data
 tableau,tableau desktop,data
-r,r programming|rstudio,data
+r,	r programming\|r language,data
 statistics,statistical analysis|statistical methods,data
 data visualization,dashboards|dashboarding|data visualisation,data
 etl,data pipelines|extract transform load,data
@@ -15,14 +15,14 @@ spring boot,spring|spring framework,software
 javascript,js|ecmascript,software
 typescript,ts,software
 react,react.js|reactjs,software
-node.js,nodejs|node,software
+node.js,nodejs\|node js,software
 django,django rest framework,software
 rest apis,rest api|restful apis|restful services,software
-git,github|gitlab,software
+git,git version control,software
 aws,amazon web services,software
 kubernetes,k8s,software
-docker,containers,software
-ci/cd,cicd|continuous integration,software
+docker,docker engine,software
+ci/cd,cicd|continuous integration and continuous delivery,software
 siem,security information and event management,cybersecurity
 splunk,splunk enterprise,cybersecurity
 incident response,incident handling,cybersecurity
@@ -70,3 +70,232 @@ cnc programming,cnc|g-code,trades
 cam,mastercam,trades
 preventive maintenance,preventative maintenance,trades
 hydraulics,hydraulic systems,trades
+c++,cpp|c plus plus,software
+c#,csharp|c sharp,software
+.net,dotnet|dot net,software
+html,html5|hypertext markup language,software
+css,css3|cascading style sheets,software
+angular,angular framework,software
+vue.js,vuejs|vue js,software
+fastapi,fast api,software
+flask,flask framework,software
+express.js,expressjs|express js,software
+asp.net,aspnet|asp net,software
+go,golang|go programming,software
+rust,rust programming,software
+php,php programming,software
+ruby,ruby programming,software
+kotlin,kotlin programming,software
+swift,swift programming,software
+linux,linux administration,software
+bash,bash scripting|bash shell,software
+powershell,windows powershell,software
+terraform,hashicorp terraform,software
+ansible,red hat ansible,software
+github,github platform,software
+gitlab,gitlab platform,software
+azure,microsoft azure,software
+gcp,google cloud platform|google cloud,software
+postgresql,postgres|psql,data
+mysql,my sql,data
+sql server,microsoft sql server|mssql|ms sql server,data
+t-sql,tsql|transact-sql,data
+sqlite,sqlite3,data
+mongodb,mongo db,data
+oracle database,oracle db|oracle rdbms,data
+snowflake,snowflake data cloud,data
+bigquery,google bigquery,data
+databricks,azure databricks,data
+apache spark,pyspark|spark,data
+apache airflow,airflow,data
+pandas,python pandas,data
+numpy,numerical python,data
+matplotlib,pyplot,data
+seaborn,python seaborn,data
+tensorflow,tf framework,data
+pytorch,torch,data
+keras,keras api,data
+deep learning,deep neural networks,data
+neural networks,artificial neural networks|ann,data
+natural language processing,nlp,data
+computer vision,cv algorithms,data
+large language models,llm|llms,data
+retrieval augmented generation,rag|retrieval-augmented generation,data
+mlflow,ml flow,data
+mlops,machine learning operations,data
+power query,microsoft power query,data
+dax,data analysis expressions,data
+rstudio,r studio,data
+penetration testing,pentesting|pen testing,cybersecurity
+ethical hacking,ethical hacker,cybersecurity
+digital forensics,computer forensics,cybersecurity
+malware analysis,malware reverse engineering,cybersecurity
+threat intelligence,cyber threat intelligence|cti,cybersecurity
+threat hunting,cyber threat hunting,cybersecurity
+endpoint detection and response,edr,cybersecurity
+extended detection and response,xdr,cybersecurity
+intrusion detection system,ids,cybersecurity
+intrusion prevention system,ips,cybersecurity
+firewall management,firewall administration,cybersecurity
+cloud security,cloud cybersecurity,cybersecurity
+application security,appsec,cybersecurity
+security auditing,information security auditing,cybersecurity
+security risk management,cybersecurity risk management,cybersecurity
+iso 27001,iso27001|iso/iec 27001,cybersecurity
+nist cybersecurity framework,nist csf,cybersecurity
+zero trust,zero trust architecture|zta,cybersecurity
+multi-factor authentication,mfa|multifactor authentication,cybersecurity
+privileged access management,pam,cybersecurity
+wireshark,wireshark network analyzer,cybersecurity
+security orchestration automation and response,soar,cybersecurity
+mechanical design,mechanical engineering design,mechanical
+autodesk inventor,inventor cad,mechanical
+catia,dassault catia,mechanical
+creo,ptc creo|pro engineer,mechanical
+siemens nx,nx cad|unigraphics,mechanical
+computational fluid dynamics,cfd,mechanical
+thermodynamics,engineering thermodynamics,mechanical
+fluid mechanics,fluid dynamics,mechanical
+heat transfer,thermal transfer,mechanical
+stress analysis,mechanical stress analysis,mechanical
+tolerance analysis,tolerance stack up|tolerance stackup,mechanical
+design for manufacturing,dfm|design for manufacturability,mechanical
+design for assembly,dfa,mechanical
+failure mode and effects analysis,fmea,mechanical
+root cause analysis,rca,mechanical
+materials engineering,materials science,mechanical
+quality control,qc,mechanical
+statistical process control,spc,mechanical
+process optimization,process optimisation,mechanical
+production planning,manufacturing planning,mechanical
+product development,new product development|npd,mechanical
+reliability engineering,engineering reliability,mechanical
+archicad,graphisoft archicad,architecture
+rhino,rhinoceros 3d|rhino 3d,architecture
+grasshopper,grasshopper 3d,architecture
+lumion,lumion rendering,architecture
+enscape,enscape rendering,architecture
+v-ray,vray|v ray,architecture
+3d modeling,3d modelling|three dimensional modeling,architecture
+architectural design,building design,architecture
+architectural visualization,architectural visualisation|archviz,architecture
+construction documentation,construction documents,architecture
+building codes,building code compliance,architecture
+ontario building code,obc,architecture
+space planning,spatial planning,architecture
+urban planning,city planning,architecture
+site planning,site layout planning,architecture
+sustainable design,environmentally sustainable design,architecture
+leed,leadership in energy and environmental design,architecture
+construction administration,contract administration in construction,architecture
+clash detection,bim clash detection,architecture
+building envelope,building enclosure,architecture
+actuarial analysis,actuarial modeling|actuarial modelling,insurance
+insurance brokerage,insurance broking,insurance
+policy administration,insurance policy administration,insurance
+policy renewal,insurance policy renewal,insurance
+insurance sales,insurance product sales,insurance
+loss adjustment,loss adjusting,insurance
+loss prevention,insurance loss prevention,insurance
+fraud detection,insurance fraud detection,insurance
+reinsurance,reinsurance operations,insurance
+property and casualty insurance,p&c insurance|property and casualty,insurance
+life insurance,life assurance,insurance
+health insurance,health insurance administration,insurance
+commercial insurance,commercial lines insurance,insurance
+personal insurance,personal lines insurance,insurance
+insurance pricing,insurance premium pricing,insurance
+claims reserving,insurance claims reserving,insurance
+guidewire,guidewire insurance suite|guidewire platform,insurance
+contract drafting,drafting contracts,legal
+contract review,reviewing contracts,legal
+contract negotiation,negotiating contracts,legal
+legal compliance,legal regulatory compliance,legal
+corporate law,corporate legal practice,legal
+employment law,labour and employment law,legal
+immigration law,immigration legal practice,legal
+family law,family legal practice,legal
+criminal law,criminal legal practice,legal
+intellectual property law,ip law,legal
+legal case management,legal matter management,legal
+legal document review,legal document analysis,legal
+due diligence,legal due diligence,legal
+legal writing,legal memorandum writing,legal
+westlaw,westlaw canada,legal
+lexisnexis,lexis nexis,legal
+wound care,wound management,nursing
+infection prevention and control,ipac|infection control,nursing
+vital signs monitoring,vital signs assessment,nursing
+intravenous therapy,iv therapy,nursing
+phlebotomy,blood collection|venipuncture,nursing
+triage,patient triage,nursing
+patient education,patient health education,nursing
+clinical documentation,nursing documentation,nursing
+pain management,pain control,nursing
+palliative care,palliative nursing,nursing
+geriatric care,geriatric nursing,nursing
+pediatric nursing,paediatric nursing,nursing
+mental health nursing,psychiatric nursing,nursing
+critical care nursing,intensive care nursing|icu nursing,nursing
+emergency nursing,emergency department nursing,nursing
+perioperative nursing,operating room nursing,nursing
+community health nursing,community nursing,nursing
+discharge planning,patient discharge planning,nursing
+medication reconciliation,med reconciliation,nursing
+patient safety,clinical patient safety,nursing
+cardiopulmonary resuscitation,cpr,nursing
+accounts payable,ap accounting,accounting
+accounts receivable,ar accounting,accounting
+bookkeeping,book keeping,accounting
+general ledger,gl accounting,accounting
+journal entries,accounting journal entries,accounting
+month-end closing,month end close|month-end close,accounting
+financial analysis,financial statement analysis,accounting
+variance analysis,budget variance analysis,accounting
+cost accounting,manufacturing cost accounting,accounting
+management accounting,managerial accounting,accounting
+tax preparation,tax return preparation,accounting
+corporate taxation,corporate tax,accounting
+sales tax,gst/hst|gst and hst,accounting
+internal auditing,internal audit,accounting
+external auditing,external audit,accounting
+internal controls,financial internal controls,accounting
+cash flow management,cashflow management,accounting
+financial planning and analysis,fp&a,accounting
+gaap,generally accepted accounting principles,accounting
+aspe,accounting standards for private enterprises,accounting
+sap fico,sap fi/co|sap finance and controlling,accounting
+sage 50,sage50|simply accounting,accounting
+oracle financials,oracle financial management,accounting
+electrical installation,electrical system installation,trades
+electrical wiring,electrical circuit wiring,trades
+motor controls,electric motor controls,trades
+variable frequency drives,vfd|variable frequency drive,trades
+industrial automation,industrial control automation,trades
+instrumentation,industrial instrumentation,trades
+pneumatics,pneumatic systems,trades
+mechanical troubleshooting,mechanical fault diagnosis,trades
+industrial maintenance,industrial equipment maintenance,trades
+predictive maintenance,condition based predictive maintenance,trades
+equipment installation,industrial equipment installation,trades
+equipment calibration,instrument calibration,trades
+welding,metal welding,trades
+mig welding,gmaw|gas metal arc welding,trades
+tig welding,gtaw|gas tungsten arc welding,trades
+metal fabrication,metalwork fabrication,trades
+machining,metal machining,trades
+cnc operation,cnc machine operation,trades
+precision measurement,dimensional measurement,trades
+hvac maintenance,hvac system maintenance,trades
+refrigeration,refrigeration systems,trades
+plumbing,plumbing systems,trades
+lockout tagout,loto|lockout/tagout,trades
+project management,managing projects,general
+stakeholder management,stakeholder engagement,general
+communication,written and verbal communication,general
+teamwork,team collaboration,general
+problem solving,problem-solving,general
+time management,time planning,general
+leadership,team leadership,general
+process improvement,business process improvement,general
+technical documentation,technical document preparation,general
