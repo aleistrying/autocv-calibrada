@@ -27,13 +27,13 @@ Every run also lands in `evals/history/runs.jsonl`, the `eval_runs` table (the L
 | X01 | Scorers (matching) | Lili | dense_cosine → skill_coverage, jaccard, tfidf, bm25, maxsim, hybrid_rrf, weighted, learned | nDCG@10 |
 | X02 | Stop words for lexical scorers | Lili | keep → remove | PR-AUC |
 | X03 | Learned ranker (**Phase 2**, per user from 👍/👎) | Lili | weighted → learned (logistic; XGBoost as a second variant) | PR-AUC |
-| X04 | Embedding model (context) | Brayan | hash → bge-small | recall@5 |
-| X05 | bge query prefix (context) | Brayan | none → instruction prefix | recall@5 |
+| X04 | Embedding model (context) | Alejandro | hash → bge-small | recall@5 |
+| X05 | bge query prefix (context) | Alejandro | none → instruction prefix | recall@5 |
 | X06 | RAG no-match floor (guardrail) | Brayan | 0.6 → 0.5 / 0.7 | no-match accuracy |
 | X07 | Hybrid retrieval for RAG (context) | Brayan | dense → hybrid RRF | recall@5 |
 | X08 | Cross-encoder rerank (context, stretch) | Brayan | off → on | context precision |
 | X09 | Query rewriting (context) | Brayan | off → on | recall@5 |
-| X10 | Extraction prompt versions | Brayan | v1 → v2 → v3 | field accuracy (+ skill F1) |
+| X10 | Extraction prompt versions | Alejandro | v1 → v2 → v3 | field accuracy (+ skill F1) |
 | X11 | Agent prompt versions | Brayan | v1 → v2 → v3 | answer accuracy |
 | X12 | Model choice | Alejandro | qwen3:1.7b → 4b → 8b (→ API key) | answer accuracy |
 | X13 | Agent loop guards (loop) | Brayan | off → on | answer accuracy (+ p95) |
