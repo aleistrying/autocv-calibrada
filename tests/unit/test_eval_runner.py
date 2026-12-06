@@ -21,7 +21,7 @@ def test_crashed_and_empty_suites_are_reported_and_the_rest_still_run(monkeypatc
                "evals.suites.matching": _suite([good])}
     monkeypatch.setattr(runner.importlib, "import_module", lambda name: modules[name])
     recorded = []
-    monkeypatch.setattr(runner, "record_run", recorded.append)
+    monkeypatch.setattr(runner, "record_run", lambda run, tag="": recorded.append(run))
 
     failed = runner.run_suites(["crashes", "empty", "matching"], "r1")
 

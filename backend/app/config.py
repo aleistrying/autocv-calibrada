@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     LLM_NUM_CTX: int = 8192  # Ollama context; its own default (4096) silently cuts long postings
     LLM_CACHE_DIR: str = "./var/llm_cache"
     LLM_CACHE: str = "on"  # on | off; off = the response cache is neither read nor written (X19)
+    LLM_FAKE_LATENCY_MS: int = 0  # fake provider sleeps this long per call (X19); >0 also lets it be cached
     JUDGE_PROVIDER: str = ""
     JUDGE_MODEL: str = ""
     PROMPT_PINS: str = ""  # e.g. "cv_extract=1,agent_system=1"; empty = latest version

@@ -47,8 +47,11 @@ def make_run(suite: str, variant: str, dataset: str, data_hash: str, n: int, met
                    metrics={k: round(float(v), 4) for k, v in metrics.items()}, notes=notes)
 
 
-def record_run(run: EvalRun, session=None) -> None:
-    """Append to runs.jsonl AND insert into eval_runs (the DB insert is skipped with a warning if it fails)."""
+def record_run(run: EvalRun, session=None, tag: str = "") -> None:
+    """Append to runs.jsonl AND insert into eval_runs (the DB insert is skipped with a warning if it fails).
+
+    `tag` is the `--tag` of the eval command (for example "X04:bge-small"); it only reaches MLflow, because
+    runs.jsonl and eval_runs already carry it at the start of `notes`."""
     path = history_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a", encoding="utf-8") as f:
@@ -67,14 +70,27 @@ def record_run(run: EvalRun, session=None) -> None:
                 own.commit()
     except Exception as e:  # noqa: BLE001 - jsonl is the source of truth; the table is a mirror
         log.warning("eval run not inserted into eval_runs (%s). Run migrations: python scripts/dev.py db", e)
-    log_to_mlflow(run)
+    log_to_mlflow(run, tag)
 
 
-def log_to_mlflow(run: EvalRun) -> bool:
+def run_settings() -> dict[str, str]:
+    """The settings that decide what a run measured: which models answered and which prompt versions were pinned.
+    Settings values only (never a key or a prompt); an empty model means the provider's default."""
+    s = get_settings()
+    return {"llm_provider": s.LLM_PROVIDER, "llm_model": s.LLM_MODEL or "(provider default)",
+            "judge_provider": s.JUDGE_PROVIDER or "(same as llm)",
+            "judge_model": (s.JUDGE_MODEL or "(provider default)") if s.JUDGE_PROVIDER else "(same as llm)",
+            "embed_provider": s.EMBED_PROVIDER, "prompt_pins": s.PROMPT_PINS or "(latest)",
+            "llm_cache": s.LLM_CACHE}
+
+
+def log_to_mlflow(run: EvalRun, tag: str = "") -> bool:
     """Optional mirror to MLflow when MLFLOW_TRACKING_URI is set. Never required; never breaks an eval.
 
     One MLflow experiment per suite ("calibrada-<suite>"), one MLflow run per variant, with the dataset hash,
     git sha and our run id as parameters, so MLflow's compare view lines up with runs.jsonl and the Lab.
+    The tag, prompt pins and provider/model settings are parameters too, so two runs of an experiment can be
+    told apart in MLflow without opening runs.jsonl.
     """
     uri = get_settings().MLFLOW_TRACKING_URI
     if not uri:
@@ -90,7 +106,7 @@ def log_to_mlflow(run: EvalRun) -> bool:
         with mlflow.start_run(run_name=run.variant[:250]):
             mlflow.log_params({"suite": run.suite, "variant": run.variant[:250], "dataset": run.dataset,
                                "dataset_hash": run.dataset_hash, "git_sha": run.git_sha or "", "run_id": run.run_id,
-                               "n": run.n})
+                               "n": run.n, "tag": tag or "(none)", **run_settings()})
             mlflow.log_metrics(run.metrics)
             if run.notes:
                 mlflow.set_tag("notes", run.notes[:500])

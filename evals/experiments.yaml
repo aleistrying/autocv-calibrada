@@ -233,8 +233,10 @@
 - id: X19
   title: 'LLM response cache on vs off (cost and latency, same quality)'
   owner: Alejandro
-  # manual, not ready: the fake provider is never cached (it is deterministic, and caching would hide scripted
-  # test replies), so with fake both variants are identical. Run it with a real LLM_PROVIDER in your .env.
+  # manual: the plain fake provider is never cached (it is deterministic, and caching would hide scripted test
+  # replies), so with fake both variants here are identical. Run it with a real LLM_PROVIDER in your .env.
+  # The cold vs warm run with a slow fake (LLM_FAKE_LATENCY_MS) is `python -m evals.x19_cache`; result in
+  # docs/EXPERIMENTS.md.
   status: manual
   flag: 'LLM_CACHE (on | off)'
   suites: [agent, extraction]
