@@ -72,12 +72,12 @@ Switch in your own `.env` only. Restart the API after changing `.env`.
 
 | Option | `.env` | Notes |
 |---|---|---|
-| Small local model (any laptop) | `LLM_PROVIDER=ollama`, `LLM_MODEL=qwen3:1.7b` (or `qwen3:0.6b`), `LLM_BASE_URL=http://localhost:11434/v1` | `ollama pull qwen3:1.7b`. Fast but makes more JSON mistakes. |
+| Small local model (any laptop) | `LLM_PROVIDER=ollama`, `LLM_MODEL=qwen3:1.7b` (or `qwen3:0.6b`), `LLM_BASE_URL=http://localhost:11434` | `ollama pull qwen3:1.7b`. Fast but makes more JSON mistakes. |
 | Mid local model | `LLM_MODEL=qwen3:4b` | ~3 GB, ok on 16 GB RAM; slow on CPU. |
 | GPU | `LLM_MODEL=qwen3:8b` | needs ~6 GB VRAM. |
 | Any API key | `LLM_PROVIDER=openai_compat`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Groq: `https://api.groq.com/openai/v1` + `llama-3.1-8b-instant`; Gemini: `https://generativelanguage.googleapis.com/v1beta/openai` + `gemini-2.0-flash`; OpenRouter: `https://openrouter.ai/api/v1`; OpenAI: `https://api.openai.com/v1` + `gpt-4o-mini`. |
 | A coding-assistant CLI | `LLM_PROVIDER=cli`, `LLM_CLI_COMMAND=claude -p` (or another CLI that reads stdin and prints the answer) | Slowest; fine for a few extraction runs. |
-| Ollama inside Docker | `docker compose -f infra/docker-compose.yml --env-file .env --profile ollama up -d`, then `LLM_BASE_URL=http://ollama:11434/v1` and `docker compose ... exec ollama ollama pull qwen3:1.7b` | CPU only unless you configure GPU passthrough. |
+| Ollama inside Docker | `docker compose -f infra/docker-compose.yml --env-file .env --profile ollama up -d`, then `LLM_BASE_URL=http://ollama:11434` and `docker compose ... exec ollama ollama pull qwen3:1.7b` | CPU only unless you configure GPU passthrough. |
 
 Optional: `JUDGE_PROVIDER` / `JUDGE_MODEL` use a different model for LLM-as-judge.
 
@@ -89,7 +89,11 @@ compare models with experiment X12 (`evals/experiments.yaml`) on your own machin
 - **Qwen3 thinking.** With `LLM_PROVIDER=ollama` and a `qwen3*` model, `/no_think` is added to the system
   prompt. `<think>...</think>` blocks are removed anyway, also when the opening tag was cut off or the
   block never closes (everything up to the line where the JSON starts is dropped).
-- **JSON.** `ollama` and `openai_compat` send `temperature: 0` and `response_format: {"type": "json_object"}`.
+- **Context size.** `ollama` uses Ollama's native `/api/chat` with `num_ctx=LLM_NUM_CTX` (default 8192). Ollama's own
+  default is 4096 tokens and it cuts longer prompts **without an error**; an extraction prompt with examples is
+  ~1.5k tokens before the posting starts. qwen3:8b with 8192 fits fully on an 8 GB GPU. A prompt that fills the
+  context logs a warning. (A `/v1` at the end of `LLM_BASE_URL` is ignored, so old `.env` files still work.)
+- **JSON.** `ollama` sends `format: json` and `temperature: 0`; `openai_compat` sends `temperature: 0` and `response_format: {"type": "json_object"}`.
   Prose or ``` fences around the object are tolerated. Invalid JSON gets exactly one retry that names the
   failing fields (for example `facts: Input should be a valid list`), then `LLMError`.
 - **`cli` provider.** It cannot set the temperature; it only adds "reply with one JSON object" to the prompt.
