@@ -72,3 +72,37 @@ def test_failure_alert_formatting():
     text = format_failure_alert([ok, bad])
     assert text.startswith("AutoCV Calibrada ingest: 1 of 2 sources failed")
     assert "• lever:spotify: HTTPStatusError: 503" in text and "never counts as a miss" in text
+
+
+def test_slack_digest_payload_has_header_cards_and_text_fallback():
+    from ingest.alerts.slack import digest_payload, fit_bar
+
+    items = [{"title": "Data Analyst", "company": "Rideau", "city": "Ottawa", "work_mode": "hybrid",
+              "fit_label": "strong", "fit": 0.84, "url": "https://example.com/1", "missing": [],
+              "reason": "You have 3 of 3 must-have skills"},
+             {"title": "CAD Technician", "company": "Don Valley", "city": "Toronto", "work_mode": "onsite",
+              "fit_label": "possible", "fit": 0.5, "url": None, "missing": ["revit", "gd&t", "bim", "civil 3d"],
+              "reason": "You have 1 of 2 must-have skills"}]
+    payload = digest_payload("Ana", items, 33)
+    assert payload["text"].startswith("AutoCV Calibrada for Ana: 2 matches from 33 jobs checked.")
+    header = payload["blocks"][0]
+    assert header["type"] == "header" and "2 jobs worth a look, Ana" in header["text"]["text"]
+    strong, possible = payload["attachments"]
+    assert strong["color"] != possible["color"]
+    card = strong["blocks"][0]
+    assert "<https://example.com/1|Data Analyst>" in card["text"]["text"] and "*Strong*" in card["text"]["text"]
+    assert card["accessory"]["url"] == "https://example.com/1"
+    card2 = possible["blocks"][0]
+    assert "accessory" not in card2  # no URL, no button
+    assert "Missing: revit, gd&t, bim" in card2["text"]["text"] and "civil 3d" not in card2["text"]["text"]
+    assert possible["blocks"][-1]["type"] == "context"  # the footer sits on the last card
+    assert fit_bar(0.84) == ":large_green_square:" * 4 + ":white_large_square:"
+    assert fit_bar(0.5, "possible").count(":large_yellow_square:") == 2 and fit_bar(1.4).count("green") == 5
+
+
+def test_slack_digest_payload_when_nothing_matched():
+    from ingest.alerts.slack import digest_payload
+
+    payload = digest_payload("Ben", [], 12)
+    assert "attachments" not in payload and "No strong matches today, Ben" in payload["blocks"][0]["text"]["text"]
+    assert "We checked 12 jobs" in payload["text"]

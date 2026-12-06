@@ -24,13 +24,76 @@ def format_digest(user_name: str, items: list[dict], checked_count: int) -> str:
     return "\n".join(lines)
 
 
-def send(text: str) -> dict:
+LABEL_STYLE = {  # colour bar + chip per label; the word is always there, colour is never the only signal
+    "strong": ("#2E7D32", ":large_green_circle: *Strong*"),
+    "possible": ("#E8A33D", ":large_yellow_circle: *Possible*"),
+}
+MODE_ICON = {"remote": ":house:", "hybrid": ":arrows_counterclockwise:", "onsite": ":office:"}
+
+
+BAR_CELL = {"strong": ":large_green_square:", "possible": ":large_yellow_square:"}
+
+
+def fit_bar(fit: float, label: str = "strong", cells: int = 5) -> str:
+    """A 5-square bar for a 0..1 fit in the label's colour (green strong, yellow possible): 0.8 -> 4 filled.
+    Emoji squares, because Slack paints inline code red, and red reads as "bad" on a good fit."""
+    filled = max(0, min(cells, round(fit * cells)))
+    return BAR_CELL.get(label, ":black_large_square:") * filled + ":white_large_square:" * (cells - filled)
+
+
+def _job_attachment(item: dict) -> dict:
+    """One job as a coloured Slack attachment: title link, label chip, place, fit bar, reason, missing skills."""
+    colour, chip = LABEL_STYLE.get(item["fit_label"], ("#8A8F98", item["fit_label"].title()))
+    title = f"<{item['url']}|{item['title']}>" if item.get("url") else item["title"]
+    mode = item.get("work_mode") or ""
+    place = "Remote" if mode == "remote" else (item.get("city") or "Unknown city")
+    facts = f"{chip}   :round_pushpin: {place}   {MODE_ICON.get(mode, '')} {mode.title()}".rstrip()
+    lines = [f"*{title}*\n{item['company']}", facts]
+    if item.get("fit") is not None:
+        lines.append(f"{fit_bar(item['fit'], item['fit_label'])}  fit {round(item['fit'] * 100)}%")
+    if item.get("reason"):
+        lines.append(f":white_check_mark: {item['reason']}")
+    if item.get("missing"):
+        lines.append(f":warning: Missing: {', '.join(item['missing'][:3])}")
+    section = {"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(lines)}}
+    if item.get("url"):
+        section["accessory"] = {"type": "button", "text": {"type": "plain_text", "text": "Open job"},
+                                "url": item["url"]}
+    return {"color": colour, "blocks": [section]}
+
+
+def digest_payload(user_name: str, items: list[dict], checked_count: int) -> dict:
+    """Block Kit version of the digest: a header with the count, a one-line summary, one coloured card per job.
+    `text` stays the plain digest, used for notifications and by Slack clients that do not show blocks."""
+    text = format_digest(user_name, items, checked_count)
+    if not items:
+        head = f"No strong matches today, {user_name}"
+        summary = f"We checked {checked_count} jobs. None passed every gate with a good fit, and we never pad."
+        return {"text": text, "blocks": [{"type": "header", "text": {"type": "plain_text", "text": head}},
+                                         {"type": "context", "elements": [{"type": "mrkdwn", "text": summary}]}]}
+    strong = sum(i["fit_label"] == "strong" for i in items)
+    noun = "job" if len(items) == 1 else "jobs"
+    head = f":dart: {len(items)} {noun} worth a look, {user_name}"
+    summary = (f"Checked *{checked_count}* jobs  \u00b7  :large_green_circle: {strong} strong  \u00b7  "
+               f":large_yellow_circle: {len(items) - strong} possible")
+    footer = {"type": "context", "elements": [{"type": "mrkdwn",
+                                               "text": "Fit is not a hiring probability \u00b7 AutoCV Calibrada"}]}
+    attachments = [_job_attachment(i) for i in items]
+    attachments[-1]["blocks"].append(footer)
+    return {"text": text,
+            "blocks": [{"type": "header", "text": {"type": "plain_text", "text": head, "emoji": True}},
+                       {"type": "section", "text": {"type": "mrkdwn", "text": summary}}],
+            "attachments": attachments}
+
+
+def send(text: str, payload: dict | None = None) -> dict:
+    """Posts `payload` (Block Kit) when given, else plain `text`. Without a webhook the text is logged."""
     url = get_settings().SLACK_WEBHOOK_URL
     if not url:
         log.info("slack digest (no webhook configured):\n%s", text)
         return {"sent": False, "logged": True}
     try:
-        r = httpx.post(url, json={"text": text}, timeout=10)
+        r = httpx.post(url, json=payload or {"text": text}, timeout=10)
         return {"sent": r.status_code == 200, "status": r.status_code}
     except httpx.HTTPError as e:
         log.warning("slack post failed: %s", e)
@@ -70,7 +133,9 @@ def send_daily_digests(session, since=None, top: int = 5) -> list[dict]:
         feed = get_feed(session, user, limit=top if new_ids is None else 100)
         chosen = [it for it in feed.items if new_ids is None or it.posting.id in new_ids][:top]
         items = [{"title": it.posting.title, "company": it.posting.company, "city": it.posting.city,
-                  "work_mode": it.posting.work_mode, "fit_label": it.match.fit_label,
+                  "work_mode": it.posting.work_mode, "fit_label": it.match.fit_label, "fit": it.match.fit,
+                  "url": it.posting.url, "missing": it.match.missing_skills,
                   "reason": it.match.reasons[0].text if it.match.reasons else ""} for it in chosen]
-        results.append(send(format_digest(user.display_name, items, feed.checked_count)))
+        payload = digest_payload(user.display_name, items, feed.checked_count)
+        results.append(send(payload["text"], payload=payload))
     return results

@@ -26,7 +26,11 @@ class BrokenSource:
 def sent(monkeypatch):
     """Capture every Slack message instead of logging it."""
     messages: list[str] = []
-    monkeypatch.setattr(slack, "send", lambda text: messages.append(text) or {"sent": False, "logged": True})
+    def capture(text, payload=None):
+        messages.append(text)
+        return {"sent": False, "logged": True}
+
+    monkeypatch.setattr(slack, "send", capture)
     return messages
 
 
