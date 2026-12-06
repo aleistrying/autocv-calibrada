@@ -45,9 +45,13 @@ class AgentStep(BaseModel):
 
 
 def _observation(tool: str, data: dict) -> str:
-    """Tool output as DATA inside tags. '<' and '>' are escaped so posting text can't close the tag."""
+    """Tool output as DATA inside tags. '<' and '>' are escaped so posting text can't close the tag.
+
+    The tool name comes from the model, so only word characters are kept in the tag attribute.
+    """
     payload = json.dumps(data, ensure_ascii=False, default=str).replace("<", "\\u003c").replace(">", "\\u003e")
-    return f'<tool_result tool="{tool}">{payload}</tool_result>'
+    name = re.sub(r"\W", "", tool)[:40] or "unknown"
+    return f'<tool_result tool="{name}">{payload}</tool_result>'
 
 
 def ask(session: Session, user: User, question: str, provider=None) -> AgentAnswer:
@@ -68,6 +72,9 @@ def ask(session: Session, user: User, question: str, provider=None) -> AgentAnsw
                                  provider=provider)
         except LLMError as e:
             steps.append({"error": str(e)[:300]})
+            break
+        except Exception as e:  # noqa: BLE001 - a broken provider gives the safe answer, never a 500
+            steps.append({"error": f"provider failed: {type(e).__name__}"})  # type only: no prompt text
             break
         if step.action == "final":
             final = step
@@ -93,6 +100,8 @@ def ask(session: Session, user: User, question: str, provider=None) -> AgentAnsw
         observations.append(_observation(step.tool, result.data))
 
     answer_text = (final.answer if final else "").strip()
+    if proposed and not answer_text:  # stopped before a final step: still say what is waiting for approval
+        answer_text = f"{proposed['summary']} Approve it to make the change."
     cited = [sources[i] for i in (final.source_ids if final else []) if i in sources]
     if not cited and answer_text:
         cited = list(sources.values())[:5]
