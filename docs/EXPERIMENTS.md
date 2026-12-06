@@ -169,12 +169,130 @@ extraction within one or two facts, faithfulness +0.02) and its agent answers ta
 (10.6 s vs 7.1 s). Sonnet's strong labels are fewer and truer, which is the one place it wins.
 
 What the real models showed that the fake provider could not:
-- **Groundedness is low for both.** Only about 34-36% of claims are backed by a cited source, and about 1 answer
-  in 12 is grounded as a whole. The fake judge marks a claim supported when half its words appear in the sources,
-  so its 0.818 / 1.000 was never evidence. Next: read the unsupported claims in the run notes, and try a
-  stricter `rag_answer`/`agent_system` rule ("only say what a source quotes") as a v4.
+- **Groundedness looked low for both** (34-36% of claims backed, 1 answer in 12 grounded). That was mostly the
+  judge's input, not the answers: it saw only a title and a quote per source. With the fields the agent saw, Haiku's
+  faithfulness is 0.852 (Sonnet judging: 0.829); see "Real-model findings" below. The fake judge marks a claim
+  supported when half its words appear in the sources, so its numbers were never evidence.
 - **The prompt versions help on a real model too:** v1 → v3 raises Haiku's answer accuracy 0.778 → 0.889.
 - **Strong is too generous on skills:** see "Human agreement" below.
+
+## Real-model findings, diagnosed and fixed (fix/ai-real-model-findings, 2026-12-06)
+
+All runs: `claude-haiku-5-5` through `LLM_PROVIDER=openai_compat` (`LLM_JSON_MODE=false`,
+`LLM_SEND_TEMPERATURE=false`), fake embeddings, a scratch database and history outside the repo. "Before" is one
+fresh run of `python -m evals.run --suite agent --suite rag_quality --suite extraction` on this branch's base;
+"after" re-scores the **same cached model replies** wherever only the eval changed, so the difference is the fix
+and not a new sample of a non-deterministic model. A fresh uncached run is reported next to it where it matters.
+
+### Skill-gap questions: the eval demanded the fake's wording
+
+| Haiku, agent_system.v3, 18 questions | answer accuracy | acc_skill_gaps | failed |
+|---|---:|---:|---|
+| before (fresh run) | 0.833 | 0.25 | q07, q17, q18 |
+| after, same cached answers | **1.000** | **1.00** | none |
+| after, fresh uncached run | 0.944 | 1.00 | q14 (injection question, not a skill-gap one) |
+
+Cause, from the answers themselves: tool accuracy was already 1.000 and every skill-gap answer named the right gaps
+("account reconciliation, QuickBooks, e-discovery, financial modeling" for Ana; "R" for data roles; "lean
+manufacturing" for mechanical engineering, the same items the `skill_gaps` tool returns). They failed only because
+`agent_questions.yaml` required the literal substring "skill gaps", which is the fake provider's fixed sentence
+("Skill gaps in 4 jobs: ..."); Haiku writes "these skills are missing" or "the only skill gap is R". q08 passed
+only because its check was the word "jobs". So neither the tool nor the prompt was wrong. Fix: the four skill-gap
+questions now use `answer_names_any`, a whole-word check for at least one gap skill the tool returns for that user
+and role (a test re-runs the tool to keep the eval tied to it). Fake provider: unchanged, 18/18.
+
+### Faithfulness judge: it could not see what the agent saw
+
+Same 12 Haiku answers (cached) every row; only the judge's sources and the judge model change.
+
+| Judge input | Judge | faithfulness | groundedness |
+|---|---|---:|---:|
+| before: `[id] title: quote` per cited source | Haiku | 0.351 | 0.000 |
+| before (control) | **Sonnet** | 0.363 | 0.000 |
+| + the cited posting's fields from the tool results | Haiku | 0.756 | 0.167 |
+| + what each tool call covered + the agent's fit rule (shipped) | Haiku | **0.852** | **0.667** |
+| shipped | **Sonnet** (`JUDGE_MODEL=claude-sonnet-5-5`) | **0.829** | 0.500 |
+
+Cause: `rag_quality` gave the judge one line per cited source, the title and one quote, while the agent had read the
+whole tool result (company, city, work mode, fit, label, reasons, missing skills, gaps). Every unsupported claim in
+the notes was true in a tool result: "the four jobs are hybrid", "Mechanical Engineer ... is a strong fit". The
+control row proves it was the input, not a lenient or strict judge: Sonnet on the old input is as low as Haiku.
+Fix (`ai.judge.source_context`): each cited source line carries its posting's fields from every tool result the
+agent got (the read-only tool calls are re-run to get them back), one `[tool NAME]` line says what each call
+covered (the posting ids `skill_gaps` checked, so "posting 14 has no gap" is checkable), and one `[system]` line
+states the rule the agent's own prompt gives about fit ("not a hiring probability"), which it repeats as a caveat.
+Judge prompts are unchanged (v1). `JUDGE_MODEL` alone now picks the judge's model on the same provider, so
+Haiku answers can be graded by Sonnet; with both judge settings empty the judge is still the generator.
+
+What is left unsupported (both judges agree): claims about postings the agent saw but did not cite ("the other two
+postings mention dashboards", "Rideau Health Analytics was among the data postings"), and hedges such as "the full
+posting may state pay". That is a citation habit of the agent, not a judge problem; a next `agent_system` version
+could ask it to cite every posting it mentions. Fake provider: faithfulness 0.818 → 1.000, because its word-overlap
+judge now finds "strong" and "fit 0.97" in the fields; its earlier 0.818 came from exactly this blindness.
+
+### CV extraction recall: the prompt told the model to drop facts
+
+`cv_extract` on the 5 synthetic eval CVs, Haiku, two fresh (uncached) samples per version:
+
+| | fact precision | fact recall | fact F1 | field accuracy | evidence quotes valid |
+|---|---:|---:|---:|---:|---:|
+| v4 | 0.967 / 0.953 | 0.810 / 0.822 | 0.876 / 0.877 | 0.953 | 0.983 |
+| **v5** | 0.848 / 0.875 | **0.923 / 0.938** | **0.884 / 0.901** | 0.955 | 1.000 |
+
+Diagnosis, per CV, of the 13 facts v4 missed: 7 were skills named only in an experience bullet or a job title
+("Automated weekly Excel reports with Python and pandas", "Reconciled 40 general ledger accounts", "Built REST APIs
+in Django", "Mechanical Design Engineer"), 5 were sectors named by the kind of employer ("a credit union and a retail
+chain", "industrial equipment", "building projects"), 1 was a licence written by its long name. The three other
+suspects were ruled out: redaction removed only contact words (a word-level diff of each CV), every reply was one
+call with valid JSON and 1.2k-2.9k output tokens (no truncation, no retry), and the CVs are far below the
+30,000-character cut. The cause is the prompt: v2-v4 say "precision matters more than recall" and allow a domain
+only "when one line names the sector". That is also the likely story of "machine learning" missing from a real CV:
+a skill in the summary or a bullet rather than the skills list. v5 replaces that line, says where skills are, widens
+the domain rule to the kind of employer, and asks for short licence names; v5's remaining misses are 3 domains
+("public health" instead of healthcare + public sector; software) and 2 spellings. Precision falls because v5 also
+extracts true facts the gold set doesn't list (see `docs/KNOWN_ISSUES.md`); the user confirms every fact, so a
+missed skill (never reaches the matcher) costs more than an extra one (one click to remove). Fake provider:
+unchanged (0.986), since v5 has no fake rule of its own.
+
+### Threshold sweep: Strong / Possible cut-offs on the team's labels, not one person's ratings
+
+The strong threshold (0.70) and the strong skill floor (50% of the must-haves) were set with fake extraction. A
+person's private ratings are not a basis to retune them, so the sweep runs on the team's labelled fixtures
+(`data/labels/labels_sample.csv`, 64 active pairs: 5 strong, 10 possible, 49 not), once with the fixture
+extraction and once with **both the postings and the two CVs re-extracted by Haiku** (`--extract`, cv_extract.v5,
+job_extract.v3). Each pair is scored once and relabelled per grid point, with the label the feed shows (weak or a
+FAIL gate = not; an open years question still caps strong).
+
+```bash
+python scripts/dev.py sweep                       # labelled fixtures, fixture extraction (offline, CI-safe)
+python scripts/dev.py sweep --extract             # same labels, re-extracted by the configured LLM
+python scripts/dev.py sweep --email E --ratings PATH --column combined_fit   # any DB + a ratings CSV
+```
+
+Ratings mode reads the user's postings from `DATABASE_URL` and turns a 1-5 rating into a class (>= 4 strong, >= 3
+possible, else not; false strong = called strong and rated <= 2, as in `evals/agreement.py`). It prints only numbers.
+
+| Extraction | strong / floor | macro-F1 | accuracy | called strong | strong precision | false strong (labelled not) |
+|---|---|---:|---:|---:|---:|---:|
+| fixture | **0.70 / 0.50 (default)** | 0.703 | 0.875 | 7 | 0.714 | 0 |
+| fixture | 0.70 / **0.70** | 0.838 | 0.906 | 5 | 1.000 | 0 |
+| fixture | **0.75** / 0.50 | 0.771 | 0.891 | 6 | 0.833 | 0 |
+| Haiku | **0.70 / 0.50 (default)** | 0.749 | 0.891 | 7 | 0.714 | 0 |
+| Haiku | 0.70 / **0.70** | 0.873 | 0.922 | 5 | 1.000 | 0 |
+| Haiku | **0.75** / 0.50 | 0.873 | 0.922 | 5 | 1.000 | 0 |
+
+Every point from strong 0.80 or floor 0.70 upwards ties with the 0.70 / 0.70 row (the full 30-point grids are
+printed by the command); strong recall is 1.000 everywhere. The default's only errors are two "possible" pairs
+called strong, and in both extractions they are the jobs where the user has 2 of 3 must-have skills (coverage
+0.67). Raising the floor to 0.70 removes exactly those two in both extractions; raising the threshold to 0.75 does it
+for Haiku but keeps one (fit 0.777) for the fixture extraction.
+
+**Recommendation (defaults not changed):** if the team changes one number, make the strong skill floor 0.70 (a
+strong match needs every must-have when a job lists three or fewer) rather than the fit threshold: it is the change
+that fixes the same pairs under both extractors, and it matches the direction of the "Human agreement" finding (Strong
+too generous on skills). Not changed here because the evidence is two pairs out of five strong, on synthetic
+rubric labels, and anything above the floor ties, so these labels cannot choose a value. Owner: Lili (#45); re-run
+the sweep on the team's held-out human labels before deciding.
 
 ## Metrics glossary
 
@@ -322,5 +440,5 @@ Sonnet's strong labels are fewer and truer (3, of which 2 are rated ≤ 2 for sk
 fit), but its rank agreement is not better.
 
 The fake LLM's faithfulness judge marks a claim as supported when at least half of its content words appear
-in the sources. That is enough to exercise the code in CI. The real numbers come from a real judge model,
-which is a different or stronger model than the generator when one is available.
+in the sources. That is enough to exercise the code in CI. The real numbers come from a real judge model; set
+`JUDGE_MODEL` (same provider) or `JUDGE_PROVIDER` + `JUDGE_MODEL` so it is a different model than the generator.
