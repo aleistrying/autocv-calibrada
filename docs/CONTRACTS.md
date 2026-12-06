@@ -72,6 +72,7 @@ LLM_API_KEY=
 LLM_CLI_COMMAND=                                    # cli mode, prompt on stdin, answer on stdout, e.g. "claude -p"
 LLM_TIMEOUT_S=60
 LLM_NUM_CTX=8192                                    # ollama context size (native /api/chat), #27
+LLM_THINK=false                                     # ollama: false | true | auto; false = no qwen3 reasoning trace (X12)
 LLM_JSON_MODE=true                                  # openai_compat: send response_format; false for Anthropic's endpoint (#33)
 LLM_SEND_TEMPERATURE=true                           # openai_compat: send temperature 0; false for Anthropic's endpoint (#33)
 LLM_CACHE=on                                        # on | off (response cache in LLM_CACHE_DIR)
@@ -323,6 +324,13 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   except when `LLM_FAKE_LATENCY_MS` > 0 (default 0): then an unscripted fake sleeps that long per call and is
   cached, standing in for a slow model in `python -m evals.x19_cache`. A cache hit is logged to `llm_calls` with
   `cache_hit=true`, its real read latency and no tokens.
+- **`LLM_THINK`** (`false` | `true` | `auto`, default `false`; feat/ai-ollama-no-think): the `ollama` provider
+  sends Ollama's `think` field on `/api/chat` (`false`/`true`); `auto` omits it so the model's own default
+  applies. Qwen3 on its default writes a long reasoning trace before the JSON (the cause of the 240 s read
+  timeouts in X12); the `/no_think` soft switch does not stop it on Ollama 0.16. `strip_think` stays as the
+  fallback for a server that ignores the field. `false` is accepted by non-thinking models (llama3.x,
+  qwen2.5); `true` makes Ollama answer HTTP 400 "does not support thinking" for them. Any other value raises
+  `LLMError`.
 - **Files added to the layout** (§1): `ai/fake_llm.py` (deterministic rules behind FakeProvider),
   `ai/prompts.py`, `ml/gaps.py`, `ml/fixture_views.py`, `ingest/sources/http.py`,
   `backend/app/services/demo_data.py`, `evals/{run,sandbox,metrics}.py`,

@@ -93,8 +93,10 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
   eval demanding the fake's wording "skill gaps", not wrong answers: with the content check of
   fix/ai-real-model-findings the same answers score 1.000, and a fresh run 0.944 (q14 missed "Full-Stack
   Developer" once). Those per-version numbers were not re-measured with the new check.
-- **qwen3:8b on the lead's GPU timed out** on part of 175 real postings (more than 30 read timeouts in one run), so it is
-  not the evaluation model.
+- **qwen3:8b on the lead's GPU timed out** on 175 real postings because Qwen3's reasoning was on (`/no_think` does
+  not stop it on Ollama 0.16). Fixed by `LLM_THINK=false` (the default): about 15 s per real posting on qwen3:8b,
+  8 s on qwen3:4b (EXPERIMENTS.md, "X12 local models"). Still open: no `num_predict` cap, so a rare repetition loop
+  runs to the timeout, and about 1 real posting in 10 (qwen3:4b) fails the `job_extract` schema.
 
 ## Product/logic caveats already known
 

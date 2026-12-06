@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     LLM_JSON_MODE: bool = True  # openai_compat: send response_format json_object (off for Anthropic's endpoint)
     LLM_SEND_TEMPERATURE: bool = True  # openai_compat: send temperature (off for models that reject it)
     LLM_NUM_CTX: int = 8192  # Ollama context; its own default (4096) silently cuts long postings
+    LLM_THINK: str = "false"  # ollama: false | true | auto (auto = send nothing, the model's default; X12)
     LLM_CACHE_DIR: str = "./var/llm_cache"
     LLM_CACHE: str = "on"  # on | off; off = the response cache is neither read nor written (X19)
     LLM_FAKE_LATENCY_MS: int = 0  # fake provider sleeps this long per call (X19); >0 also lets it be cached
