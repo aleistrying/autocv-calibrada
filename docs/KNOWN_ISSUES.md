@@ -1,6 +1,8 @@
-# Known issues (predicted) and how to avoid them
+# Known issues and how to avoid them
 
-Written before the team started, from how this skeleton is built. Fix this list as reality differs.
+Started on Day 0 as a list of predicted problems; since then every entry comes from something we hit or
+measured. An item is removed once it is fixed **and** the fix is written down elsewhere (the PR, `prompts/CHANGELOG.md`,
+`docs/CONTRACTS.md` or a test); open caveats stay here. Last checked against `main` after #44 (2026-12-06).
 
 ## Setup and platforms
 
@@ -58,7 +60,7 @@ Written before the team started, from how this skeleton is built. Fix this list 
 | File | Why it conflicts | How to avoid |
 |---|---|---|
 | `backend/app/models.py` | everyone adds columns | only Carlos merges model changes; one Alembic revision per PR; rebase and re-run `alembic revision --autogenerate` if two revisions share a parent (`alembic heads` must show one) |
-| `backend/alembic/versions/` | two heads | check `alembic heads` in CI before merging (TODO) |
+| `backend/alembic/versions/` | two heads | `alembic heads` must show one; CI's `alembic upgrade head` fails when there are two, so merge `main` and re-parent your revision |
 | `backend/app/schemas.py` | many endpoints | add new classes at the end of the matching section; never rename fields (additive changes only) |
 | `backend/app/main.py` | router registration | one entry per line in the alphabetical `ROUTERS` list; nothing else changes there |
 | `frontend/src/api/types.ts` / `client.ts` | mirrors the backend | regenerate with `npm run gen:api`; keep one function per endpoint |
@@ -66,56 +68,66 @@ Written before the team started, from how this skeleton is built. Fix this list 
 | `evals/history/runs.jsonl` | appended by everyone | append-only; on conflict keep both sides' lines |
 | `.env.example`, `docs/CONTRACTS.md` | shared | same PR as the code change, small diffs |
 
+## Found with real models (Claude Haiku and Sonnet, 2026-12-06)
+
+Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
+
+- **Answers are poorly grounded.** On the 12 rag_quality questions only 34% (Haiku) to 36% (Sonnet) of the
+  assistant's claims are backed by a cited source, and 1 answer in 12 is grounded as a whole. The fake judge
+  reported 0.818 / 1.000 because it counts word overlap. Owner: Brayan (#47). Next: read the unsupported claims
+  in the run notes; a stricter "only say what a source quotes" rule as `agent_system.v4`.
+- **The judge is the generator.** Both runs used the same model to answer and to judge (`JUDGE_PROVIDER` empty),
+  so rag_quality is self-graded. Run the judge with a different model before quoting these numbers as final.
+- **Strong is too generous on skills.** With Haiku extraction on 158 postings one person rated, all 6 strong
+  labels were rated 2/5 or lower for skills (3 of them also for combined fit). Cause not settled: the skills
+  category weight, the 0.70 strong threshold, or the labels. Owner: Lili (#45). Sonnet gave 3 strong (2 rated ≤ 2).
+- **Real-model latency.** Agent p95 is about 7 s on Haiku and 10.6 s on Sonnet for the 18 questions (fake: 50 ms).
+  The UI's loading state has to cover that; the response cache only helps on repeated questions.
+- **The prompt versions still matter on a real model:** Haiku's agent answer accuracy is 0.778 (v1), 0.833 (v2),
+  0.889 (v3). Two of 18 questions still fail on v3; see the run notes before writing them up (#47).
+- **qwen3:8b on the lead's GPU timed out** on part of 175 real postings (more than 30 read timeouts in one run), so it is
+  not the evaluation model.
+
 ## Product/logic caveats already known
 
 - With `agent_system.v1` (pin `PROMPT_PINS=agent_system=1`) the fake provider still misses q06 "What
   does the CAD Technician job pay?" and q18 "What do I need to study to be ready for mechanical
   engineering jobs?" (both go to `search_jobs`); v2 and v3 (the default) route both. The fake provider's v2
-  rules are keyword lists written from the same prompt, so v2's 18/18 shows the rules are consistent,
-  not that a real model will follow the prompt: rerun the agent suite with a real provider before
-  claiming it. See `prompts/CHANGELOG.md`.
+  rules are keyword lists written from the same prompt, so the fake's 18/18 only shows the rules are
+  consistent; the real-model runs above are the evidence that v2/v3 help. See `prompts/CHANGELOG.md`.
 - q13 still cites the Full-Stack Developer intro sentence instead of its React requirement: the quote
   comes from `ai.rag.best_sentence`, which scores the intro highest because it repeats the job title.
-- `skill_gaps` now quotes the posting line that names each gap skill (fixed 2026-12-06; rag_quality
-  faithfulness 0.713 on main, 0.797 v1 / 0.818 v2 after). It finds the line with the skill taxonomy, so
-  a gap spelled in a way the taxonomy doesn't know gets an empty quote rather than a wrong one.
+- `skill_gaps` finds the posting line that names a gap with the skill taxonomy, so a gap spelled in a way the
+  taxonomy doesn't know gets an empty quote rather than a wrong one.
 - The remaining unsupported claims in rag_quality (q03, q04, q15, q16) come from the fixed wording of
   `explain_match` and `search_jobs` answers in the fake provider ("You have 3 of 3 must-have skills",
   "(strong, fit 0.97)"), not from the sources being wrong.
-- Agent safety limits, fixed by `agent_system.v3` (2026-12-06; tests in
-  `tests/unit/test_agent_system_v3.py`):
-  - v3 describes the `<tool_result tool="NAME">` tags the agent really sends. v1 and v2 (kept unchanged
-    for comparison) still also name `<posting_data>` tags, which are never sent.
-  - Step exhaustion: with v3, a run that uses all 4 tool calls without a final answer answers from the
-    collected sources (titles and quotes only, low confidence) instead of the no-match sentence. Pinned
-    v1 or v2 runs still give the no-match sentence, on purpose, so their baselines reproduce.
-  - Write guard: a proposal is kept only when the question has a write word, names the proposed status
-    and names the proposed job. Still open: it is word matching. A question that names a job and a
-    status in passing ("Did I mark the CAD Technician job as applied?") still lets an injected proposal
-    through, and a job is "named" by any one word of its title or company. The proposal still needs the
-    user's Approve, so nothing is written without them.
-  - The fake provider never runs out of steps, so the eval suites do not exercise the fallback; only
-    the scripted-model unit tests do. A real-model run is needed to see how often it happens.
+- Agent safety, still open after `agent_system.v3` (the fixed parts are in `docs/CONTRACTS.md` §8 and
+  `prompts/CHANGELOG.md`):
+  - v1 and v2 (kept unchanged for comparison) still name `<posting_data>` tags, which are never sent.
+  - Write guard: it is word matching. A question that names a job and a status in passing ("Did I mark the
+    CAD Technician job as applied?") still lets an injected proposal through, and a job is "named" by any one
+    word of its title or company. The proposal still needs the user's Approve, so nothing is written without
+    them.
+  - The fake provider never runs out of steps, so the eval suites do not exercise the step-exhaustion
+    fallback; only the scripted-model unit tests do. The real-model runs did not count how often it happens.
 - The agent suite's p95_ms with fake providers is set by one-time warm-ups (first rescoring, first
   taxonomy scan), so it moves by 10 to 20 ms between runs and between prompt versions; don't read a
   v1/v2 latency difference from it.
 - Fixture descriptions are template-generated, so fake extraction scores 1.0 on them. Real postings
   will be much harder; add real (public-board) postings to the extraction set.
 - Extraction v1 to v3 (2026-12-06): the fake provider's extraction rules were written from the v2/v3
-  prompts, and the 2 inline postings and 3 new CVs in `evals/datasets/extraction.yaml` were written by
-  the same agent, so v3's 1.000 (postings) and 0.995 (CVs) only show the rules and prompts agree. A
-  real-model run of all three pins is pending, and those labels (plus the Ana/Ben CV labels) are
-  model-drafted and need a human review. See `prompts/CHANGELOG.md`.
+  prompts, so its v3 1.000 (postings) and 0.995 (CVs) only show the rules and prompts agree. On Claude Haiku,
+  `job_extract` must-skill F1 is 1.000 for every version and `cv_extract` fact F1 is 0.836 / 0.893 / 0.874 / 0.871
+  (v1-v4), so v2 is the real gain and v3/v4 don't add to it on these 5 CVs. Still open: the 2 inline postings and
+  3 new CVs in `evals/datasets/extraction.yaml` (plus the Ana/Ben CV labels) are model-drafted and need a human
+  review. See `prompts/CHANGELOG.md`.
 - Requirements are cached by content hash with no prompt version attached: a posting extracted with
   `job_extract.v1` keeps those requirements after v3 becomes the default. Re-extract (clear
   `postings.requirements`) after changing the prompt if you want old postings to use the new one.
 - Only ingest reuses requirements by content hash (`ingest.pipeline.ensure_requirements`). A pasted
   job ("Check a job", `backend.app.services.jobs.analyze_private`) always calls the extractor; with a
   real provider the LLM response cache still answers a repeated paste without a model call.
-- Fixed 2026-12-06: a posting whose requirements had been cleared stores a JSON `null`, which
-  `IS NOT NULL` does not exclude, so the content-hash lookup could pick that empty row and extract the
-  same content again. The lookup now skips the posting itself and empty values (test:
-  `test_same_content_hash_never_calls_the_llm_twice`).
 - CV skill levels are now usually null (v2+ only fills a level the CV states). Since
   fix/ml-scoring-realism a null level counts fully (1.0) in must-have coverage and only a stated basic level
   is discounted. Counting a null level 0.5 was tried first: on 158 real postings rated by a user it tied every
