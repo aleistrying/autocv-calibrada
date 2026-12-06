@@ -76,8 +76,8 @@ LLM_JSON_MODE=true                                  # openai_compat: send respon
 LLM_SEND_TEMPERATURE=true                           # openai_compat: send temperature 0; false for Anthropic's endpoint (#33)
 LLM_CACHE=on                                        # on | off (response cache in LLM_CACHE_DIR)
 LLM_FAKE_LATENCY_MS=0                               # >0: the fake sleeps and is cached (X19 cache experiment)
-JUDGE_PROVIDER=                                     # optional separate provider/model for LLM-as-judge
-JUDGE_MODEL=
+JUDGE_PROVIDER=                                     # optional separate provider for LLM-as-judge
+JUDGE_MODEL=                                        # judge model; alone = same provider as LLM_PROVIDER (2026-12-06)
 MLFLOW_TRACKING_URI=                                # MLflow store for eval runs; empty = local sqlite:///mlruns/mlflow.db
 MLFLOW_DISABLE=false                                # true = never import or log to mlflow (tests set it)
 
@@ -462,3 +462,10 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   (case-insensitive, `evals.suites.agent.names_any`). q07, q08, q17 and q18 use it with the gap skills the
   `skill_gaps` tool returns for that user (and role) instead of `answer_contains: ["skill gaps"]` / `["jobs"]`,
   which only the fake provider's fixed wording always met.
+- **Judge sees the agent's context** (fix/ai-real-model-findings, 2026-12-06, additive): `ai.judge.source_context(
+  sources, tool_results) -> list[str]` renders each cited source as `[id] title: "quote" {posting fields}` (the
+  fields of that posting in the tool results: company, city, work_mode, fit, fit_label, eligibility, reasons,
+  missing_skills, gates, quote, and `skill_gaps` items naming it), then one `[tool NAME] {...}` line per tool call
+  with its call-level fields (e.g. the posting ids `skill_gaps` checked); `ai.judge.SYSTEM_FACTS` is the agent
+  prompt's rule about fit. `rag_quality` passes both to `judge_answer` / `judge_faithfulness` (signatures
+  unchanged). `get_provider("judge")` uses `JUDGE_PROVIDER or LLM_PROVIDER` with `JUDGE_MODEL` when either is set.

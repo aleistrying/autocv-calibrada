@@ -80,7 +80,8 @@ def run_settings() -> dict[str, str]:
     s = get_settings()
     return {"llm_provider": s.LLM_PROVIDER, "llm_model": s.LLM_MODEL or "(provider default)",
             "judge_provider": s.JUDGE_PROVIDER or "(same as llm)",
-            "judge_model": (s.JUDGE_MODEL or "(provider default)") if s.JUDGE_PROVIDER else "(same as llm)",
+            "judge_model": (s.JUDGE_MODEL or "(provider default)") if (s.JUDGE_PROVIDER or s.JUDGE_MODEL)
+            else "(same as llm)",
             "embed_provider": s.EMBED_PROVIDER, "prompt_pins": s.PROMPT_PINS or "(latest)",
             "llm_cache": s.LLM_CACHE}
 

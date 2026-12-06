@@ -169,10 +169,10 @@ extraction within one or two facts, faithfulness +0.02) and its agent answers ta
 (10.6 s vs 7.1 s). Sonnet's strong labels are fewer and truer, which is the one place it wins.
 
 What the real models showed that the fake provider could not:
-- **Groundedness is low for both.** Only about 34-36% of claims are backed by a cited source, and about 1 answer
-  in 12 is grounded as a whole. The fake judge marks a claim supported when half its words appear in the sources,
-  so its 0.818 / 1.000 was never evidence. Next: read the unsupported claims in the run notes, and try a
-  stricter `rag_answer`/`agent_system` rule ("only say what a source quotes") as a v4.
+- **Groundedness looked low for both** (34-36% of claims backed, 1 answer in 12 grounded). That was mostly the
+  judge's input, not the answers: it saw only a title and a quote per source. With the fields the agent saw, Haiku's
+  faithfulness is 0.852 (Sonnet judging: 0.829); see "Real-model findings" below. The fake judge marks a claim
+  supported when half its words appear in the sources, so its numbers were never evidence.
 - **The prompt versions help on a real model too:** v1 → v3 raises Haiku's answer accuracy 0.778 → 0.889.
 - **Strong is too generous on skills:** see "Human agreement" below.
 
@@ -200,6 +200,35 @@ manufacturing" for mechanical engineering, the same items the `skill_gaps` tool 
 only because its check was the word "jobs". So neither the tool nor the prompt was wrong. Fix: the four skill-gap
 questions now use `answer_names_any`, a whole-word check for at least one gap skill the tool returns for that user
 and role (a test re-runs the tool to keep the eval tied to it). Fake provider: unchanged, 18/18.
+
+### Faithfulness judge: it could not see what the agent saw
+
+Same 12 Haiku answers (cached) every row; only the judge's sources and the judge model change.
+
+| Judge input | Judge | faithfulness | groundedness |
+|---|---|---:|---:|
+| before: `[id] title: quote` per cited source | Haiku | 0.351 | 0.000 |
+| before (control) | **Sonnet** | 0.363 | 0.000 |
+| + the cited posting's fields from the tool results | Haiku | 0.756 | 0.167 |
+| + what each tool call covered + the agent's fit rule (shipped) | Haiku | **0.852** | **0.667** |
+| shipped | **Sonnet** (`JUDGE_MODEL=claude-sonnet-5-5`) | **0.829** | 0.500 |
+
+Cause: `rag_quality` gave the judge one line per cited source, the title and one quote, while the agent had read the
+whole tool result (company, city, work mode, fit, label, reasons, missing skills, gaps). Every unsupported claim in
+the notes was true in a tool result: "the four jobs are hybrid", "Mechanical Engineer ... is a strong fit". The
+control row proves it was the input, not a lenient or strict judge: Sonnet on the old input is as low as Haiku.
+Fix (`ai.judge.source_context`): each cited source line carries its posting's fields from every tool result the
+agent got (the read-only tool calls are re-run to get them back), one `[tool NAME]` line says what each call
+covered (the posting ids `skill_gaps` checked, so "posting 14 has no gap" is checkable), and one `[system]` line
+states the rule the agent's own prompt gives about fit ("not a hiring probability"), which it repeats as a caveat.
+Judge prompts are unchanged (v1). `JUDGE_MODEL` alone now picks the judge's model on the same provider, so
+Haiku answers can be graded by Sonnet; with both judge settings empty the judge is still the generator.
+
+What is left unsupported (both judges agree): claims about postings the agent saw but did not cite ("the other two
+postings mention dashboards", "Rideau Health Analytics was among the data postings"), and hedges such as "the full
+posting may state pay". That is a citation habit of the agent, not a judge problem; a next `agent_system` version
+could ask it to cite every posting it mentions. Fake provider: faithfulness 0.818 → 1.000, because its word-overlap
+judge now finds "strong" and "fit 0.97" in the fields; its earlier 0.818 came from exactly this blindness.
 
 ## Metrics glossary
 
@@ -347,5 +376,5 @@ Sonnet's strong labels are fewer and truer (3, of which 2 are rated ≤ 2 for sk
 fit), but its rank agreement is not better.
 
 The fake LLM's faithfulness judge marks a claim as supported when at least half of its content words appear
-in the sources. That is enough to exercise the code in CI. The real numbers come from a real judge model,
-which is a different or stronger model than the generator when one is available.
+in the sources. That is enough to exercise the code in CI. The real numbers come from a real judge model; set
+`JUDGE_MODEL` (same provider) or `JUDGE_PROVIDER` + `JUDGE_MODEL` so it is a different model than the generator.

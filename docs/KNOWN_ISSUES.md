@@ -72,12 +72,13 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 
 Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
 
-- **Answers are poorly grounded.** On the 12 rag_quality questions only 34% (Haiku) to 36% (Sonnet) of the
-  assistant's claims are backed by a cited source, and 1 answer in 12 is grounded as a whole. The fake judge
-  reported 0.818 / 1.000 because it counts word overlap. Owner: Brayan (#47). Next: read the unsupported claims
-  in the run notes; a stricter "only say what a source quotes" rule as `agent_system.v4`.
-- **The judge is the generator.** Both runs used the same model to answer and to judge (`JUDGE_PROVIDER` empty),
-  so rag_quality is self-graded. Run the judge with a different model before quoting these numbers as final.
+- **Answers mention postings they don't cite.** The first runs said only 34-36% of claims were backed; that was
+  the judge seeing only a title and a quote per source (fixed in fix/ai-real-model-findings: Haiku faithfulness
+  0.852, groundedness 0.667; Sonnet judging the same answers 0.829 / 0.500). What stays unsupported is claims
+  about postings the agent read but did not cite, and hedges ("the full posting may state pay"). Owner: Brayan
+  (#47). Next: an `agent_system.v4` rule "cite every posting you mention".
+- **Judge model.** The default judge is still the generator. `JUDGE_MODEL=<model>` alone now grades with another
+  model on the same provider; quote rag_quality numbers with the judge named (the variant shows it).
 - **Strong is too generous on skills.** With Haiku extraction on 158 postings one person rated, all 6 strong
   labels were rated 2/5 or lower for skills (3 of them also for combined fit). Cause not settled: the skills
   category weight, the 0.70 strong threshold, or the labels. Owner: Lili (#45). Sonnet gave 3 strong (2 rated ≤ 2).
@@ -102,9 +103,9 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
   comes from `ai.rag.best_sentence`, which scores the intro highest because it repeats the job title.
 - `skill_gaps` finds the posting line that names a gap with the skill taxonomy, so a gap spelled in a way the
   taxonomy doesn't know gets an empty quote rather than a wrong one.
-- The remaining unsupported claims in rag_quality (q03, q04, q15, q16) come from the fixed wording of
-  `explain_match` and `search_jobs` answers in the fake provider ("You have 3 of 3 must-have skills",
-  "(strong, fit 0.97)"), not from the sources being wrong.
+- The fake judge's unsupported claims in rag_quality (q03, q04, q15, q16: "(strong, fit 0.97)") came from the
+  judge not seeing the tool fields; with them (fix/ai-real-model-findings) the fake scores 1.000. The fake judge
+  counts word overlap, so this number only shows the context reaches it.
 - Agent safety, still open after `agent_system.v3` (the fixed parts are in `docs/CONTRACTS.md` §8 and
   `prompts/CHANGELOG.md`):
   - v1 and v2 (kept unchanged for comparison) still name `<posting_data>` tags, which are never sent.
