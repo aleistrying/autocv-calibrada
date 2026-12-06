@@ -469,3 +469,7 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   with its call-level fields (e.g. the posting ids `skill_gaps` checked); `ai.judge.SYSTEM_FACTS` is the agent
   prompt's rule about fit. `rag_quality` passes both to `judge_answer` / `judge_faithfulness` (signatures
   unchanged). `get_provider("judge")` uses `JUDGE_PROVIDER or LLM_PROVIDER` with `JUDGE_MODEL` when either is set.
+- **Threshold sweep** (fix/ai-real-model-findings, 2026-12-06, additive): `ml.score.fit_label(fit, cov, thresholds,
+  elig="PASS", skill_floor=None)`; `skill_floor` replaces `SKILL_FLOOR` for that call (default unchanged).
+  `evals/threshold_sweep.py` (`python scripts/dev.py sweep`) reports macro-F1, accuracy, strong precision /
+  recall and false strong per (strong threshold, strong skill floor); it never changes the defaults.

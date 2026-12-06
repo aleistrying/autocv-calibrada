@@ -82,6 +82,10 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
 - **Strong is too generous on skills.** With Haiku extraction on 158 postings one person rated, all 6 strong
   labels were rated 2/5 or lower for skills (3 of them also for combined fit). Cause not settled: the skills
   category weight, the 0.70 strong threshold, or the labels. Owner: Lili (#45). Sonnet gave 3 strong (2 rated ≤ 2).
+  `python scripts/dev.py sweep` (fix/ai-real-model-findings) relabels the team's fixtures over strong 0.65-0.85 x
+  skill floor 0.50-0.75, with fixture or Haiku re-extraction: the default's two wrong strongs are both 2-of-3
+  must-have jobs, and a 0.70 strong floor removes them under both extractions (macro-F1 0.703 -> 0.838 fixture,
+  0.749 -> 0.873 Haiku). Recommended in `docs/EXPERIMENTS.md`, not applied: 2 pairs on synthetic labels.
 - **Real-model latency.** Agent p95 is about 7 s on Haiku and 10.6 s on Sonnet for the 18 questions (fake: 50 ms).
   The UI's loading state has to cover that; the response cache only helps on repeated questions.
 - **The prompt versions still matter on a real model:** Haiku's agent answer accuracy is 0.778 (v1), 0.833 (v2),

@@ -254,6 +254,46 @@ extracts true facts the gold set doesn't list (see `docs/KNOWN_ISSUES.md`); the 
 missed skill (never reaches the matcher) costs more than an extra one (one click to remove). Fake provider:
 unchanged (0.986), since v5 has no fake rule of its own.
 
+### Threshold sweep: Strong / Possible cut-offs on the team's labels, not one person's ratings
+
+The strong threshold (0.70) and the strong skill floor (50% of the must-haves) were set with fake extraction. A
+person's private ratings are not a basis to retune them, so the sweep runs on the team's labelled fixtures
+(`data/labels/labels_sample.csv`, 64 active pairs: 5 strong, 10 possible, 49 not), once with the fixture
+extraction and once with **both the postings and the two CVs re-extracted by Haiku** (`--extract`, cv_extract.v5,
+job_extract.v3). Each pair is scored once and relabelled per grid point, with the label the feed shows (weak or a
+FAIL gate = not; an open years question still caps strong).
+
+```bash
+python scripts/dev.py sweep                       # labelled fixtures, fixture extraction (offline, CI-safe)
+python scripts/dev.py sweep --extract             # same labels, re-extracted by the configured LLM
+python scripts/dev.py sweep --email E --ratings PATH --column combined_fit   # any DB + a ratings CSV
+```
+
+Ratings mode reads the user's postings from `DATABASE_URL` and turns a 1-5 rating into a class (>= 4 strong, >= 3
+possible, else not; false strong = called strong and rated <= 2, as in `evals/agreement.py`). It prints only numbers.
+
+| Extraction | strong / floor | macro-F1 | accuracy | called strong | strong precision | false strong (labelled not) |
+|---|---|---:|---:|---:|---:|---:|
+| fixture | **0.70 / 0.50 (default)** | 0.703 | 0.875 | 7 | 0.714 | 0 |
+| fixture | 0.70 / **0.70** | 0.838 | 0.906 | 5 | 1.000 | 0 |
+| fixture | **0.75** / 0.50 | 0.771 | 0.891 | 6 | 0.833 | 0 |
+| Haiku | **0.70 / 0.50 (default)** | 0.749 | 0.891 | 7 | 0.714 | 0 |
+| Haiku | 0.70 / **0.70** | 0.873 | 0.922 | 5 | 1.000 | 0 |
+| Haiku | **0.75** / 0.50 | 0.873 | 0.922 | 5 | 1.000 | 0 |
+
+Every point from strong 0.80 or floor 0.70 upwards ties with the 0.70 / 0.70 row (the full 30-point grids are
+printed by the command); strong recall is 1.000 everywhere. The default's only errors are two "possible" pairs
+called strong, and in both extractions they are the jobs where the user has 2 of 3 must-have skills (coverage
+0.67). Raising the floor to 0.70 removes exactly those two in both extractions; raising the threshold to 0.75 does it
+for Haiku but keeps one (fit 0.777) for the fixture extraction.
+
+**Recommendation (defaults not changed):** if the team changes one number, make the strong skill floor 0.70 (a
+strong match needs every must-have when a job lists three or fewer) rather than the fit threshold: it is the change
+that fixes the same pairs under both extractors, and it matches the direction of the "Human agreement" finding (Strong
+too generous on skills). Not changed here because the evidence is two pairs out of five strong, on synthetic
+rubric labels, and anything above the floor ties, so these labels cannot choose a value. Owner: Lili (#45); re-run
+the sweep on the team's held-out human labels before deciding.
+
 ## Metrics glossary
 
 Every number in this repo's eval tables is one of these. The code is `evals/metrics.py` unless another file
