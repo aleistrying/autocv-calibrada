@@ -31,10 +31,14 @@ LABEL_STYLE = {  # colour bar + chip per label; the word is always there, colour
 MODE_ICON = {"remote": ":house:", "hybrid": ":arrows_counterclockwise:", "onsite": ":office:"}
 
 
-def fit_bar(fit: float, cells: int = 10) -> str:
-    """A 10-cell text bar for a 0..1 fit, readable at a glance: 0.8 -> 8 filled cells."""
+BAR_CELL = {"strong": ":large_green_square:", "possible": ":large_yellow_square:"}
+
+
+def fit_bar(fit: float, label: str = "strong", cells: int = 5) -> str:
+    """A 5-square bar for a 0..1 fit in the label's colour (green strong, yellow possible): 0.8 -> 4 filled.
+    Emoji squares, because Slack paints inline code red, and red reads as "bad" on a good fit."""
     filled = max(0, min(cells, round(fit * cells)))
-    return "\u2588" * filled + "\u2591" * (cells - filled)
+    return BAR_CELL.get(label, ":black_large_square:") * filled + ":white_large_square:" * (cells - filled)
 
 
 def _job_attachment(item: dict) -> dict:
@@ -46,7 +50,7 @@ def _job_attachment(item: dict) -> dict:
     facts = f"{chip}   :round_pushpin: {place}   {MODE_ICON.get(mode, '')} {mode.title()}".rstrip()
     lines = [f"*{title}*\n{item['company']}", facts]
     if item.get("fit") is not None:
-        lines.append(f"`{fit_bar(item['fit'])}`  fit {round(item['fit'] * 100)}%")
+        lines.append(f"{fit_bar(item['fit'], item['fit_label'])}  fit {round(item['fit'] * 100)}%")
     if item.get("reason"):
         lines.append(f":white_check_mark: {item['reason']}")
     if item.get("missing"):

@@ -96,7 +96,8 @@ def test_slack_digest_payload_has_header_cards_and_text_fallback():
     assert "accessory" not in card2  # no URL, no button
     assert "Missing: revit, gd&t, bim" in card2["text"]["text"] and "civil 3d" not in card2["text"]["text"]
     assert possible["blocks"][-1]["type"] == "context"  # the footer sits on the last card
-    assert fit_bar(0.84) == "█" * 8 + "░" * 2 and fit_bar(1.4) == "█" * 10
+    assert fit_bar(0.84) == ":large_green_square:" * 4 + ":white_large_square:"
+    assert fit_bar(0.5, "possible").count(":large_yellow_square:") == 2 and fit_bar(1.4).count("green") == 5
 
 
 def test_slack_digest_payload_when_nothing_matched():
