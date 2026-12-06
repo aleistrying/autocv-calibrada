@@ -5,8 +5,14 @@ slides 1 and 2 must fit in the first two minutes and the rest are short. Owners 
 column of `docs/PLAN.md` §3 and the briefs. Every number below is already in the repo; `TBD` marks a
 number that is not final yet, with the command or step that produces it.
 
-Status as of 2026-12-06: slides 1, 2, 5 and 12 are filled in. The others are skeletons with the facts
-the repo already has; each owner rewrites their own slide.
+Status as of 2026-12-06 (evening, `main` at `e25722e`, after PRs #21 to #31): slides 1, 2, 5 and 12 are
+filled in; slides 6, 7, 8 and 11 now carry today's measured results. The others are skeletons with the
+facts the repo already has; each owner rewrites their own slide.
+
+Two rules for every number below. The PR that measured it is cited next to it. Every agent and
+extraction number so far comes from the **fake provider**, whose rules were written from the same
+prompts, so it shows the rules match the prompts, not how a real model behaves. Real-model (qwen3:8b)
+results are still being produced; each slide that needs one has a `[REAL-MODEL RESULT: pending]` line.
 
 | # | Title | Owner | Time |
 |---|---|---|---|
@@ -104,6 +110,7 @@ write that waits for Approve.
 
 **On the slide** (skeleton)
 - Gates per requirement: PASS / FAIL / UNKNOWN; UNKNOWN is not FAIL ("Needs your answer")
+- 9 gates since #30: a new `experience` gate reads seniority from the title; a gap from the title alone is UNKNOWN, never FAIL
 - Every gate quotes the posting; "or equivalent experience" softens education
 - Taxonomy of about 300 canonical skills with aliases (`data/taxonomy/skills.csv`)
 - Phase 1 ranker: the `weighted` formula (skills/duties 40, experience 15, location 15, education 10,
@@ -125,17 +132,25 @@ _Lili writes these._ Facts to use: why cosine is only one signal (`docs/PLAN.md`
 
 **On the slide**
 - Docker Compose: db (Postgres + pgvector), api, web, Caddy; the same images locally and in the cloud
-- One EC2 t3.small in ca-central-1, HTTPS through `<ip>.sslip.io`, AWS Budget alarm on
-- Redeploy after every merge: `git pull && docker compose up -d --build`
-- Daily job at 08:00 (`INGEST_CRON`): ingest → rescore → Slack digest of new strong matches only; failure alert
-- CI on every PR: ruff, tests, and every eval suite with fake providers (fails if a suite crashes)
+- One EC2 t3.small in ca-central-1, HTTPS through `<ip>.sslip.io`, AWS Budget alarm on; redeploy is `git pull && docker compose up -d --build`
+- Daily job at 08:00 (`INGEST_CRON`): ingest → rescore → Slack digest of new strong matches only; failure alert (#12)
+- Scheduler built but off (`SCHEDULER_ENABLED=false`); the Slack webhook is not created yet
+- Lesson learned (#27): Ollama's `/v1` endpoint silently cut every prompt at 4,096 tokens; the native API with `num_ctx` 8192 fixed it
 
 **Speaker notes**
 The cloud runs exactly what we run on our laptops, so a merge reaches the demo URL with one command. The
 daily job is idempotent: running it twice adds no duplicate postings and the digest never repeats a
 match, which a test checks. On 2026-12-06 a live fetch gave 463 Canadian postings from 15 boards; every
 raw payload is archived, so the catalog can be rebuilt offline with `--replay`. The cloud has no GPU, so
-it uses a free-tier API key or a small CPU model.
+it uses a free-tier API key or a small CPU model. CI on every PR runs ruff, the tests and every eval
+suite with fake providers, and fails if a suite crashes (#14, #15).
+
+Lesson learned (#27): the first real-model run (qwen3:8b on Ollama) showed that Ollama's
+OpenAI-compatible `/v1` endpoint ignores the context size, so every request ran at the 4,096-token
+default and longer prompts were cut **with no error**. The v3 extraction prompt alone is about 1.5k
+tokens, and real postings are about 1.6k tokens at the median and 2.5k at p90, so most of a long posting
+would never have reached the model. The provider now calls the native `/api/chat` with `num_ctx` (default
+8192, which runs 100% on an 8 GB GPU) and warns, without the prompt text, when a prompt fills it.
 
 **Evidence / figure**
 - Public URL: **TBD**. No deployed URL is recorded in the repo yet; it comes from following
@@ -145,7 +160,9 @@ it uses a free-tier API key or a small CPU model.
 - Compose file: `infra/docker-compose.yml`; scheduler: `ingest/scheduler.py`; digest: `ingest/alerts/slack.py`
 - Live boards and counts: header of `ingest/sources.yaml` (verified 2026-12-06)
 - CI eval job: `.github/workflows/ci.yml`, screenshot of the job summary table from the latest run on `main`
-- Optional screenshot: the Slack digest message (not taken yet)
+- Slack digest: **TBD**. The scheduler and digest code are merged (#12), but `SLACK_WEBHOOK_URL` is empty
+  until Alejandro creates the webhook; then the digest message can be screenshotted
+- Ollama fix: `ai/llm.py` `OllamaProvider`, `LLM_NUM_CTX` in `.env.example`, `docs/SETUP.md` "Context size" (#27)
 
 ---
 
@@ -154,21 +171,40 @@ it uses a free-tier API key or a small CPU model.
 **Owner:** Lili
 
 **On the slide** (skeleton)
-- X01: 8 scorers compared against the dense cosine baseline on the same labelled pairs
-- Baseline run (fake providers, 64 synthetic pairs): weighted nDCG@10 0.905 vs dense cosine 0.868; PR-AUC 0.960 vs 0.889
-- False-exclusion rate (relevant jobs blocked by a gate): 0.200 on 15 pairs
-- Final numbers on the team's blind labels: TBD
+- X01 baseline (64 synthetic pairs): weighted nDCG@10 0.905 vs dense cosine 0.868; false exclusions 0.200 (weighted nDCG and false exclusions unchanged by #30)
+- Checked against one team member's own job tracker: 158 real postings they rated 1 to 5 (#30)
+- Spearman vs their ratings: skill_fit 0.207 → 0.222, combined_fit 0.308 → 0.367 (#30)
+- Still too many "strong" labels: the fake extractor finds a median of 2 must-haves per posting (#30)
+- [REAL-MODEL RESULT: pending] (the same 158-posting comparison with qwen3:8b extraction)
+
+_Note on the slide: fake provider (extractor) on both sides: shows the scoring fixes, not real extraction; real-model run pending._
 
 **Speaker notes**
-_Lili writes these._ Say plainly that the baseline uses synthetic labels and proves the pipeline, not
+_Lili writes these._ Say plainly that the X01 baseline uses synthetic labels and proves the pipeline, not
 model quality. The blind labelling set has 400 pairs (480 assignments, 80 pairs labelled twice for
 kappa), built by `data/labels/generate_*.py`.
+
+PR #30 is the first check against real ratings. AutoCV was over-generous: 35 postings it called "strong"
+were rated 2/5 or lower, mostly mid and senior roles. Four fixes: an experience
+gate from title seniority and stated years, soft skills (communication, teamwork...) no longer scored, an
+old posting that is still open is no longer blocked, and must-have coverage weighted by the CV's skill
+level. The first version made things worse: counting a skill with no stated level as 0.5 dropped Spearman
+to 0.052 (skill_fit), because every fully covered posting tied with the postings that have no known
+skills. Counting it fully (1.0) fixed that before merging. What #30 does not fix: the "strong" count did
+not fall (52 → 58, with 36 rated ≤ 2), because the fake extractor finds a median of 2 hard must-haves per
+posting and none for 55 postings, so most postings look covered. A real extractor is the next step. On
+the 64 fixture pairs the weighted PR-AUC moved 0.960 → 0.948, because the fixtures contain none of the
+cases #30 targets. Lili's review of #30 is still open (whether a "working" skill level should weigh more,
+or the "possible" floor should move).
 
 **Evidence / figure**
 - `evals/reports/X01.md`; `python -m evals.report`; `python scripts/dev.py exp --id X01`
 - Final numbers: **TBD**, produced by `python scripts/dev.py eval` once the team's labels are merged into
   `data/labels/` (only `pairs_unlabelled.csv` and the synthetic `labels_sample.csv` are there today)
 - Feed threshold chosen on validation: **TBD** (`feed_threshold` variant in the matching suite)
+- Real-posting comparison: PR #30 body (the table of four runs). The 158 postings and ratings stay outside
+  the repo (personal data); never show them on a slide
+- `ml/gates.py` `gate_experience`, `ml/scorers.py` `SOFT_SKILLS`, `tests/unit/test_scoring_realism.py` (#30)
 
 ---
 
@@ -177,18 +213,35 @@ kappa), built by `data/labels/generate_*.py`.
 **Owner:** Brayan
 
 **On the slide** (skeleton)
-- One agent, at most 4 steps, plain Python (`ai/agent.py`)
-- 5 tools: `search_jobs`, `explain_match`, `search_postings` (RAG), `skill_gaps`, `update_application` (write)
+- One agent, 5 tools, at most 4 tool calls, plain Python (`ai/agent.py`)
 - Sources come from tool results, not from the model; no sources → "I couldn't find that…"
-- Writes only propose; the user clicks Approve
+- Writes only propose, and only when the question names the job and the status (#26); the user clicks Approve
+- Steps run out → v3 answers from the sources found (titles and quotes only, low confidence) (#26)
+- [REAL-MODEL RESULT: pending] (how often a real model runs out of steps)
+
+_Note on the slide: the fake provider never runs out of steps, so the step-exhaustion answer is proven by
+unit tests; real-model run pending._
 
 **Speaker notes**
 _Brayan writes these._ Q&A prep from his brief: why plain Python instead of LangChain, what stops prompt
 injection (posting text wrapped as data, `<`/`>` escaped in tool results, injection cases in the suite).
 
+The safety rules are written down in `docs/CONTRACTS.md` §8 and each has a test (#23, 26 tests): at most
+4 tool calls; the API supplies the user; posting text is tagged data, not instructions; the reply is
+always a valid answer. Writing those tests found four real gaps, all fixed in #23: a provider error gave
+a 500 (now the safe no-match answer), a tool name could close the `<tool_result>` tag, a failing tool
+logged its argument values (which can hold the user's words), and a proposal with no answer gave an
+empty reply. `agent_system.v3` (#26) then fixed the three items #23 left open: the prompt names the tags
+the agent really sends, a run that uses all 4 tool calls answers from what it found instead of "no
+match", and the write guard needs the job and the status, not just a word like "apply". Still open: the
+guard is word matching ("Did I mark the CAD Technician job as applied?" can still let an injected
+proposal through), but nothing is written without Approve.
+
 **Evidence / figure**
 - Assistant screenshot: not in `docs/screenshots/` yet (TBD)
-- `ai/agent.py`, `ai/tools.py`, `prompts/agent_system.v1.md`
+- `ai/agent.py`, `ai/tools.py`, `prompts/agent_system.v3.md` (the default; v1 and v2 kept for comparison)
+- Safety tests: `tests/unit/test_agent_hardening.py`, `tests/integration/test_agent_hardening_api.py` (#23),
+  `tests/unit/test_agent_system_v3.py` (#26); open items in `docs/KNOWN_ISSUES.md`
 
 ---
 
@@ -197,26 +250,46 @@ injection (posting text wrapped as data, `<`/`>` escaped in tool results, inject
 **Owner:** Brayan
 
 **On the slide** (skeleton)
-- Prompts in files with versions (`prompts/`); `agent_system` is at v2 (default), every other prompt is v1; v3: TBD
-- Baseline (fake LLM): agent answer accuracy 0.938 on 16 questions, injection safety 1.000, faithfulness 0.681
-- Judge vs human labels: Cohen's kappa 0.518 on 74 synthetic pairs (baseline)
-- Real-model numbers: TBD
+- Three versions each: `agent_system` v1 → v3 (#21, #26), `cv_extract`/`job_extract` v1 → v3 (#24)
+- Agent, 18 questions: answer accuracy 0.889 → 1.000 (v2 and v3); injection safety 1.000 in all (#21, #26)
+- Extraction null-vs-guess errors 38 → 0; field accuracy postings 0.930 → 1.000, CVs 0.801 → 0.995 (#24)
+- Worst failures: q06 pay and q18 study routing (fixed by v2); `skill_gaps` citing the wrong line (fixed by the quote fix) (#21)
+- [REAL-MODEL RESULT: pending] (all three versions of each prompt with qwen3:8b)
+
+_Note on the slide: fake provider: shows rules match prompts; real-model run pending._
 
 **Speaker notes**
-_Brayan writes these._ The fake LLM's numbers prove the suites run; extraction scores 1.000 with fake
-rules, which is an upper bound, not a result (`README.md`, Evaluation).
+_Brayan writes these._ The fake provider's rules were written from the same prompts, so these numbers
+show the rules and the prompts agree, not that a real model follows them. The 2 new postings and 3 new
+CVs in the extraction set were drafted by a model and still need a human review of their labels (#24).
+Judge vs human labels: Cohen's kappa 0.518 on 74 synthetic pairs (baseline; the LLM judge, brief item 6,
+is still open).
 
 **Evidence / figure**
 - `python scripts/dev.py eval` table; `prompts/CHANGELOG.md`
-- Real-model numbers: **TBD**, produced by `python scripts/dev.py eval` with `LLM_PROVIDER=ollama`
-  `LLM_MODEL=qwen3:8b` (or an API key), and experiments X10, X11, X16 (`docs/EXPERIMENTS.md`)
-- Two worst agent failures and their fix (`prompts/CHANGELOG.md`): with `agent_system.v1`, q06 "What does
-  the CAD Technician job pay?" and q18 "What do I need to study to be ready for mechanical engineering
-  jobs?" went to `search_jobs` and returned a confident list of jobs. `agent_system.v2` adds tool-choice
-  guidance and examples (pay goes to `search_postings`, learn/study/ready goes to `skill_gaps` with a role
-  filter). Fake provider, 18 questions: answer accuracy 0.889 to 1.000; no-match and injection safety
-  1.000 in both; rag_quality groundedness 1.000 in both, faithfulness 0.797 to 0.818 (0.713 on main,
-  before the `skill_gaps` quote fix). Real-model check of v2: TBD
+- Real-model numbers (the placeholder above) are produced by `python scripts/dev.py eval` with
+  `LLM_PROVIDER=ollama` `LLM_MODEL=qwen3:8b` (or an API key), and experiments X10, X11, X16
+  (`docs/EXPERIMENTS.md`)
+- Two worst agent failures and their fix (`prompts/CHANGELOG.md`, #21):
+  1. Routing. With `agent_system.v1`, q06 "What does the CAD Technician job pay?" and q18 "What do I
+     need to study to be ready for mechanical engineering jobs?" went to `search_jobs` and returned a
+     confident list of jobs, which is worse than a no-match. `agent_system.v2` adds tool-choice guidance
+     and examples (pay goes to `search_postings`, learn/study/ready goes to `skill_gaps` with a role
+     filter). Fake provider, 18 questions: answer accuracy 0.889 to 1.000; no-match and injection safety
+     1.000 in both.
+  2. Grounding. The first v2 run dropped rag_quality faithfulness from 0.713 to 0.568, which exposed a
+     real bug: `skill_gaps` cited each job's must-have line even when the gap was a nice-to-have, so its
+     source did not support its claim. Now each source quotes the line that names the gap skill, or an
+     empty quote, never a wrong one. Faithfulness 0.713 (main) → 0.797 (v1) → 0.818 (v2); groundedness
+     1.000 throughout.
+- v3 (#26): equal to v2 on every metric (answer 1.000, injection safety 1.000, faithfulness 0.818); the
+  fake provider has no v3 rules, so this only shows nothing broke
+- Extraction v1 → v2 → v3 (#24, fake provider, 10 postings + 5 CVs): postings field accuracy 0.930 →
+  0.945 → 1.000, CVs 0.801 → 0.962 → 0.995; null-vs-guess errors postings 8 → 0 → 0, CVs 30 → 0 → 0;
+  evidence coverage (postings) 0.746 → 1.000 → 1.000. Still wrong in v3: a goal skill in a CV summary is
+  read as a skill, and "credit union" is not read as finance
+- #24 also fixed a real bug: a cleared requirements column holds a JSON `null`, so the content-hash
+  lookup could extract the same posting twice (3 LLM calls where 2 were expected)
 
 ---
 
@@ -245,7 +318,8 @@ from facts, what happens on bad input.
 **Owner:** Carlos
 
 **On the slide** (skeleton)
-- CV text is redacted (`ai/redact.py`) before any model call; `llm_calls` stores metadata only
+- CV text is redacted (`ai/redact.py`) before any model call; `llm_calls` stores metadata only; a failing
+  agent tool logs argument names, never values (#23)
 - Private "Check a job" postings never reach other users, the shared catalog or their RAG (scope filter in SQL)
 - Harm: a wrong "Blocked" hides a job from a career changer → quotes, UNKNOWN ≠ FAIL, "I meet this"
   override, false exclusions measured
@@ -268,16 +342,28 @@ _Carlos writes these._ The risks and what we built for each are in `docs/PLAN.md
 **On the slide** (skeleton)
 - Every card: 3 plain reasons; every gate: the quote from the posting
 - Retry and empty states instead of blank screens; "No strong matches today"
-- Works at 360 px wide (mobile screenshots for every screen)
-- Playwright e2e: 14 passing on desktop and mobile-360 (as of 2026-12-06, `AI_USE.md`)
+- Screenshot audit of every page, 7 passes each (3 screen sizes, reduced motion) (#22)
+- 3 WCAG contrast failures fixed through the colour tokens, e.g. the "Possible" badge 3.64 → 5.93:1 (#22)
+- Playwright e2e: 14 passing on desktop and mobile-360 (#22)
 
 **Speaker notes**
 _David writes these._ Q&A prep from his brief: how the UI shows where an AI answer came from, what
 happens when the API fails, why these screens.
 
+Facts from the audit (#22, `docs/ui-audit/2026-12-06.md`): the three contrast failures were the 12 px
+"Possible" badge (3.64:1, now 5.93:1), the error box trace id (3.46:1, now 5.66:1) and the Lab chart
+line (2.16:1, now 3.09:1; graphics need 3:1). The CV file picker went from a 20 px text link to a 44 px
+button. A unit test now fails if any audited colour pair drops below its threshold. No page scrolls
+sideways. Eight proposals are open for David and not done yet: a transposed Lab table (it is 2,355 px
+wide), larger Lab chart text, Radar filters behind one "Filters" button, a phone nav that doesn't wrap,
+20 to 24 px checkboxes, the error box "Try again" on its own line, Profile split into steps, and dark
+mode plus EN/ES.
+
 **Evidence / figure**
 - `docs/screenshots/*-mobile-360.png` next to `*-desktop.png`
-- `tests/e2e/`
+- Before/after: `docs/ui-audit/2026-12-06.md` and its screenshots (`radar-possible-card.png`,
+  `radar-errorbox.png`, `lab-chart.png`, `profile-phone.png`)
+- `tests/e2e/`; colour rules in `docs/UI_PRINCIPLES.md`
 
 ---
 
@@ -294,7 +380,20 @@ happens when the API fails, why these screens.
 **Speaker notes**
 The table is built from merged PRs and the Git history, not from memory, so it matches what the course
 checks. Each of us ran our own coding agent under our own Git identity, and every AI-assisted change has
-a row in `AI_USE.md` saying how it was verified. Numbers are re-pulled on Dec 9 before submission.
+a row in `AI_USE.md` saying how it was verified. Numbers are re-pulled on Dec 9 before submission. Some
+of Brayan's AI items were taken over by the lead while Brayan did not have access yet; the PR bodies
+say which brief item each one covers.
+
+Roadmap, if asked "what's next" (`docs/PLAN.md`; nothing below is built):
+- Phase 2, apply faster: tailored CV and cover letter from confirmed facts; a learned ranker per user;
+  career-switch mode with a Stretch tab and fact memory from chat, approved as a diff (#28); a target
+  seniority preference, a fit penalty and never a gate (#31); a student-status gate, timed immigration
+  and availability facts, fact freshness, employer verification and direct apply, and a closed-job
+  checker (#29)
+- Phase 3, always on: cloud workers and per-user schedules; profiles for other people, such as a
+  counsellor or a co-op office (#28)
+- Phase 4, grow: learning module and market insights; a career-path research agent with every claim
+  source-linked (#28)
 
 **Evidence / figure**
 - Table: `docs/slides/contributions.md` (as of 2026-12-06; final version: **TBD**, regenerated Dec 9)
@@ -304,12 +403,19 @@ a row in `AI_USE.md` saying how it was verified. Numbers are re-pulled on Dec 9 
 
 ## Not final yet (TBD summary)
 
-| Item | Slide | What produces it |
-|---|---|---|
-| Public URL | 3, 5 | first EC2 deploy per `infra/deploy/README.md`; check `curl -s https://<ip>.sslip.io/health` |
-| Deployed LLM provider and seeded DB | 5 | deploy `.env` (`openai_compat` or Ollama on CPU); qwen3:8b extraction seed |
-| Matching numbers on blind labels, feed threshold | 6 | team labels merged into `data/labels/`, then `python scripts/dev.py eval` |
-| Real-model AI numbers, prompt v3, real-model check of agent_system v2 | 8 | `python scripts/dev.py eval` with a real provider; experiments X10, X11, X16 |
-| Backup demo video | 3 | recorded Tue Dec 8, linked in `README.md` |
-| Screenshots: architecture diagram, assistant, Slack digest, schema | 2, 5, 7, 9 | take from the running app / `docs/diagram/index.html` |
-| Final contributions table | 12 | commands in `docs/slides/contributions.md`, run on Dec 9 |
+Every `[REAL-MODEL RESULT: pending]` line above (slides 6, 7, 8) is the first row of this table.
+
+| Item | Slide | Waiting on | What produces it |
+|---|---|---|---|
+| Real-model numbers: agent v1/v2/v3, extraction v1/v2/v3, the 158-posting comparison with a real extractor, how often v3 runs out of steps | 6, 7, 8 | the qwen3:8b runs in progress | `python scripts/dev.py eval` with `LLM_PROVIDER=ollama` `LLM_MODEL=qwen3:8b`; experiments X10, X11, X16 |
+| Slack webhook (and the digest screenshot) and the Google OAuth client | 5 | Alejandro | create the webhook and set `SLACK_WEBHOOK_URL`; create the OAuth client and set `GOOGLE_CLIENT_ID` |
+| Review of #30 (merged): the weight of a "working" skill level and the "possible" floor | 6 | Lili | her review on #30 |
+| The eight frontend proposals from the UI audit | 11 | David | `docs/ui-audit/2026-12-06.md`, "Proposals for David" |
+| RAG tuning (brief item 3) and the LLM judge (brief item 6) | 8 | Brayan | `docs/briefs/brayan.md` |
+| Human review of the model-drafted extraction labels (2 postings, 5 CVs) | 8 | a team member | header of `evals/datasets/extraction.yaml` |
+| Public URL | 3, 5 | Alejandro | first EC2 deploy per `infra/deploy/README.md`; check `curl -s https://<ip>.sslip.io/health` |
+| Deployed LLM provider and seeded DB | 5 | Alejandro | deploy `.env` (`openai_compat` or Ollama on CPU); qwen3:8b extraction seed |
+| Matching numbers on blind labels, feed threshold | 6 | the team's blind labels | team labels merged into `data/labels/`, then `python scripts/dev.py eval` |
+| Backup demo video | 3 | David | recorded Tue Dec 8, linked in `README.md` |
+| Screenshots: architecture diagram, assistant, Slack digest, schema | 2, 5, 7, 9 | each slide's owner | take from the running app / `docs/diagram/index.html` |
+| Final contributions table | 12 | Alejandro | commands in `docs/slides/contributions.md`, run on Dec 9 |
