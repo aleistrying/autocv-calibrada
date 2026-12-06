@@ -4,6 +4,12 @@ Metrics per scorer: precision@5, precision@10, nDCG@10 (strong=2, possible=1), M
 Variant "gates": false-exclusion rate (relevant pairs blocked by a FAIL gate), overall and per profession.
 Variant "feed_threshold": precision / recall / F1 of what the feed actually decides, with the active scorer's
 thresholds: "shown as strong" vs human "strong", and "shown at all" (strong or possible) vs human strong|possible.
+Each decision also gets accuracy, macro-F1 and the always-the-majority-class baseline, because the labels are
+skewed (most pairs are "not").
+Variant "feed_classes": the 3-class label the feed shows (strong / possible / not, where weak or a FAIL gate is
+"not") vs the human label: class distribution n_<class>, accuracy, macro-F1, per-class precision and recall,
+and the majority baseline.
+The "gates" variant also reports the gate decision (FAIL vs not) against "human said not" on every pair.
 """
 
 from __future__ import annotations
@@ -13,7 +19,7 @@ from collections import defaultdict
 
 from backend.app.config import REPO_ROOT
 from evals.history import dataset_hash, make_run
-from evals.metrics import binary_prf, mrr, ndcg_at_k, pr_auc, precision_at_k
+from evals.metrics import binary_prf, class_report, mrr, ndcg_at_k, pr_auc, precision_at_k
 from ml.fixture_views import (
     REFERENCE_NOW,
     fixture_postings,
@@ -25,6 +31,20 @@ from ml.score import score_many
 
 LABELS = REPO_ROOT / "data" / "labels" / "labels_sample.csv"
 GAIN = {"strong": 2.0, "possible": 1.0, "not": 0.0}
+CLASSES = ["strong", "possible", "not"]
+
+
+def shown_class(eligibility: str, fit_label: str) -> str:
+    """The label a user sees for a pair: a FAIL gate hides the job and "weak" is not recommended, so both are "not"."""
+    return fit_label if eligibility != "FAIL" and fit_label in ("strong", "possible") else "not"
+
+
+def decision_report(prefix: str, y_true: list[int], y_pred: list[int]) -> dict[str, float]:
+    """Accuracy, macro-F1 and the majority baseline of a yes/no decision (positive-class P/R/F1 are kept apart)."""
+    rep = class_report(["yes" if y else "no" for y in y_true], ["yes" if y else "no" for y in y_pred],
+                       labels=["yes", "no"])
+    return {f"{prefix}{k}": rep[k] for k in ("n_yes", "n_no", "accuracy", "macro_f1", "majority_accuracy",
+                                            "majority_macro_f1")}
 
 
 def run(run_id: str, labels_path=LABELS) -> list:
@@ -51,6 +71,10 @@ def run(run_id: str, labels_path=LABELS) -> list:
             decisions["pred_strong"].append(int(visible and m.fit_label == "strong"))
             decisions["true_shown"].append(int(GAIN[human] > 0))
             decisions["pred_shown"].append(int(visible and m.fit_label in ("strong", "possible")))
+            decisions["true_class"].append(human)
+            decisions["pred_class"].append(shown_class(m.eligibility, m.fit_label))
+            decisions["true_not"].append(int(human == "not"))
+            decisions["pred_fail"].append(int(not visible))
             if GAIN[user_labels[m.posting_id]] > 0:
                 excluded[profession[m.posting_id]].append(int(m.eligibility == "FAIL"))
         for scorer in [s.name for s in results[0].scorers]:
@@ -78,11 +102,18 @@ def run(run_id: str, labels_path=LABELS) -> list:
     vp, vr, vf = binary_prf(decisions["true_shown"], decisions["pred_shown"])
     runs.append(make_run("matching", "feed_threshold", labels_path.name, h, n_pairs,
                          {"strong_precision": sp, "strong_recall": sr, "strong_f1": sf,
-                          "shown_precision": vp, "shown_recall": vr, "shown_f1": vf}, run_id,
+                          "shown_precision": vp, "shown_recall": vr, "shown_f1": vf,
+                          **decision_report("strong_", decisions["true_strong"], decisions["pred_strong"]),
+                          **decision_report("shown_", decisions["true_shown"], decisions["pred_shown"])}, run_id,
                          "decisions of the weighted scorer at its thresholds, FAIL gates hidden"))
+    runs.append(make_run("matching", "feed_classes", labels_path.name, h, n_pairs,
+                         class_report(decisions["true_class"], decisions["pred_class"], labels=CLASSES), run_id,
+                         "label shown by the feed (weak or FAIL = not) vs the human label"))
     all_ex = [x for xs in excluded.values() for x in xs]
     gate_metrics = {"false_exclusion_rate": sum(all_ex) / len(all_ex) if all_ex else 0.0}
     gate_metrics |= {f"false_exclusion_{p}": sum(x) / len(x) for p, x in sorted(excluded.items())}
+    gate_metrics |= decision_report("fail_vs_not_", decisions["true_not"], decisions["pred_fail"])
     runs.append(make_run("matching", "gates", labels_path.name, h, len(all_ex), gate_metrics, run_id,
-                         "relevant pairs (strong/possible) blocked by a FAIL gate"))
+                         "n = relevant pairs (strong/possible); false_exclusion_* is the share blocked by a FAIL "
+                         f"gate; fail_vs_not_* is the gate decision on all {n_pairs} pairs"))
     return runs
