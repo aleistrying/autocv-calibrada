@@ -6,9 +6,12 @@ from sqlalchemy import func, select
 
 from ai.agent import ask
 from ai.contracts import NO_MATCH_TEXT
+from ai.prompts import load as load_prompt
 from ai.rag import vector_search
+from ai.tools import skill_gaps
 from backend.app.config import REPO_ROOT
-from backend.app.models import Application, User
+from backend.app.models import Application, Posting, User
+from ml.taxonomy import canonicalize, find_skills
 from tests.conftest import pid
 
 PRIVATE_TEXT = ("Underwater Basket Weaving Lead - Ottawa, ON (Hybrid)\n\nRequirements:\n- Strong SQL skills\n"
@@ -46,8 +49,10 @@ def test_private_posting_absent_from_other_users_feed_and_rag(client, ana, ben, 
 
 
 QUESTIONS = yaml.safe_load((REPO_ROOT / "data" / "fixtures" / "agent_questions.yaml").read_text())
-# Known routing misses of the fake provider, kept in the eval on purpose (see prompts/CHANGELOG.md).
-KNOWN_ROUTING_MISSES = {"q06", "q18"}
+# These tests use the default agent_system version (latest on disk, v2; conftest sets no PROMPT_PINS).
+# v1 missed q06 and q18 (see prompts/CHANGELOG.md); v2 routes both, so no misses are skipped here.
+# tests/unit/test_agent_routing.py keeps v1's routing, misses included, pinned.
+KNOWN_ROUTING_MISSES: set[str] = set()
 ROUTABLE = [q for q in QUESTIONS if q["id"] not in KNOWN_ROUTING_MISSES]
 
 
@@ -58,6 +63,33 @@ def test_agent_chooses_expected_tool(seeded, q):
     assert all(t.why for t in answer.tools_used)
     if not q.get("expect_no_match"):
         assert answer.sources and not answer.no_match
+
+
+def test_default_agent_prompt_is_v2():
+    assert load_prompt("agent_system").version == "2"
+
+
+@pytest.mark.parametrize("key", ["ana", "ben"])
+def test_skill_gaps_quotes_the_line_that_names_the_gap(seeded, key):
+    """Every cited quote names a gap skill of that job, including nice-to-have gaps (never just the must-have line)."""
+    result = skill_gaps(seeded, _user(seeded, key))
+    assert result.sources
+    for src in result.sources:
+        gaps = {canonicalize(it["skill"]) for it in result.data["items"][:5] if src.id in it["posting_ids"]}
+        assert src.quote, src.title
+        assert gaps & {canonicalize(s) for s in find_skills(src.quote)}, (src.quote, gaps)
+
+
+def test_skill_gaps_role_filter_keeps_only_jobs_of_that_role(seeded):
+    ana = _user(seeded, "ana")
+    everything = skill_gaps(seeded, ana)
+    data_only = skill_gaps(seeded, ana, role="data")
+    titles = [seeded.get(Posting, i).title for i in data_only.data["posting_ids"]]
+    assert titles and all("Data" in t for t in titles)
+    assert data_only.data["role"] == "data" and "role" not in everything.data
+    assert {s.id for s in data_only.sources} <= set(data_only.data["posting_ids"])
+    nothing = skill_gaps(seeded, ana, role="underwater basket weaving")
+    assert nothing.data["items"] == [] and nothing.sources == []
 
 
 def test_no_match_path_returns_fixed_text_and_no_sources(seeded):

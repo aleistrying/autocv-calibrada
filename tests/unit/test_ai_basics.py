@@ -6,7 +6,7 @@ from ai.contracts import LLMError
 from ai.embeddings import FakeEmbedder
 from ai.extract import CVExtraction
 from ai.llm import FakeProvider, complete_json, extract_json, strip_think
-from ai.prompts import load
+from ai.prompts import available, load
 from ai.redact import redact
 
 
@@ -47,8 +47,8 @@ def test_qwen_think_tags_are_stripped(session):
 
 def test_every_prompt_family_loads_with_header_and_dont_know_rule():
     for name in ["cv_extract", "job_extract", "agent_system", "rag_answer", "judge_match", "judge_answer"]:
-        p = load(name)
-        assert p.version == "1" and p.header["name"] == name and "output_schema" in p.header
+        p = load(name)  # latest version on disk (agent_system is at v2)
+        assert p.version == str(available(name)[-1]) and p.header["name"] == name and "output_schema" in p.header
         assert "know" in p.system.lower()  # every prompt tells the model to say it doesn't know / not guess
         assert p.user_template.strip().endswith("only.")  # question/instruction last, after the document
 
