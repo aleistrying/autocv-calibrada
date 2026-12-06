@@ -72,6 +72,20 @@ exception, intern-only postings for someone who isn't a student, is handled by t
 comes from a comparison on 158 real postings: the senior roles left as "strong" met the stated years, and the user
 rated them low only because they were targeting internships.
 
+**Direction slider.** Fit today only measures "what I can do". One member's own job ratings mix skill fit with
+interest, roughly 0.6 skill + 0.4 interest, so roles that match someone's strongest skills but not the career they
+are moving into (web and full-stack roles for someone moving into ML/LLM work) rank as high as the roles they
+want. Preferences get a slider, "Follow my skills ↔ Follow where I want to go", default 60/40:
+`fit = w·skill_fit + (1−w)·direction_fit`, where `skill_fit` is today's weighted fit and `direction_fit` is how
+similar the posting is to the user's target career and interest themes. Interest themes have weights the user can
+edit. They are seeded from the target titles and one onboarding question ("what kind of work do you want more
+of?"). Negative themes ("never ads or gambling ML") lower `direction_fit` as a penalty, never a gate. The job card
+explains both parts: "Skills 0.9 · Direction 0.3 — strong at this, but it's web dev, not AI". This is the
+continuous version of two items above: career-switch mode decides which jobs are shown and adds the Stretch tab,
+and the target seniority preference covers level; the slider covers field and kind of work, inside the normal
+ranking. Measured with the human agreement eval (`evals/agreement.py`, `python scripts/dev.py agree`):
+`combined_fit` Spearman before and after, plus the false-strong count.
+
 **Student-status gate.** Real internship postings set rules that no gate reads today: enrolment in one named
 program, a graduation window ("graduating between Dec 2027 and Summer 2028"), terms left after the internship,
 "must be returning to school", co-op-program only, or "current PhD; exceptional non-PhD considered". The
