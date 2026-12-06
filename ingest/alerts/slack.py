@@ -1,4 +1,4 @@
-"""Daily Slack digest. Without SLACK_WEBHOOK_URL the message is logged instead of posted."""
+"""Daily Slack digest and ingest failure alert. Without SLACK_WEBHOOK_URL messages are logged instead of posted."""
 
 from __future__ import annotations
 
@@ -37,18 +37,40 @@ def send(text: str) -> dict:
         return {"sent": False, "error": str(e)[:200]}
 
 
-def send_daily_digests(session) -> list[dict]:
-    """One digest per user with their current feed (top 5)."""
+def format_failure_alert(runs: list) -> str | None:
+    """One message listing the sources whose fetch failed, or None when every run is ok."""
+    failed = [r for r in runs if r.status == "failed"]
+    if not failed:
+        return None
+    lines = [f"AutoCV Calibrada ingest: {len(failed)} of {len(runs)} sources failed. Their postings are kept "
+             "(a failed fetch never counts as a miss)."]
+    lines += [f"• {r.source}: {(r.error or 'unknown error')[:200]}" for r in failed]
+    return "\n".join(lines)
+
+
+def send_failure_alert(runs: list) -> dict | None:
+    """Posts the failure alert if any run failed; returns the send result, or None if nothing failed."""
+    text = format_failure_alert(runs)
+    return send(text) if text else None
+
+
+def send_daily_digests(session, since=None, top: int = 5) -> list[dict]:
+    """One digest per user with their best feed items. With `since`, only postings first seen at or after it
+    (the new ones from this run), so a second run on the same day does not repeat yesterday's jobs."""
     from sqlalchemy import select
 
-    from backend.app.models import User
+    from backend.app.models import Posting, User
     from backend.app.services.jobs import get_feed
 
+    new_ids = None
+    if since is not None:
+        new_ids = set(session.scalars(select(Posting.id).where(Posting.first_seen >= since)))
     results = []
     for user in session.scalars(select(User)):
-        feed = get_feed(session, user, limit=5)
+        feed = get_feed(session, user, limit=top if new_ids is None else 100)
+        chosen = [it for it in feed.items if new_ids is None or it.posting.id in new_ids][:top]
         items = [{"title": it.posting.title, "company": it.posting.company, "city": it.posting.city,
                   "work_mode": it.posting.work_mode, "fit_label": it.match.fit_label,
-                  "reason": it.match.reasons[0].text if it.match.reasons else ""} for it in feed.items]
+                  "reason": it.match.reasons[0].text if it.match.reasons else ""} for it in chosen]
         results.append(send(format_digest(user.display_name, items, feed.checked_count)))
     return results

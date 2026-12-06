@@ -25,6 +25,7 @@ def admin_user(user: User = Depends(current_user)) -> User:
 
 def _run_in_background(run_ids: list[int]) -> None:
     from backend.app.services.jobs import rescore_all
+    from ingest.alerts.slack import send_failure_alert
     from ingest.pipeline import load_sources, run_source
 
     adapters = {a.name: a for a in load_sources()}
@@ -37,6 +38,8 @@ def _run_in_background(run_ids: list[int]) -> None:
                 continue
             run_source(session, adapter, run=run)
         rescore_all(session)
+        session.commit()
+        send_failure_alert([session.get(IngestRun, i) for i in run_ids])
 
 
 @router.post("/ingest/run", response_model=IngestStartOut, status_code=202)
