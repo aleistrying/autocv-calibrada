@@ -44,6 +44,7 @@ EDU_PATTERNS = [("phd", r"\b(ph\.?d|doctorate)\b"), ("master", r"\bmaster'?s?\b|
                 ("bachelor", r"\bbachelor'?s?\b|\bb\.sc\b|\bb\.eng\b|\bb\.a\.?\b"),
                 ("diploma", r"\b(college )?diploma\b|\badvanced diploma\b")]
 # "(or 2+ with a Master's)": the degree only lowers the years asked for (job_extract, all versions).
+GRAD_CERT_LINE = re.compile(r"\b(graduate certificate|post-?graduate (certificate|diploma)|graduate diploma)\b", re.I)
 DEGREE_SHORTCUT = re.compile(r"\bwith (an? )?(master'?s?|m\.sc|ph\.?d|doctorate|bachelor'?s?)\b", re.I)
 LICENCE_PATTERNS = [r"Engineer-in-Training \(EIT\)", r"\bEIT\b", r"\bP\.Eng\.?", r"\bCPA\b", r"\bLLQP\b",
                     r"CNO registration(?: \((?:RN|RPN)\))?", r"\b309A\b[^,.\n]*", r"\b313A\b[^,.\n]*",
@@ -179,6 +180,11 @@ def cv_extract(user: str, version: str | int = 1, today: date | None = None) -> 
             facts.append({"kind": "skill", "value": skill, "level": level,
                           "years": float(years_m.group(1)) if years_m else None, "evidence_quote": line})
     for line in lines:
+        # A graduate certificate / postgraduate diploma has no level of its own in the prompt's list, so it is
+        # labelled "diploma" like a model would; its quoted line lets the education gate tell it apart.
+        if GRAD_CERT_LINE.search(line):
+            facts.append({"kind": "education", "value": "diploma", "evidence_quote": line})
+            continue
         for level, pat in EDU_PATTERNS:
             if re.search(pat, line, re.I) and re.search(r"degree|bachelor|master|diploma|ph\.?d|engineering|science",
                                                         line, re.I):

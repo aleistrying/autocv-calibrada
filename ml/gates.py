@@ -69,20 +69,8 @@ def _is_canada_wide_remote(posting: PostingView) -> bool:
 
 
 def user_education_rank(profile: ProfileView) -> int | None:
-    """Return the highest recognized education rank."""
-
-    ranks = []
-
-    for fact in profile.facts_of("education"):
-        rank = education_rank(fact.value)
-
-        if rank is not None:
-            ranks.append(rank)
-
-    if ranks:
-        return max(ranks)
-
-    return education_rank(profile.education_level)
+    """Return the highest completed education rank (a degree still in progress does not count)."""
+    return education_profile(profile)[0]
 
 
 def user_years(profile: ProfileView) -> float | None:
@@ -329,49 +317,114 @@ def gate_work_mode(profile: ProfileView, posting: PostingView) -> Gate:
     )
 
 
-# Education rules (lead's decision, 2026-12-06): a degree above the user's level lowers the fit, it does not
-# block. It stays a hard FAIL only in two explicit cases: program-only postings, and regulated roles where the
-# law requires the degree. The rules read the posting line the extractor quoted as evidence, so they work the
-# same for the fake rules and for a real model.
+# Education rules (lead's decision, 2026-12-06; the full matrix with its sources is docs/EDUCATION_RULES.md).
+# A required degree above the user's level is a FAIL: most employers and their screening software enforce a
+# stated degree. The gate asks (UNKNOWN) instead of blocking when the user is studying for that degree now,
+# holds a graduate certificate / postgraduate diploma one step below it, or the line offers an alternative
+# (N years, equivalent experience, publications) we can't fully check. "Preferred" is never a requirement.
+# The rules read the line the extractor quoted as evidence, so they work the same for the fake rules and for
+# a real model.
 
-# Preference default (a real setting needs a shared-contract change, see docs/PLAN.md): True means a job asking
-# for a higher degree is still shown, lower down; False hides it (FAIL) as before.
-SHOW_HIGHER_DEGREE_JOBS = True
-
-# "Currently pursuing / enrolled in a master's or PhD": a rule about being a student, not a degree to hold.
-STUDENT_STATUS = re.compile(r"\b(pursuing|enrolled|enrol?ment|current(ly)? (a )?(student|undergraduate|graduate|"
-                            r"master'?s|ph\.?d)|returning to (school|studies))\b", re.I)
+# Degree words on a posting line or a CV line, as ranks (1 diploma .. 4 PhD).
+DEGREE_WORDS = [(4, r"\b(ph\.?\s?d|doctorate|doctoral)\b"),
+                (3, r"\b(master'?s?|m\.?sc|ms|mba|m\.?eng|m\.?a\.?sc)\b"),
+                (2, r"\b(bachelor'?s?|b\.?sc|b\.?eng|bs|b\.?a\.|b\.?comm?|undergraduate degree)\b"),
+                (1, r"\bdiploma\b")]
+# An Ontario College Graduate Certificate (OQF level 9, entered after a diploma or a degree) or a postgraduate
+# diploma: more than the credential it builds on, not a master's on paper.
+GRAD_CERT = re.compile(r"\b(graduate certificate|post-?graduate (certificate|diploma|program)|graduate diploma)\b",
+                       re.I)
+# "Currently pursuing / enrolled in a master's or PhD", "MS/PhD in progress": being a student, not a degree held.
+STUDENT_STATUS = re.compile(r"\b(pursuing|enrolled|enrol?ment|in progress|working towards?|current(ly)? (a )?"
+                            r"(student|undergraduate|graduate|master'?s|ph\.?d)|returning to (school|studies))\b",
+                            re.I)
 # Only students of one named program may apply ("only open to students in the X program").
 PROGRAM_ONLY = re.compile(r"\b(only open to|open only to|restricted to|exclusively for)\b.{0,40}\b(students?|"
                           r"program|programme)\b", re.I)
 # "Master's preferred", "a PhD is a plus": wanted, not required. A line that also says required/must is a must.
 PREFERRED_ONLY = re.compile(r"\b(preferred|nice to have|an asset|is a plus|bonus|ideally|desirable)\b", re.I)
 SAYS_REQUIRED = re.compile(r"\b(required|requires?|must|mandatory)\b", re.I)
+# "Master's, or Bachelor's + 3 years": the lower degree counts only together with N years.
+DEGREE_PLUS_YEARS = re.compile(r"(\+|\band\b|\bwith\b|\bplus\b)\s*(at least\s*)?(\d+(?:\.\d+)?)\s*\+?\s*years", re.I)
+# "4+ years (or 3+ with a Master's)": the degree only shortens the years; it is not asked for.
+DEGREE_SHORTCUT = re.compile(r"\bor\s+\d+(?:\.\d+)?\s*\+?\s*(?:years?\s+)?with (an? )?(master|m\.?sc|ph\.?\s?d|"
+                             r"doctorate|bachelor)\S*", re.I)
+# "or 4 years of equivalent experience", "PhD, or 3+ years of industry experience": years instead of the degree.
+ALT_YEARS = re.compile(r"(\d+(?:\.\d+)?)\s*\+?\s*years?\b[^.;]{0,40}\bequivalent|equivalent[^.;]{0,30}?"
+                       r"(\d+(?:\.\d+)?)\s*\+?\s*years|\bor\s+(?:at least\s+)?(\d+(?:\.\d+)?)\s*\+?\s*years", re.I)
+# "..., or you are currently working toward one": being a student is one accepted option, not the only one.
+OR_BEFORE = re.compile(r"\bor\b[^.;]{0,30}$", re.I)
+PUBLICATIONS = re.compile(r"\b(publications?|published|peer-reviewed|first-author)\b", re.I)
+RECENT_GRAD = re.compile(r"\b(recent(ly)? grad(uate|uated)?s?|new grad(uate)?s?|graduated (with)?in the "
+                         r"(last|past))\b", re.I)
 # Regulated roles where the degree is a legal condition of the title (keep this list short and tested):
 # nursing (BScN for an RN), law (JD/LLB for a lawyer), professional engineering (P.Eng.) and architecture
 # (an accredited master's to register, even as an intern architect).
 REGULATED_TITLE = re.compile(r"\b(registered nurse|nurse practitioner|rn|lawyer|barrister|solicitor|attorney|"
                              r"p\.? ?eng|professional engineer|(intern|licensed|registered) architect)\b|"
                              r"^architect$", re.I)  # not "Solutions/Software Architect": those are IT titles
-# A profile education line like "MSc, expected 2027" or "BSc (in progress)" means the user is a student now.
+# A profile education line like "MSc, expected 2027" or "BSc (in progress)" means the user is studying for it.
 STUDENT_FACT = re.compile(r"\b(expected|in progress|ongoing|currently|candidate|present)\b", re.I)
-GAP_SUFFIX = "many still consider you."  # ends the reason of a let-through higher-degree job
 HELD_WORDS = {0: "no degree", 1: "a diploma", 2: "a bachelor's", 3: "a master's", 4: "a PhD"}
+SHORT = {1: "a diploma", 2: "a bachelor's", 3: "a master's", 4: "a PhD"}
+LEVEL_KEYS = {1: "diploma", 2: "bachelor", 3: "master", 4: "phd"}
+
+
+def degree_levels(text: str) -> set[int]:
+    """Every degree rank a line names, for lines like "Bachelor's or Master's"."""
+    return {rank for rank, pat in DEGREE_WORDS if re.search(pat, text, re.I)}
+
+
+def _rank_of(value: str) -> int | None:
+    rank = education_rank(value)
+    if rank is None:  # a free-text value such as "MSc Computer Science, expected 2027"
+        levels = degree_levels(value)
+        rank = max(levels) if levels else None
+    return rank
+
+
+def education_profile(profile: ProfileView) -> tuple[int | None, int | None, bool, bool]:
+    """(highest completed rank, highest rank being studied, holds a graduate certificate, studying for one).
+    A graduate certificate is never ranked as a diploma, even when the extractor labels it "diploma"."""
+    done = studying = None
+    cert = cert_studying = False
+    facts = profile.facts_of("education")
+    for f in facts:
+        text = f"{f.value} {f.evidence_quote or ''}"
+        current = bool(STUDENT_FACT.search(text))
+        if GRAD_CERT.search(text):
+            cert_studying, cert = cert_studying or current, cert or not current
+            continue
+        rank = _rank_of(f.value)
+        if rank is None:
+            continue
+        if current:
+            studying = rank if studying is None else max(studying, rank)
+        else:
+            done = rank if done is None else max(done, rank)
+    if done is None and studying is None and not (cert or cert_studying):
+        done = education_rank(profile.education_level)
+    return done, studying, cert, cert_studying
 
 
 def _is_student(profile: ProfileView) -> bool:
-    return any(STUDENT_FACT.search(f"{f.value} {f.evidence_quote or ''}") for f in profile.facts_of("education"))
+    _, studying, _, cert_studying = education_profile(profile)
+    return studying is not None or cert_studying
 
 
-def education_gap(gate: Gate) -> bool:
-    """True for an education gate that let a higher-degree job through: the scorer then takes
-    EDUCATION_GAP_PENALTY off the fit instead of the job being blocked."""
-    return gate.name == "education" and gate.status == "PASS" and gate.reason.endswith(GAP_SUFFIX)
+def _years_rule(have: float | None, need: float, ok: str, ask: str) -> tuple[GateStatus, str]:
+    """Same tolerance as gate_experience: short by 2+ years is a FAIL, closer than that is worth asking."""
+    if have is None:
+        return "UNKNOWN", f"{ask} We couldn't find your years of experience."
+    if have >= need:
+        return "PASS", ok
+    if need - have >= 2:
+        return "FAIL", f"{ask} Your CV shows {have:g} years."
+    return "UNKNOWN", f"{ask} Your CV shows {have:g} years: close enough to ask."
 
 
 def gate_education(profile: ProfileView, posting: PostingView) -> Gate:
-    """Evaluate education without assuming experience equivalence. A higher degree than the user's is a PASS
-    with a reason and a lower fit; FAIL only for program-only postings and regulated roles."""
+    """Education against the required degree; one row of docs/EDUCATION_RULES.md per branch below."""
     req = posting.requirements
     quote = _quote(posting, "education_min")
 
@@ -382,34 +435,85 @@ def gate_education(profile: ProfileView, posting: PostingView) -> Gate:
         return result("PASS", "No degree requirement is specified.")
 
     line = quote or ""
+    if DEGREE_SHORTCUT.search(line) and not degree_levels(DEGREE_SHORTCUT.sub(" ", line)):
+        return result("PASS", "No degree requirement: a degree only lowers the years asked for.")
+    # A line naming several degrees ("MSc or PhD") asks for the lowest, even if the extractor took another.
+    named = degree_levels(DEGREE_SHORTCUT.sub(" ", line)) or {education_rank(req.education_min) or 0}
+    need = min(named)
+    degree = EDU_WORDS.get(LEVEL_KEYS.get(need, ""), EDU_WORDS[req.education_min])
+    done, studying, cert, cert_studying = education_profile(profile)
+    has_cert = cert or cert_studying
+    if done is None:
+        held = ("a graduate certificate" if cert else f"{HELD_WORDS[studying]} in progress" if studying is not None
+                else "no degree we could read")
+    else:
+        held = HELD_WORDS[done] + (" and a graduate certificate" if cert else "")
+
+    # Student-only postings: program-only, then "currently pursuing / enrolled in".
     if PROGRAM_ONLY.search(line):
         if _is_student(profile):
             return result("UNKNOWN", "Only open to students of a named program: check that yours qualifies.")
         return result("FAIL", "Only open to students of a named program.")
-    if STUDENT_STATUS.search(line):
+    student = STUDENT_STATUS.search(line)
+    if student and OR_BEFORE.search(line[:student.start()]):  # students are one option among others
+        if studying is not None and (done is None or done < need):
+            return result("PASS", "Accepts current students; you are one.")
+    elif student:
+        if studying is not None and studying in named:
+            return result("PASS", "Asks for current students at your level; you are one.")
+        if studying is not None and studying < min(named):
+            return result("FAIL", f"Asks for students working toward {SHORT[min(named)]} or higher; "
+                                  f"you're studying for {HELD_WORDS[studying]}.")
+        if cert_studying and min(named) >= 4:
+            return result("FAIL", "Asks for PhD students; you're in a graduate certificate program.")
+        if cert_studying:
+            return result("UNKNOWN", "Asks for students in a degree program; you're in a graduate certificate "
+                                     "program. Ask if it counts.")
         return result("UNKNOWN", "Asks for current students; ask the recruiter if graduates are considered.")
-
-    need = education_rank(req.education_min)
-    have = user_education_rank(profile)
-    degree = EDU_WORDS[req.education_min]
-
-    if have is not None and need is not None and have >= need:
-        return result("PASS", f"Asks for {degree}; you have it.")
 
     if PREFERRED_ONLY.search(line) and not SAYS_REQUIRED.search(line):
         return result("PASS", f"Prefers {degree}; not required.")
 
+    top = max(named)
+    if done is not None and done >= need:
+        if done < top and PUBLICATIONS.search(line):
+            return result("UNKNOWN", f"Asks for {SHORT[top]}, or {SHORT[need]} with publications: we can't "
+                                     "check publications. Confirm yours.")
+        years = DEGREE_PLUS_YEARS.search(line)
+        if done < top and years:
+            status, reason = _years_rule(user_years(profile), float(years.group(3)),
+                                         f"Asks for {SHORT[top]}, or {SHORT[need]} with {years.group(3)}+ years; "
+                                         "you have both.",
+                                         f"Asks for {SHORT[top]}, or {SHORT[need]} with {years.group(3)}+ years.")
+            return result(status, reason)
+        if RECENT_GRAD.search(line):
+            return result("UNKNOWN", f"Asks for a recent graduate with {degree}: check that your graduation "
+                                     "date fits.")
+        return result("PASS", f"Asks for {degree}; you have it.")
+
+    if REGULATED_TITLE.search(posting.title):
+        return result("FAIL", f"Requires {degree}: a legal condition for this title.")
+
+    alternative = ALT_YEARS.search(line)
+    if alternative:
+        n = float(next(g for g in alternative.groups() if g))
+        status, reason = _years_rule(user_years(profile), n, f"Accepts {n:g}+ years of experience instead; "
+                                     "you have them.", f"Asks for {degree} or {n:g}+ years of experience.")
+        return result(status, reason)
     if req.education_equivalent_experience:
         return result("UNKNOWN", "Accepts equivalent experience; equivalence needs confirmation.")
 
-    if have is None:
+    if studying is not None and studying >= need:
+        return result("UNKNOWN", f"Requires {degree}; you're working toward one. Ask if they'd consider you "
+                                 "before you finish.")
+    if has_cert and need <= 3 and (done is None or done == need - 1):
+        cert_words = "a graduate certificate" if cert else "a graduate certificate in progress"
+        return result("UNKNOWN", f"Requires {degree}; you have {cert_words}, which some "
+                                 "employers count as close. Ask.")
+    if done is None and studying is None and not has_cert:
         return result("UNKNOWN", f"Asks for {degree}; we don't know your education yet.")
 
-    if REGULATED_TITLE.search(posting.title) or not SHOW_HIGHER_DEGREE_JOBS:
-        return result("FAIL", f"Requires {degree}.")
-
-    held = HELD_WORDS.get(have, "less")
-    return result("PASS", f"Asks for {degree.replace(' degree', '')}; you have {held}: {GAP_SUFFIX}")
+    return result("FAIL", f"Requires {degree}; you have {held}.")
 
 
 def gate_licence(profile: ProfileView, posting: PostingView) -> Gate:

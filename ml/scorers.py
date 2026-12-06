@@ -17,7 +17,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 
 from ai.embeddings import cosine, embed_one, l2_normalize
 from ml.contracts import Gate, PostingView, ProfileView
-from ml.gates import education_gap, evaluate_gates, posted_days, required_years, user_years
+from ml.gates import evaluate_gates, posted_days, required_years, user_years
 from ml.taxonomy import canonical_set, canonicalize
 
 WEIGHTS = {"skills": 40, "experience": 15, "location": 15, "education": 10, "domain": 10, "preferences": 10}
@@ -35,9 +35,6 @@ SOFT_SKILLS = frozenset({
     "analytical thinking", "critical thinking", "ownership", "adaptability", "time management",
 })
 FRESHNESS_PENALTY = 0.05  # taken off the weighted fit when an open posting is older than the user's window
-# A job asking for a higher degree than the user has is shown lower down instead of blocked (lead's decision,
-# 2026-12-06): this much comes off the weighted fit. A first value, to tune with the human agreement eval.
-EDUCATION_GAP_PENALTY = 0.10
 _TOKEN = re.compile(r"[a-z0-9+#&./-]+")
 
 
@@ -272,9 +269,7 @@ class WeightedScorer:
             mode_ok = not profile.work_modes or posting.work_mode in profile.work_modes
             cats["location"] = (0.6 if in_city else 0.0) + (0.4 if mode_ok else 0.0)
 
-        # A higher-degree gap is scored only by EDUCATION_GAP_PENALTY below, so its size is one constant.
-        gap = any(education_gap(x) for x in gates)
-        cats["education"] = None if gap else {"PASS": 1.0, "FAIL": 0.0}.get(g.get("education", "UNKNOWN"))
+        cats["education"] = {"PASS": 1.0, "FAIL": 0.0}.get(g.get("education", "UNKNOWN"))
 
         user_domains = {f.value.lower() for f in profile.facts_of("domain")}
         cats["domain"] = (len(user_domains & {d.lower() for d in req.domain}) / len(req.domain)
@@ -293,8 +288,6 @@ class WeightedScorer:
         value = sum(WEIGHTS[k] * v for k, v in known.items()) / known_weight if known_weight else 0.0
         if is_stale(profile, posting, self.now):
             value = max(0.0, value - FRESHNESS_PENALTY)
-        if gap:
-            value = max(0.0, value - EDUCATION_GAP_PENALTY)
         return value, known_weight / 100, cats
 
     def score(self, profile: ProfileView, posting: PostingView) -> float:

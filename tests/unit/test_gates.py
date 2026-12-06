@@ -90,8 +90,8 @@ def test_user_education_rank(education, fallback, expected):
     [
         ("bachelor", "B.Eng.", False, 3, 3, "PASS"),
         ("bachelor", "MBA", False, 3, 3, "PASS"),
-        ("master", "BSc", False, 5, 10, "PASS"),  # higher degree: PASS + fit penalty, not FAIL (test_education_gap.py)
-        ("bachelor", "diploma", False, 3, 10, "PASS"),
+        ("master", "BSc", False, 5, 10, "FAIL"),
+        ("bachelor", "diploma", False, 3, 10, "FAIL"),
         ("bachelor", None, False, 3, 5, "UNKNOWN"),
         ("bachelor", "diploma", True, 3, 5, "UNKNOWN"),
         ("bachelor", "diploma", True, 3, 1, "UNKNOWN"),
@@ -99,9 +99,9 @@ def test_user_education_rank(education, fallback, expected):
         ("bachelor", "diploma", True, None, 10, "UNKNOWN"),
         ("bachelor", None, True, 3, 10, "UNKNOWN"),
         ("bachelor", "BSc", True, 3, 1, "PASS"),
-        ("bachelor", "diploma", None, 3, 10, "PASS"),
+        ("bachelor", "diploma", None, 3, 10, "FAIL"),
         ("bachelor", "Graduate Certificate", False, 3, 5, "UNKNOWN"),
-        ("bachelor", "none", False, 3, 5, "PASS"),
+        ("bachelor", "none", False, 3, 5, "FAIL"),
         ("none", None, False, None, None, "PASS"),
         (None, None, None, None, None, "PASS"),
     ],

@@ -150,19 +150,18 @@ Written before the team started, from how this skeleton is built. Fix this list 
 - Education gate (fix/gates-education-pursuing, 2026-12-06), from two real ML internship / ML engineer postings
   that showed "Requires a master's degree" while the person rating them marked them "ask". Cause: the fake
   job_extract rules took the HIGHEST degree on a line ("Bachelor's or Master's" -> master) and read a degree
-  that only shortens the years ("3+ years, or 2+ with a Master's") as a degree requirement; the gate then
-  FAILed any degree gap. Now: the fake rules give the lowest degree on the line and skip "with a <degree>"
-  shortcuts (all versions); the gate reads the quoted line, so "currently pursuing / enrolled in" is UNKNOWN
-  (student status, not a degree), "preferred / an asset" is PASS, and a required higher degree is PASS with
-  "many still consider you" and `EDUCATION_GAP_PENALTY` (0.10) off the weighted fit. FAIL stays only for
-  program-only postings ("only open to students of ...") for a non-student, and regulated titles
-  (`REGULATED_TITLE`: nurse, lawyer, P.Eng., intern/licensed architect). Still open:
-  - The rules are regexes on the quoted line and the title. A regulated role whose title has none of those
-    words ("Staff Nurse") gets the penalty instead of the FAIL; a quote that drops "pursuing" loses the
-    student reading.
-  - A student is detected from words like "expected" or "in progress" on an education fact; the real
-    student-status gate in `docs/PLAN.md` (enrolment and graduation facts) replaces this.
-  - "Show jobs that ask for a higher degree" is a module default (`ml/gates.py:SHOW_HIGHER_DEGREE_JOBS`),
-    not a user setting yet: a real setting needs a `preferences` column (shared contract).
-  - 0.10 is a first value; tune it with `python scripts/dev.py agree`. The fixture labels don't move
-    (no labelled fixture pair changed gate status), so the matching eval can't show it.
+  that only shortens the years ("3+ years, or 2+ with a Master's") as a degree requirement. Now the fake rules
+  give the lowest degree on the line and skip "with a <degree>" shortcuts (all versions), and the gate follows
+  the matrix in `docs/EDUCATION_RULES.md`: a required higher degree is a FAIL, except a degree in progress, a
+  graduate certificate one step below, a years / equivalent-experience / publications alternative, or
+  "preferred" (UNKNOWN or PASS). Still open:
+  - The rules are regexes on the quoted line and the title. A regulated role whose title has none of the
+    `REGULATED_TITLE` words ("Staff Nurse") is treated like any other job; a quote that drops "pursuing" loses
+    the student reading; "Bachelor's + 5 years or Master's + 3 years" uses the first number on the line.
+  - A student is detected from words like "expected" or "in progress" on an education fact, and a graduate
+    certificate from its name on the fact's quote; the student-status gate in `docs/PLAN.md` (enrolment and
+    graduation facts) replaces the first.
+  - "Degree in a related field" and "recent graduate" are not compared with the CV: the level passes, the field
+    is left to skills and domain fit, and "recent graduate" asks (UNKNOWN).
+  - Postings already in a database keep the requirements extracted before this fix until they are extracted
+    again; the gate reading the quoted line covers "MSc or PhD"-style lines either way.

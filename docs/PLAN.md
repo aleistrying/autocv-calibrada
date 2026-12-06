@@ -106,12 +106,14 @@ and it is matched against timed profile facts: program, school, expected graduat
 enrolled"). Softer wording ("preferred", "typically", "exceptional candidates considered") and any missing
 profile fact give UNKNOWN, with an "ask the recruiter" reason that quotes the line.
 
-**"Show jobs that ask for a higher degree" setting.** Since fix/gates-education-pursuing a degree above the
-user's lowers the fit (`EDUCATION_GAP_PENALTY`) with a "many still consider you" reason instead of blocking the
-job; only program-only postings and regulated titles (nurse, lawyer, P.Eng., architect) still FAIL. A
-preferences toggle, ON by default, lets the user hide those jobs instead. Today it is a module default
-(`ml/gates.py:SHOW_HIGHER_DEGREE_JOBS`); the setting needs a `preferences` column and a `ProfileView` field, a
-shared-contract change reviewed by its owner.
+**"Show jobs where I'm missing the required degree" filter (frontend).** A required degree above the user's is
+an education FAIL (`docs/EDUCATION_RULES.md`), so those jobs are hidden like any blocked job. One plain filter
+toggle on the feed, OFF by default: "Show jobs where I'm missing the required degree" / "Mostrar empleos donde me
+falta el título requerido". When it is on, those cards show a red badge "Degree required: you have X" (the
+education gate's reason). No numeric penalty: the fit is unchanged. The data side already exists:
+`GET /v1/jobs/feed?include_blocked=true` returns FAIL-gated jobs with their `match.gates`, so the frontend keeps
+the jobs whose only FAIL gate is `education` and drops the rest. No backend or contract change; a server-side
+filter on the gate name is only worth adding if the feed cap starts hiding them.
 
 **Timed immigration and availability facts.** These are new fact kinds:
 - the study permit, with its off-campus hours cap during sessions and no cap in scheduled breaks;
