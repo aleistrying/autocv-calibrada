@@ -89,6 +89,9 @@ compare models with experiment X12 (`evals/experiments.yaml`) on your own machin
 - **Qwen3 thinking.** With `LLM_PROVIDER=ollama` and a `qwen3*` model, `/no_think` is added to the system
   prompt. `<think>...</think>` blocks are removed anyway, also when the opening tag was cut off or the
   block never closes (everything up to the line where the JSON starts is dropped).
+- **Anthropic (OpenAI-compatible endpoint).** `LLM_PROVIDER=openai_compat`, `LLM_BASE_URL=https://api.anthropic.com/v1`,
+  your key in `LLM_API_KEY`, and `LLM_JSON_MODE=false`, `LLM_SEND_TEMPERATURE=false`. That endpoint rejects
+  `response_format: json_object` and `temperature` on newer models; the prompt plus the JSON retry still work.
 - **Context size.** `ollama` uses Ollama's native `/api/chat` with `num_ctx=LLM_NUM_CTX` (default 8192). Ollama's own
   default is 4096 tokens and it cuts longer prompts **without an error**; an extraction prompt with examples is
   ~1.5k tokens before the posting starts. qwen3:8b with 8192 fits fully on an 8 GB GPU. A prompt that fills the
