@@ -1,0 +1,304 @@
+"""Check the deck in a real browser: every slide reachable with →, no console errors, and the Live demo
+slide (inline app, focus in/out, backup video with seeking, auto demo step by step, back a step, pause,
+restart three times, leaving and re-entering the slide from both sides, fallback when the app is down).
+
+    python3 docs/slides/demo/serve.py &          # in another terminal
+    python3 docs/slides/demo/check_deck.py       # about 8 minutes; screenshots: docs/slides/demo/shots/deck-*.png
+
+Exits non-zero if any check fails.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import time
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+HERE = Path(__file__).resolve().parent
+SHOTS = HERE / "shots"
+DECK = HERE.parent / "deck.html"
+
+HAS_LICENCE = ("(async () => { const w = document.querySelector('iframe.dl-app').contentWindow;"
+               " const t = w.localStorage.getItem('calibrada.token'); if (!t) return null;"
+               " const r = await w.fetch('/v1/profile', {headers: {Authorization: 'Bearer ' + t}});"
+               " const d = await r.json(); return d.facts.some(f => f.value === 'PMP' || f.value.includes('Class G')); })()")
+APP_PATH = "document.querySelector('iframe.dl-app').contentWindow.location.pathname"
+OVERLAY = "!!document.querySelector('iframe.dl-app').contentDocument.getElementById('ad-root')"
+POINTER = ("(() => { const d = document.querySelector('iframe.dl-app').contentDocument.getElementById('ad-ptr');"
+           " return d ? d.style.transform : null; })()")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--base", default="http://localhost:8765")
+    args = ap.parse_args()
+    SHOTS.mkdir(exist_ok=True)
+    errors: list[str] = []
+    results: list[tuple[str, bool]] = []
+
+    def check(name: str, ok: bool, detail: str = "") -> None:
+        results.append((name, bool(ok)))
+        print(("PASS " if ok else "FAIL ") + name + (f"  ({detail})" if detail else ""), flush=True)
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        ctx = browser.new_context(viewport={"width": 1600, "height": 900})
+        page = ctx.new_page()
+        page.on("console", lambda m: m.type == "error" and errors.append(f"{page.url}: {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+
+        def slide() -> int:
+            return int(re.match(r"(\d+) /", page.inner_text("#count")).group(1))
+
+        def state() -> str:
+            return page.evaluate("document.querySelector('section.demo-live').dataset.demo || 'off'")
+
+        def mode() -> str:
+            return page.evaluate("document.querySelector('.dl-body').dataset.mode")
+
+        def until(pred, what: str, timeout: float = 120) -> float:
+            t0 = time.time()
+            while time.time() - t0 < timeout:
+                if pred():
+                    return time.time() - t0
+                page.wait_for_timeout(150)
+            page.screenshot(path=str(SHOTS / "deck-FAILED.png"))
+            raise SystemExit(f"FAIL timed out waiting for {what}; demo state {state()}, slide {slide()}; "
+                             f"errors {errors[-3:]}")
+
+        def until_state(s: str, timeout: float = 120) -> float:
+            return until(lambda: state() == s, s, timeout)
+
+        def key(k: str, pause: int = 250) -> None:
+            page.keyboard.press(k)
+            page.wait_for_timeout(pause)
+
+        # 1. → through every slide.
+        page.goto(args.base + "/slides/deck.html#1")
+        page.wait_for_timeout(800)
+        total = int(re.search(r"/ (\d+)", page.inner_text("#count")).group(1))
+        seen, demo = {slide()}, None
+        for _ in range(300):
+            key("ArrowRight")
+            if slide() not in seen:
+                seen.add(slide())
+                page.wait_for_timeout(300)
+                page.screenshot(path=str(SHOTS / f"deck-{slide():02d}.png"))
+                if page.evaluate("slides[i].dataset.title") == "Live demo":
+                    demo = slide()
+            if len(seen) == total:
+                break
+        check("→ reaches every slide", len(seen) == total, f"{len(seen)}/{total}")
+        back_seen = {slide()}
+        for _ in range(300):
+            key("ArrowLeft", 150)
+            back_seen.add(slide())
+            if slide() == 1:
+                break
+        check("← reaches every slide back to 1", len(back_seen) == total, f"{len(back_seen)}/{total}")
+
+        def open_demo() -> None:
+            page.goto(args.base + f"/slides/deck.html#{demo}")
+            until(lambda: mode() == "live", "live mode", 10)
+
+        # 2. Live app, focus in and out.
+        open_demo()
+        page.frame_locator("iframe.dl-app").get_by_text("Continue as Ana").wait_for(timeout=10000)
+        page.screenshot(path=str(SHOTS / "deck-demo-live.png"))
+        check("live mode shows the app", True)
+        page.locator("iframe.dl-app").click(position={"x": 30, "y": 300})
+        key("ArrowRight", 300)
+        check("→ inside the app stays in the app", slide() == demo)
+        check("focus hint shown", page.evaluate("document.querySelector('section.demo-live').classList.contains('dl-infocus')"))
+        page.screenshot(path=str(SHOTS / "deck-demo-focus.png"))
+        key("Escape")
+        key("ArrowRight", 400)
+        check("Esc, then → moves to the next slide", slide() == demo + 1)
+        open_demo()
+        page.locator("iframe.dl-app").click(position={"x": 30, "y": 300})
+        page.locator(".dl-steps li").first.click()
+        key("ArrowRight", 400)
+        check("click outside the app, then → moves on", slide() == demo + 1)
+        open_demo()
+        page.click(".dl-nav [data-act=next]")
+        page.wait_for_timeout(300)
+        check("Next ▶ button (no auto demo)", slide() == demo + 1)
+        open_demo()
+        page.click(".dl-nav [data-act=back]")
+        page.wait_for_timeout(300)
+        check("◀ Back button (no auto demo)", slide() == demo - 1)
+
+        # 3. Backup video: plays, seekable timeline, ← → seek when focused, pause, restart, Esc, arrows not swallowed.
+        open_demo()
+        vt = lambda: page.evaluate("document.querySelector('.dl-video').currentTime")  # noqa: E731
+        key("v", 2500)
+        check("V plays the backup video", mode() == "video" and vt() > 0.5, f"{vt():.1f}s")
+        page.evaluate("document.querySelector('.dl-video').currentTime = 60")
+        page.wait_for_timeout(1200)
+        check("timeline is seekable (jump to 60 s)", 59.5 < vt() < 63, f"{vt():.1f}s")
+        page.locator(".dl-video").focus()
+        a = vt()
+        key("ArrowRight", 200)
+        b = vt()
+        key("ArrowLeft", 200)
+        key("ArrowLeft", 200)
+        c = vt()
+        check("video focused: → +5 s, ← −5 s", 4 < b - a < 6 and 8 < b - c < 11 and slide() == demo,
+              f"{a:.1f} → {b:.1f} → {c:.1f}")
+        check("video focus hint shown", page.is_visible(".dl-vhint"))
+        page.screenshot(path=str(SHOTS / "deck-demo-video.png"))
+        key("p", 300)
+        a = vt()
+        page.wait_for_timeout(1200)
+        check("P pauses the video", abs(vt() - a) < 0.05, f"{a:.2f} → {vt():.2f}")
+        key("p", 1200)
+        check("P resumes the video", vt() > a + 0.6)
+        key("0", 400)
+        check("0 restarts the video", vt() < 1.2, f"{vt():.2f}s")
+        page.click(".dl-nav [data-act=pause]")
+        page.click(".dl-nav [data-act=restart]")
+        page.wait_for_timeout(300)
+        check("Pause / Restart buttons on the video", vt() < 1.2)
+        key("Escape", 200)
+        key("ArrowRight", 400)
+        check("Esc, then → is not swallowed by the video", slide() == demo + 1)
+        key("ArrowLeft", 600)
+        check("returning: the video is where it was, playing", slide() == demo and mode() == "video"
+              and not page.evaluate("document.querySelector('.dl-video').paused"))
+        key("v", 300)
+        check("V again returns to the live app", mode() == "live")
+
+        # 4. Live off shows the four big cards.
+        key("l", 300)
+        page.screenshot(path=str(SHOTS / "deck-demo-cards.png"))
+        check("L switches to the four cards", mode() == "cards")
+        key("l", 600)
+
+        # 5. Auto demo, step mode.
+        key("a")
+        until_state("stop-0", 40)
+        page.screenshot(path=str(SHOTS / "deck-demo-step0.png"))
+        check("A: auto demo signs in and waits at stop 0", page.evaluate(APP_PATH) == "/")
+        page.wait_for_timeout(2000)
+        check("step mode waits for → (still at stop 0 after 2 s)", state() == "stop-0")
+        key("ArrowRight", 100)
+        d1 = until_state("stop-1")
+        check("→ runs step 1 and stops", slide() == demo, f"{d1:.0f} s")
+        page.screenshot(path=str(SHOTS / "deck-demo-step1.png"))
+        key("ArrowRight", 100)
+        until_state("run-2", 5)
+        page.wait_for_timeout(2500)
+        key("p", 1200)
+        before = page.evaluate(POINTER)
+        page.wait_for_timeout(3500)
+        check("P pauses a running step (nothing moves)", state() == "run-2-paused" and page.evaluate(POINTER) == before)
+        page.screenshot(path=str(SHOTS / "deck-demo-paused.png"))
+        page.click(".dl-nav [data-act=pause]")
+        d2 = until_state("stop-2")
+        check("Resume button continues; step 2 stops", page.evaluate(HAS_LICENCE) is True, f"{d2:.0f} s")
+        page.screenshot(path=str(SHOTS / "deck-demo-step2.png"))
+        key("ArrowLeft", 100)
+        db = until_state("stop-1", 60)
+        check("← goes back one step: stop 1, the answer (licence fact) undone", page.evaluate(HAS_LICENCE) is False
+              and page.evaluate(OVERLAY), f"{db:.1f} s")
+        page.screenshot(path=str(SHOTS / "deck-demo-back.png"))
+
+        # 6. Restart three times in a row, from different places.
+        def go_to_stop(k: int) -> None:
+            cur = int(state().split("-")[1])   # called while resting at a stop
+            while cur < k:
+                key("ArrowRight", 100)
+                until_state(f"stop-{cur + 1}", 150)
+                cur += 1
+
+        for n, setup in enumerate(["stop-1", "run-2", "stop-2"], 1):
+            if setup == "run-2":
+                go_to_stop(1)
+                key("ArrowRight", 100)
+                until_state("run-2", 5)
+                page.wait_for_timeout(3000)
+            else:
+                go_to_stop(int(setup[-1]))
+            if setup == "stop-2":
+                check("before restart 3: Ana has the licence fact", page.evaluate(HAS_LICENCE) is True)
+            if n == 2:
+                page.click(".dl-nav [data-act=restart]")
+            else:
+                key("0" if n == 1 else "R", 100)
+            dr = until_state("stop-0", 40)
+            ok = page.evaluate(HAS_LICENCE) is False and page.evaluate(APP_PATH) == "/" and page.evaluate(OVERLAY)
+            check(f"restart {n}/3 from {setup}: clean stop 0, data reset", ok, f"{dr:.1f} s")
+        page.screenshot(path=str(SHOTS / "deck-demo-restarted.png"))
+
+        # 7. Leaving and re-entering the slide.
+        key("ArrowLeft", 500)
+        check("← at stop 0 goes to the previous slide", slide() == demo - 1)
+        key("ArrowRight", 600)
+        check("re-enter from the left: still at stop 0", slide() == demo and state() == "stop-0")
+        key("ArrowRight", 100)
+        until_state("run-1", 5)
+        page.wait_for_timeout(2000)
+        page.evaluate(f"location.hash = '#{demo + 2}'")
+        page.wait_for_timeout(2500)
+        left_state = state()
+        page.evaluate(f"location.hash = '#{demo}'")
+        page.wait_for_timeout(300)
+        check("leaving mid-step pauses it; returning resumes", left_state == "run-1-paused" and state() == "run-1",
+              left_state)
+        until_state("stop-1")
+        check("…and it finishes the step", True)
+        for k in (2, 3, 4):
+            key("ArrowRight", 100)
+            until_state(f"stop-{k}", 150)
+            page.screenshot(path=str(SHOTS / f"deck-demo-step{k}.png"))
+        check("steps 3 and 4 complete (saved after Approve)", True)
+        key("ArrowRight", 600)
+        check("→ at the last stop continues the talk", slide() == demo + 1)
+        key("ArrowLeft", 800)
+        check("re-enter from the right: still at stop 4", slide() == demo and state() == "stop-4")
+        key("ArrowLeft", 100)
+        until_state("stop-3", 90)
+        check("← from stop 4 goes back to stop 3", True)
+        key("Escape", 300)
+        check("Esc stops the auto demo", state() == "off")
+        for n in range(3):
+            key("ArrowRight", 500)
+            key("ArrowLeft", 800)
+            key("ArrowLeft", 500)
+            key("ArrowRight", 800)
+        check("leave/re-enter 3× each side with no demo: live, arrows work",
+              slide() == demo and mode() == "live" and state() == "off")
+
+        # 8. Play mode runs by itself.
+        key("m", 100)
+        key("a")
+        until_state("run-1", 60)   # play mode never rests at a stop waiting for →
+        check("Mode: Play runs on without →", True)
+        key("Escape", 300)
+        key("m", 100)
+
+        # 9. App down: deck opened as a file, the app blocked -> fallback, video still plays.
+        page2 = ctx.new_page()
+        page2.on("pageerror", lambda e: errors.append(f"pageerror (file): {e}"))
+        page2.route(re.compile(r"http://localhost:8765/.*"), lambda r: r.abort())
+        page2.goto(DECK.as_uri() + f"#{demo}")
+        page2.wait_for_function("document.querySelector('.dl-body').dataset.mode === 'down'", timeout=8000)
+        page2.screenshot(path=str(SHOTS / "deck-demo-fallback.png"))
+        check("app down: fallback shown", True)
+        page2.click(".dl-fallback [data-act=video]")
+        page2.wait_for_timeout(2000)
+        check("fallback button plays the video", page2.evaluate("document.querySelector('.dl-video').currentTime") > 0.3)
+        browser.close()
+
+    real = [e for e in errors if "ERR_FAILED" not in e and "ERR_CONNECTION_REFUSED" not in e]
+    check("no console errors", not real, "; ".join(real[:5]))
+    failed = [r for r in results if not r[1]]
+    print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")
+    raise SystemExit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The hook question, then 173 real postings to the few worth applying to</title>
+<!-- Slide 1 of the deck (hook + "we did" in one): step 1 asks the hook question with the team's names; step 2
+     moves it out and the funnel starts at full size; then one funnel step per press. -->
+<script>
+/* Funnel numbers: real run of Dec 6. One real CV against 173 real postings open on the live boards, extraction
+   by Claude Haiku, scored with the current main code. 8 Strong = 7 that pass every gate + 1 that still needs
+   the user's answer. blocked + weak + strong + possible must equal total. These are the boards' open
+   listings, not one week, so no copy says "this week". The five example cards below are illustrative. */
+const N = { total: 173, blocked: 26, weak: 113, strong: 8, possible: 26, placeholder: false };
+
+/* The survivor cards shown in full (strong first, then possible). Synthetic titles, not real postings. */
+const CARDS = [
+  { title: "Data Analyst · Ottawa",        reason: "3 of 3 must-have skills", fit: "strong" },
+  { title: "ML Engineer · Remote",         reason: "Python, SQL, ML match",   fit: "strong" },
+  { title: "BI Developer · Toronto",       reason: "4 of 4 must-have skills", fit: "strong" },
+  { title: "Data Scientist · Montreal",    reason: "2 of 3 must-have skills", fit: "possible" },
+  { title: "Analytics Engineer · Remote",  reason: "dbt not on your CV",      fit: "possible", ask: true },
+];
+</script>
+<style>
+:root{
+  --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3; --acc:#E8A33D;
+  --ok:#17683F; --okbg:#E3F3E9; --warn:#8A5A00; --warnbg:#FCEFD6; --bad:#B42318; --badbg:#FDE7E4;
+  --dim:#C9C1B4;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647;
+         --ok:#5CCB92; --okbg:#13301F; --warn:#F0B95A; --warnbg:#33280F; --bad:#F28B82; --badbg:#3A1C1C;
+         --dim:#454A55; }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#stage{position:relative;width:1280px;height:720px}
+.abs{position:absolute}
+
+/* Header counter */
+#head{left:64px;top:52px;display:flex;align-items:baseline;gap:14px;white-space:nowrap}
+#head .num{font-size:56px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#head .lbl{font-size:26px;color:var(--mute);font-weight:600}
+
+/* Posting tiles: a tiny card with two "text" lines */
+.tile{left:0;top:0;width:26px;height:20px;border-radius:4px;background:var(--card);
+  border:1.5px solid var(--line);transform-origin:0 0;overflow:hidden}
+.tile::before,.tile::after{content:"";position:absolute;left:4px;height:3px;border-radius:2px;background:var(--mute);opacity:.45}
+.tile::before{top:4px;width:14px}
+.tile::after{top:10px;width:9px;opacity:.3}
+.tile .ov{position:absolute;inset:-1.5px;border-radius:4px;opacity:0;border:1.5px solid}
+.ov.bad{background:var(--badbg);border-color:var(--bad)}
+.ov.weak{background:var(--dim);border-color:var(--dim)}
+.ov.ok{background:var(--okbg);border-color:var(--ok)}
+.ov.warn{background:var(--warnbg);border-color:var(--warn)}
+
+/* Bins */
+.bin{width:220px;border-radius:14px;border:2px dashed var(--line);background:var(--bg);padding:12px 14px;z-index:2}
+.bin .hd{display:flex;align-items:center;justify-content:space-between;height:30px}
+.bin .name{display:flex;align-items:center;gap:8px;font-size:22px;font-weight:700}
+.bin .cnt{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
+.bin .cap{font-size:20px;color:var(--mute);margin-top:2px;white-space:nowrap}
+#binB .name,#binB .cnt{color:var(--bad)}
+#binW .name,#binW .cnt{color:var(--mute)}
+
+/* Survivor column */
+#colHead{left:832px;top:150px;font-size:22px;font-weight:700;color:var(--mute);display:flex;gap:8px;align-items:center;
+  text-transform:uppercase;letter-spacing:.06em}
+.card{z-index:1;left:0;top:0;width:400px;height:76px;transform-origin:0 0}
+.card .bgc{position:absolute;inset:0;border-radius:12px;background:var(--card);border:1.5px solid var(--line);
+  transform-origin:0 0}
+.card .txt{position:absolute;inset:0;padding:9px 16px}
+.card .t{font-size:22px;font-weight:700;white-space:nowrap}
+.card .r{display:flex;justify-content:space-between;align-items:center;margin-top:3px}
+.card .why{font-size:20px;color:var(--ink);white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.card .why svg{color:var(--ok)} .card .why.ask svg{color:var(--warn)}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:20px;font-weight:700;border-radius:999px;
+  padding:1px 12px 1px 9px;white-space:nowrap}
+.chip.strong{color:var(--ok);background:var(--okbg)}
+.chip.possible{color:var(--warn);background:var(--warnbg)}
+#more{left:848px;top:632px;font-size:22px;color:var(--mute);font-weight:600;white-space:nowrap}
+#more b{color:var(--ink)}
+
+/* Final line */
+#big{left:64px;top:270px;width:474px;white-space:nowrap}
+#big .l1{font-size:92px;font-weight:800;letter-spacing:-.03em;line-height:1;display:flex;align-items:center;gap:18px}
+#big .from{color:var(--mute)}
+#big .to{color:var(--ok)}
+#big .l2{font-size:30px;font-weight:700;margin-top:16px}
+#big .l3{font-size:26px;font-weight:700;color:var(--mute);margin-top:12px}
+#big .l3 b{color:var(--ok)}
+#big .l2 span{background:linear-gradient(transparent 84%,var(--acc) 84%);padding:0 4px}
+
+/* Hook (step 1): the question, then it moves up and out for the funnel */
+#hook{position:absolute;inset:0;z-index:5;pointer-events:none}
+#hook .top{position:absolute;left:88px;right:88px;top:40px;display:flex;justify-content:space-between}
+#hook .kicker{font-size:18px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+#hook h1{position:absolute;left:88px;top:150px;width:560px;font-size:62px;line-height:1.1;font-weight:800;letter-spacing:-.02em}
+#hook h1 .w{display:inline-block;white-space:pre}
+#hook h1 .num{color:var(--ok)}
+#hook h1 .fit{background:linear-gradient(transparent 64%,var(--acc) 64%)}
+@media (prefers-color-scheme: dark){ #hook h1 .fit{background:linear-gradient(transparent 88%,var(--acc) 88%)} }
+#hook .sub{position:absolute;left:88px;top:390px;width:540px;font-size:26px;color:var(--mute);font-weight:600;line-height:1.3}
+/* The pile of real postings, on the right; on the next step it flows into the funnel. */
+#pileLbl{position:absolute;left:700px;top:100px;display:flex;align-items:center;gap:10px;font-size:24px;font-weight:800;white-space:nowrap;z-index:6}
+#pileLbl .n{font-size:40px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#pileLbl .s{font-size:22px;color:var(--mute);font-weight:600}
+#hook .byline{position:absolute;left:88px;right:88px;bottom:44px;display:flex;justify-content:space-between;align-items:flex-end;
+  gap:24px;border-top:1px solid var(--line);padding-top:16px}
+#hook .names{font-size:24px;font-weight:600;white-space:nowrap}
+#hook .names b{font-weight:800}
+#hook .team{font-size:18px;color:var(--mute);margin-top:4px;white-space:nowrap}
+#hook .course{font-size:18px;color:var(--mute);text-align:right;line-height:1.4;white-space:nowrap}
+#ph{left:64px;bottom:28px;font-size:20px;color:var(--mute);border:1.5px dashed var(--mute);border-radius:8px;
+  padding:2px 10px;opacity:.85}
+svg.ic{flex:none}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="head" class="abs"><span class="num" id="cnt">0</span><span class="lbl">postings read</span></div>
+
+  <div id="binB" class="bin abs">
+    <div class="hd"><span class="name"><svg class="ic" width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M6.5 6.5l7 7M13.5 6.5l-7 7" stroke="var(--bg)" stroke-width="2.4" stroke-linecap="round"/></svg>Blocked</span><span class="cnt" id="cB">0</span></div>
+    <div class="cap">fails a must-have</div>
+  </div>
+  <div id="binW" class="bin abs">
+    <div class="hd"><span class="name"><svg class="ic" width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M5.5 10h9" stroke="var(--bg)" stroke-width="2.4" stroke-linecap="round"/></svg>Not a fit</span><span class="cnt" id="cW">0</span></div>
+    <div class="cap">low fit score</div>
+  </div>
+
+  <div id="colHead" class="abs"><svg class="ic" width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="var(--ok)"/><path d="M5.8 10.3l2.8 2.8 5.6-5.8" stroke="var(--bg)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Worth applying</div>
+
+  <div id="big" class="abs">
+    <div class="l1"><span class="from" id="bigFrom"></span>
+      <svg class="ic" width="76" height="48" viewBox="0 0 64 40"><path d="M4 20h50M40 6l15 14-15 14" stroke="var(--acc)" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="to" id="bigTo">15</span></div>
+    <div class="l2"><span>worth applying to</span></div>
+    <div class="l3" id="bigStrong"></div>
+  </div>
+
+  <div id="more" class="abs"></div>
+  <div id="pileLbl"><span class="n" id="pileN">0</span><span class="s">real postings</span></div>
+  <div id="hook">
+    <div class="top"><div class="kicker">AutoCV Calibrada</div><div class="kicker">Final demo · Dec 10, 2026</div></div>
+    <h1 id="hq"></h1>
+    <p class="sub" id="hs"></p>
+    <div class="byline" id="hb"><div><div class="names"><b>Ca</b>rlos · <b>Li</b>li · <b>Br</b>ayan · <b>A</b>lejandro · <b>Da</b>vid <span aria-hidden="true">→</span> <b id="calib">Calibrada</b></div>
+      <div class="team">Team Latin Mafia · the name is our five names</div></div>
+      <div class="course"><b>AML-3303</b> · Lambton College<br>Software Tools &amp; Emerging Tech</div></div>
+  </div>
+  <div id="ph" class="abs">placeholder</div>
+</div>
+
+<script>
+(function(){
+  const W = 1280, H = 720;
+  const SHOW = Math.min(CARDS.length, N.strong + N.possible);
+
+  // ---- helpers -------------------------------------------------------------------------------
+  const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const prog = (ms, start, dur) => clamp((ms - start) / dur);
+  const easeOut = t => 1 - Math.pow(1 - t, 3);
+  const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  function mulberry32(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  const rand = mulberry32(20261206);
+
+  // ---- layout --------------------------------------------------------------------------------
+  const GX = 64, GY = 160, COLS = 15, PX = 32, PY = 26;           // grid of 26x20 tiles
+  const rows = Math.ceil(N.total / COLS);
+  const BIN_X = 576, BIN_PAD = 14, BCOLS = 16, BPX = 12, BPY = 10, BS = 0.4; // bin tiles 10.4 x 8
+  const binTop = (y, n) => ({ y, h: BIN_PAD + 30 + 28 + 10 + Math.ceil(n / BCOLS) * BPY + BIN_PAD });
+  const binB = binTop(160, N.blocked);
+  const binW = binTop(binB.y + binB.h + 20, N.weak);
+  const CX = 832, CY = 196, CH = 76, CG = 10, CW = 400;
+
+  // Assign each posting a fate with a seeded shuffle, so blocked/weak/survivors are scattered.
+  const order = Array.from({ length: N.total }, (_, i) => i);
+  for (let i = order.length - 1; i > 0; i--){ const j = Math.floor(rand() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  const fate = new Array(N.total);
+  let k = 0;
+  const bIdx = [], wIdx = [], sIdx = [];
+  for (let i = 0; i < N.blocked; i++) { fate[order[k]] = "bad"; bIdx.push(order[k++]); }
+  for (let i = 0; i < N.weak; i++) { fate[order[k]] = "weak"; wIdx.push(order[k++]); }
+  for (let i = 0; i < N.strong + N.possible; i++) { fate[order[k]] = i < N.strong ? "ok" : "warn"; sIdx.push(order[k++]); }
+  // Fly in reading order (top-left first), which reads as a sweep rather than noise.
+  bIdx.sort((a, b) => a - b); wIdx.sort((a, b) => a - b);
+  // Shown cards: first strong cards, then possible, as many as CARDS lists.
+  const shownStrong = Math.min(N.strong, CARDS.filter(c => c.fit === "strong").length);
+  const cardsUsed = [...CARDS.filter(c => c.fit === "strong").slice(0, shownStrong),
+                     ...CARDS.filter(c => c.fit === "possible").slice(0, SHOW - shownStrong)];
+  const moreN = N.strong + N.possible - cardsUsed.length;
+
+  // ---- timeline (ms) -------------------------------------------------------------------------
+  // Five steps, one per press of the presenter's arrow key (player.js stops at each BEATS time).
+  // Every step is only motion: no hold time inside a step, the player does the waiting.
+  const T = {
+    inStart: 100, inSpan: 1300, inDur: 260,                // 1. tiles appear, counter ticks
+    binB: 1700, s1Tint: 1750, s1Fly: 2000, s1Span: 1100, flyDur: 650,  // 2. blocked
+    binW: 3750, s2Tint: 3800, s2Fly: 4050, s2Span: 900,   // 3. not a fit
+    s3Tint: 5600, s3Fly: 5850, s3Gap: 110, cardDur: 750,   // 4. survivors become cards
+    big: 8350, bigDur: 650,                                // 5. the one-line result
+  };
+  // The hook comes first: step 1 ends at HOOK_IN; step 2 moves it out and then plays the funnel's first step.
+  // The funnel keeps its own times, shifted by OFF.
+  const HOOK_IN = 2000, OFF = 2000;   // the funnel's first step is the pile flowing into its grid
+  const FUNNEL = 9000;
+  const DURATION = OFF + FUNNEL;
+  window.DURATION_MS = DURATION;
+  window.BEATS = [HOOK_IN, ...[1700, 3750, 5600, 8350, FUNNEL].map(b => b + OFF)];
+
+  // ---- build DOM -----------------------------------------------------------------------------
+  const stage = document.getElementById("stage");
+  const tiles = [];
+  for (let i = 0; i < N.total; i++){
+    const el = document.createElement("div");
+    el.className = "tile abs";
+    const ov = document.createElement("div");
+    ov.className = "ov " + fate[i];
+    el.appendChild(ov);
+    stage.appendChild(el);
+    // Pile position on the hook (seeded, so every render is the same): a loose heap on the right.
+    const a = rand() * Math.PI * 2, r = Math.sqrt(rand());
+    tiles.push({ el, ov, x: GX + (i % COLS) * PX, y: GY + Math.floor(i / COLS) * PY,
+                 px: 930 + Math.cos(a) * r * 230 - 20, py: 366 + Math.sin(a) * r * 185 - 16, pr: (rand() - .5) * 60 });
+  }
+  // Same icons as the app's FitBadge (frontend/src/design/tokens.ts): Strong = circleCheck, Possible = circleHalf.
+  const icon = fit => fit === "strong" ? '<svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>' : '<svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>';
+  const CHECK = '<svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>', ASK = '<svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.2a3 3 0 0 1 5.7 1c0 2-2.9 2.8-2.9 2.8M12 17h.01"/></svg>';
+  const cards = cardsUsed.map((c, i) => {
+    const el = document.createElement("div");
+    el.className = "card abs";
+    el.innerHTML = `<div class="bgc"></div><div class="txt"><div class="t">${c.title}</div>
+      <div class="r"><span class="why ${c.ask ? "ask" : ""}">${c.ask ? ASK : CHECK}${c.reason}</span><span class="chip ${c.fit}">${icon(c.fit)}${c.fit === "strong" ? "Strong" : "Possible"}</span></div></div>`;
+    stage.appendChild(el);
+    return { el, bg: el.querySelector(".bgc"), txt: el.querySelector(".txt"), x: CX, y: CY + i * (CH + CG) };
+  });
+  const moreEl = document.getElementById("more");
+  const moreStrong = N.strong - cardsUsed.filter(c => c.fit === "strong").length;
+  moreEl.innerHTML = moreN > 0 ? `<b>+${moreN} more</b> · ${moreStrong} Strong, ${moreN - moreStrong} Possible` : "";
+  moreEl.style.top = (CY + cardsUsed.length * (CH + CG) + 8) + "px";
+  document.getElementById("bigFrom").textContent = N.total;
+  document.getElementById("bigTo").textContent = N.strong + N.possible;
+  document.getElementById("ph").style.display = N.placeholder === true ? "" : "none";
+
+  const $ = id => document.getElementById(id);
+  const elB = $("binB"), elW = $("binW");
+  elB.style.left = elW.style.left = BIN_X + "px";
+  elB.style.top = binB.y + "px"; elB.style.height = binB.h + "px";
+  elW.style.top = binW.y + "px"; elW.style.height = binW.h + "px";
+  const binSlot = (bin, j) => ({ x: BIN_X + BIN_PAD + (j % BCOLS) * BPX, y: bin.y + BIN_PAD + 30 + 28 + 10 + Math.floor(j / BCOLS) * BPY });
+
+  const setT = (el, x, y, s, o, r = 0) => { el.style.transform = `translate(${x}px,${y}px) rotate(${r}deg) scale(${s})`; el.style.opacity = o; };
+  let GMS = 0;   // the scene's own time; the funnel below runs on its shifted time
+
+  // When a survivor starts flying: the shown cards one by one, then all the others together in EXTRA_SPAN ms
+  // (into the "+N more" line), so any count finishes inside its step.
+  const EXTRA_SPAN = 600;
+  const survStart = j => j < cardsUsed.length ? T.s3Fly + j * T.s3Gap
+    : T.s3Fly + cardsUsed.length * T.s3Gap + (j - cardsUsed.length) * Math.min(T.s3Gap, EXTRA_SPAN / Math.max(1, moreN));
+
+  // ---- render --------------------------------------------------------------------------------
+  // Hook words, built once.
+  // The number in the question is the funnel's own Strong count, so the two can never disagree.
+  const Q = ["Found", `<span class="num">${N.strong}</span>`, "jobs", "that", '<span class="fit">really fit</span>', "you?"];
+  $("hs").textContent = `out of ${N.total} real postings, each one explained`;
+  $("hq").innerHTML = Q.map(w => `<span class="w">${w} </span>`).join("");
+  $("bigStrong").innerHTML = `<b>${N.strong} Strong</b> · ${N.possible} Possible`;
+  const words = [...document.querySelectorAll("#hq .w")];
+  const initials = [...document.querySelectorAll("#hook .names b")];
+
+  function drawHook(ms){
+    const out = easeInOut(prog(ms, HOOK_IN, 450));            // step 2: up and out (accelerating)
+    const hook = $("hook");
+    hook.style.opacity = 1 - out;
+    hook.style.transform = `translateY(${-60 * out}px)`;
+    hook.style.display = out >= 1 ? "none" : "";
+    const k = easeOut(prog(ms, 0, 350));
+    document.querySelectorAll("#hook .kicker").forEach(el => el.style.opacity = k);
+    words.forEach((w, i) => {
+      const a = easeOut(prog(ms, 250 + i * 90, 380));
+      w.style.opacity = a; w.style.transform = `translateY(${(1 - a) * 22}px)`;
+    });
+    const s = easeOut(prog(ms, 1150, 350));
+    $("hs").style.opacity = s; $("hs").style.transform = `translateY(${(1 - s) * 10}px)`;
+    const b = easeOut(prog(ms, 1400, 350));
+    $("hb").style.opacity = b;
+    $("pileLbl").style.opacity = easeOut(prog(ms, 300, 350)) * (1 - out);
+    $("pileN").textContent = Math.round(N.total * easeOut(prog(ms, 300, 1100)));
+    // The five initials light up one by one, then spell the name.
+    initials.forEach((el, i) => {
+      const on = i < 5 ? ms >= 1450 + i * 80 : ms >= 1900;
+      el.style.color = on ? "var(--warn)" : "";
+    });
+  }
+
+  const renderFunnel = function(ms){
+    // Tiles appear and the counter ticks.
+    let shown = 0;
+    // Hook: the postings drop onto a pile. Step 2: the pile flows into the grid, one by one.
+    tiles.forEach((t, i) => {
+      const drop = easeOut(prog(GMS, 300 + i * 6, 380));
+      const g = easeInOut(prog(ms, i * 1000 / N.total, 650));
+      if (g >= .5) shown++;
+      t.cur = { x: lerp(t.px, t.x, g), y: lerp(t.py - (1 - drop) * 80, t.y, g), s: lerp(1.5, 1, g), r: t.pr * (1 - g),
+                o: drop, ov: 0, z: 1 };
+    });
+    $("cnt").textContent = Math.min(N.total, shown);
+
+    // Stage 1 and 2: tint, then fly into a bin slot, shrinking.
+    let inB = 0, inW = 0;
+    const toBin = (list, bin, tint, fly, span, isB) => list.forEach((idx, j) => {
+      const t = tiles[idx], c = t.cur;
+      c.ov = easeOut(prog(ms, tint + (j / list.length) * 200, 260));
+      const st = fly + j * span / list.length;
+      const p = easeInOut(prog(ms, st, T.flyDur));
+      const slot = binSlot(bin, j);
+      c.x = lerp(c.x, slot.x, p); c.y = lerp(c.y, slot.y, p); c.s = lerp(c.s, BS, p);
+      if (p > 0) c.z = 3;                                   // above the bin it lands in
+      if (!isB) c.o *= 1 - 0.4 * c.ov;                      // weak fits dim as well as grey out
+      if (p >= 1) { isB ? inB++ : inW++; }
+    });
+    toBin(bIdx, binB, T.s1Tint, T.s1Fly, T.s1Span, true);
+    toBin(wIdx, binW, T.s2Tint, T.s2Fly, T.s2Span, false);
+    $("cB").textContent = inB; $("cW").textContent = inW;
+
+    // Bins fade in just before they are needed.
+    elB.style.opacity = easeOut(prog(ms, T.binB, 300));
+    elW.style.opacity = easeOut(prog(ms, T.binW, 300));
+
+    // Stage 3: survivors tint green/amber, then fly to the column and grow into cards.
+    const colA = easeOut(prog(ms, T.s3Tint, 300));
+    $("colHead").style.opacity = colA;
+    sIdx.forEach((idx, j) => {
+      const t = tiles[idx], c = t.cur;
+      c.ov = easeOut(prog(ms, T.s3Tint + j * 15, 260));
+      const st = survStart(j);
+      const p = easeInOut(prog(ms, st, T.cardDur));
+      let tx, ty;
+      if (j < cards.length){ tx = cards[j].x; ty = cards[j].y; }
+      else { tx = 848 + 140 + Math.min(j - cards.length, 30) * 6; ty = parseFloat(moreEl.style.top) + 8; }
+      c.x = lerp(c.x, tx, p); c.y = lerp(c.y, ty, p);
+      c.o = c.o * (1 - prog(ms, st + T.cardDur * .75, T.cardDur * .25));
+    });
+    cards.forEach((cd, j) => {
+      const st = T.s3Fly + j * T.s3Gap + T.cardDur * .7;
+      const g = easeOut(prog(ms, st, 380));
+      const sx = lerp(26 / CW, 1, g), sy = lerp(20 / CH, 1, g);
+      cd.el.style.transform = `translate(${cd.x}px,${cd.y}px)`;
+      cd.el.style.opacity = prog(ms, st, 60);
+      cd.bg.style.transform = `scale(${sx},${sy})`;
+      cd.txt.style.opacity = easeOut(prog(ms, st + 200, 300));
+    });
+    const moreSt = survStart(sIdx.length - 1) + T.cardDur * .7;
+    moreEl.style.opacity = easeOut(prog(ms, moreSt, 300));
+
+    tiles.forEach(t => { const c = t.cur; setT(t.el, c.x, c.y, c.s, c.o, c.r); t.ov.style.opacity = c.ov; t.el.style.zIndex = c.z; });
+
+    // Final line replaces the empty grid area; the header counter steps back.
+    const b = easeOut(prog(ms, T.big, T.bigDur));
+    $("big").style.opacity = b;
+    $("big").style.transform = `translateY(${(1 - b) * 16}px)`;
+    $("head").style.opacity = 1 - 0.55 * b;
+  };
+
+  window.renderAt = function(ms){
+    ms = clamp(ms, 0, DURATION);
+    GMS = ms;
+    drawHook(ms);
+    renderFunnel(Math.max(0, ms - OFF));
+    // The funnel's header and tag wait until the hook has left.
+    const f = easeOut(prog(ms, OFF + 200, 300));
+    $("head").style.opacity = +$("head").style.opacity * f;
+    $("ph").style.opacity = .85 * f;
+  };
+
+  // Opened directly (or with reduced motion), show the readable end state.
+  window.renderAt(DURATION);
+})();
+</script>
+<script src="../player.js"></script>
+</body>
+</html>

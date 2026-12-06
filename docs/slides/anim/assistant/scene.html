@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The assistant answers with sources</title>
+<!--
+  The "Assistant" slide (Brayan), one step per press:
+    1. a question goes in and the agent picks one of its 5 tools (ai/agent.py, ai/tools.py; at most 4 steps)
+    2. retrieval scores snippets from your facts and postings and keeps the two that answer it
+    3. the answer is written from those snippets, each claim with a source chip (sources come from the tools)
+    4. a change ("mark it as applied") only becomes a dashed draft: update_application proposes, nothing is saved
+    5. you press Approve, and only then is it saved
+  Posting text is from data/fixtures/postings.jsonl (synthetic fixture fx-018); the scores are illustrative.
+
+  Pure function of time: window.renderAt(ms) sets everything from `ms` alone (render.py renders it frame by
+  frame); window.BEATS lists where each step stops; ../player.js plays one step per press.
+-->
+<style>
+:root{
+  --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3; --acc:#E8A33D;
+  --accbg:#FBEBD0; --ok:#17683F; --okbg:#E3F3E9; --warn:#8A5A00; --warnbg:#FCEFD6; --bad:#B42318; --badbg:#FDE7E4;
+  --you:#1D5FA8; --youbg:#E4EEFA; --wire:#B9AE9C; --code:#F4EFE7;
+  --shadow:0 6px 20px rgba(27,42,65,.10), 0 1px 3px rgba(27,42,65,.08);
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647; --acc:#E8A33D;
+         --accbg:#3A2E17; --ok:#5CCB92; --okbg:#13301F; --warn:#F0B95A; --warnbg:#33280F; --bad:#F28B82; --badbg:#3A1C1C;
+         --you:#8DB8F2; --youbg:#1C2E4F; --wire:#56627F; --code:#141C33;
+         --shadow:0 6px 20px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.3); }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#stage{position:absolute;inset:0}
+svg.ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;
+  display:flex;align-items:center;gap:12px}
+h1 .hl{background:linear-gradient(transparent 62%,var(--acc) 62%);padding:0 4px}
+@media (prefers-color-scheme: dark){h1 .hl{background:linear-gradient(transparent 88%,var(--acc) 88%);padding:0 0 6px}}
+h1 svg{color:var(--acc)}
+.box{position:absolute;background:var(--card);border:1.5px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
+  padding:12px 16px;z-index:2}
+.hd{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:800;white-space:nowrap;height:30px}
+.hd svg{color:var(--mute)}
+.hd .r{margin-left:auto;font-size:18px;font-weight:700;color:var(--mute)}
+.mono{font-family:ui-monospace,"DejaVu Sans Mono",Menlo,Consolas,monospace}
+
+/* You: blue = the person, amber = the agent (same split as the app) */
+.bubble{position:absolute;background:var(--youbg);color:var(--ink);border:1.5px solid var(--you);
+  border-radius:18px 18px 4px 18px;padding:12px 16px;font-size:22px;font-weight:700;line-height:1.3;z-index:2}
+.bubble .who{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:800;color:var(--you);
+  letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px}
+
+.tool{display:flex;align-items:center;gap:8px;height:32px;border-radius:8px;padding:0 10px;font-size:18px;font-weight:700;
+  color:var(--mute);position:relative}
+.tool .sel{position:absolute;inset:0;border-radius:8px;background:var(--accbg);border:1.5px solid var(--acc)}
+.tool span{position:relative}
+.tool svg{position:relative;margin-left:auto;color:var(--ok)}
+
+/* Retrieval panel */
+.grp{font-size:16px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin-top:10px;
+  display:flex;align-items:center;gap:8px}
+.facts{display:flex;gap:8px;margin-top:6px}
+.fact{font-size:18px;font-weight:700;border:1.5px solid var(--line);border-radius:999px;padding:2px 12px;white-space:nowrap}
+.snip{position:relative;margin-top:8px;border:1.5px solid var(--line);border-radius:10px;padding:6px 12px;height:58px;
+  background:var(--card)}
+.snip .t{font-size:16px;font-weight:700;color:var(--mute);white-space:nowrap}
+.snip .q{font-size:19px;font-weight:700;white-space:nowrap}
+.snip .sc{position:absolute;right:10px;top:6px;font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
+.snip .hit{position:absolute;inset:-1.5px;border-radius:10px;border:2px solid var(--ok);background:transparent}
+.snip .n{position:absolute;right:10px;bottom:6px;width:24px;height:24px;border-radius:50%;background:var(--ok);color:var(--card);
+  font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center}
+#scan{position:absolute;left:14px;right:14px;height:3px;border-radius:2px;background:var(--acc);
+  box-shadow:0 0 12px var(--acc);z-index:3}
+
+/* Answer */
+.ans{font-size:22px;font-weight:700;line-height:1.45;margin-top:12px;min-height:130px}
+.ans .cur{display:inline-block;width:2px;height:22px;background:var(--ink);vertical-align:-3px;margin-left:2px}
+.cite{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--ok);color:var(--card);font-size:14px;
+  font-weight:800;align-items:center;justify-content:center;vertical-align:2px}
+.srcs{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.src{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:700;color:var(--ok);background:var(--okbg);
+  border-radius:999px;padding:4px 12px 4px 6px;white-space:nowrap;align-self:flex-start}
+.src .cite{width:22px;height:22px}
+.nos{position:absolute;left:16px;right:16px;bottom:14px;display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700;
+  color:var(--mute);border-top:1.5px solid var(--line);padding-top:10px;white-space:nowrap}
+.fly{position:absolute;z-index:5;background:var(--okbg);color:var(--ok);border:1.5px solid var(--ok);border-radius:8px;
+  font-size:16px;font-weight:800;padding:2px 8px;white-space:nowrap}
+
+/* Draft -> approve */
+#draft{border:2px dashed var(--acc);background:var(--card)}
+#draft .lbl{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--warn)}
+#draft .what{font-size:22px;font-weight:800;margin-top:6px;white-space:nowrap;display:flex;align-items:center;gap:10px}
+#draft .what .st{font-size:18px;font-weight:800;border-radius:999px;padding:2px 10px;background:var(--youbg);color:var(--you)}
+.btns{display:flex;gap:10px;position:absolute;right:16px;bottom:14px}
+.btn{height:44px;border-radius:999px;padding:0 18px;font-size:19px;font-weight:800;display:flex;align-items:center;gap:8px;position:relative}
+.btn.ghost{border:1.5px solid var(--line);color:var(--mute)}
+.btn.go{background:var(--ok);color:#FFFFFF}
+@media (prefers-color-scheme: dark){ .btn.go{color:#0E1A14} }
+#solid{position:absolute;inset:-2px;border-radius:14px;border:2px solid var(--ok);background:transparent}
+#saved{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center}
+#saved .ring{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;position:relative}
+#saved .t{font-size:22px;font-weight:800}
+#saved .s{font-size:18px;font-weight:600;color:var(--mute)}
+#notYet,#yes{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+#notYet{color:var(--mute)} #yes{color:var(--ok)}
+#cursor{position:absolute;left:0;top:0;z-index:9;width:28px;height:28px}
+#wires{position:absolute;left:0;top:0;z-index:1;overflow:visible}
+#wires path{fill:none;stroke:var(--wire);stroke-width:2.5;stroke-linecap:round}
+</style>
+</head>
+<body>
+<div id="stage">
+  <h1><svg class="ic" width="34" height="34" viewBox="0 0 24 24" stroke-width="2.2"><path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.2-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01" stroke-width="3"/></svg>
+    <span>Every answer <span class="hl">shows its source</span></span></h1>
+
+  <svg id="wires" width="1280" height="720" viewBox="0 0 1280 720">
+    <path id="wAB" d="M378 300H408" pathLength="1" stroke-dasharray="1 1"/>
+    <path id="wBC" d="M858 300H888" pathLength="1" stroke-dasharray="1 1"/>
+    <path id="wDE" d="M858 600H888" pathLength="1" stroke-dasharray="1 1"/>
+    <path id="wQD" d="M378 600H408" pathLength="1" stroke-dasharray="1 1"/>
+  </svg>
+
+  <!-- Column A: the question and the tool the agent picks -->
+  <div class="bubble" id="q1" style="left:40px;top:100px;width:338px">
+    <div class="who"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="2.6"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>You ask</div>
+    What does the CAD Technician job pay?</div>
+  <div class="box" id="tools" style="left:40px;top:222px;width:338px;height:248px">
+    <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>Picks 1 of 5 tools</div>
+    <div style="margin-top:8px" id="tlist"></div>
+  </div>
+
+  <!-- Column B: retrieval -->
+  <div class="box" id="ret" style="left:410px;top:100px;width:448px;height:370px">
+    <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Searches your data<span class="r" id="kept">2 of 3 kept</span></div>
+    <div class="grp"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="2.6"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Your facts</div>
+    <div class="facts" id="facts"><span class="fact">AutoCAD</span><span class="fact">Civil 3D</span><span class="fact">Diploma</span></div>
+    <div class="grp"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="2.6"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Postings</div>
+    <div id="snips"></div>
+    <div id="scan"></div>
+  </div>
+
+  <!-- Column C: the answer with source chips -->
+  <div class="box" id="answer" style="left:890px;top:100px;width:350px;height:370px">
+    <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" style="color:var(--acc)"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>Answer</div>
+    <div class="ans" id="ansText"></div>
+    <div class="srcs" id="srcs">
+      <span class="src" id="s1"><span class="cite">1</span>CAD Technician · pay</span>
+      <span class="src" id="s2"><span class="cite">2</span>CAD Technician · work mode</span>
+    </div>
+    <div class="nos" id="nos"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>No source → “I couldn't find that”</div>
+  </div>
+
+  <!-- Row 2: a change waits for Approve -->
+  <div class="bubble" id="q2" style="left:40px;top:540px;width:338px">
+    <div class="who"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="2.6"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>You ask</div>
+    Mark the CAD job as applied</div>
+  <div class="box" id="draft" style="left:410px;top:510px;width:448px;height:180px">
+    <div id="solid"></div>
+    <div class="lbl" id="dl"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="2.4"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span id="dlt">Draft · not saved</span></div>
+    <div class="what">CAD Technician <svg class="ic" width="22" height="22" viewBox="0 0 24 24" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="st">Applied</span></div>
+    <div class="btns"><span class="btn ghost">Cancel</span><span class="btn go" id="approve"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg>Approve</span></div>
+  </div>
+  <div class="box" id="saved" style="left:890px;top:510px;width:350px;height:180px">
+    <div id="notYet"><svg class="ic" width="40" height="40" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+      <div class="t">Nothing saved yet</div><div class="s">waits for you</div></div>
+    <div id="yes"><div class="ring" style="background:var(--okbg);border:2px solid var(--ok)">
+      <svg class="ic" width="36" height="36" viewBox="0 0 24 24" stroke-width="3"><path id="tick" d="M5 12.5l4.5 4.5L19 7" pathLength="1" stroke-dasharray="1 1"/></svg></div>
+      <div class="t">Saved</div><div class="s">only after Approve</div></div>
+  </div>
+
+  <svg id="cursor" viewBox="0 0 28 28"><path d="M5 3l16 11-7 1.5L10 22z" fill="var(--ink)" stroke="var(--card)" stroke-width="1.8" stroke-linejoin="round"/></svg>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const prog = (ms, start, dur) => clamp((ms - start) / dur);
+  const easeOut = t => 1 - Math.pow(1 - t, 3);
+  const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  const $ = id => document.getElementById(id);
+  const show = (el, a, dy = 10) => { el.style.opacity = a; el.style.transform = `translateY(${(1 - a) * dy}px)`; };
+
+  // Steps: 1 ask + tool, 2 retrieve, 3 answer with sources, 4 draft, 5 approve -> saved.
+  const S = [0, 2300, 5000, 7600, 9400, 11600];
+  window.BEATS = S.slice(1);
+  const DURATION = S[S.length - 1];
+  window.DURATION_MS = DURATION;
+
+  const CHECK = '<svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+  const TOOLS = ["search_jobs", "explain_match", "search_postings", "skill_gaps", "update_application"];
+  const PICK = 2;
+  const tools = TOOLS.map((t, i) => {
+    const el = document.createElement("div"); el.className = "tool mono";
+    el.innerHTML = `<div class="sel"></div><span>${t}</span>${CHECK}`;
+    $("tlist").appendChild(el);
+    return { el, sel: el.querySelector(".sel"), ck: el.querySelector("svg"), name: el.querySelector("span") };
+  });
+
+  // Fixture fx-018 (CAD Technician, synthetic) and two other fixture postings. Scores are illustrative.
+  const SNIPS = [
+    { t: "CAD Technician · Don Valley Civil", q: "Salary: $30.00 to $36.00 an hour", sc: .91, keep: 1 },
+    { t: "Intern Architect · Annex Atelier", q: "Salary: $58,000 - $65,000 per year", sc: .44, keep: 0 },
+    { t: "CAD Technician · Don Valley Civil", q: "Work arrangement: on-site in Toronto", sc: .78, keep: 2 },
+  ];
+  const snips = SNIPS.map(s => {
+    const el = document.createElement("div"); el.className = "snip";
+    el.innerHTML = `<div class="hit"></div><div class="t">${s.t}</div><div class="q">${s.q}</div>
+      <span class="sc">0.00</span>${s.keep ? `<span class="n">${s.keep}</span>` : ""}`;
+    $("snips").appendChild(el);
+    return { ...s, el, hit: el.querySelector(".hit"), scEl: el.querySelector(".sc"), n: el.querySelector(".n") };
+  });
+  // Two copies fly from the kept snippets to the answer.
+  const flies = [1, 2].map(k => { const f = document.createElement("div"); f.className = "fly"; f.textContent = "[" + k + "]";
+    $("stage").appendChild(f); return f; });
+
+  const ANSWER = [["It pays ", null], ["$30 to $36 an hour", 1], [" and is on-site in Toronto", 2], [".", null]];
+  const ansLen = ANSWER.reduce((n, [t]) => n + t.length, 0);
+  function answerHTML(chars, citeOn){
+    let out = "", left = chars;
+    for (const [t, c] of ANSWER){
+      if (left <= 0) break;
+      out += t.slice(0, left).replace(/&/g, "&amp;");
+      if (left >= t.length && c && citeOn[c - 1]) out += ` <span class="cite">${c}</span>`;
+      left -= t.length;
+    }
+    return out;
+  }
+
+  window.renderAt = function(ms){
+    ms = clamp(ms, 0, DURATION);
+
+    // 1. The question pops in; the agent's tool list appears and one tool is picked.
+    const q = easeOut(prog(ms, 0, 400));
+    $("q1").style.opacity = q; $("q1").style.transform = `translateY(${(1 - q) * 14}px) scale(${.96 + .04 * q})`;
+    show($("tools"), easeOut(prog(ms, 350, 400)));
+    tools.forEach((t, i) => {
+      t.el.style.opacity = .35 + .65 * easeOut(prog(ms, 600 + i * 90, 250));
+      const on = i === PICK ? easeOut(prog(ms, 1300, 300)) : 0;
+      t.sel.style.opacity = on; t.ck.style.opacity = on;
+      t.name.style.color = i === PICK && on > .5 ? "var(--ink)" : "";
+      if (i !== PICK) t.el.style.opacity = Math.min(t.el.style.opacity, 1 - .45 * easeOut(prog(ms, 1500, 300)));
+    });
+    // A scan of the tools before the pick.
+    const scanI = Math.floor(clamp((ms - 800) / 170, 0, PICK + .99));
+    tools.forEach((t, i) => { if (ms > 800 && ms < 1300 && i === scanI) t.sel.style.opacity = .35; });
+
+    // 2. Retrieval: the wire, a scan line, a score per snippet; two are kept.
+    const w1 = easeOut(prog(ms, S[1], 300));
+    $("wAB").setAttribute("stroke-dashoffset", String(1 - w1)); $("wAB").style.opacity = w1 > 0 ? 1 : 0;
+    show($("ret"), easeOut(prog(ms, S[1] + 100, 400)));
+    show($("facts"), easeOut(prog(ms, S[1] + 300, 300)), 6);
+    snips.forEach((s, i) => show(s.el, easeOut(prog(ms, S[1] + 400 + i * 150, 300)), 6));
+    const sp = prog(ms, S[1] + 900, 1100);
+    $("scan").style.top = lerp(76, 352, easeInOut(sp)) + "px";
+    $("scan").style.opacity = sp > 0 && sp < 1 ? 1 : 0;
+    snips.forEach((s, i) => {
+      const at = S[1] + 1050 + i * 280;
+      const p = easeOut(prog(ms, at, 400));
+      s.scEl.textContent = (s.sc * p).toFixed(2);
+      s.scEl.style.opacity = ms >= at ? 1 : 0;
+      s.scEl.style.color = s.keep ? "var(--ok)" : "var(--mute)";
+      const decided = easeOut(prog(ms, S[1] + 2100, 300));
+      s.hit.style.opacity = s.keep ? decided : 0;
+      if (s.n) { s.n.style.opacity = decided; s.n.style.transform = `scale(${.5 + .5 * decided})`; }
+      if (!s.keep) s.el.style.opacity = Math.min(+s.el.style.opacity, 1 - .55 * decided);
+    });
+    $("facts").style.opacity = Math.min(+$("facts").style.opacity, 1 - .5 * easeOut(prog(ms, S[1] + 2100, 300)));
+    show($("kept"), easeOut(prog(ms, S[1] + 2200, 300)), 0);
+
+    // 3. The kept snippets fly to the answer; it is written with a source chip per claim.
+    const w2 = easeOut(prog(ms, S[2], 300));
+    $("wBC").setAttribute("stroke-dashoffset", String(1 - w2)); $("wBC").style.opacity = w2 > 0 ? 1 : 0;
+    show($("answer"), easeOut(prog(ms, S[2] + 100, 400)));
+    flies.forEach((f, k) => {
+      const p = prog(ms, S[2] + 250 + k * 250, 700), e = easeInOut(p);
+      const from = k === 0 ? [800, 248] : [800, 404], to = k === 0 ? [920, 238] : [920, 290];
+      f.style.left = lerp(from[0], to[0], e) + "px";
+      f.style.top = lerp(from[1], to[1], e) - Math.sin(e * Math.PI) * 40 + "px";
+      f.style.opacity = p <= 0 || p >= 1 ? 0 : 1;
+    });
+    const typed = Math.round(ansLen * prog(ms, S[2] + 500, 1500));
+    const citeOn = [ms >= S[2] + 1050, ms >= S[2] + 1600];
+    $("ansText").innerHTML = answerHTML(typed, citeOn) +
+      (ms > S[2] + 500 && ms < S[2] + 2200 ? '<span class="cur"></span>' : "");
+    show($("s1"), easeOut(prog(ms, S[2] + 1100, 300)), 8);
+    show($("s2"), easeOut(prog(ms, S[2] + 1650, 300)), 8);
+    show($("nos"), easeOut(prog(ms, S[2] + 2100, 350)), 6);
+
+    // 4. A change: the write tool only proposes. The draft is dashed, nothing is saved.
+    const q2 = easeOut(prog(ms, S[3], 400));
+    $("q2").style.opacity = q2; $("q2").style.transform = `translateY(${(1 - q2) * 14}px) scale(${.96 + .04 * q2})`;
+    const w3 = easeOut(prog(ms, S[3] + 350, 300));
+    $("wDE").setAttribute("stroke-dashoffset", String(1 - w3)); $("wDE").style.opacity = w3 > 0 ? 1 : 0;
+    const w4 = easeOut(prog(ms, S[3] + 250, 250));
+    $("wQD").setAttribute("stroke-dashoffset", String(1 - w4)); $("wQD").style.opacity = w4 > 0 ? 1 : 0;
+    show($("draft"), easeOut(prog(ms, S[3] + 400, 400)));
+    show($("saved"), easeOut(prog(ms, S[3] + 800, 400)));
+
+    // 5. The cursor clicks Approve: the draft turns solid, the tick draws, Saved.
+    const cx = easeInOut(prog(ms, S[4], 700));
+    $("cursor").style.transform = `translate(${lerp(700, 790, cx)}px,${lerp(720, 655, cx)}px)`;
+    $("cursor").style.opacity = ms >= S[4] && ms < S[5] - 200 ? 1 : 0;
+    const press = prog(ms, S[4] + 750, 200);
+    $("approve").style.transform = `scale(${press > 0 && press < 1 ? .94 : 1})`;
+    const ok = easeOut(prog(ms, S[4] + 900, 300));
+    $("solid").style.opacity = ok;
+    $("dlt").textContent = ok > .5 ? "Approved by you" : "Draft · not saved";
+    $("dl").style.color = ok > .5 ? "var(--ok)" : "";
+    $("notYet").style.opacity = 1 - ok;
+    $("yes").style.opacity = ok;
+    $("yes").style.transform = `scale(${.9 + .1 * ok})`;
+    $("tick").setAttribute("stroke-dashoffset", String(1 - easeOut(prog(ms, S[4] + 1100, 400))));
+  };
+
+  window.renderAt(DURATION);
+})();
+</script>
+<script src="../player.js"></script>
+</body>
+</html>

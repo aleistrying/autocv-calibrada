@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gates: hard requirements first</title>
+<!--
+  Three synthetic job cards slide out of the pile of job listings and pass through the nine hard gates
+  of ml/gates.py (same order as evaluate_gates). One passes everything and reaches the feed as Strong,
+  one FAILs the years gate and is hidden without a score, one is UNKNOWN on years and still reaches the
+  feed as Possible with its open question. Five steps (window.BEATS): setup, one step per job, legend.
+  renderAt(ms) is a pure function of time: no transitions, timers or animation frames.
+-->
+<style>
+:root{
+  --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3; --acc:#E8A33D;
+  --ok:#17683F; --okbg:#E3F3E9; --warn:#8A5A00; --warnbg:#FCEFD6; --bad:#B42318; --badbg:#FDE7E4;
+  --hi:#FBEBD0; --pile:#F1ECE4; --shadow:0 6px 20px rgba(27,42,65,.10), 0 1px 3px rgba(27,42,65,.08);
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647; --acc:#E8A33D;
+         --ok:#5CCB92; --okbg:#13301F; --warn:#F0B95A; --warnbg:#33280F; --bad:#F28B82; --badbg:#3A1C1C;
+         --hi:#2C3350; --pile:#172036; --shadow:0 6px 20px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.3); }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#stage{position:absolute;inset:0}
+.abs{position:absolute}
+h1{position:absolute;left:40px;top:26px;font-size:34px;font-weight:800;letter-spacing:-.01em}
+h1 .hl{background:linear-gradient(transparent 62%,var(--acc) 62%);padding:0 4px}
+@media (prefers-color-scheme: dark){h1 .hl{background:linear-gradient(transparent 88%,var(--acc) 88%);padding:0 0 6px}}
+
+/* Gate column */
+.gate{position:absolute;left:500px;width:300px;height:34px;border-radius:10px;display:flex;align-items:center;
+  padding:0 10px 0 12px;font-size:20px;font-weight:600;border:1.5px solid var(--line);background:var(--card)}
+.gate .lbl{flex:1}
+.gate svg{width:22px;height:22px;flex:none;margin-right:10px;color:var(--mute);fill:none;stroke:currentColor;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mark{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:18px;font-weight:800;line-height:1}
+.mark.PASS{background:var(--okbg);color:var(--ok);border:1.5px solid var(--ok)}
+.mark.UNKNOWN{background:var(--warnbg);color:var(--warn);border:1.5px solid var(--warn)}
+.mark.FAIL{background:var(--badbg);color:var(--bad);border:1.5px solid var(--bad)}
+.colhead{position:absolute;left:500px;top:92px;font-size:20px;font-weight:700;color:var(--mute);
+  letter-spacing:.06em;text-transform:uppercase}
+.bubble{position:absolute;left:830px;height:40px;border-radius:10px;padding:0 14px;display:flex;align-items:center;
+  gap:8px;font-size:20px;font-weight:700;white-space:nowrap}
+.bubble.UNKNOWN{background:var(--warnbg);color:var(--warn);border:1.5px solid var(--warn)}
+.bubble.FAIL{background:var(--badbg);color:var(--bad);border:1.5px solid var(--bad)}
+/* Job listings pile: where the cards come from */
+.srchead{position:absolute;left:40px;top:92px;font-size:20px;font-weight:700;color:var(--mute);
+  letter-spacing:.06em;text-transform:uppercase}
+.post{position:absolute;width:230px;height:109px;border-radius:10px;background:var(--card);border:1.5px solid var(--line);
+  box-shadow:var(--shadow);padding:16px 16px}
+.post i{display:block;height:11px;border-radius:6px;background:var(--line);margin-bottom:11px}
+.srcnote{position:absolute;left:310px;top:162px;line-height:1.3}
+.srcnote b{display:block;font-size:22px;font-weight:800}
+.srcnote span{display:block;font-size:20px;color:var(--mute);font-weight:600}
+#wire{position:absolute;left:0;top:0;overflow:visible}
+.legend{position:absolute;left:850px;top:190px;display:flex;flex-direction:column;gap:18px}
+.legend div{display:flex;align-items:center;gap:12px;font-size:22px;font-weight:600}
+.legend b{font-weight:800}
+
+/* Outcome zones */
+.zone{position:absolute;top:490px;display:flex;align-items:center;gap:8px;font-size:20px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.slot{position:absolute;top:524px;width:370px;height:176px;border-radius:16px;border:2px dashed var(--line)}
+.slot.pile{background:var(--pile)}
+
+/* Job card */
+.job{position:absolute;left:0;top:0;transform-origin:0 0;width:370px;height:176px;border-radius:16px;background:var(--card);box-shadow:var(--shadow);
+  border:1.5px solid var(--line);padding:16px 20px;overflow:hidden}
+.job .t{font-size:23px;font-weight:800;white-space:nowrap}
+.job .e{font-size:20px;color:var(--mute);margin-top:2px;white-space:nowrap}
+.job .row{display:flex;align-items:center;gap:10px;margin-top:12px;height:34px;white-space:nowrap}
+.chip{height:34px;border-radius:17px;padding:0 12px;display:flex;align-items:center;gap:6px;font-size:20px;font-weight:700}
+.chip.ok{background:var(--okbg);color:var(--ok)}
+.chip.warn{background:var(--warnbg);color:var(--warn)}
+.chip.bad{background:var(--badbg);color:var(--bad)}
+.chip.wait{background:transparent;color:var(--mute);border:1.5px solid var(--line)}
+.why{font-size:20px;font-weight:600}
+.bar{position:absolute;left:20px;bottom:22px;width:240px;height:12px;border-radius:6px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:6px}
+.pct{position:absolute;left:274px;bottom:13px;font-size:20px;font-weight:800}
+.noscore{position:absolute;left:20px;bottom:14px;font-size:20px;color:var(--mute);font-weight:600}
+</style>
+</head>
+<body>
+<div id="stage">
+  <h1>Hard requirements first. <span class="hl">Unknown is never a silent no.</span></h1>
+  <div class="colhead" id="colhead">9 gates, before any score</div>
+  <div class="srchead" id="srchead">Job listings</div>
+  <div class="post" id="post2" style="left:56px;top:124px"><i style="width:60%"></i><i style="width:85%"></i><i style="width:40%"></i></div>
+  <div class="post" id="post1" style="left:48px;top:132px"><i style="width:55%"></i><i style="width:80%"></i><i style="width:45%"></i></div>
+  <div class="post" id="post0" style="left:40px;top:140px"><i style="width:65%"></i><i style="width:90%"></i><i style="width:35%"></i></div>
+  <div class="srcnote" id="srcnote"><b>15 job boards</b><span>fetched daily</span></div>
+  <svg id="flow" class="abs" width="1280" height="720" style="left:0;top:0;overflow:visible" fill="none"
+    stroke="var(--mute)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 155 262 C 155 330, 280 305, 482 305" stroke-dasharray="2 9"/>
+    <path d="M 472 296 L 482 305 L 472 314"/></svg>
+  <svg id="wire" width="1280" height="720"><path id="wirepath" fill="none" stroke="var(--acc)" stroke-width="3"
+    stroke-linecap="round"/></svg>
+  <div class="legend" id="legend">
+    <div><span class="mark PASS"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span><span><b>Pass</b> → scored</span></div>
+    <div><span class="mark UNKNOWN"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.2a3 3 0 0 1 5.7 1c0 2-2.9 2.8-2.9 2.8M12 17h.01"/></svg></span><span><b>Unknown</b> → shown, ask</span></div>
+    <div><span class="mark FAIL"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg></span><span><b>Fail</b> → hidden, not scored</span></div>
+  </div>
+  <div class="zone" id="zfeed" style="left:40px;color:var(--ok)"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Your feed</div>
+  <div class="zone" id="zhide" style="left:880px;color:var(--mute)"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>Hidden (blocked)</div>
+  <div class="slot" style="left:40px"></div>
+  <div class="slot" style="left:450px"></div>
+  <div class="slot pile" style="left:880px"></div>
+</div>
+<script>
+// Gate order and labels follow ml/gates.py evaluate_gates().
+const GATES = ["Location", "Work mode", "Degree", "Licence", "Language", "Work permit", "Posted", "Still open", "Years"];
+// One line icon per gate (24x24 viewBox, drawn with the row's stroke), so the column scans at a glance.
+const GATE_ICON = [
+  '<path d="M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.3"/>',
+  '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5.5h4V20"/>',
+  '<path d="M2 9.5 12 5l10 4.5-10 4.5z"/><path d="M6.5 12v4.5c3 2.4 8 2.4 11 0V12"/><path d="M22 9.5V15"/>',
+  '<rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="2"/><path d="M5.5 15.5c.9-1.8 5.1-1.8 6 0"/><path d="M14.5 10h4M14.5 13.5h4"/>',
+  '<path d="M4 4.5h16v11.5H10l-5 4v-4H4z"/><path d="M8 9h8M8 12.5h5"/>',
+  '<rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M9 12.5l2.2 2.2 4-4.4"/><path d="M9 6.5h6"/>',
+  '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
+  '<rect x="3" y="7.5" width="18" height="12.5" rx="2"/><path d="M9 7.5V5h6v2.5M3 12.5h18"/>',
+];
+const ICON = {PASS: '<svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>', UNKNOWN: '<svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.2a3 3 0 0 1 5.7 1c0 2-2.9 2.8-2.9 2.8M12 17h.01"/></svg>', FAIL: '<svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>'};
+// Result chips use the app's FitBadge / EligibilityChip icons.
+const CHIP_ICON = {ok: '<svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>', warn: '<svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>', bad: '<svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>'};
+const P = "PASS";
+const JOBS = [
+  {title: "Data Analyst", emp: "Rideau Health", gates: [P,P,P,P,P,P,P,P,P], slot: 40,
+   chip: ["ok", "Strong"], why: "9 of 9 passed", fit: 82},
+  {title: "Senior ML Engineer", emp: "Northwind", gates: [P,P,P,P,P,P,P,P,"FAIL"], slot: 880,
+   bubble: "Needs 5+ years", chip: ["bad", "Blocked"], why: "Needs 5+ years", fit: null},
+  {title: "Data Analyst II", emp: "Bluewater", gates: [P,P,P,P,P,P,P,P,"UNKNOWN"], slot: 450,
+   bubble: "Years not on CV", chip: ["warn", "Possible"], why: "Years on CV?", fit: 68},
+];
+
+// Geometry. The top posting of the pile sits at PILE_X/Y at scale PILE_S (230 px wide instead of 370).
+const ROW0 = 128, ROWH = 40, IN_X = 70, IN_Y = 276, SLOT_Y = 524;
+const PILE_X = 40, PILE_Y = 140, PILE_S = 230 / 370;
+// Timing (ms). Step 1 sets the scene, steps 2 to 4 run one job each, step 5 shows the legend.
+// Inside a job step: slide out of the pile, scan the 9 gates, fly to the outcome slot, fill the fit bar.
+const INTRO = 1400, CYCLE = 2900, ENTER = 550, SCAN0 = 600, STEP = 100, FLY0 = 1750, FLY = 550, FILL = 600;
+const LEGEND = INTRO + JOBS.length * CYCLE;
+window.DURATION_MS = LEGEND + 900;
+window.BEATS = [INTRO, ...JOBS.map((_, k) => INTRO + (k + 1) * CYCLE), window.DURATION_MS];
+const T = k => INTRO + k * CYCLE;
+// A job's marks and reason bubble stay up after it lands, so the presenter can point at them while the
+// player waits; they clear when the next job (or the legend) starts.
+const clearFade = (ms, k) => 1 - prog(ms, k < JOBS.length - 1 ? T(k + 1) : LEGEND, 250);
+
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const prog = (ms, a, d) => clamp((ms - a) / d);
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+const stage = document.getElementById("stage");
+const el = (cls, html, parent = stage) => { const d = document.createElement("div"); d.className = cls;
+  d.innerHTML = html; parent.appendChild(d); return d; };
+
+const rows = GATES.map((g, i) => {
+  const r = el("gate", `<svg viewBox="0 0 24 24" aria-hidden="true">${GATE_ICON[i]}</svg>` +
+    `<span class="lbl">${g}</span><span class="mark"></span>`);
+  r.style.top = (ROW0 + i * ROWH) + "px";
+  return {row: r, mark: r.querySelector(".mark")};
+});
+const bubble = el("bubble", "");
+bubble.style.top = (ROW0 + 8 * ROWH - 3) + "px";
+
+const cards = JOBS.map(j => {
+  const c = el("job", `<div class="t">${j.title}</div><div class="e">${j.emp}</div>
+    <div class="row"><span class="chip"></span><span class="why"></span></div>
+    ${j.fit === null ? '<div class="noscore">Not scored</div>' : '<div class="bar"><i></i></div><div class="pct"></div>'}`);
+  return {c, j, chip: c.querySelector(".chip"), why: c.querySelector(".why"), bar: c.querySelector(".bar i"),
+          pct: c.querySelector(".pct"), ns: c.querySelector(".noscore")};
+});
+
+function renderAt(ms) {
+  const intro = easeOut(prog(ms, 0, 400));
+  stage.querySelector("h1").style.opacity = intro;
+
+  // Step 1: the listings pile drops in, posting by posting, then its source note.
+  ["post2", "post1", "post0"].forEach((id, i) => {
+    const p = easeOut(prog(ms, 150 + i * 130, 350));
+    const d = document.getElementById(id);
+    d.style.opacity = p;
+    d.style.transform = `translateY(${lerp(-14, 0, p)}px)`;
+  });
+  const src = easeOut(prog(ms, 150, 400));
+  document.getElementById("srchead").style.opacity = src;
+  const note = easeOut(prog(ms, 600, 400));
+  document.getElementById("srcnote").style.opacity = note;
+  document.getElementById("srcnote").style.transform = `translateX(${lerp(-10, 0, note)}px)`;
+
+  // Which job step is running (strictly after its start, so a step's stop frame still shows its own job).
+  let active = -1;
+  JOBS.forEach((_, k) => { if (ms > T(k)) active = k; });
+  // Until the new job reaches the gates, the column still shows the previous job's marks, fading out.
+  const shown = active > 0 && ms < T(active) + SCAN0 ? active - 1 : active;
+
+  // Gate rows: marks for the shown job.
+  rows.forEach((r, i) => {
+    let st = null, a = 0, hi = false;
+    if (shown >= 0) {
+      const at = T(shown) + SCAN0 + i * STEP;
+      a = easeOut(prog(ms, at, 160)) * clearFade(ms, shown);
+      st = JOBS[shown].gates[i];
+      hi = shown === active && ms >= at && ms < at + STEP + 60;
+    }
+    r.mark.className = "mark " + (st || "");
+    r.mark.innerHTML = st ? ICON[st] : "";
+    r.mark.style.opacity = a;
+    r.mark.style.transform = `scale(${lerp(.6, 1, a)})`;
+    r.row.style.background = hi ? "var(--hi)" : "var(--card)";
+    r.row.style.borderColor = hi ? "var(--acc)" : "var(--line)";
+    r.row.style.opacity = easeOut(prog(ms, 300 + i * 50, 350));
+  });
+  document.getElementById("colhead").style.opacity = easeOut(prog(ms, 250, 400));
+
+  // Reason bubble next to the gate that did not pass.
+  let ba = 0;
+  if (shown >= 0 && JOBS[shown].bubble) {
+    const at = T(shown) + SCAN0 + 8 * STEP + 80;
+    ba = easeOut(prog(ms, at, 200)) * clearFade(ms, shown);
+    const st = JOBS[shown].gates[8];
+    bubble.className = "bubble " + st;
+    bubble.innerHTML = `<span>${ICON[st]}</span><span>${JOBS[shown].bubble}</span>`;
+  }
+  bubble.style.opacity = ba;
+  bubble.style.transform = `translateX(${lerp(-12, 0, ba)}px)`;
+
+  // Wire from the card under check to the gate being checked.
+  const path = document.getElementById("wirepath");
+  let wa = 0, wy = ROW0 + 17;
+  if (active >= 0) {
+    const t0 = T(active);
+    const idx = clamp(Math.floor((ms - t0 - SCAN0) / STEP), 0, 8);
+    wy = ROW0 + 17 + idx * ROWH;
+    wa = prog(ms, t0 + SCAN0 - 100, 100) * (1 - prog(ms, t0 + FLY0 - 100, 100));
+  }
+  const cy = IN_Y + 80;
+  path.setAttribute("d", `M ${IN_X + 370} ${cy} C ${IN_X + 410} ${cy}, ${460} ${wy}, 500 ${wy}`);
+  path.style.opacity = wa;
+
+  // Cards: slide out of the listings pile (growing to full size), wait while checked, fly to their slot.
+  cards.forEach((o, k) => {
+    const t0 = T(k), j = o.j;
+    const e = easeOut(prog(ms, t0, ENTER));
+    const f = easeInOut(prog(ms, t0 + FLY0, FLY));
+    const x = lerp(lerp(PILE_X, IN_X, e), j.slot, f);
+    const y = lerp(lerp(PILE_Y, IN_Y, e), SLOT_Y, f);
+    const sc = lerp(PILE_S, 1, e);
+    o.c.style.opacity = ms <= t0 ? 0 : clamp(prog(ms, t0, 120));
+    o.c.style.transform = `translate(${x}px, ${y}px) scale(${sc})`;
+    const landed = ms >= t0 + FLY0 + FLY * 0.6;
+    const la = easeOut(prog(ms, t0 + FLY0 + FLY * 0.6, 250));
+    if (landed) {
+      o.chip.className = "chip " + j.chip[0];
+      o.chip.innerHTML = CHIP_ICON[j.chip[0]] + j.chip[1];
+      o.why.textContent = j.why;
+      o.why.style.color = `var(--${j.chip[0] === "ok" ? "ink" : j.chip[0]})`;
+    } else {
+      o.chip.className = "chip wait";
+      o.chip.textContent = "Checking…";
+      o.why.textContent = "";
+    }
+    o.chip.style.opacity = landed ? la : 1;
+    o.why.style.opacity = landed ? la : 0;
+    if (j.fit === null) {
+      o.ns.style.opacity = landed ? la : 0;
+      o.c.style.background = f > 0 ? "var(--pile)" : "var(--card)";
+      o.c.style.boxShadow = f >= 1 ? "none" : "";
+      o.c.style.borderStyle = f >= 1 ? "dashed" : "solid";
+    } else {
+      const fill = easeOut(prog(ms, t0 + FLY0 + FLY, FILL));
+      o.bar.style.width = (fill * j.fit) + "%";
+      o.bar.style.background = j.chip[0] === "ok" ? "var(--ok)" : "var(--warn)";
+      o.bar.parentNode.style.opacity = landed ? la : 0;
+      o.pct.textContent = Math.round(fill * j.fit) + "%";
+      o.pct.style.opacity = landed ? la : 0;
+    }
+  });
+
+  // Step 5: the rule the still frame should teach, once the column has cleared.
+  const lg = easeOut(prog(ms, LEGEND + 150, 600));
+  const legend = document.getElementById("legend");
+  legend.style.opacity = lg;
+  legend.style.transform = `translateY(${lerp(10, 0, lg)}px)`;
+
+  // Dotted flow arrow from the pile into the gates, shown whenever no card is sitting in the check spot.
+  let busy = 0;
+  JOBS.forEach((_, k) => { busy = Math.max(busy,
+    prog(ms, T(k), 150) * (1 - prog(ms, T(k) + FLY0 + FLY * 0.4, 200))); });
+  document.getElementById("flow").style.opacity = .6 * easeOut(prog(ms, 800, 500)) * (1 - busy);
+
+  // Zones and their empty slots appear in step 1, so the destinations are known from the start.
+  const zones = easeOut(prog(ms, 700, 500));
+  ["zfeed", "zhide"].forEach(id => document.getElementById(id).style.opacity = zones);
+  stage.querySelectorAll(".slot").forEach(s => s.style.opacity = zones);
+}
+window.renderAt = renderAt;
+renderAt(0);
+</script>
+<script src="../player.js"></script>
+</body>
+</html>

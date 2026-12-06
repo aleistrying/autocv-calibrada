@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What broke, and how we fixed it</title>
+<script>
+/* ==== EDIT HERE: one entry per difficulty. ================================================================
+   Each teammate adds theirs by filling `problem`, `cause` and `fix` (a few words each) and `pr` (the PR
+   number, shown as a "PR #n" link to GitHub; null = no link).
+   An entry with an empty `problem` shows a dashed "waiting for <name>" card. Entries with a `viz` ("cut",
+   "drop", "timer") get the big animated cards on the top row; the others go on the bottom row, in order.
+   Keep at most 3 viz entries and 4 others. Re-render: python3 docs/slides/anim/render.py ... (see render.py). */
+const ITEMS = [
+  { who: "Alejandro", viz: "cut",   problem: "Prompts cut at 4,096 tokens", cause: "Ollama /v1 ignored the context size",
+    fix: "Native API, 8k context", pr: 27 },
+  { who: "Alejandro", viz: "drop",  problem: "Our fix made ranking worse",  cause: "Agreement with a human (Spearman)",
+    fix: "Caught, shipped 0.22", pr: 30 },
+  { who: "Alejandro", viz: "timer", problem: "Real models timed out",       cause: "On CPU, one agent step",
+    fix: "GPU + response cache", pr: null },
+  { who: "Lili",   problem: "", cause: "", fix: "", pr: null },
+  { who: "David",  problem: "", cause: "", fix: "", pr: null },
+  { who: "Brayan", problem: "", cause: "", fix: "", pr: null },
+  { who: "Carlos", problem: "", cause: "", fix: "", pr: null },
+];
+/* Initials, ring colour and photo per person (same as the Team slide). A missing photo shows the initials. */
+const PEOPLE = { Alejandro: ["AP", "#E8A33D", ""], Lili: ["LP", "#2E9461", ""],
+                 David: ["DA", "#3B7DD8", "../../media/team/david.jpg"],
+                 Brayan: ["BR", "#8A63D2", "../../media/team/brayan.jpg"], Carlos: ["CG", "#C0563A", "../../media/team/carlos.jpg"] };
+</script>
+<!--
+  The "What broke" slide. Steps: one per top-row difficulty (its failure plays, then its fix), then one step
+  that brings in the teammates' row. Facts behind the three filled items:
+    1. Ollama's OpenAI-compatible /v1 ignored num_ctx, so prompts were cut at 4,096 tokens; fix: native
+       /api/chat with num_ctx 8192 and a warning when a prompt fills it (#27). The bar is a picture, not a length.
+    2. The first scoring fix dropped Spearman with a human's ratings from 0.21 to 0.05; caught before merging,
+       shipped 0.22 (#30).
+    3. On CPU a real model took 240 s for one agent step; fix: the GPU and a response cache by input hash.
+  Pure function of time: window.renderAt(ms); window.BEATS = stops; ../player.js plays one step per press.
+-->
+<style>
+:root{
+  --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3; --acc:#E8A33D;
+  --accbg:#FBEBD0; --ok:#17683F; --okbg:#E3F3E9; --warn:#8A5A00; --warnbg:#FCEFD6; --bad:#B42318; --badbg:#FDE7E4;
+  --okbar:#2E9461; --badbar:#C94A4A; --tok:#C9BFAF;
+  --shadow:0 6px 20px rgba(27,42,65,.10), 0 1px 3px rgba(27,42,65,.08);
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647; --acc:#E8A33D;
+         --accbg:#3A2E17; --ok:#5CCB92; --okbg:#13301F; --warn:#F0B95A; --warnbg:#33280F; --bad:#F28B82; --badbg:#3A1C1C;
+         --okbar:#3FAF7B; --badbar:#E06666; --tok:#56627F;
+         --shadow:0 6px 20px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.3); }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#stage{position:absolute;inset:0}
+svg.ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;
+  display:flex;align-items:center;gap:12px}
+h1 .hl{background:linear-gradient(transparent 62%,var(--acc) 62%);padding:0 4px}
+@media (prefers-color-scheme: dark){h1 .hl{background:linear-gradient(transparent 88%,var(--acc) 88%);padding:0 0 6px}}
+h1 svg{color:var(--acc)}
+
+.card{position:absolute;background:var(--card);border:1.5px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:16px 18px}
+.card.wait{background:transparent;border:2px dashed var(--line);box-shadow:none}
+.top{display:flex;align-items:center;gap:12px}
+.ib{position:relative;width:52px;height:52px;border-radius:14px;flex:none;background:var(--badbg);color:var(--bad);
+  display:flex;align-items:center;justify-content:center}
+/* Once fixed, a check badge joins the failure icon (the failure stays visible: it happened). */
+.ib .okb{position:absolute;right:-8px;bottom:-8px;width:28px;height:28px;border-radius:50%;background:var(--ok);color:var(--card);
+  display:flex;align-items:center;justify-content:center;border:2.5px solid var(--card)}
+.av{width:44px;height:44px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:800;
+  color:var(--ink);background:color-mix(in srgb,var(--h) 22%,var(--card));border:2px solid var(--h)}
+.av{position:relative;overflow:hidden}
+.av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.av.s{width:30px;height:30px;font-size:12px;border-width:1.5px}
+.who{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:var(--mute);margin-left:auto;white-space:nowrap}
+.pt{font-size:23px;font-weight:800;line-height:1.2;margin-top:12px}
+.cs{font-size:17px;font-weight:600;color:var(--mute);margin-top:4px;line-height:1.3}
+.viz{position:absolute;left:18px;right:18px;top:150px;height:76px}
+.fix{position:absolute;left:18px;right:18px;bottom:14px;display:flex;align-items:center;gap:8px;font-size:19px;font-weight:800;
+  border-top:1.5px solid var(--line);padding-top:10px;white-space:nowrap}
+.fix .ck{width:24px;height:24px;border-radius:50%;background:var(--okbg);color:var(--ok);display:flex;align-items:center;justify-content:center;flex:none}
+/* "PR #n" link chip: opens the pull request on GitHub in a new tab (a click on it never moves a step) */
+.prl{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:16px;font-weight:800;color:var(--ok);background:var(--okbg);
+  border-radius:999px;padding:3px 10px;text-decoration:none;white-space:nowrap;flex:none}
+.prl:hover,.prl:focus-visible{outline:2px solid var(--ok);outline-offset:1px}
+/* Bottom-row cards: smaller type, the fix sits under the cause */
+.small .pt{font-size:20px;margin-top:10px}
+.small .fix{font-size:17px;white-space:normal}
+.waitmsg{position:absolute;left:18px;right:18px;top:78px;bottom:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:8px;color:var(--mute);font-size:19px;font-weight:700;text-align:center}
+
+/* viz: cut */
+.pbar{position:absolute;left:0;top:28px;height:28px;width:100%;border-radius:7px;overflow:hidden}
+.pbar i{position:absolute;top:0;bottom:0;border-radius:7px}
+.cutl{position:absolute;top:14px;width:3px;height:56px;border-radius:2px}
+.ctl{position:absolute;top:-8px;font-size:16px;font-weight:800;white-space:nowrap}
+.lost{position:absolute;left:0;top:62px;font-size:16px;font-weight:800;white-space:nowrap;display:flex;align-items:center;gap:6px}
+/* viz: drop */
+.num{position:absolute;top:2px;font-size:46px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1}
+.cap{position:absolute;top:54px;font-size:16px;font-weight:700;color:var(--mute);white-space:nowrap}
+/* viz: timer */
+.secs{position:absolute;left:96px;top:4px;font-size:46px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1;color:var(--bad)}
+</style>
+</head>
+<body>
+<div id="stage">
+  <h1><svg class="ic" width="34" height="34" viewBox="0 0 24 24" stroke-width="2.2"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5h.01"/></svg>
+    <span>What broke, <span class="hl">and how we fixed it</span></span></h1>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const prog = (ms, start, dur) => clamp((ms - start) / dur);
+  const easeOut = t => 1 - Math.pow(1 - t, 3);
+  const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  const esc = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const stage = document.getElementById("stage");
+  const show = (el, a, dy = 12) => { el.style.opacity = a; el.style.transform = `translateY(${(1 - a) * dy}px)`; };
+
+  const big = ITEMS.filter(x => x.viz).slice(0, 3);
+  const rest = ITEMS.filter(x => !x.viz).slice(0, 4);
+  // Steps: one per big card (3 s each: failure, then fix), then one for the bottom row.
+  const STEP = 3000, FIX = 1900;
+  const S = [0];
+  big.forEach(() => S.push(S[S.length - 1] + STEP));
+  if (rest.length) S.push(S[S.length - 1] + 1400 + rest.length * 150);
+  window.BEATS = S.slice(1);
+  const DURATION = S[S.length - 1];
+  window.DURATION_MS = DURATION;
+
+  const IC = {
+    cut: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/>',
+    drop: '<path d="M3 6l7 7 4-4 7 7"/><path d="M21 11v5h-5"/>',
+    timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    wait: '<path d="M6 2h12M6 22h12M7 2c0 5 10 5 10 10S7 17 7 22M17 2c0 5-10 5-10 10s10 5 10 10"/>',
+    bug: '<circle cx="12" cy="13" r="6"/><path d="M12 7V5M9 5l1.5 2M15 5l-1.5 2M6 13H3M21 13h-3M7 9L4.5 7M17 9l2.5-2M7 17l-2.5 2M17 17l2.5 2"/>',
+  };
+  const svg = (k, s, w = 2) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" stroke-width="${w}">${IC[k]}</svg>`;
+  const REPO = "https://github.com/aleistrying/autocv-calibrada/pull/";
+  const prLink = n => n ? `<a class="prl" href="${REPO}${n}" target="_blank" rel="noopener">PR #${n}<svg class="ic" width="14" height="14" viewBox="0 0 24 24" stroke-width="2.6"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>` : "";
+  const av = (who, cls = "") => { const [ini, h, photo] = PEOPLE[who] || [who.slice(0, 2).toUpperCase(), "#888", ""];
+    return `<span class="av ${cls}" style="--h:${h}">${ini}${photo ? `<img src="${photo}" alt="" onerror="this.remove()">` : ""}</span>`; };
+
+  // ---- top row: the big animated cards ----------------------------------------------------------
+  const W3 = 384, G = 24;
+  const bigEls = big.map((it, i) => {
+    const el = document.createElement("div"); el.className = "card";
+    Object.assign(el.style, { left: 40 + i * (W3 + G) + "px", top: "100px", width: W3 + "px", height: "300px" });
+    let viz = "";
+    if (it.viz === "cut") viz = `<div class="pbar"><i class="pk" style="left:0;background:var(--tok)"></i><i class="pl" style="background:var(--badbar)"></i></div>
+      <div class="cutl"></div><div class="ctl"></div>
+      <div class="lost l1" style="color:var(--bad)">${svg("x", 16, 2.8)}end of the posting lost</div>
+      <div class="lost l2" style="color:var(--ok)">${svg("check", 16, 3)}whole posting read</div>`;
+    if (it.viz === "drop") viz = `<div class="num n0" style="left:0">0.21</div>
+      <svg class="ic na" width="34" height="34" viewBox="0 0 24 24" stroke-width="2.4" style="position:absolute;left:112px;top:8px;color:var(--mute)"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      <div class="num n1" style="left:160px;color:var(--bad)">0.05</div>
+      <div class="cap c0" style="left:0">before</div><div class="cap c1" style="left:160px;color:var(--bad)">our first fix</div>`;
+    if (it.viz === "timer") viz = `<svg viewBox="0 0 80 80" width="76" height="76" style="position:absolute;left:0;top:0">
+        <circle cx="40" cy="40" r="32" fill="none" stroke="var(--line)" stroke-width="8"/>
+        <circle class="arc" cx="40" cy="40" r="32" fill="none" stroke="var(--badbar)" stroke-width="8" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 40 40)"/></svg>
+      <div class="secs">0 s</div><div class="cap" style="left:96px">for one step</div>`;
+    el.innerHTML = `<div class="top"><span class="ib">${svg(it.viz, 28)}<span class="okb">${svg("check", 15, 3.6)}</span></span>
+        <span class="who">${av(it.who, "s")}${esc(it.who)}</span></div>
+      <div class="pt">${esc(it.problem)}</div><div class="cs">${esc(it.cause)}</div>
+      <div class="viz">${viz}</div>
+      <div class="fix"><span class="ck">${svg("check", 15, 3.4)}</span>${esc(it.fix)}${prLink(it.pr)}</div>`;
+    stage.appendChild(el);
+    const q = c => el.querySelector(c);
+    return { it, el, okb: q(".okb"), fix: q(".fix"), q };
+  });
+
+  // ---- bottom row: one card per teammate; empty = "waiting for <name>" ------------------------------
+  const W4 = (1200 - 3 * 16) / 4;
+  const restEls = rest.map((it, i) => {
+    const el = document.createElement("div");
+    const filled = !!it.problem;
+    el.className = "card small" + (filled ? "" : " wait");
+    Object.assign(el.style, { left: 40 + i * (W4 + 16) + "px", top: "424px", width: W4 + "px", height: "250px" });
+    el.innerHTML = `<div class="top">${av(it.who)}<b style="font-size:21px">${esc(it.who)}</b></div>` + (filled
+      ? `<div class="pt">${esc(it.problem)}</div><div class="cs">${esc(it.cause)}</div>
+         <div class="fix"><span class="ck">${svg("check", 15, 3.4)}</span>${esc(it.fix)}${prLink(it.pr)}</div>`
+      : `<div class="waitmsg">${svg("wait", 30)}waiting for ${esc(it.who)}</div>`);
+    stage.appendChild(el);
+    return { el };
+  });
+
+  window.renderAt = function(ms){
+    ms = clamp(ms, 0, DURATION);
+    bigEls.forEach((b, i) => {
+      const s0 = S[i], q = b.q;
+      show(b.el, easeOut(prog(ms, s0, 400)), 14);
+      const at = s0 + FIX, f = easeOut(prog(ms, at, 350));
+      show(b.fix, f, 8);
+      b.okb.style.opacity = easeOut(prog(ms, at + 150, 300));
+      b.okb.style.transform = `scale(${.5 + .5 * easeOut(prog(ms, at + 150, 300))})`;
+      if (b.it.viz === "cut"){
+        const Wv = 348, CUT = 222, CUT2 = 344;    // px: a long prompt; the cut at 4,096, then 8,192 (picture only)
+        const grow = easeInOut(prog(ms, s0 + 400, 900)), len = Wv * .9 * grow;
+        const fixed = easeInOut(prog(ms, at, 500)), cutX = lerp(CUT, CUT2, fixed);
+        q(".pk").style.width = Math.min(len, cutX) + "px";
+        q(".pk").style.background = fixed > .5 ? "var(--okbar)" : "var(--tok)";
+        q(".pl").style.left = cutX + "px"; q(".pl").style.width = Math.max(0, len - cutX) + "px"; q(".pl").style.opacity = 1 - fixed;
+        const cl = q(".cutl"), ct = q(".ctl"), a = easeOut(prog(ms, s0 + 300, 300));
+        cl.style.left = cutX - 1 + "px"; cl.style.background = fixed > .5 ? "var(--ok)" : "var(--bad)"; cl.style.opacity = a;
+        ct.textContent = fixed > .5 ? "8,192" : "4,096"; ct.style.left = Math.min(cutX - 22, Wv - 52) + "px";
+        ct.style.color = fixed > .5 ? "var(--ok)" : "var(--bad)"; ct.style.opacity = a;
+        q(".l1").style.opacity = easeOut(prog(ms, s0 + 1300, 300)) * (1 - fixed);
+        q(".l2").style.opacity = fixed;
+      }
+      if (b.it.viz === "drop"){
+        show(q(".n0"), easeOut(prog(ms, s0 + 300, 300)), 6); show(q(".c0"), easeOut(prog(ms, s0 + 300, 300)), 6);
+        const d = easeOut(prog(ms, s0 + 700, 300)); q(".na").style.opacity = d;
+        q(".n1").textContent = lerp(.21, .05, easeInOut(prog(ms, s0 + 800, 800))).toFixed(2);
+        show(q(".n1"), d, 0); show(q(".c1"), easeOut(prog(ms, s0 + 1300, 300)), 6);
+      }
+      if (b.it.viz === "timer"){
+        const t = easeInOut(prog(ms, s0 + 400, 1300));
+        q(".arc").setAttribute("stroke-dasharray", `${t * 100} 100`);
+        q(".secs").textContent = Math.round(240 * t) + " s";
+        q(".secs").style.opacity = ms >= s0 + 400 ? 1 : 0;
+        q(".cap").style.opacity = easeOut(prog(ms, s0 + 600, 300));
+      }
+    });
+    const r0 = S[bigEls.length];
+    restEls.forEach((r, i) => show(r.el, easeOut(prog(ms, r0 + 100 + i * 150, 400)), 14));
+  };
+
+  window.renderAt(DURATION);
+})();
+</script>
+<script src="../player.js"></script>
+</body>
+</html>
