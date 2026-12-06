@@ -4,6 +4,7 @@
  * Data comes from eval_runs (written by `python scripts/dev.py eval`), llm_calls and ingest_runs.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../api/client";
 import type { EvalRun } from "../api/types";
@@ -18,6 +19,50 @@ const LINE_COLORS = chartColors.lines;
 const WIDE_ONLY = "hidden sm:table-cell";
 const DASHES = ["", "6 3", "2 2", "8 4 2 4"];
 
+const SUITE_ORDER = ["matching", "retrieval", "agent", "rag_quality", "extraction", "judge_agreement"];
+const SUITE_NAMES: Record<string, string> = {
+  matching: "Matching: are strong jobs really good?",
+  retrieval: "Retrieval: does search find the right passages?",
+  agent: "Assistant: right tool, right answer",
+  rag_quality: "Answer quality: grounded in its sources?",
+  extraction: "Extraction: skills read from postings and CVs",
+  judge_agreement: "Judge agreement with human labels",
+};
+/** Metrics where a smaller number is the better one (kept in step with LOWER_IS_BETTER in evals/contracts.py). */
+const LOWER_IS_BETTER = ["p95_ms", "unsupported_claim_rate", "false_no_match_rate", "false_exclusion_rate"];
+/** One plain line per metric, from the glossary in docs/EXPERIMENTS.md. */
+const METRIC_HELP: Record<string, string> = {
+  groundedness: "Is the answer supported by the sources it cites?",
+  faithfulness: "Share of the answer's claims that its sources support.",
+  unsupported_claim_rate: "Share of claims with no support. Lower is better.",
+  answer_relevancy: "Does the answer address the question asked?",
+  citation_rate: "Answers that cite at least one source.",
+  context_precision: "Relevant passages are ranked above irrelevant ones.",
+  context_recall: "Share of the needed passages that were found.",
+  kappa: "Agreement with our human labels, beyond chance.",
+};
+const sortSuites = (names: string[]) =>
+  [...names].sort((a, b) => (SUITE_ORDER.indexOf(a) + 1 || 99) - (SUITE_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b));
+
+/** Draw a chart only once it is near the screen: the page has dozens of charts and drawing all of them freezes it. */
+function WhenNear({ children, height }: { children: React.ReactNode; height: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || near) return;
+    if (typeof IntersectionObserver === "undefined") return setNear(true);
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setNear(true), { rootMargin: "400px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near]);
+  return (
+    <div ref={ref} className={near ? "" : `${height} rounded-lg bg-bg`} aria-busy={!near}>
+      {near ? children : <span className="sr-only">Chart loads when you scroll to it.</span>}
+    </div>
+  );
+}
+
 function groupBy<V>(xs: V[], key: (x: V) => string): Record<string, V[]> {
   const out: Record<string, V[]> = {};
   for (const x of xs) (out[key(x)] ??= []).push(x);
@@ -25,13 +70,16 @@ function groupBy<V>(xs: V[], key: (x: V) => string): Record<string, V[]> {
 }
 
 export function Lab() {
-  const runs = useQuery({ queryKey: ["eval-runs"], queryFn: () => api.evalRuns() });
+  const runs = useQuery({
+    queryKey: ["eval-runs"],
+    queryFn: () => api.evalRuns(),
+  });
   const bySuite = groupBy(runs.data ?? [], (r) => r.suite);
   return (
     <>
       <PageTitle title="Lab" subtitle="Internal: eval metrics over time." />
-      {runs.isPending && <Loading />}
-      <ErrorBox error={runs.error} />
+      {runs.isPending && <Loading label="Loading evaluation runs…" />}
+      <ErrorBox error={runs.error} onRetry={() => void runs.refetch()} />
       <div className="flex flex-col gap-6">
         {runs.data && runs.data.length === 0 && (
           <Card>
@@ -40,8 +88,8 @@ export function Lab() {
             </p>
           </Card>
         )}
-        {Object.entries(bySuite).map(([suite, list]) => (
-          <SuiteSection key={suite} suite={suite} runs={list} />
+        {sortSuites(Object.keys(bySuite)).map((suite) => (
+          <SuiteSection key={suite} suite={suite} runs={bySuite[suite]} />
         ))}
         <LlmStats />
         <IngestRuns />
@@ -57,7 +105,7 @@ function SuiteSection({ suite, runs }: { suite: string; runs: EvalRun[] }) {
 
   return (
     <Card>
-      <h2 className="mb-2 text-lg font-semibold capitalize">{suite.replace("_", " ")}</h2>
+      <h2 className="mb-2 text-lg font-semibold">{SUITE_NAMES[suite] ?? suite.replace("_", " ")}</h2>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <caption className="mb-1 text-left text-sm font-semibold">Latest run per variant</caption>
@@ -109,30 +157,36 @@ function MetricChart({ metric, runs, variants }: { metric: string; runs: EvalRun
     });
   return (
     <figure>
-      <figcaption className="mb-1 text-sm font-semibold">{metric}</figcaption>
-      <div className="h-56 w-full">
-        <ResponsiveContainer>
-          <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 8, left: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} />
-            <XAxis dataKey="at" tick={{ fontSize: 12, fill: chartColors.text }} stroke={chartColors.grid} />
-            <YAxis tick={{ fontSize: 12, fill: chartColors.text }} stroke={chartColors.grid} width={44} />
-            <Tooltip contentStyle={{ background: "var(--card)", border: "1px solid var(--line)", color: "var(--ink)" }} />
-            <Legend wrapperStyle={{ fontSize: 12 }} formatter={(value) => <span className="text-ink">{value}</span>} />
-            {variants.map((v, i) => (
-              <Line
-                key={v}
-                type="monotone"
-                dataKey={v}
-                stroke={LINE_COLORS[i % LINE_COLORS.length]}
-                strokeDasharray={DASHES[i % DASHES.length]}
-                dot
-                connectNulls
-                isAnimationActive={false}
-              />
-            ))}
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
+      <figcaption className="mb-1 text-sm">
+        <span className="font-semibold">{metric}</span>
+        {LOWER_IS_BETTER.includes(metric) && <span className="text-ink-muted"> (lower is better)</span>}
+        {METRIC_HELP[metric] && <span className="block text-xs text-ink-muted">{METRIC_HELP[metric]}</span>}
+      </figcaption>
+      <WhenNear height="h-56">
+        <div className="h-56 w-full">
+          <ResponsiveContainer>
+            <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 8, left: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} />
+              <XAxis dataKey="at" tick={{ fontSize: 12, fill: chartColors.text }} stroke={chartColors.grid} />
+              <YAxis tick={{ fontSize: 12, fill: chartColors.text }} stroke={chartColors.grid} width={44} />
+              <Tooltip contentStyle={{ background: "var(--card)", border: "1px solid var(--line)", color: "var(--ink)" }} />
+              <Legend wrapperStyle={{ fontSize: 12 }} formatter={(value) => <span className="text-ink">{value}</span>} />
+              {variants.map((v, i) => (
+                <Line
+                  key={v}
+                  type="monotone"
+                  dataKey={v}
+                  stroke={LINE_COLORS[i % LINE_COLORS.length]}
+                  strokeDasharray={DASHES[i % DASHES.length]}
+                  dot
+                  connectNulls
+                  isAnimationActive={false}
+                />
+              ))}
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      </WhenNear>
     </figure>
   );
 }
@@ -142,14 +196,16 @@ function LlmStats() {
   return (
     <Card>
       <h2 className="mb-2 text-lg font-semibold">LLM calls</h2>
-      {stats.isPending && <Loading />}
-      <ErrorBox error={stats.error} />
-      {stats.data && (
+      {stats.isPending && <Loading label="Loading LLM stats…" />}
+      <ErrorBox error={stats.error} onRetry={() => void stats.refetch()} />
+      {stats.data && stats.data.total_calls === 0 && (
+        <p className="text-sm text-ink-muted">No model calls recorded yet. Ask the assistant a question first.</p>
+      )}
+      {stats.data && stats.data.total_calls > 0 && (
         <>
           <p className="mb-2 text-sm">
             {stats.data.total_calls} calls · error rate {(stats.data.error_rate * 100).toFixed(1)}% · cache hits{" "}
-            {(stats.data.cache_hit_rate * 100).toFixed(1)}% · p50 {Math.round(stats.data.p50_ms)} ms · p95{" "}
-            {Math.round(stats.data.p95_ms)} ms
+            {(stats.data.cache_hit_rate * 100).toFixed(1)}% · p50 {Math.round(stats.data.p50_ms)} ms · p95 {Math.round(stats.data.p95_ms)} ms
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -204,7 +260,7 @@ function IngestRuns() {
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Ingest runs</h2>
         <Button variant="primary" onClick={() => start.mutate()} disabled={start.isPending}>
-          Run ingest now
+          {start.isPending ? "Starting…" : "Run ingest now"}
         </Button>
       </div>
       {start.data && (
@@ -213,9 +269,11 @@ function IngestRuns() {
           Started run {start.data.run_ids.join(", ")}
         </p>
       )}
-      <ErrorBox error={start.error ?? runs.error} />
-      {runs.isPending && <Loading />}
-      {runs.data && (
+      <ErrorBox error={start.error} />
+      <ErrorBox error={runs.error} onRetry={() => void runs.refetch()} />
+      {runs.isPending && <Loading label="Loading ingest runs…" />}
+      {runs.data && runs.data.length === 0 && <p className="text-sm text-ink-muted">No ingest runs yet.</p>}
+      {runs.data && runs.data.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Recent ingest runs</caption>

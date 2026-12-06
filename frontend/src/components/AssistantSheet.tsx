@@ -12,6 +12,7 @@ import type { AgentAnswer } from "../api/types";
 import type { Tone } from "../design/tokens";
 import { Icon, type IconName } from "./Icon";
 import { useJobDrawer } from "./JobDrawer";
+import { useToast } from "./toast";
 import { Button, ErrorBox, Pill, inputClass } from "./ui";
 
 /** Short chip label -> the full question it asks. */
@@ -32,6 +33,7 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
   const [answer, setAnswer] = useState<AgentAnswer | null>(null);
   const [actionResult, setActionResult] = useState<string | null>(null);
   const qc = useQueryClient();
+  const toast = useToast();
 
   const ask = useMutation({
     mutationFn: (q: string) => api.ask(q),
@@ -44,6 +46,7 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
     mutationFn: (runId: number) => api.approve(runId),
     onSuccess: (r) => {
       setActionResult(r.message);
+      toast(r.message);
       setAnswer((a) => (a ? { ...a, proposed_action: null } : a));
       qc.invalidateQueries({ queryKey: ["applications"] });
       qc.invalidateQueries({ queryKey: ["feed"] });
@@ -74,6 +77,11 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
         <Dialog.Content
           className="anim-panel fixed right-0 top-0 z-30 flex h-full w-full max-w-lg flex-col border-l border-line bg-card shadow-xl"
           aria-describedby="assistant-desc"
+          onCloseAutoFocus={(e) => {
+            // The Ask button opens this sheet but is not a Dialog.Trigger, so give the focus back to it by hand.
+            e.preventDefault();
+            document.querySelector<HTMLElement>('[data-testid="ask-open"]')?.focus();
+          }}
           data-testid="assistant-sheet"
         >
           <div className="flex items-center gap-3 border-b border-line px-5 py-3">
@@ -160,12 +168,16 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
                           data-testid="approve-button"
                         >
                           <Icon name="check" size={18} />
-                          Approve
+                          {approve.isPending ? "Approving…" : "Approve"}
                         </Button>
                         <Button
                           variant="ghost"
                           size="lg"
-                          onClick={() => answer && setAnswer({ ...answer, proposed_action: null })}
+                          disabled={approve.isPending}
+                          onClick={() => {
+                            if (answer) setAnswer({ ...answer, proposed_action: null });
+                            setActionResult("Cancelled. Nothing was changed.");
+                          }}
                           data-testid="cancel-action"
                         >
                           Cancel
@@ -184,7 +196,7 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
                 className="anim-rise flex items-center gap-2 rounded-lg bg-ok-bg px-3 py-2 text-sm font-medium text-ok"
                 data-testid="action-result"
               >
-                <Icon name="circleCheck" size={18} />
+                <Icon name={actionResult.startsWith("Cancelled") ? "x" : "circleCheck"} size={18} />
                 {actionResult}
               </p>
             )}
@@ -223,6 +235,32 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
 }
 
 /** The answer, then the approval card (when the assistant proposes a change), then tools and sources. */
+/** 👍/👎 on one answer. Needs the run id; without it (no stored run) nothing is shown. */
+function AnswerFeedback({ runId }: { runId: number | null }) {
+  const send = useMutation({ mutationFn: (value: 1 | -1) => api.feedback("agent_answer", runId as number, value) });
+  if (runId === null) return null;
+  if (send.isSuccess) {
+    return (
+      <p role="status" className="flex items-center gap-2 text-sm text-ink-muted">
+        <Icon name="circleCheck" size={16} />
+        Thanks, your feedback helps check the assistant.
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+      <span>Was this answer useful?</span>
+      <Button variant="ghost" size="icon" aria-label="Useful answer" disabled={send.isPending} onClick={() => send.mutate(1)} data-testid="answer-up">
+        <Icon name="thumbUp" size={18} />
+      </Button>
+      <Button variant="ghost" size="icon" aria-label="Not useful answer" disabled={send.isPending} onClick={() => send.mutate(-1)} data-testid="answer-down">
+        <Icon name="thumbDown" size={18} />
+      </Button>
+      <ErrorBox error={send.error} />
+    </div>
+  );
+}
+
 function AnswerView({ answer, onClose, action }: { answer: AgentAnswer; onClose: () => void; action?: ReactNode }) {
   const { open } = useJobDrawer();
   const conf = CONFIDENCE[answer.confidence];
@@ -252,6 +290,8 @@ function AnswerView({ answer, onClose, action }: { answer: AgentAnswer; onClose:
       </div>
 
       {action}
+
+      <AnswerFeedback runId={answer.run_id} />
 
       {answer.tools_used.length > 0 && (
         <div>
