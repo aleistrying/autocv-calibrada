@@ -105,3 +105,35 @@ def test_cli_prints_numbers_only_and_writes_json(seeded, tmp_path, capsys):
 def test_unknown_email_is_an_error(seeded):
     with pytest.raises(ValueError):
         load_matches(seeded, "nobody@example.com")
+
+
+def test_real_sheet_shapes_half_points_text_and_note_columns(tmp_path):
+    """Tracking sheets mix ratings with notes: half points count, text cells are skipped, text columns are ignored."""
+    from evals.agreement import agreement, load_ratings
+
+    csv_path = tmp_path / "sheet.csv"
+    csv_path.write_text("posting_id,skill_fit,notes,combined_fit\n"
+                        "a,4.5,great team,2\n"
+                        "b,n/a,remote only,1.5\n"
+                        "c,2,,3\n", encoding="utf-8")
+    ratings, columns = load_ratings(csv_path)
+    assert columns == ["skill_fit", "combined_fit"]  # "notes" has no numbers, so it is not a rating column
+    assert ratings["a"] == {"skill_fit": 4.5, "combined_fit": 2.0} and ratings["b"]["skill_fit"] is None
+    report = agreement({"a": (0.9, "strong"), "b": (0.8, "strong"), "c": (0.2, "weak")}, ratings, columns)
+    combined = report["columns"]["combined_fit"]
+    assert combined["n"] == 3 and combined["false_strong"] == 2  # 2 and 1.5 are both <= 2
+    assert report["columns"]["skill_fit"]["table"]["strong"]["5"] == 1  # 4.5 is shown in the 5 column
+
+
+def test_only_named_columns_and_out_of_scale_still_fails(tmp_path):
+    import pytest
+
+    from evals.agreement import load_ratings
+
+    csv_path = tmp_path / "sheet.csv"
+    csv_path.write_text("posting_id,skill_fit,salary_k\na,4,120\n", encoding="utf-8")
+    assert load_ratings(csv_path, ["skill_fit"])[1] == ["skill_fit"]
+    with pytest.raises(ValueError, match="outside 1..5"):
+        load_ratings(csv_path)  # salary_k is numeric but not a rating: the scale check catches it
+    with pytest.raises(ValueError, match="no column"):
+        load_ratings(csv_path, ["combined_fit"])
