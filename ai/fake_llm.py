@@ -2,6 +2,10 @@
 
 Each function reads the same tagged user message a real model would get (see prompts/*.md) and
 returns a JSON string in the same schema. Agent routing is keyword based so agent tests are stable.
+
+Extraction and agent rules depend on the prompt version: a rule added for version N stands for an
+instruction that prompt version N adds (see prompts/CHANGELOG.md). Older versions keep their original
+rules, so their eval baselines can be reproduced. No rule looks at a specific dataset item.
 """
 
 from __future__ import annotations
@@ -25,9 +29,13 @@ def respond(req: LLMRequest) -> str:
     handler = handlers.get(req.prompt_name)
     if handler is None:
         return json.dumps({"answer": "fake provider has no rule for this prompt"})
-    if handler is agent_step:  # routing rules depend on which agent_system version the prompt is
-        return json.dumps(agent_step(req.user, req.prompt_version))
+    if handler in (agent_step, cv_extract, job_extract):  # these rules depend on the prompt version
+        return json.dumps(handler(req.user, req.prompt_version))
     return json.dumps(handler(req.user))
+
+
+def _version(version: str | int) -> int:
+    return int(str(version).lstrip("v") or 1)
 
 
 # ------------------------------------------------------------------ CV extraction
@@ -47,19 +55,51 @@ LANG_LEVEL = {"fluent": 3, "native": 3, "advanced": 3, "intermediate": 2, "conve
               "beginner": 1}
 
 
-def cv_extract(user: str) -> dict:
+# Proficiency words a CV uses for a skill. From v2 they are read only from the skill's own list item.
+SKILL_LEVEL = {"basic": 1, "introductory": 1, "beginner": 1, "intermediate": 2, "working": 2, "advanced": 3,
+               "expert": 3}
+# cv_extract.v2: a licence the line says is not held yet (or not any more) is not a fact.
+NOT_HELD = re.compile(r"working toward|in progress|pursuing|candidate|expired|planned|studying for", re.I)
+# "with 4 years of experience" is overall experience, not years with each skill named on that line.
+OVERALL_YEARS = re.compile(r"with (\d+(?:\.\d+)?)\s*\+?\s*years", re.I)
+
+
+def _skill_item(line: str, skill: str) -> str:
+    """The comma/semicolon-separated part of `line` that names `skill`, e.g. "Tableau (basic)"."""
+    return next((item for item in re.split(r"[,;]", line) if skill in find_skills(item)), line)
+
+
+def _stated_level(text: str) -> int | None:
+    word = next((w for w in SKILL_LEVEL if re.search(rf"\b{w}\b", text, re.I)), None)
+    return SKILL_LEVEL[word] if word else None
+
+
+def cv_extract(user: str, version: str | int = 1) -> dict:
+    v = _version(version)
     text = _tag(user, "cv") or user
     lines = [ln.strip(" -•\t") for ln in text.splitlines() if ln.strip()]
     facts: list[dict] = []
     seen_skills: set[str] = set()
+    # v3 (few-shot example): a level stated for a skill anywhere, such as a skills list, applies to it.
+    levels_anywhere: dict[str, int] = {}
+    if v >= 3:
+        for item in (it for line in lines for it in re.split(r"[,;]", line)):
+            level = _stated_level(item)
+            for skill in find_skills(item) if level else []:
+                levels_anywhere.setdefault(skill, level)
     for line in lines:
         years_m = re.search(r"(\d+(?:\.\d+)?)\s*\+?\s*years", line, re.I)
+        if v >= 2 and OVERALL_YEARS.search(line):
+            years_m = None  # v2: overall years go on the experience fact only
         for skill in find_skills(line):
             if skill in seen_skills:
                 continue
             seen_skills.add(skill)
-            after = line.lower().split(skill.split()[0], 1)[-1][:25]
-            level = 1 if re.search(r"basic|introductory|beginner", after) else 2
+            if v >= 2:  # v2: a level only when the CV states one for this skill, otherwise null
+                level = _stated_level(_skill_item(line, skill)) or levels_anywhere.get(skill)
+            else:
+                after = line.lower().split(skill.split()[0], 1)[-1][:25]
+                level = 1 if re.search(r"basic|introductory|beginner", after) else 2
             facts.append({"kind": "skill", "value": skill, "level": level,
                           "years": float(years_m.group(1)) if years_m else None, "evidence_quote": line})
     for line in lines:
@@ -69,7 +109,7 @@ def cv_extract(user: str) -> dict:
                 facts.append({"kind": "education", "value": level, "evidence_quote": line})
                 break
     for line in lines:
-        m = re.search(r"with (\d+(?:\.\d+)?)\s*\+?\s*years", line, re.I)
+        m = OVERALL_YEARS.search(line)
         if m:
             facts.append({"kind": "experience", "value": "Professional experience",
                           "years": float(m.group(1)), "evidence_quote": line})
@@ -81,7 +121,8 @@ def cv_extract(user: str) -> dict:
                 facts.append({"kind": "language", "value": lang.lower(),
                               "level": LANG_LEVEL.get(m.group(1).lower(), 2), "evidence_quote": line})
     for line in lines:
-        for pat in LICENCE_PATTERNS:
+        held = not (v >= 2 and NOT_HELD.search(line))
+        for pat in LICENCE_PATTERNS if held else []:
             m = re.search(pat, line)
             if m:
                 value = "EIT" if "EIT" in m.group(0) else m.group(0).strip()
@@ -89,6 +130,12 @@ def cv_extract(user: str) -> dict:
                 break
         if re.search(r"citizen|permanent resident|work permit", line, re.I):
             facts.append({"kind": "authorization", "value": line.rstrip("."), "evidence_quote": line})
+    if v >= 2:  # v2: a domain needs one line that says it, and that line is its quote
+        for domain, pat in DOMAINS.items():
+            line = next((ln for ln in lines[:6] if re.search(pat, ln.lower())), None)
+            if line:
+                facts.append({"kind": "domain", "value": domain, "evidence_quote": line})
+        return {"facts": facts}
     joined = " ".join(lines[:6]).lower()
     for domain, pat in DOMAINS.items():
         if re.search(pat, joined):
@@ -101,9 +148,18 @@ MUST_HEAD = re.compile(r"^(must have|requirements|required|qualifications|what y
 NICE_HEAD = re.compile(r"^(nice to have|assets?|preferred|bonus|good to have)\b", re.I)
 OTHER_HEAD = re.compile(r"^(what you will do|responsibilities|about|work arrangement|salary|benefits)\b", re.I)
 LANGS = ["english", "french", "spanish", "mandarin"]
+# job_extract.v2: without a requirements heading, only lines that state a requirement are requirements
+# (a responsibility such as "You will build dashboards" is not).
+STATES_REQUIREMENT = re.compile(r"\b(required|requires?|must|need|needs|minimum|knowledge of|proficien\w*)\b|"
+                                r"\bexperience (with|in)\b|\d+\s*\+?\s*(?:-|to)?\s*\d*\s*years", re.I)
+# job_extract.v3 (few-shot example): a line marked as an asset is nice-to-have even inside "Requirements".
+ASSET_LINE = re.compile(r"\b(an asset|is a plus|nice to have|preferred|bonus)\b", re.I)
+# job_extract.v3 (few-shot example): "3 to 5 years" or "3-5 years" means a minimum of 3.
+YEARS_RANGE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*\d+(?:\.\d+)?\s*years", re.I)
 
 
-def job_extract(user: str) -> dict:
+def job_extract(user: str, version: str | int = 1) -> dict:
+    v = _version(version)
     text = _tag(user, "posting") or user
     zone = "intro"
     must_lines, nice_lines, all_lines = [], [], []
@@ -123,7 +179,11 @@ def job_extract(user: str) -> dict:
             continue
         (must_lines if zone == "must" else nice_lines if zone == "nice" else []).append(line)
     if not must_lines and not nice_lines:
-        must_lines = all_lines
+        must_lines = all_lines if v < 2 else [ln for ln in all_lines if STATES_REQUIREMENT.search(ln)
+                                               or (v >= 3 and ASSET_LINE.search(ln))]
+    if v >= 3:
+        nice_lines = [ln for ln in must_lines if ASSET_LINE.search(ln)] + nice_lines
+        must_lines = [ln for ln in must_lines if not ASSET_LINE.search(ln)]
     out: dict = {"must_skills": [], "nice_skills": [], "education_min": None,
                  "education_equivalent_experience": None, "years_experience_min": None,
                  "languages_required": [], "languages_preferred": [], "licences_required": [],
@@ -148,9 +208,13 @@ def job_extract(user: str) -> dict:
         if edu and out["education_min"] is None:
             out["education_min"] = edu
             out["education_equivalent_experience"] = "equivalent experience" in low
+            if v >= 2:  # v2: true only when stated; not mentioned is unknown (null), not false
+                out["education_equivalent_experience"] = True if "equivalent experience" in low else None
+                if out["education_equivalent_experience"]:
+                    ev["education_equivalent_experience"] = line
             ev["education_min"] = line
             continue
-        m = re.search(r"(\d+(?:\.\d+)?)\s*\+?\s*years", line, re.I)
+        m = (v >= 3 and YEARS_RANGE.search(line)) or re.search(r"(\d+(?:\.\d+)?)\s*\+?\s*years", line, re.I)
         if m and out["years_experience_min"] is None:
             out["years_experience_min"] = float(m.group(1))
             ev["years_experience_min"] = line
@@ -170,6 +234,13 @@ def job_extract(user: str) -> dict:
             if skill not in out["must_skills"] and skill not in out["nice_skills"]:
                 out["nice_skills"].append(skill)
                 ev.setdefault("nice_skills", line)
+    if v >= 2:  # v2: a domain needs one line that says it, and that line is its quote
+        for domain, pat in DOMAINS.items():
+            line = next((ln for ln in all_lines[:4] if re.search(pat, ln.lower())), None)
+            if line:
+                out["domain"].append(domain)
+                ev.setdefault("domain", line)
+        return out
     joined = " ".join(all_lines[:4]).lower()
     out["domain"] = [d for d, pat in DOMAINS.items() if re.search(pat, joined)]
     return out
