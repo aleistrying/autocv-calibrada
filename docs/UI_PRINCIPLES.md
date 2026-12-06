@@ -61,28 +61,29 @@ is audited. Regenerate with `python scripts/contrast_audit.py`.
 | ink on line | #1B2A41 / #E5DED3 | 10.81 | 4.5:1 | PASS | - | pressed feedback button |
 | surface on ink | #FFFFFF / #1B2A41 | 14.44 | 4.5:1 | PASS | - | toast |
 | white on strong | #FFFFFF / #2E7D5B | 5.00 | 4.5:1 | PASS | - | Strong / Eligible badge (12 px) |
-| white on possible | #FFFFFF / #B7791F | 3.64 | 4.5:1 | FAIL | possible -> #A16B1B | Possible badge (12 px) |
+| white on possible | #FFFFFF / #8A5A00 | 5.93 | 4.5:1 | PASS | - | Possible badge (12 px) |
 | white on blocked | #FFFFFF / #6B7280 | 4.83 | 4.5:1 | PASS | - | Weak / Blocked badge (12 px) |
 | strong on bg | #2E7D5B / #FAF7F2 | 4.68 | 4.5:1 | PASS | - | gate Pass label in the drawer |
 | blocked on bg | #6B7280 / #FAF7F2 | 4.52 | 4.5:1 | PASS | - | gate Fail label in the drawer |
 | blocked on surface | #6B7280 / #FFFFFF | 4.83 | 4.5:1 | PASS | - | Closed / expired text in cards |
 | danger on surface | #B42318 / #FFFFFF | 6.57 | 4.5:1 | PASS | - | danger button, inline error |
 | danger on danger/5 on bg | #B42318 / #F6ECE7 | 5.66 | 4.5:1 | PASS | - | ErrorBox alert |
-| danger/70 on danger/5 on bg | #C85F56 / #F6ECE7 | 3.46 | 4.5:1 | FAIL | danger/70 -> #B9463C | ErrorBox trace id (opacity-70) |
-| accent on surface | #E8A33D / #FFFFFF | 2.16 | 3:1 | FAIL | accent -> #CB8318 | Lab chart line |
-| possible on surface | #B7791F / #FFFFFF | 3.64 | 3:1 | PASS | - | Lab chart line |
+| danger on danger/5 on bg | #B42318 / #F6ECE7 | 5.66 | 4.5:1 | PASS | - | ErrorBox trace id (full opacity since 2026-12-06) |
+| accentLine on surface | #CB8318 / #FFFFFF | 3.09 | 3:1 | PASS | - | Lab chart line |
+| ink on surface | #1B2A41 / #FFFFFF | 14.44 | 4.5:1 | PASS | - | Lab chart legend text |
+| possible on surface | #8A5A00 / #FFFFFF | 5.93 | 3:1 | PASS | - | Lab chart line |
 | blocked on surface | #6B7280 / #FFFFFF | 4.83 | 3:1 | PASS | - | Lab chart line |
 | violet on surface | #7C3AED / #FFFFFF | 5.70 | 3:1 | PASS | - | Lab chart line |
 | cyan on surface | #0E7490 / #FFFFFF | 5.36 | 3:1 | PASS | - | Lab chart line |
 
-**Proposal for David (nothing under `frontend/` is changed by this branch):**
+**Applied on 2026-12-06** (the three earlier FAILs, fixed through tokens; see `docs/ui-audit/2026-12-06.md`):
 
-- **Possible badge (3.64):** darken `possible`. `#A16B1B` is the smallest step that passes (4.5);
-  the labeler's amber ink `#8A5A00` (5.93 with white) leaves room for anti-aliasing at 12 px.
-- **ErrorBox trace id (3.46):** drop `opacity-70` and keep `text-danger` (5.66), or use a smaller
-  size for de-emphasis instead of opacity.
-- **Lab chart marigold line (2.16, graphics need 3:1):** use `#CB8318` for the line only; the
-  `accent` token itself is fine as a button background with ink text (6.70).
+- **Possible badge:** `possible` is now `#8A5A00` (was `#B7791F`, 3.64 with white), the labeler's
+  amber ink, which leaves room for anti-aliasing at 12 px.
+- **ErrorBox trace id:** `opacity-70` removed, so it is plain `text-danger` (was 3.46).
+- **Lab chart marigold line:** a new `accentLine` token `#CB8318` is used for the line only (was
+  `accent`, 2.16; graphics need 3:1). `accent` stays as the button background with ink text (6.70).
+  Legend text is now ink instead of the line colour.
 - **Borderline passes:** `blocked` on `bg` (4.52) and `strong` on `bg` (4.68) pass by a hair and
   fail on any tint. If they ever sit on a tinted chip, use the labeler inks: green `#157A42`,
   muted `#565D6E`, red `#B42D2D`.
