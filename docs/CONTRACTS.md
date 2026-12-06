@@ -352,9 +352,13 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   1.0, working (2) 0.75, basic (1) 0.5, a skill listed with no level 1.0 (we can't tell, so it is not discounted), level 0 nothing.
 - **Scoring realism** (fix/ml-scoring-realism, additive):
   - Gate `experience` (9th gate, `ml/gates.py:gate_experience`). Seniority comes from the title (entry:
-    intern, co-op, new grad, junior, graduate, student, trainee; mid: II, a trailing 2, intermediate;
-    senior: senior, sr, staff engineer/developer/scientist, principal, lead, manager, director, III or
-    higher). Entry titles always PASS. Years needed = `years_experience_min`, else 2 for a mid title and
+    intern, co-op, new grad, junior, graduate, student, trainee; mid: II, a trailing 2, Level 2, L2,
+    intermediate; senior: senior, sr, staff engineer/developer/scientist, principal, director, head of, III
+    or higher, Level 3+ / L3+ / Level III). Entry words win first. Since fix/extraction-and-seniority-gaps
+    "lead" is senior only as a role word ("Tech Lead", "Team Lead - X", "Lead Engineer"; not "Lead
+    Generation Specialist"), and "manager" only when the title names a technical team (engineering,
+    software, data, analytics, IT, platform, security, QA, devops...) and no customer-facing word (account,
+    community, social media, customer, client, sales, marketing...). Entry titles always PASS. Years needed = `years_experience_min`, else 2 for a mid title and
     5 for a senior one. No years fact and (needs >= 3 or a mid/senior title): UNKNOWN, reason
     "Needs N+ years; we couldn't find your years of experience on your CV". Stated years short by >= 2:
     FAIL. A gap implied by the title alone is UNKNOWN, never FAIL. The weighted `experience` category

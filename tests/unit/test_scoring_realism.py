@@ -6,6 +6,7 @@ CV, soft skills topped the gap list, and still-open postings older than 30 days 
 
 from datetime import UTC, date, datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 
 from ai.fake_llm import cv_extract, job_extract
@@ -160,12 +161,18 @@ def _years(user: str, version: int) -> list[float]:
     return [f["years"] for f in cv_extract(user, version, today=TODAY)["facts"] if f["kind"] == "experience"]
 
 
-def test_cv_years_in_words_and_date_ranges_v3():
-    assert _years(WORDS_CV, 3) == [5.0]
+def test_cv_years_in_words_v3_and_date_ranges_v4():
+    assert _years(WORDS_CV, 3) == [5.0] and _years(WORDS_CV, 4) == [5.0]
     # Union of 2019-01..2022-01 and 2021-06..2026-12 (capped at today): 2019-01 to 2026-12 = 7.9 years.
     # The Education range is not counted.
-    assert _years(RANGES_CV, 3) == [7.9]
-    assert _years("<cv>Experience\nAnalyst, 2021 - present\n</cv>", 3) == [5.9]
+    assert _years(RANGES_CV, 4) == [7.9]
+    assert _years("<cv>Experience\nAnalyst, 2021 - present\n</cv>", 4) == [5.9]
+
+
+def test_cv_date_ranges_only_from_v4_whose_prompt_asks_for_them():
+    """The v3 prompt never asks to count date ranges, so the v3 rules must not do it either."""
+    assert _years(RANGES_CV, 3) == []
+    assert _years("<cv>Experience\nAnalyst, 2021 - present\n</cv>", 3) == []
 
 
 def test_cv_years_v1_unchanged():
@@ -177,6 +184,30 @@ def test_job_extract_years_plus_and_range():
     plus = job_extract("<posting>Requirements\n- 5+ years of backend development</posting>", 3)
     span = job_extract("<posting>Requirements\n- 3 to 5 years of backend development</posting>", 3)
     assert plus["years_experience_min"] == 5.0 and span["years_experience_min"] == 3.0
+
+
+@pytest.mark.parametrize("version", [1, 2, 3])
+@pytest.mark.parametrize(("line", "skill", "years"), [("5+ years of Python", "python", 5.0),
+                                                      ("3 years of experience with SQL", "sql", 3.0)])
+def test_job_extract_years_line_keeps_its_skill(version, line, skill, years):
+    out = job_extract(f"<posting>Requirements\n- {line}</posting>", version)
+    assert out["years_experience_min"] == years and out["must_skills"] == [skill]
+    assert out["evidence"]["must_skills"] == line
+
+
+@pytest.mark.parametrize(("title", "level"), [
+    ("Lead Engineer", "senior"), ("Tech Lead", "senior"), ("Team Lead", "senior"),
+    ("Lead Data Scientist", "senior"), ("Team Lead - Payments", "senior"),
+    ("Lead Generation Specialist", None), ("Lead-Gen Specialist", None),
+    ("Engineering Manager", "senior"), ("Manager, Data Science", "senior"),
+    ("Account Manager", None), ("Community Manager", None), ("Social Media Manager", None),
+    ("Customer Success Manager", None),
+    ("Level 3 Software Engineer", "senior"), ("L3 Software Engineer", "senior"),
+    ("Software Engineer, Level III", "senior"), ("Level 2 Analyst", "mid"), ("L2 Support Analyst", "mid"),
+    ("Lead Intern", "entry"), ("Junior Engineering Manager", "entry"), ("Level 3 Co-op Student", "entry"),
+])
+def test_seniority_role_words_and_levels(title, level):
+    assert seniority(title) == level
 
 
 def test_only_true_soft_skills_are_unscored():

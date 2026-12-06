@@ -1,4 +1,4 @@
-"""Extraction prompts v1 -> v3: version pins, null handling, evidence quotes, and the labelled dataset.
+"""Extraction prompts v1 -> v4: version pins, null handling, evidence quotes, and the labelled dataset.
 
 All offline: the fake provider's extraction rules depend on the prompt version (ai/fake_llm.py).
 """
@@ -47,7 +47,8 @@ def facts(version: int) -> dict:
     return {(f["kind"], f["value"]): f for f in out}
 
 
-def test_three_versions_on_disk_and_latest_is_default():
+def test_versions_on_disk_and_latest_is_default():
+    assert available("cv_extract")[:4] == [1, 2, 3, 4]
     for name in ("cv_extract", "job_extract"):
         assert available(name)[:3] == [1, 2, 3]
         assert load(name).version == str(available(name)[-1])
@@ -61,7 +62,7 @@ def test_prompt_pins_choose_the_version_sent_to_the_provider(pins):
     assert build_request("cv_extract", {"cv_text": "x"}, CVExtraction).prompt_version == "1"
     assert build_request("job_extract", {"posting_text": "x"}, Requirements).prompt_version == "2"
     pins("")
-    assert build_request("cv_extract", {"cv_text": "x"}, CVExtraction).prompt_version == "3"
+    assert build_request("cv_extract", {"cv_text": "x"}, CVExtraction).prompt_version == "4"
 
 
 def test_pinned_version_changes_the_fake_answer(pins):
@@ -88,6 +89,13 @@ def test_v3_uses_a_level_stated_elsewhere_in_the_cv():
     assert v3[("skill", "matlab")]["level"] is None
 
 
+def test_cv_v4_prompt_asks_for_years_from_date_ranges():
+    """Every fake rule matches its prompt: only v4 asks to count overall years from date ranges."""
+    assert "date ranges" not in load("cv_extract", 3).system
+    v4 = load("cv_extract", 4).system
+    assert "date ranges" in v4 and "overlapping ranges count once" in v4 and '"Present" means today' in v4
+
+
 def test_job_v2_nulls_and_v3_examples():
     v1, v2, v3 = (fake_llm.job_extract(f"<posting>{POSTING}</posting>", v) for v in (1, 2, 3))
     assert v1["education_equivalent_experience"] is False and v2["education_equivalent_experience"] is None
@@ -98,7 +106,7 @@ def test_job_v2_nulls_and_v3_examples():
     assert fake_llm.job_extract(no_heading, 2)["must_skills"] == ["sql"]
 
 
-@pytest.mark.parametrize("version", [1, 2, 3])
+@pytest.mark.parametrize("version", [1, 2, 3, 4])
 def test_every_evidence_quote_is_a_substring_of_the_source(version):
     postings, cvs = load_dataset()
     for item in postings:
