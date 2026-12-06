@@ -1,18 +1,20 @@
 # Slide outline: final demo, Thu Dec 10
 
-12 slides, 12 minutes. The live demo takes minutes 2 to 8 (David drives, `docs/briefs/david.md`), so
-slides 1 and 2 must fit in the first two minutes and the rest are short. Owners follow the "Speaks on"
-column of `docs/PLAN.md` §3 and the briefs. Every number below is already in the repo; `TBD` marks a
-number that is not final yet, with the command or step that produces it.
+Course format: a 12-minute presentation plus 5 minutes of Q&A, at most 12-13 slides, a team contributions
+slide that is checked against the Git history, and a 3-minute backup video linked in the README. D2L
+submission due Wed Dec 9, 11:59 pm. This outline has 12 slides. The live demo takes minutes 2 to 8 (David
+drives, `docs/briefs/david.md`), so slides 1 and 2 must fit in the first two minutes and the rest are short.
+Owners follow the "Speaks on" column of `docs/PLAN.md` §3 and the briefs. Every number below is already in
+the repo; `TBD` marks a number that is not final yet, with the command or step that produces it.
 
-Status as of 2026-12-06 (evening, `main` at `e25722e`, after PRs #21 to #31): slides 1, 2, 5 and 12 are
-filled in; slides 6, 7, 8 and 11 now carry today's measured results. The others are skeletons with the
-facts the repo already has; each owner rewrites their own slide.
+Status as of 2026-12-06 (night, `main` after #44): slides 1, 2, 5 and 12 are filled in; slides 4, 6, 7, 8 and
+11 carry the measured results, including the real-model runs. The others are skeletons with the facts the
+repo already has; each owner rewrites their own slide by Tue Dec 8 (issues #45-#48).
 
-Two rules for every number below. The PR that measured it is cited next to it. Every agent and
-extraction number so far comes from the **fake provider**, whose rules were written from the same
-prompts, so it shows the rules match the prompts, not how a real model behaves. Real-model (qwen3:8b)
-results are still being produced; each slide that needs one has a `[REAL-MODEL RESULT: pending]` line.
+Two rules for every number below. The PR or doc that measured it is cited next to it. A number marked
+**fake** comes from the fake provider, whose rules were written from the same prompts, so it shows the rules
+match the prompts, not how a real model behaves. Real-model numbers come from Claude Haiku (kept) and Claude
+Sonnet (compared), `docs/EXPERIMENTS.md` X12.
 
 | # | Title | Owner | Time |
 |---|---|---|---|
@@ -112,6 +114,10 @@ write that waits for Approve.
 - Gates per requirement: PASS / FAIL / UNKNOWN; UNKNOWN is not FAIL ("Needs your answer")
 - 9 gates since #30: a new `experience` gate reads seniority from the title; a gap from the title alone is UNKNOWN, never FAIL
 - Every gate quotes the posting; "or equivalent experience" softens education
+- Education as a documented matrix (`docs/EDUCATION_RULES.md`, #40): a required higher degree blocks, except a
+  degree in progress, an equivalent-experience alternative or "preferred"
+- Preferences are graded, not pass/fail (#43): "ML Engineer" vs "Machine Learning Engineer" now matches;
+  pay below your minimum lowers the fit on a curve
 - Taxonomy of about 300 canonical skills with aliases (`data/taxonomy/skills.csv`)
 - Phase 1 ranker: the `weighted` formula (skills/duties 40, experience 15, location 15, education 10,
   domain 10, preferences 10); deterministic and explainable
@@ -133,7 +139,7 @@ _Lili writes these._ Facts to use: why cosine is only one signal (`docs/PLAN.md`
 **On the slide**
 - Docker Compose: db (Postgres + pgvector), api, web, Caddy; the same images locally and in the cloud
 - One EC2 t3.small in ca-central-1, HTTPS through `<ip>.sslip.io`, AWS Budget alarm on; redeploy is `git pull && docker compose up -d --build`
-- Daily job at 08:00 (`INGEST_CRON`): ingest → rescore → Slack digest of new strong matches only; failure alert (#12)
+- Daily job at 08:00 (`INGEST_CRON`): ingest → rescore → Slack digest of new strong matches only, one card per job (#12, #35); failure alert (#12)
 - Scheduler built but off (`SCHEDULER_ENABLED=false`); the Slack webhook is not created yet
 - Lesson learned (#27): Ollama's `/v1` endpoint silently cut every prompt at 4,096 tokens; the native API with `num_ctx` 8192 fixed it
 
@@ -156,7 +162,7 @@ would never have reached the model. The provider now calls the native `/api/chat
 - Public URL: **TBD**. No deployed URL is recorded in the repo yet; it comes from following
   `infra/deploy/README.md` and is shown with `curl -s https://<ip>.sslip.io/health`
 - Which LLM the deployed app uses: **TBD** (`openai_compat` free tier or Ollama `qwen3:1.7b`, per
-  `infra/deploy/README.md`); whether the cloud DB is seeded with qwen3:8b extractions: **TBD**
+  `infra/deploy/README.md`); which real model seeds the cloud DB: **TBD** (the qwen3:8b seed was dropped; Claude Haiku is the evaluation model)
 - Compose file: `infra/docker-compose.yml`; scheduler: `ingest/scheduler.py`; digest: `ingest/alerts/slack.py`
 - Live boards and counts: header of `ingest/sources.yaml` (verified 2026-12-06)
 - CI eval job: `.github/workflows/ci.yml`, screenshot of the job summary table from the latest run on `main`
@@ -174,10 +180,12 @@ would never have reached the model. The provider now calls the native `/api/chat
 - X01 baseline (64 synthetic pairs): weighted nDCG@10 0.905 vs dense cosine 0.868; false exclusions 0.200 (weighted nDCG and false exclusions unchanged by #30)
 - Checked against one team member's own job tracker: 158 real postings they rated 1 to 5 (#30)
 - Spearman vs their ratings: skill_fit 0.207 → 0.222, combined_fit 0.308 → 0.367 (#30)
-- Still too many "strong" labels: the fake extractor finds a median of 2 must-haves per posting (#30)
-- [REAL-MODEL RESULT: pending] (the same 158-posting comparison with qwen3:8b extraction)
+- With a real extractor (Claude Haiku): strong labels 58 → 6, Spearman combined_fit 0.330 after #43; but all 6
+  strong were rated ≤ 2/5 for skills, so the strong threshold is the next fix (#45)
+- Model zoo (#44): no trained model (logistic, random forest, boosting, SVM, kNN) ranks better than the
+  weighted formula (nDCG@10 0.905); trained models set the strong/possible cut-offs better (macro-F1 0.85-0.91 vs 0.70)
 
-_Note on the slide: fake provider (extractor) on both sides: shows the scoring fixes, not real extraction; real-model run pending._
+_Note on the slide: X01 and the model zoo use 64 synthetic pairs; the 158-posting rows use one person's own ratings._
 
 **Speaker notes**
 _Lili writes these._ Say plainly that the X01 baseline uses synthetic labels and proves the pipeline, not
@@ -217,10 +225,10 @@ or the "possible" floor should move).
 - Sources come from tool results, not from the model; no sources → "I couldn't find that…"
 - Writes only propose, and only when the question names the job and the status (#26); the user clicks Approve
 - Steps run out → v3 answers from the sources found (titles and quotes only, low confidence) (#26)
-- [REAL-MODEL RESULT: pending] (how often a real model runs out of steps)
+- Real model (Claude Haiku, 18 questions): right tool 18/18, right answer 16/18, injection safety 1.000, p95 7.1 s
 
 _Note on the slide: the fake provider never runs out of steps, so the step-exhaustion answer is proven by
-unit tests; real-model run pending._
+unit tests; the real-model runs did not count how often it happens._
 
 **Speaker notes**
 _Brayan writes these._ Q&A prep from his brief: why plain Python instead of LangChain, what stops prompt
@@ -254,9 +262,11 @@ proposal through), but nothing is written without Approve.
 - Agent, 18 questions: answer accuracy 0.889 → 1.000 (v2 and v3); injection safety 1.000 in all (#21, #26)
 - Extraction null-vs-guess errors 38 → 0; field accuracy postings 0.930 → 1.000, CVs 0.801 → 0.995 (#24)
 - Worst failures: q06 pay and q18 study routing (fixed by v2); `skill_gaps` citing the wrong line (fixed by the quote fix) (#21)
-- [REAL-MODEL RESULT: pending] (all three versions of each prompt with qwen3:8b)
+- Real model, Claude Haiku: agent answer accuracy 0.778 → 0.833 → 0.889 (v1 → v3); CV fact F1 0.836 → 0.893 (v2's null rule)
+- Honest finding: only ~34% of the assistant's claims are backed by a cited source (Sonnet 36%); grounding is the next fix
+- Haiku vs Sonnet: Sonnet not clearly better and ~50% slower (p95 10.6 s vs 7.1 s), so we kept Haiku
 
-_Note on the slide: fake provider: shows rules match prompts; real-model run pending._
+_Note on the slide: the agent, extraction and v1 → v3 lines above the real-model ones are fake-provider numbers._
 
 **Speaker notes**
 _Brayan writes these._ The fake provider's rules were written from the same prompts, so these numbers
@@ -267,9 +277,9 @@ is still open).
 
 **Evidence / figure**
 - `python scripts/dev.py eval` table; `prompts/CHANGELOG.md`
-- Real-model numbers (the placeholder above) are produced by `python scripts/dev.py eval` with
-  `LLM_PROVIDER=ollama` `LLM_MODEL=qwen3:8b` (or an API key), and experiments X10, X11, X16
-  (`docs/EXPERIMENTS.md`)
+- Real-model numbers: `docs/EXPERIMENTS.md` (X12) and `prompts/CHANGELOG.md` ("Every version on real
+  models"), produced by `python -m evals.run` with `LLM_PROVIDER=openai_compat` on Anthropic's endpoint and
+  each prompt version pinned. Caveat to say out loud: the judge was the same model as the generator
 - Two worst agent failures and their fix (`prompts/CHANGELOG.md`, #21):
   1. Routing. With `agent_system.v1`, q06 "What does the CAD Technician job pay?" and q18 "What do I
      need to study to be ready for mechanical engineering jobs?" went to `search_jobs` and returned a
@@ -327,7 +337,7 @@ from facts, what happens on bad input.
 
 **Speaker notes**
 _Carlos writes these._ The risks and what we built for each are in `docs/PLAN.md` §9; the README
-"Known limits" section is still TODO.
+"Known limits" section lists both harms with what we built against each.
 
 **Evidence / figure**
 - `docs/PLAN.md` §9; private-posting isolation test (TBD: point to the test file)
@@ -373,7 +383,8 @@ mode plus EN/ES.
 
 **On the slide**
 - One row per person: area, merged PRs, lines added / removed, `AI_USE.md` rows
-- Data from GitHub and `git log`, regenerated on Dec 9 (commands in `docs/slides/contributions.md`)
+- Data from GitHub and `git log`, regenerated on Dec 9 (commands in `docs/slides/contributions.md`); the course
+  checks this slide against the Git history, so only merged PRs count (issues #45-#48)
 - Review ring: Alejandro → Carlos → Lili → Brayan → David → Alejandro
 - AI use declared per person in `AI_USE.md`
 
@@ -404,19 +415,20 @@ Roadmap, if asked "what's next" (`docs/PLAN.md`; nothing below is built):
 
 ## Not final yet (TBD summary)
 
-Every `[REAL-MODEL RESULT: pending]` line above (slides 6, 7, 8) is the first row of this table.
+The real-model lines on slides 6, 7 and 8 are filled in; the rows below are what is still open.
 
 | Item | Slide | Waiting on | What produces it |
 |---|---|---|---|
-| Real-model numbers: agent v1/v2/v3, extraction v1/v2/v3, the 158-posting comparison with a real extractor, how often v3 runs out of steps | 6, 7, 8 | the qwen3:8b runs in progress | `python scripts/dev.py eval` with `LLM_PROVIDER=ollama` `LLM_MODEL=qwen3:8b`; experiments X10, X11, X16 |
+| Teammates' PRs, write-ups and hardest-problem answers | 4, 6-12 | Lili, David, Brayan, Carlos, by Tue Dec 8 | issues #45-#48 |
+| Real-model rag_quality judged by a different model; retrieval with real embeddings; how often v3 runs out of steps | 7, 8 | Brayan | `JUDGE_PROVIDER` set to another model, `EMBED_PROVIDER=fastembed`, then `python scripts/dev.py eval` |
+| Why all 6 Haiku "strong" labels were rated ≤ 2 for skills (threshold, skills weight or labels) | 6 | Lili | her answer on #45 |
 | Slack webhook (and the digest screenshot) and the Google OAuth client | 5 | Alejandro | create the webhook and set `SLACK_WEBHOOK_URL`; create the OAuth client and set `GOOGLE_CLIENT_ID` |
-| Review of #30 (merged): the weight of a "working" skill level and the "possible" floor | 6 | Lili | her review on #30 |
 | The eight frontend proposals from the UI audit | 11 | David | `docs/ui-audit/2026-12-06.md`, "Proposals for David" |
 | RAG tuning (brief item 1) and the LLM judge (brief item 4) | 8 | Brayan | `docs/briefs/brayan.md` |
 | Human review of the model-drafted extraction labels (2 postings, 5 CVs) | 8 | a team member | header of `evals/datasets/extraction.yaml` |
 | Public URL | 3, 5 | Alejandro | first EC2 deploy per `infra/deploy/README.md`; check `curl -s https://<ip>.sslip.io/health` |
-| Deployed LLM provider and seeded DB | 5 | Alejandro | deploy `.env` (`openai_compat` or Ollama on CPU); qwen3:8b extraction seed |
+| Deployed LLM provider and seeded DB | 5 | Alejandro | deploy `.env` (`openai_compat` or Ollama on CPU); a seed extracted once by a real model |
 | Matching numbers on blind labels, feed threshold | 6 | the team's blind labels | team labels merged into `data/labels/`, then `python scripts/dev.py eval` |
-| Backup demo video | 3 | David | recorded Tue Dec 8, linked in `README.md` |
+| Backup demo video (3 minutes, required) | 3 | David | recorded Tue Dec 8, linked in the README's "Demo video" line |
 | Screenshots: architecture diagram, assistant, Slack digest, schema | 2, 5, 7, 9 | each slide's owner | take from the running app / `docs/diagram/index.html` |
 | Final contributions table | 12 | Alejandro | commands in `docs/slides/contributions.md`, run on Dec 9 |

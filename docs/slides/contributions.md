@@ -1,8 +1,9 @@
 # Contributions slide: data
 
-Pulled on **2026-12-06** (Sunday evening, after PR #31 was merged; `main` at `e25722e`). The first pull
-the same day was after PR #16 (`a116afa`). Regenerate on **Wed Dec 9** with the commands at the end
-before the slide goes into the deck.
+Pulled on **2026-12-06** (Sunday night, after PR #44 was merged; `main` at `a13323e`). Earlier pulls the same
+day were after #16 (`a116afa`) and #31 (`e25722e`). Regenerate on **Wed Dec 9** with the commands at the end
+before the slide goes into the deck: the course checks this slide against the Git history, and each
+teammate's PRs are due Tue Dec 8 (issues #45-#48).
 
 GitHub logins map to first names: `aleistrying` = Alejandro, `ddavidestebann` = David,
 `liliperezc` = Lili, `ingepsicomaster` = Carlos, `brayanroncancio12` = Brayan. Git author names map the
@@ -12,14 +13,15 @@ same way (the commit author name is the person's own `git config user.name`).
 
 | Person | Merged PRs | Lines + / − (merged PRs) | Commits on `main` (no merges) | Main areas | `AI_USE.md` rows |
 |---|---|---|---|---|---|
-| Alejandro | 24 | +6,891 / −399 | 46 (+ 47 merge commits) | ingest, evals + CI, AI prompts and agent (taken over, see note), docs, plan, Day-0 skeleton | 21 (+1 row labelled `_lead_`) |
+| Alejandro | 37 | +10,126 / −801 | 63 (+ 71 merge commits) | ingest, evals + CI + MLflow, LLM layer (providers, extraction), agent work taken over (see note), docs, plan, Day-0 skeleton | 34 (+1 row labelled `_lead_`) |
 | Lili | 2 | +6,633 / −113 | 4 (+ 1 merge commit) | `ml/` (taxonomy, gates), `data/labels/`, `data/taxonomy/` | 10 |
 | David | 4 | +827 / −218 | 5 | `frontend/`, `tests/e2e/`, `docs/screenshots/` | 4 |
 | Carlos | 0 | 0 / 0 | 0 | none yet | 0 |
 | Brayan | 0 | 0 / 0 | 0 | none yet | 0 |
 
-**As of 2026-12-06 evening, Carlos and Brayan have no merged PRs, no open PRs and no commits on `main`.**
-There are no open PRs at all.
+**As of 2026-12-06 night, Carlos and Brayan have no merged PRs, no open PRs and no commits on `main`.**
+There are no open PRs at all. Each teammate's deliverables for the slide are in their issue (Lili #45,
+David #46, Brayan #47, Carlos #48).
 
 Notes on the numbers:
 - Lines come from GitHub's `additions`/`deletions` per merged PR. Lili's total is mostly generated data
@@ -30,16 +32,20 @@ Notes on the numbers:
   who wrote the change.
 - The `AI_USE.md` counts include the row added in this branch (Alejandro, 2026-12-06). The `_lead_` row
   (2026-12-02, the skeleton) is the lead's but is not yet written with a name.
+- Merge commits appear under two spellings of the lead's name (the local Git name and the GitHub web UI
+  name); both are Alejandro.
 - **Taken-over items.** Some of Brayan's AI items (`docs/briefs/brayan.md`) were taken over by the lead
   because Brayan did not have access to the repo yet: item 1 providers (#20), item 2 extraction v1 to v3
   (#24), item 4 agent safety (#23, #26), item 5 the 18-question agent eval (#19), and the agent routing
-  fix (#21). Each PR body says which item it covers. Items 3 (RAG tuning) and 6 (LLM judge) are still
-  Brayan's. Two PRs also touch files owned by others, each flagged for that owner's review: #22
+  fix (#21). Each PR body says which item it covers. Since Dec 6 (#41) Brayan's area is the AI assistant
+  plus AI validation and metrics, and the LLM layer (providers, extraction, redaction, embeddings) is the
+  lead's, so #20, #24, #27, #33 and #34 are now in the lead's own area. RAG tuning and the LLM judge are
+  still Brayan's. Two PRs also touch files owned by others, each flagged for that owner's review: #22
   (`frontend/`, David) and #30 (`ml/` and `backend/app/services/jobs.py`, Lili and Carlos).
 
 ## Merged PRs per person
 
-**Alejandro** (`aleistrying`), 24 PRs
+**Alejandro** (`aleistrying`), 37 PRs
 - #1 evals: groundedness, faithfulness, precision/recall and a baseline experiment registry (+909 / −27)
 - #2 docs: interactive pan/zoom architecture diagram (+708 / −0)
 - #4 plan: weighted formula is the Phase 1 ranker; learned ranker moves to Phase 2 (+74 / −38)
@@ -64,6 +70,19 @@ Notes on the numbers:
 - #29 plan: student-status gate, timed availability, fact freshness, employer verification, closed-job checker (+64 / −0)
 - #30 ml: scoring realism: experience gate, soft skills unscored, old-but-open not blocked, level-weighted coverage (+495 / −49)
 - #31 plan: target seniority preference, a fit penalty and never a gate (+9 / −0)
+- #32 docs: slide outline and contributions updated with #21-#31; real-model placeholders (+185 / −54)
+- #33 ai: `openai_compat` can omit `response_format` and temperature, so it works with Anthropic's endpoint (+33 / −4)
+- #34 extraction, gates: years lines keep skills, seniority role words, `cv_extract` v4 (+240 / −29)
+- #35 ingest: Block Kit Slack digest with coloured job cards, fit bar and Open button (+109 / −5)
+- #36 evals: human agreement eval and opinion regression tests (+444 / −0)
+- #37 evals: X19 cache experiment, cache-hit tracing and richer MLflow params (+393 / −18)
+- #38 docs: README course sections, workflow diagram and current free hosting limits (+180 / −104)
+- #39 plan: skills or direction, one onboarding choice, Phase 2 (+25 / −0)
+- #40 gates, extraction: degree rules as a documented matrix; pursuing / preferred / equivalent no longer block (+537 / −56)
+- #41 docs: Brayan owns the assistant plus AI validation and metrics; interest chip sources (+101 / −56)
+- #42 evals: agreement eval reads half-point ratings and real sheets (+69 / −13)
+- #43 ml: graded preferences: title similarity and salary curve (+244 / −12)
+- #44 evals: model comparison and MLflow logging for every eval (+675 / −51)
 - Also closed without merging: #3.
 
 **Lili** (`liliperezc`), 2 PRs
@@ -84,7 +103,7 @@ Notes on the numbers:
 
 | Person | Dec 3 | Dec 4 | Dec 5 | Dec 6 |
 |---|---|---|---|---|
-| Alejandro | 8 | 0 | 0 | 38 |
+| Alejandro | 8 | 0 | 0 | 55 |
 | Lili | 1 | 0 | 1 | 2 |
 | David | 0 | 1 | 3 | 1 |
 
