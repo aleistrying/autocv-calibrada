@@ -34,11 +34,13 @@ export function JobCard({ item }: { item: FeedItem }) {
       </div>
       <div className="min-w-0">
         <h2 className="text-lg font-semibold leading-snug">
-          {/* The ::after layer makes the whole card clickable with a single tab stop. */}
+          {/* The ::after layer makes the whole card clickable with a single tab stop. Keyboard focus is
+              drawn on that same layer, so the ring outlines the whole card (what Enter opens), not just the title;
+              the "!" is needed because the global :focus-visible rule in index.css is unlayered and beats utilities. */}
           <button
             type="button"
             onClick={() => open(posting.id)}
-            className="text-left after:absolute after:inset-0 after:rounded-xl group-hover:underline group-hover:underline-offset-4"
+            className="text-left after:absolute after:inset-0 after:rounded-xl group-hover:underline group-hover:underline-offset-4 focus-visible:outline-none! focus-visible:after:outline-3 focus-visible:after:outline-offset-2 focus-visible:after:outline-acc"
             data-testid="job-open"
           >
             {posting.title}

@@ -228,7 +228,12 @@ function FactRow({ fact }: { fact: Fact }) {
           ) : (
             <p className="flex flex-wrap items-baseline gap-x-2">
               <span className="text-base font-semibold">{fact.value}</span>
-              {fact.years != null && <span className="text-sm text-ink-muted">{fact.years} yrs</span>}
+              {/* Singular for one year ("1 yr", not "1 yrs"). */}
+              {fact.years != null && (
+                <span className="text-sm text-ink-muted">
+                  {fact.years} {fact.years === 1 ? "yr" : "yrs"}
+                </span>
+              )}
             </p>
           )}
         </div>
@@ -318,8 +323,10 @@ function AddFact() {
           <option key={k}>{k}</option>
         ))}
       </select>
+      {/* On phones the text box takes its own full-width first row (kind + Add sit below it); squeezed
+          next to the select it shrank to ~60 px and cut off its own placeholder. From sm up it sits inline. */}
       <input
-        className={`${inputClass} w-44 flex-1 sm:flex-none`}
+        className={`${inputClass} order-first basis-full sm:order-none sm:basis-auto sm:w-44 sm:flex-none`}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         aria-label="Add a fact"
