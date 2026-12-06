@@ -100,7 +100,9 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
 
 - With `agent_system.v1` (pin `PROMPT_PINS=agent_system=1`) the fake provider still misses q06 "What
   does the CAD Technician job pay?" and q18 "What do I need to study to be ready for mechanical
-  engineering jobs?" (both go to `search_jobs`); v2 and v3 (the default) route both. The fake provider's v2
+  engineering jobs?" (both go to `search_jobs`); v2 and v3 (the default) route both. Since the skill-gap
+  questions are checked on content (fix/ai-real-model-findings) v1 also misses q17: without the role filter its
+  answer lists the top five gaps of every job, none of them a data-role gap. The fake provider's v2
   rules are keyword lists written from the same prompt, so the fake's 18/18 only shows the rules are
   consistent; the real-model runs above are the evidence that v2/v3 help. See `prompts/CHANGELOG.md`.
 - q13 still cites the Full-Stack Developer intro sentence instead of its React requirement: the quote
