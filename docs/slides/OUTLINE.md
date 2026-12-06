@@ -200,10 +200,10 @@ level. The first version made things worse: counting a skill with no stated leve
 to 0.052 (skill_fit), because every fully covered posting tied with the postings that have no known
 skills. Counting it fully (1.0) fixed that before merging. What #30 does not fix: the "strong" count did
 not fall (52 → 58, with 36 rated ≤ 2), because the fake extractor finds a median of 2 hard must-haves per
-posting and none for 55 postings, so most postings look covered. A real extractor is the next step. On
+posting and none for 55 postings, so most postings look covered. With Claude Haiku as the extractor the strong count fell to 6. On
 the 64 fixture pairs the weighted PR-AUC moved 0.960 → 0.948, because the fixtures contain none of the
-cases #30 targets. Lili's review of #30 is still open (whether a "working" skill level should weigh more,
-or the "possible" floor should move).
+cases #30 targets. The open matching question for Lili is now #45: with Claude Haiku extraction all 6 strong labels were
+rated 2/5 or lower for skills (threshold, skills weight, or the labels?).
 
 **Evidence / figure**
 - `evals/reports/X01.md`; `python -m evals.report`; `python scripts/dev.py exp --id X01`
