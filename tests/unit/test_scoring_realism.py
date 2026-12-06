@@ -176,3 +176,12 @@ def test_job_extract_years_plus_and_range():
     plus = job_extract("<posting>Requirements\n- 5+ years of backend development</posting>", 3)
     span = job_extract("<posting>Requirements\n- 3 to 5 years of backend development</posting>", 3)
     assert plus["years_experience_min"] == 5.0 and span["years_experience_min"] == 3.0
+
+
+def test_only_true_soft_skills_are_unscored():
+    """The "general" taxonomy category also holds real requirements; those must still be scored."""
+    from ml.scorers import is_soft
+
+    assert all(is_soft(s) for s in ["communication", "Problem-solving", "team leadership", "detail-oriented"])
+    assert not any(is_soft(s) for s in ["project management", "customer service", "stakeholder management",
+                                        "technical documentation", "process improvement", "python"])

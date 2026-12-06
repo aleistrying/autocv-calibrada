@@ -18,7 +18,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from ai.embeddings import cosine, embed_one, l2_normalize
 from ml.contracts import Gate, PostingView, ProfileView
 from ml.gates import evaluate_gates, posted_days, required_years, user_years
-from ml.taxonomy import canonical_set, category_of
+from ml.taxonomy import canonical_set, canonicalize
 
 WEIGHTS = {"skills": 40, "experience": 15, "location": 15, "education": 10, "domain": 10, "preferences": 10}
 RRF_K = 60
@@ -27,18 +27,23 @@ RRF_K = 60
 # A skill listed with no level counts 0.5 like basic, so a bare keyword list is not full mastery.
 LEVEL_WEIGHT = {0: 0.0, 1: 0.5, 2: 0.75, 3: 1.0}
 NO_LEVEL_WEIGHT = 0.5
-SOFT_CATEGORY = "general"  # soft skills (communication, leadership...): shown, never scored or listed as gaps
+# Soft skills: shown, never scored or listed as gaps. An explicit list, not the whole "general" taxonomy category,
+# because that category also holds real requirements (project management, customer service, documentation...).
+SOFT_SKILLS = frozenset({
+    "communication", "teamwork", "collaboration", "problem solving", "leadership", "attention to detail",
+    "analytical thinking", "critical thinking", "ownership", "adaptability", "time management",
+})
 FRESHNESS_PENALTY = 0.05  # taken off the weighted fit when an open posting is older than the user's window
 _TOKEN = re.compile(r"[a-z0-9+#&./-]+")
 
 
 # ------------------------------------------------------------------ shared helpers
 def is_soft(skill: str) -> bool:
-    return category_of(skill) == SOFT_CATEGORY
+    return canonicalize(skill) in SOFT_SKILLS
 
 
 def hard_set(skills: list[str]) -> set[str]:
-    """Canonical skills without the soft ones (taxonomy category "general")."""
+    """Canonical skills without the soft ones (SOFT_SKILLS)."""
     return {s for s in canonical_set(skills) if not is_soft(s)}
 
 

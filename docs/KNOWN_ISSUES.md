@@ -125,10 +125,9 @@ Written before the team started, from how this skeleton is built. Fix this list 
   Still open:
   - Seniority is read from the title with word lists (`ml/gates.py`). "Lead" in "Lead Generation
     Specialist" reads as senior; "Account Manager" reads as senior; a level written as "Level 3" is not read.
-  - Taxonomy category `general` also holds project management, stakeholder management, customer service,
-    process improvement, time management and technical documentation, which are now unscored too. For
-    a Project Manager or a retail posting that removes a real requirement: Lili to decide whether those
-    move to a new category.
+  - Soft skills are an explicit list (`ml/scorers.py:SOFT_SKILLS`), not the whole taxonomy category `general`,
+    which also holds real requirements (project management, customer service, documentation) that stay scored.
+    Lili may prefer a `soft` taxonomy category instead of the list.
   - The fixture labels can't show the fix: Ana and Ben both have a years fact, no fixture posting has a
     mid/senior title without years or is older than 30 days and active. Matching metrics moved only from
     level weighting (see the PR). The 175-posting comparison stays outside the repo (personal data).

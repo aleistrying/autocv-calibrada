@@ -360,7 +360,7 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
     FAIL. A gap implied by the title alone is UNKNOWN, never FAIL. The weighted `experience` category
     uses the same years-needed rule.
   - An UNKNOWN `experience` gate caps `fit_label` at "possible" (`ml/score.py:cap_label`).
-  - Soft skills (taxonomy category `general`) are shown in the posting but never scored: they are left out
+  - Soft skills (`ml/scorers.py:SOFT_SKILLS`: communication, teamwork, leadership...) are shown in the posting but never scored: they are left out
     of must/nice coverage, jaccard, maxsim, `missing_skills`, reasons and `skill_gaps`. Must-haves that are
     all soft give coverage None.
   - `posted_window` FAILs only a posting that is no longer active; an active posting older than the
