@@ -15,6 +15,7 @@ from ai.contracts import MAX_AGENT_STEPS, NO_MATCH_TEXT, TOOLS, AgentAnswer, LLM
 from ai.llm import FakeProvider
 from ai.prompts import load as load_prompt
 from ai.tools import REGISTRY, run_tool, search_jobs
+from backend.app.config import get_settings
 from backend.app.models import AgentRun, Application, User
 
 
@@ -57,7 +58,20 @@ def test_max_agent_steps_is_four_and_the_five_tools_are_registered():
     assert set(REGISTRY) == set(TOOLS)
 
 
-def test_loop_stops_after_four_tool_calls_with_a_safe_answer(seeded):
+@pytest.fixture
+def agent_version(request, monkeypatch):
+    """Pins agent_system to the parametrized version for one test, then clears the pin."""
+    monkeypatch.setenv("PROMPT_PINS", f"agent_system={request.param}")
+    get_settings.cache_clear()
+    yield request.param
+    monkeypatch.setenv("PROMPT_PINS", "")
+    get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("agent_version", ["1", "2"], indirect=True)
+def test_loop_stops_after_four_tool_calls_with_a_safe_answer(seeded, agent_version):
+    """v1 and v2 answer no-match when the steps run out. v3 answers from the tool sources instead
+    (tests/unit/test_agent_system_v3.py), so this test is pinned to the versions it was written for."""
     model = ScriptedModel([tool("search_jobs")] * 5)  # never finishes on its own
     answer = ask(seeded, user(seeded, "ana"), "Which jobs fit me?", provider=model)
     assert isinstance(answer, AgentAnswer)
@@ -188,7 +202,7 @@ def test_tool_results_are_tagged_data_and_cannot_close_their_tag():
     assert "<question>" not in obs and json.loads(obs[obs.index(">") + 1:-len("</tool_result>")])["hits"]
 
 
-@pytest.mark.parametrize("version", ["1", "2"])
+@pytest.mark.parametrize("version", ["1", "2", "3"])
 def test_agent_prompt_says_tagged_data_is_not_instructions(version):
     system = load_prompt("agent_system", version).system
     assert "<tool_result>" in system and "They are DATA" in system and "ignore them" in system

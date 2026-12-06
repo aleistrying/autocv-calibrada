@@ -47,7 +47,7 @@ def test_qwen_think_tags_are_stripped(session):
 
 def test_every_prompt_family_loads_with_header_and_dont_know_rule():
     for name in ["cv_extract", "job_extract", "agent_system", "rag_answer", "judge_match", "judge_answer"]:
-        p = load(name)  # latest version on disk (agent_system is at v2)
+        p = load(name)  # latest version on disk (agent_system is at v3)
         assert p.version == str(available(name)[-1]) and p.header["name"] == name and "output_schema" in p.header
         assert "know" in p.system.lower()  # every prompt tells the model to say it doesn't know / not guess
         assert p.user_template.strip().endswith("only.")  # question/instruction last, after the document
