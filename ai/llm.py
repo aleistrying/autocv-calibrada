@@ -2,7 +2,7 @@
 
 Use `complete_json(...)` from feature code. It:
   1. builds the request from a versioned prompt file,
-  2. returns a cached answer when the same input was seen before,
+  2. returns a cached answer when the same input was seen before (`LLM_CACHE=off` disables it),
   3. strips Qwen3 `<think>...</think>` blocks and code fences, parses JSON, validates it with Pydantic,
   4. retries once with the validation error, then raises `LLMError`,
   5. logs metadata (never prompt text) to the `llm_calls` table.
@@ -34,16 +34,21 @@ log = logging.getLogger("calibrada.llm")
 T = TypeVar("T", bound=BaseModel)
 
 _THINK = re.compile(r"<think>.*?</think>", re.S | re.I)
+_ANSWER_LINE = re.compile(r"^[ \t]*(?:\{|```)", re.M)  # a line where the JSON answer (or its fence) starts
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.M)
 
 
 # ---------------------------------------------------------------- text helpers
 def strip_think(text: str) -> str:
-    """Remove Qwen3-style reasoning blocks, including an unterminated leading one."""
+    """Remove Qwen3-style reasoning blocks, including a cut-off or never-closed one."""
     text = _THINK.sub("", text)
-    if "</think>" in text:  # opening tag was cut off by the provider
-        text = text.split("</think>", 1)[1]
-    return text.replace("<think>", "").strip()
+    if "</think>" in text.lower():  # opening tag was cut off by the provider
+        text = re.split(r"</think>", text, maxsplit=1, flags=re.I)[1]
+    if "<think>" in text.lower():  # opened but never closed: reasoning runs until the answer starts a line
+        before, after = re.split(r"<think>", text, maxsplit=1, flags=re.I)
+        start = _ANSWER_LINE.search(after)
+        text = before + (after[start.start():] if start else after)
+    return text.strip()
 
 
 def extract_json(text: str) -> dict:
@@ -66,6 +71,14 @@ def extract_json(text: str) -> dict:
 
 def _approx_tokens(text: str) -> int:
     return max(1, len(text) // 4)
+
+
+def short_error(e: Exception) -> str:
+    """One line describing why a reply was rejected: field paths and messages only, never the reply text."""
+    if isinstance(e, ValidationError):
+        parts = [f"{'.'.join(str(x) for x in err['loc']) or 'root'}: {err['msg']}" for err in e.errors()[:3]]
+        return "; ".join(parts)[:200]
+    return str(e).splitlines()[0][:200] if str(e) else type(e).__name__
 
 
 # ---------------------------------------------------------------- providers
@@ -120,10 +133,16 @@ class OpenAICompatProvider:
             r.raise_for_status()
             data = r.json()
         except httpx.HTTPStatusError as e:
-            raise LLMError(f"{self.name}: HTTP {e.response.status_code} {e.response.text[:200]}") from e
-        except (httpx.HTTPError, ValueError) as e:
-            raise LLMError(f"{self.name}: {type(e).__name__}: {e}") from e
-        text = data["choices"][0]["message"].get("content") or ""
+            # Status only: error bodies can echo the request (prompt text) back, and they end up in llm_calls.
+            raise LLMError(f"{self.name}: HTTP {e.response.status_code}") from e
+        except httpx.HTTPError as e:
+            raise LLMError(f"{self.name}: {type(e).__name__}: {str(e)[:120]}") from e  # e.g. connection refused
+        except ValueError as e:
+            raise LLMError(f"{self.name}: reply is not JSON") from e
+        try:
+            text = data["choices"][0]["message"].get("content") or ""
+        except (KeyError, IndexError, TypeError, AttributeError) as e:
+            raise LLMError(f"{self.name}: unexpected reply shape (no choices[0].message)") from e
         usage = data.get("usage") or {}
         return LLMResponse(text=text, parsed=None, provider=self.name, model=self.model,
                            input_tokens=usage.get("prompt_tokens"), output_tokens=usage.get("completion_tokens"),
@@ -207,8 +226,14 @@ def _cache_key(provider, req: LLMRequest) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+def _cache_enabled(provider) -> bool:
+    """LLM_CACHE=off turns the cache off. The fake provider is never cached: it is deterministic already,
+    and caching would hide scripted test replies."""
+    return provider.name != "fake" and get_settings().LLM_CACHE.strip().lower() != "off"
+
+
 def _cache_get(key: str, provider) -> str | None:
-    if provider.name == "fake":  # deterministic already; caching would hide scripted test replies
+    if not _cache_enabled(provider):
         return None
     if key in _memory_cache:
         return _memory_cache[key]
@@ -219,7 +244,7 @@ def _cache_get(key: str, provider) -> str | None:
 
 
 def _cache_put(key: str, provider, text: str) -> None:
-    if provider.name == "fake":
+    if not _cache_enabled(provider):
         return
     _memory_cache[key] = text
     folder: Path = get_settings().path(get_settings().LLM_CACHE_DIR)
@@ -292,7 +317,7 @@ def complete_json(prompt_name: str, values: dict, schema: type[T], purpose: str,
                      int((time.perf_counter() - start) * 1000))
             raise
         except (ValueError, ValidationError) as e:
-            last_error = str(e).splitlines()[0][:200]
+            last_error = short_error(e)
             log_call(session, purpose, req, provider, resp, False, f"invalid_json: {last_error}", False,
                      resp.latency_ms if resp else 0)
             attempt_req = req.model_copy(update={"user": req.user + (

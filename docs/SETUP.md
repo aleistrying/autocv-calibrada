@@ -81,6 +81,23 @@ Switch in your own `.env` only. Restart the API after changing `.env`.
 
 Optional: `JUDGE_PROVIDER` / `JUDGE_MODEL` use a different model for LLM-as-judge.
 
+### What works on small models
+
+What `ai/llm.py` does for you (covered by `tests/unit/test_llm_providers.py`). No accuracy numbers here:
+compare models with experiment X12 (`evals/experiments.yaml`) on your own machine.
+
+- **Qwen3 thinking.** With `LLM_PROVIDER=ollama` and a `qwen3*` model, `/no_think` is added to the system
+  prompt. `<think>...</think>` blocks are removed anyway, also when the opening tag was cut off or the
+  block never closes (everything up to the line where the JSON starts is dropped).
+- **JSON.** `ollama` and `openai_compat` send `temperature: 0` and `response_format: {"type": "json_object"}`.
+  Prose or ``` fences around the object are tolerated. Invalid JSON gets exactly one retry that names the
+  failing fields (for example `facts: Input should be a valid list`), then `LLMError`.
+- **`cli` provider.** It cannot set the temperature; it only adds "reply with one JSON object" to the prompt.
+- **Errors.** A rate limit or server error shows as `openai_compat: HTTP 429` (status only, never the reply
+  body) in `llm_calls.error`; check that table before blaming the prompt.
+- **Cache.** Same provider, model, prompt version and input = answered from `var/llm_cache` without a call.
+  Set `LLM_CACHE=off` when you time a model, or every second run looks instant.
+
 Real embeddings: `pip install -r requirements-extras.txt`, then `EMBED_PROVIDER=fastembed`
 (BAAI/bge-small-en-v1.5, ~130 MB, downloaded on first use, ONNX, no torch). Stored chunks are
 only re-embedded when a posting changes, so after switching embedder delete `var/calibrada.db`

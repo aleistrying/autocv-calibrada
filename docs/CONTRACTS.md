@@ -303,6 +303,8 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `ML_ARTIFACT_DIR`, `RAG_MIN_SCORE` (empty = per-embedder default), `MAX_UPLOAD_BYTES`,
   `MAX_UPLOAD_PAGES`, `EVAL_HISTORY_PATH`; Docker: `SITE_ADDRESS`, `HTTP_PORT`, `HTTPS_PORT`,
   `POSTGRES_USER/PASSWORD/DB`, `SEED_ON_START`. `JWT_SECRET` example is now 32+ chars.
+- **`LLM_CACHE`** (`on` | `off`, default `on`; feat/ai-providers-hardening): `off` means `ai/llm.py` neither
+  reads nor writes the response cache in `LLM_CACHE_DIR`. The `fake` provider is never cached either way (X19).
 - **Files added to the layout** (§1): `ai/fake_llm.py` (deterministic rules behind FakeProvider),
   `ai/prompts.py`, `ml/gaps.py`, `ml/fixture_views.py`, `ingest/sources/http.py`,
   `backend/app/services/demo_data.py`, `evals/{run,sandbox,metrics}.py`,

@@ -233,7 +233,9 @@
 - id: X19
   title: 'LLM response cache on vs off (cost and latency, same quality)'
   owner: Alejandro
-  status: planned
+  # manual, not ready: the fake provider is never cached (it is deterministic, and caching would hide scripted
+  # test replies), so with fake both variants are identical. Run it with a real LLM_PROVIDER in your .env.
+  status: manual
   flag: 'LLM_CACHE (on | off)'
   suites: [agent, extraction]
   mode: env
