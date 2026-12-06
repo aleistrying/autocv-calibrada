@@ -5,6 +5,7 @@
  * Errors do not belong here: they stay next to what failed (see ErrorBox).
  */
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { Icon } from "./Icon";
 
 const TOAST_MS = 4000;
 
@@ -23,10 +24,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={toast}>
       {children}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-4 z-[60] flex flex-col items-center gap-2 px-4">
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] sm:bottom-6 flex flex-col items-center gap-2 px-4">
         {toasts.map((t) => (
-          <p key={t.id} data-testid="toast" className="rounded-lg bg-ink px-4 py-2 text-sm text-surface shadow-lg">
-            <span aria-hidden>✓ </span>
+          <p key={t.id} data-testid="toast" className="anim-rise flex items-center gap-2 rounded-lg bg-ink px-4 py-2.5 text-sm font-medium text-bg shadow-lg">
+            <Icon name="circleCheck" size={18} />
             {t.message}
           </p>
         ))}

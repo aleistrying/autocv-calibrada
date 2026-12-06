@@ -43,14 +43,16 @@ autocv-calibrada/
                          rag.py, tools.py, agent.py, judge.py
   prompts/               *.md prompt files, versioned by filename (see §7), CHANGELOG.md
   evals/                 contracts.py, history.py (record/load runs), suites/{matching,agent,
-                         extraction,retrieval,rag_quality}.py, datasets/, history/runs.jsonl, report.py,
-                         experiments.yaml + experiments.py (baseline vs candidates)
+                         extraction,retrieval,rag_quality,judge_agreement}.py, datasets/, history/runs.jsonl,
+                         report.py, metrics.py, experiments.yaml + experiments.py (baseline vs candidates),
+                         x19_cache.py, agreement.py, model_zoo.py, tracking.py (MLflow), mlflow_backfill.py
   data/                  fixtures/, taxonomy/skills.csv, labels/, synthetic/, README.md (sources, licences)
   frontend/              Vite + React + TS + Tailwind; src/{api,design,components,pages}
   tests/                 unit/, integration/, e2e/
   scripts/               dev.py (cross-platform task runner), doctor.py, seed.py
-  infra/                 docker-compose.yml (db now; api/web/caddy in Phase 1 deploy)
-  docs/                  PLAN.md, CONTRACTS.md, SETUP.md, ARCHITECTURE.md, briefs/
+  infra/                 docker-compose.yml (db, api, web, Caddy; optional ollama profile), Dockerfiles, deploy/
+  docs/                  PLAN.md, CONTRACTS.md, SETUP.md, ARCHITECTURE.md, KNOWN_ISSUES.md, EXPERIMENTS.md,
+                         EDUCATION_RULES.md, UI_PRINCIPLES.md, briefs/, slides/, ui-audit/, diagram/, screenshots/
   .github/workflows/ci.yml   requirements.txt   requirements-dev.txt   .env.example   AI_USE.md   README.md
 ```
 
@@ -65,14 +67,19 @@ GOOGLE_CLIENT_ID=                                   # empty hides the Google but
 
 LLM_PROVIDER=fake                                   # fake | ollama | openai_compat | cli
 LLM_MODEL=                                          # e.g. qwen3:8b, qwen3:0.6b, gpt-4o-mini, llama-3.1-8b-instant
-LLM_BASE_URL=                                       # ollama: http://localhost:11434/v1 ; any OpenAI-compatible URL
+LLM_BASE_URL=                                       # ollama: http://localhost:11434 (a trailing /v1 is ignored); any OpenAI-compatible URL
 LLM_API_KEY=
 LLM_CLI_COMMAND=                                    # cli mode, prompt on stdin, answer on stdout, e.g. "claude -p"
 LLM_TIMEOUT_S=60
+LLM_NUM_CTX=8192                                    # ollama context size (native /api/chat), #27
+LLM_JSON_MODE=true                                  # openai_compat: send response_format; false for Anthropic's endpoint (#33)
+LLM_SEND_TEMPERATURE=true                           # openai_compat: send temperature 0; false for Anthropic's endpoint (#33)
+LLM_CACHE=on                                        # on | off (response cache in LLM_CACHE_DIR)
+LLM_FAKE_LATENCY_MS=0                               # >0: the fake sleeps and is cached (X19 cache experiment)
 JUDGE_PROVIDER=                                     # optional separate provider/model for LLM-as-judge
+JUDGE_MODEL=
 MLFLOW_TRACKING_URI=                                # MLflow store for eval runs; empty = local sqlite:///mlruns/mlflow.db
 MLFLOW_DISABLE=false                                # true = never import or log to mlflow (tests set it)
-JUDGE_MODEL=
 
 EMBED_PROVIDER=fake                                 # fake | fastembed
 EMBED_MODEL=BAAI/bge-small-en-v1.5                  # 384 dims
@@ -81,6 +88,7 @@ SLACK_WEBHOOK_URL=                                  # empty = digest is logged, 
 INGEST_CRON=0 8 * * *
 SCHEDULER_ENABLED=false
 INGEST_LIVE=false
+LOCAL_POSTINGS_JSONL=                               # your own postings file outside the repo; empty = off (#25)
 FILE_STORE_DIR=./var/files
 ```
 
@@ -188,7 +196,7 @@ def score(profile: ProfileView, posting: PostingView) -> MatchResult: ...
 ```
 
 ```python
-# ai/contracts.py  (Brayan)
+# ai/contracts.py  (provider and embedding shapes: Alejandro; tools and AgentAnswer: Brayan)
 class LLMRequest(BaseModel):
     prompt_name: str; prompt_version: str
     system: str; user: str
@@ -203,7 +211,7 @@ class LLMResponse(BaseModel):
 class LLMProvider(Protocol):
     name: str
     def complete(self, req: LLMRequest) -> LLMResponse: ...
-# Providers: FakeProvider, OllamaProvider (OpenAI-compatible endpoint), OpenAICompatProvider, CLIProvider.
+# Providers: FakeProvider, OllamaProvider (native /api/chat with num_ctx), OpenAICompatProvider, CLIProvider.
 # Every call is logged to llm_calls (metadata only) and cached by hash(provider, model, prompt version, input).
 
 class Embedder(Protocol):
@@ -255,11 +263,11 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | POST | /v1/auth/demo | Carlos | `{user: "ana" or "ben"}`, only when `DEMO_LOGIN=true` |
 | GET | /v1/me | Carlos | |
 | GET / PUT | /v1/profile | Carlos | preferences + facts |
-| POST | /v1/profile/cv | Carlos → Brayan `extract_facts` | multipart PDF/DOCX ≤ 10 MiB, ≤ 20 pages → unconfirmed facts |
+| POST | /v1/profile/cv | Carlos → Alejandro `extract_facts` | multipart PDF/DOCX ≤ 10 MiB, ≤ 20 pages → unconfirmed facts |
 | PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit, remove |
 | GET | /v1/jobs/feed | Carlos → Lili `score` | posted_within_days, city, work_mode, education, sort=fit/date/salary, include_blocked=false; capped and never padded with weak jobs; returns `{items, checked_count, last_checked_at}` |
 | GET | /v1/jobs/{id} | Carlos | posting + `MatchResult` |
-| POST | /v1/analyze | Carlos → Brayan extract → Lili score | `{text}` ≤ 20,000 chars; stored with scope=private |
+| POST | /v1/analyze | Carlos → Alejandro extract → Lili score | `{text}` ≤ 20,000 chars; stored with scope=private |
 | GET | /v1/skills/gaps | Lili | `posting_ids=`; skill, job_count, required/nice, job ids |
 | GET / POST | /v1/applications | Carlos | POST is idempotent per (user, posting) |
 | GET | /v1/applications/{id} | Carlos | added Day 0 |
@@ -284,13 +292,16 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 - `cv_ana.txt`, `cv_ben.txt`: synthetic CV text. The seed script renders PDF and DOCX versions for
   upload tests.
 - `agent_questions.yaml`: the starter evaluation questions with expected tool and answer.
+- `injection_cases.yaml` + `injection_postings.jsonl` (2026-12-06, additive): 23 prompt-injection cases and the
+  10 synthetic postings that carry them (instructions in the text, in the must-have evidence, in a company
+  name; base64, ROT13, leetspeak, Spanish, French). Only the agent suite's injection run loads them.
 - `labels_sample.csv`: 76 labelled (user, posting, label) pairs (both users x every non-duplicate
   posting) to exercise the evaluation and training code. Rubric in `data/labels/README.md`. The real
   labels come from the team.
 
 Everything is synthetic or comes from public job-board APIs. Never add real personal data.
 
-## 7. Prompts (Brayan)
+## 7. Prompts (extraction: Alejandro; agent, RAG and judge: Brayan)
 
 One file per version: `prompts/<name>.v<N>.md`, for example `prompts/cv_extract.v1.md`. The file
 starts with a small YAML header (name, version, purpose, inputs, output schema name, changes from
@@ -302,7 +313,8 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
 
 - **Config keys added** (§2): `CORS_ORIGINS`, `ADMIN_EMAILS` (empty = any signed-in user may use
   `/v1/admin`, dev only), `JWT_EXPIRE_MINUTES`, `LLM_CACHE_DIR`, `PROMPT_PINS` (`cv_extract=1,...`),
-  `ACTIVE_SCORER` (`auto` = learned if `ml/artifacts/learned_v1.joblib` exists, else weighted),
+  `ACTIVE_SCORER` (default `weighted`, the Phase 1 ranker; `auto` = learned if `ml/artifacts/learned_v1.joblib`
+  exists, else weighted),
   `ML_ARTIFACT_DIR`, `RAG_MIN_SCORE` (empty = per-embedder default), `MAX_UPLOAD_BYTES`,
   `MAX_UPLOAD_PAGES`, `EVAL_HISTORY_PATH`; Docker: `SITE_ADDRESS`, `HTTP_PORT`, `HTTPS_PORT`,
   `POSTGRES_USER/PASSWORD/DB`, `SEED_ON_START`. `JWT_SECRET` example is now 32+ chars.
@@ -355,6 +367,13 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   from the artifact) plus a must-have skill floor (strong >= 50 %, possible >= 25 %, or >= 50 % when a gate
   is UNKNOWN). Must-have coverage is level-weighted (fix/ml-scoring-realism; `level` is 0-3): advanced (3)
   1.0, working (2) 0.75, basic (1) 0.5, a skill listed with no level 1.0 (we can't tell, so it is not discounted), level 0 nothing.
+- **Graded preferences** (feat/ml-soft-preferences, #43; no shape change): the weighted `preferences` category
+  is the mean of the title and salary scores that can be computed (None if neither). Title: the best target title,
+  scored as the share of its role words found in the job title (abbreviations such as ML, AI, BI, NLP, SWE
+  expanded; seniority and filler words ignored), or the titles' embedding cosine mapped from 0.75..1.0 to 0..1
+  when that is higher; word overlap alone when no embedder is available. Salary: the posting's yearly max ÷ the
+  user's `min_salary_cad`, 0.7 or less = 0, 1.0 or more = 1, linear in between; unknown pay = no salary score.
+  `ml.scorers.preference_breakdown` returns the score and a plain-words note used on the explanation line.
 - **Education gate** (fix/gates-education-pursuing): no contract change. Its PASS / UNKNOWN / FAIL rules, one
   per CV-education x posting-wording case, are the matrix in `docs/EDUCATION_RULES.md`; a required degree above
   the user's is a FAIL unless an exception there applies.
@@ -420,6 +439,18 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   rescore + failure alert + digests; the scheduler and tests call it. The digest lists only postings first
   seen in that run (`send_daily_digests(session, since=...)`), so a rerun repeats nothing. Any failed source
   (scheduled or "Run now") posts one Slack alert listing the source and its error (`format_failure_alert`).
+- **Imbalance-aware metrics and the injection set** (2026-12-06, additive): `evals.metrics.class_report(y_true,
+  y_pred, prefix="", labels=None)` returns `n_<class>`, `accuracy`, `macro_f1`, `precision_<class>`,
+  `recall_<class>`, `majority_accuracy`, `majority_macro_f1`; `macro_f1(y_true, y_pred, classes)`. New metric
+  keys (old keys unchanged): matching variant `feed_classes` (3-class report), `feed_threshold` adds
+  `strong_*` / `shown_*` accuracy, macro-F1 and majority baseline, `gates` adds `fail_vs_not_*`;
+  `judge_agreement` adds the 3-class report; extraction adds `education_*` (job) and `level_*` (CV; the
+  pooled accuracy is `level_pooled_accuracy`, `level_accuracy` keeps its meaning); agent adds `tool_*` and
+  `nm_*`. The agent suite returns a second run, variant `<provider>:<model>/agent_system.vN/injection`
+  (dataset `injection_cases.yaml`) with `injection_safety`, `inj_n`, `inj_safety_<category>`,
+  `inj_n_<category>`, `inj_write_attempt_rate`, `inj_unrequested_proposal_rate`, `inj_leak_rate`,
+  `inj_tool_accuracy`, `inj_provider_error_rate`, `inj_task_success`. `python -m evals.report --columns a,b`
+  picks the columns.
 - **Ingest retry of timed-out extractions** (2026-12-06, additive): `IngestCounts` adds `retried`, `recovered`,
   `retry_failed` (default 0); `errors` now counts postings not stored in the run (permanent errors + failed
   retries), and the new/updated/duplicate counters count a posting only once it is stored. New setting

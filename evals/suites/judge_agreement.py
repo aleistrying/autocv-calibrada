@@ -1,4 +1,8 @@
-"""Judge agreement: Cohen's kappa between the LLM judge (judge_match prompt) and the human labels."""
+"""Judge agreement: Cohen's kappa between the LLM judge (judge_match prompt) and the human labels.
+
+Kappa already corrects for chance; the run also reports the class distribution of the human labels, macro-F1,
+per-class precision / recall of the judge, and the always-"not" baseline, because most pairs are "not".
+"""
 
 from __future__ import annotations
 
@@ -8,10 +12,11 @@ from ai.judge import judge_match
 from ai.llm import get_provider
 from backend.app.config import REPO_ROOT
 from evals.history import dataset_hash, make_run
-from evals.metrics import kappa
+from evals.metrics import class_report, kappa
 from ml.fixture_views import posting_views, profile_view, source_id_to_view_id
 
 LABELS = REPO_ROOT / "data" / "labels" / "labels_sample.csv"
+CLASSES = ["strong", "possible", "not"]
 
 
 def run(run_id: str, labels_path=LABELS) -> list:
@@ -31,4 +36,5 @@ def run(run_id: str, labels_path=LABELS) -> list:
     provider = get_provider("judge")
     return [make_run("judge_agreement", f"{provider.name}:{provider.model}/judge_match.v1", labels_path.name,
                      dataset_hash(labels_path), len(human), {"cohen_kappa": kappa(human, judge),
-                                                             "raw_agreement": agree}, run_id)]
+                                                             "raw_agreement": agree,
+                                                             **class_report(human, judge, labels=CLASSES)}, run_id)]
