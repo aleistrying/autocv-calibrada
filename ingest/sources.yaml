@@ -22,6 +22,10 @@
 #   NO description, so it is a Phase 2 source for wage/location context only.
 fixture:
   enabled: true
+# Your own postings, from a JSONL file OUTSIDE the repo (never commit it). Off by default; setting
+# LOCAL_POSTINGS_JSONL=<path> in .env turns it on. See docs/SETUP.md "Test with your own postings".
+local_file:
+  enabled: false
 greenhouse:
   enabled: true
   boards:
