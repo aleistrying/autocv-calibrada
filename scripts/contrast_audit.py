@@ -29,12 +29,13 @@ TOKENS = {
     "ink-muted": "#4A5568",
     "line": "#E5DED3",
     "accent": "#E8A33D",
+    "accentLine": "#CB8318",
     "strong": "#2E7D5B",
-    "possible": "#B7791F",
+    "possible": "#8A5A00",
     "blocked": "#6B7280",
     "danger": "#B42318",
     "white": "#FFFFFF",
-    # Extra chart line colours in pages/Lab.tsx (LINE_COLORS), not tokens.
+    # Extra chart line colours in design/tokens.ts chartColors that are not named tokens.
     "violet": "#7C3AED",
     "cyan": "#0E7490",
     "slate": "#334155",
@@ -107,8 +108,9 @@ PAIRS = [
     ("blocked", "surface", TEXT, "fg", "Closed / expired text in cards"),
     ("danger", "surface", TEXT, "fg", "danger button, inline error"),
     ("danger", "danger/5 on bg", TEXT, "fg", "ErrorBox alert"),
-    ("danger/70", "danger/5 on bg", TEXT, "fg", "ErrorBox trace id (opacity-70)"),
-    ("accent", "surface", GRAPHIC, "fg", "Lab chart line"),
+    ("danger", "danger/5 on bg", TEXT, "fg", "ErrorBox trace id (full opacity since 2026-12-06)"),
+    ("accentLine", "surface", GRAPHIC, "fg", "Lab chart line"),
+    ("ink", "surface", TEXT, "fg", "Lab chart legend text"),
     ("possible", "surface", GRAPHIC, "fg", "Lab chart line"),
     ("blocked", "surface", GRAPHIC, "fg", "Lab chart line"),
     ("violet", "surface", GRAPHIC, "fg", "Lab chart line"),
@@ -117,7 +119,7 @@ PAIRS = [
 
 
 def resolve(name: str) -> str:
-    """Token name -> hex. Two blended cases: the ErrorBox tint and its 70%-opacity trace text."""
+    """Token name -> hex. Blended cases: the ErrorBox tint, and 70%-opacity text if a pair uses it."""
     tint = blend(TOKENS["danger"], 0.05, TOKENS["bg"])
     if name == "danger/5 on bg":
         return tint
