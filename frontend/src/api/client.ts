@@ -89,7 +89,7 @@ export const api = {
   applications: () => request<T.Application[]>("GET", "/v1/applications"),
   createApplication: (posting_id: number, status: T.AppStatus = "saved") =>
     request<T.Application>("POST", "/v1/applications", { posting_id, status }),
-  patchApplication: (id: number, body: { status?: T.AppStatus; notes?: string }) =>
+  patchApplication: (id: number, body: { status?: T.AppStatus; notes?: string; deadline?: string }) =>
     request<T.Application>("PATCH", `/v1/applications/${id}`, body),
 
   ask: (question: string) => request<T.AgentAnswer>("POST", "/v1/agent/ask", { question }),

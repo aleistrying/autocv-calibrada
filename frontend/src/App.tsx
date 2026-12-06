@@ -6,7 +6,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth";
 import { Layout } from "./components/Layout";
-import { Loading } from "./components/ui";
+import { ErrorBox, Loading } from "./components/ui";
 import { Applications } from "./pages/Applications";
 import { CheckJob } from "./pages/CheckJob";
 import { Login } from "./pages/Login";
@@ -16,8 +16,15 @@ import { Radar } from "./pages/Radar";
 const Lab = lazy(() => import("./pages/Lab").then((m) => ({ default: m.Lab })));
 
 function RequireAuth({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, error, retry } = useAuth();
   if (loading) return <Loading label="Signing in…" />;
+  // The server is unreachable or failing: keep the session and offer a retry (a 401 logs out instead).
+  if (!user && error)
+    return (
+      <main className="mx-auto max-w-md px-4 py-6">
+        <ErrorBox error={error} onRetry={retry} />
+      </main>
+    );
   if (!user) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }

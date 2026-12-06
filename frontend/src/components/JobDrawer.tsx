@@ -10,6 +10,7 @@ import { api } from "../api/client";
 import type { AppStatus } from "../api/types";
 import { formatDate, formatSalary, placeLine } from "../format";
 import { MatchDetails } from "./MatchDetails";
+import { useToast } from "./toast";
 import { Button, ErrorBox, Loading } from "./ui";
 
 const DrawerContext = createContext<{ open: (id: number) => void } | null>(null);
@@ -32,7 +33,7 @@ export function JobDrawerProvider({ children }: { children: ReactNode }) {
             className="fixed right-0 top-0 z-50 h-full w-full max-w-xl overflow-y-auto bg-bg p-4 shadow-xl sm:p-6"
             aria-describedby={undefined}
           >
-            {jobId !== null && <JobDetailBody id={jobId} />}
+            {jobId !== null && <JobDetailBody key={jobId} id={jobId} />}
             <Dialog.Close asChild>
               <Button variant="ghost" className="absolute right-2 top-2" aria-label="Close job details">
                 ✕
@@ -48,7 +49,7 @@ export function JobDrawerProvider({ children }: { children: ReactNode }) {
 function JobDetailBody({ id }: { id: number }) {
   const qc = useQueryClient();
   const job = useQuery({ queryKey: ["job", id], queryFn: () => api.job(id) });
-  const [thanks, setThanks] = useState<string | null>(null);
+  const toast = useToast();
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["job", id] });
@@ -60,15 +61,28 @@ function JobDetailBody({ id }: { id: number }) {
       const existing = job.data?.application;
       return existing ? api.patchApplication(existing.id, { status }) : api.createApplication(id, status);
     },
-    onSuccess: refresh,
+    onSuccess: (_, status) => {
+      refresh();
+      toast(status === "saved" ? "Saved to Applications" : "Marked as applied");
+    },
   });
-  const feedback = useMutation({
-    mutationFn: (value: 1 | -1) => api.feedback("match", id, value),
-    onSuccess: () => setThanks("Thanks, your feedback helps calibrate the matcher."),
-  });
+  const feedback = useMutation({ mutationFn: (value: 1 | -1) => api.feedback("match", id, value) });
+  const sent = feedback.isSuccess ? feedback.variables : null;
 
-  if (job.isPending) return <Loading />;
-  if (job.error) return <ErrorBox error={job.error} />;
+  if (job.isPending)
+    return (
+      <div className="pt-6">
+        <Dialog.Title className="sr-only">Job details</Dialog.Title>
+        <Loading />
+      </div>
+    );
+  if (job.error)
+    return (
+      <div className="pt-6">
+        <Dialog.Title className="text-xl font-semibold">Job details</Dialog.Title>
+        <ErrorBox error={job.error} onRetry={() => void job.refetch()} />
+      </div>
+    );
   const { posting, match, application } = job.data;
   const salary = formatSalary(posting);
 
@@ -83,6 +97,7 @@ function JobDetailBody({ id }: { id: number }) {
           {salary ?? "Salary not stated"} · posted {formatDate(posting.published_at)}
           {posting.scope === "private" && " · private (only you can see this)"}
         </p>
+        {posting.deadline && <p className="text-sm text-ink-muted">Apply by {formatDate(posting.deadline)}</p>}
         {posting.url && (
           <a className="text-sm underline" href={posting.url} target="_blank" rel="noreferrer">
             Open original posting
@@ -101,7 +116,11 @@ function JobDetailBody({ id }: { id: number }) {
           </Button>
         )}
         {application?.status !== "applied" && (
-          <Button onClick={() => track.mutate("applied")} disabled={track.isPending}>
+          <Button
+            variant={application ? "primary" : "secondary"}
+            onClick={() => track.mutate("applied")}
+            disabled={track.isPending}
+          >
             Mark applied
           </Button>
         )}
@@ -112,14 +131,29 @@ function JobDetailBody({ id }: { id: number }) {
 
       <div className="flex items-center gap-2 text-sm">
         <span>Is this match useful?</span>
-        <Button variant="ghost" aria-label="Thumbs up" onClick={() => feedback.mutate(1)}>
-          👍 <span className="sr-only">Useful</span>
+        <Button
+          variant="ghost"
+          aria-label="Thumbs up"
+          aria-pressed={sent === 1}
+          className="aria-pressed:bg-line"
+          disabled={feedback.isPending}
+          onClick={() => feedback.mutate(1)}
+        >
+          👍
         </Button>
-        <Button variant="ghost" aria-label="Thumbs down" onClick={() => feedback.mutate(-1)}>
-          👎 <span className="sr-only">Not useful</span>
+        <Button
+          variant="ghost"
+          aria-label="Thumbs down"
+          aria-pressed={sent === -1}
+          className="aria-pressed:bg-line"
+          disabled={feedback.isPending}
+          onClick={() => feedback.mutate(-1)}
+        >
+          👎
         </Button>
-        {thanks && <span role="status">{thanks}</span>}
+        {sent && <span role="status">Thanks, your feedback helps calibrate the matcher.</span>}
       </div>
+      <ErrorBox error={feedback.error} />
 
       <details>
         <summary className="cursor-pointer font-semibold">Full posting text</summary>
