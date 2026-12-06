@@ -257,6 +257,46 @@ def test_ollama_uses_the_native_api_with_a_context_size(monkeypatch, base):
     assert out.text == '{"a": 1}' and out.input_tokens == 900 and out.output_tokens == 12
 
 
+@pytest.mark.parametrize(("think", "sent"), [("false", False), ("FALSE ", False), ("true", True), ("auto", None)])
+def test_ollama_think_setting_is_sent_in_the_payload(monkeypatch, think, sent):
+    """X12: qwen3 left on its default reasons for minutes before the JSON; think=false turns that off."""
+    calls: list = []
+    _mock_post(monkeypatch, 200, {"message": {"content": "{}"}}, calls)
+    req = LLMRequest(prompt_name="p", prompt_version="1", system="s", user="u", json_schema={"type": "object"})
+    OllamaProvider("", "qwen3:8b", 5, think=think).complete(req)
+    body = calls[0]["json"]
+    if sent is None:
+        assert "think" not in body
+    else:
+        assert body["think"] is sent
+
+
+def test_ollama_think_defaults_to_false_and_make_provider_reads_the_setting(monkeypatch):
+    calls: list = []
+    _mock_post(monkeypatch, 200, {"message": {"content": "{}"}}, calls)
+    req = LLMRequest(prompt_name="p", prompt_version="1", system="s", user="u")
+    assert type(get_settings()).model_fields["LLM_THINK"].default == "false"
+    OllamaProvider("", "qwen3:8b", 5).complete(req)
+    monkeypatch.setenv("LLM_THINK", "true")
+    get_settings.cache_clear()
+    try:
+        llm.make_provider("ollama", "qwen3:8b").complete(req)
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+    assert calls[0]["json"]["think"] is False and calls[1]["json"]["think"] is True
+
+
+def test_ollama_rejects_an_unknown_think_value():
+    with pytest.raises(LLMError, match="LLM_THINK"):
+        OllamaProvider("", "qwen3:8b", 5, think="maybe")
+
+
+def test_ollama_still_strips_a_think_block_if_the_model_writes_one_anyway():
+    """Fallback: an older Ollama ignores `think` and the reasoning lands in the content."""
+    assert extract_json('<think>long reasoning {"x": 0}</think>\n{"a": 1}') == {"a": 1}
+
+
 def test_ollama_warns_when_the_prompt_fills_the_context(monkeypatch, caplog):
     _mock_post(monkeypatch, 200, {"message": {"content": "{}"}, "prompt_eval_count": 4096}, [])
     req = LLMRequest(prompt_name="p", prompt_version="1", system="s", user="secret posting text")
