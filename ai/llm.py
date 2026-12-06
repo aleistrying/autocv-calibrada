@@ -2,7 +2,7 @@
 
 Use `complete_json(...)` from feature code. It:
   1. builds the request from a versioned prompt file,
-  2. returns a cached answer when the same input was seen before,
+  2. returns a cached answer when the same input was seen before (`LLM_CACHE=off` disables it),
   3. strips Qwen3 `<think>...</think>` blocks and code fences, parses JSON, validates it with Pydantic,
   4. retries once with the validation error, then raises `LLMError`,
   5. logs metadata (never prompt text) to the `llm_calls` table.
@@ -207,8 +207,14 @@ def _cache_key(provider, req: LLMRequest) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+def _cache_enabled(provider) -> bool:
+    """LLM_CACHE=off turns the cache off. The fake provider is never cached: it is deterministic already,
+    and caching would hide scripted test replies."""
+    return provider.name != "fake" and get_settings().LLM_CACHE.strip().lower() != "off"
+
+
 def _cache_get(key: str, provider) -> str | None:
-    if provider.name == "fake":  # deterministic already; caching would hide scripted test replies
+    if not _cache_enabled(provider):
         return None
     if key in _memory_cache:
         return _memory_cache[key]
@@ -219,7 +225,7 @@ def _cache_get(key: str, provider) -> str | None:
 
 
 def _cache_put(key: str, provider, text: str) -> None:
-    if provider.name == "fake":
+    if not _cache_enabled(provider):
         return
     _memory_cache[key] = text
     folder: Path = get_settings().path(get_settings().LLM_CACHE_DIR)
