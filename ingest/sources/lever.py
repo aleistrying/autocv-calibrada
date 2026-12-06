@@ -22,15 +22,19 @@ def _lever_text(job: dict) -> str:
 class LeverSource:
     """One Lever company site. Only Canadian (or remote-in-Canada) postings are yielded."""
 
-    def __init__(self, company: str, display_name: str | None = None, get_json: Callable = polite_get_json):
+    def __init__(self, company: str, display_name: str | None = None, get_json: Callable = polite_get_json,
+                 on_payload: Callable[[object], None] | None = None):
         self.company = company
         self.display_name = display_name or company
         self.name = f"lever:{company}"
         self.get_json = get_json
+        self.on_payload = on_payload  # e.g. archive.saver: keeps the raw payload for rebuilds
         self.skipped_non_canada = 0
 
     def fetch(self) -> Iterable[RawPosting]:
         data = self.get_json(API.format(company=self.company), {"mode": "json"})
+        if self.on_payload:
+            self.on_payload(data)
         out = []
         for job in data:
             cats = job.get("categories") or {}

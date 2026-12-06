@@ -78,6 +78,7 @@ EMBED_MODEL=BAAI/bge-small-en-v1.5                  # 384 dims
 SLACK_WEBHOOK_URL=                                  # empty = digest is logged, not posted
 INGEST_CRON=0 8 * * *
 SCHEDULER_ENABLED=false
+INGEST_LIVE=false
 FILE_STORE_DIR=./var/files
 ```
 
@@ -338,3 +339,18 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
 - `evals/experiments.yaml` is the experiment registry. A `planned` experiment's `flag` is a new `Settings`
   key whose default is the baseline behaviour, so adding one is additive and never changes current results.
 - `evals.run` accepts `--run-id` and `--tag`; `record_run` also mirrors to MLflow when `MLFLOW_TRACKING_URI` is set.
+- **Live sources** (2026-12-06): config key `INGEST_LIVE` (default false: public boards are skipped, so
+  tests and CI stay offline). `GreenhouseSource` / `LeverSource` take an optional
+  `on_payload(data)` callback, called with the full payload on `fetch()` (not on `health()`).
+  `ingest/sources/archive.py` saves payloads to `var/raw/<YYYY-MM-DD>/<kind>_<token>.json.gz` and replays
+  them; `load_sources(path, live=None, replay_day=None, raw_dir=...)`; CLI `python -m ingest.pipeline
+  --live` / `--replay <day>`. A location that names another country (or "London" with no province) is
+  not Canadian.
+- **Salary and work mode** (2026-12-06): `parse_salary` counts only amounts with a currency mark, prefers
+  the range next to "CAD"/"Canada", and converts monthly pay to yearly (x 12; `salary_unit` stays
+  hour/year/unknown). `parse_work_mode(..., full_description=...)` falls back to explicit phrases
+  ("hybrid schedule", "#LI-Remote", "calendrier hybride") anywhere in the description.
+- **Daily job** (2026-12-06): `ingest.scheduler.run_daily(session, sources=None, now=None)` = ingest +
+  rescore + failure alert + digests; the scheduler and tests call it. The digest lists only postings first
+  seen in that run (`send_daily_digests(session, since=...)`), so a rerun repeats nothing. Any failed source
+  (scheduled or "Run now") posts one Slack alert listing the source and its error (`format_failure_alert`).
