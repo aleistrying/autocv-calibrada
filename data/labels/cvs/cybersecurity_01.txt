@@ -1,0 +1,25 @@
+cybersecurity_01
+SOC Analyst
+Synthetic CV for evaluation purposes only.
+
+PROFESSIONAL EXPERIENCE
+5 years of experience as a SOC Analyst.
+
+EDUCATION
+Completed education at bachelor level.
+
+TECHNICAL SKILLS
+Advanced proficiency in siem.
+Advanced proficiency in splunk.
+Advanced proficiency in incident response.
+Advanced proficiency in network security.
+Intermediate proficiency in python.
+
+LANGUAGES
+Advanced proficiency in english.
+
+PROFESSIONAL LICENCES
+Holds Security+.
+
+INDUSTRY EXPERIENCE
+Professional experience in cybersecurity.

@@ -1,0 +1,24 @@
+data_01
+Senior Data Analyst
+Synthetic CV for evaluation purposes only.
+
+PROFESSIONAL EXPERIENCE
+5 years of experience as a Senior Data Analyst.
+
+EDUCATION
+Completed education at bachelor level.
+
+TECHNICAL SKILLS
+Advanced proficiency in sql.
+Advanced proficiency in python.
+Advanced proficiency in power bi.
+Advanced proficiency in excel.
+Advanced proficiency in data visualization.
+Intermediate proficiency in statistics.
+
+LANGUAGES
+Advanced proficiency in english.
+
+INDUSTRY EXPERIENCE
+Professional experience in healthcare.
+Professional experience in public sector.

@@ -1,0 +1,24 @@
+data_03
+Data Scientist
+Synthetic CV for evaluation purposes only.
+
+PROFESSIONAL EXPERIENCE
+3 years of experience as a Data Scientist.
+
+EDUCATION
+Completed education at master level.
+
+TECHNICAL SKILLS
+Advanced proficiency in python.
+Intermediate proficiency in sql.
+Advanced proficiency in machine learning.
+Advanced proficiency in scikit-learn.
+Advanced proficiency in statistics.
+Intermediate proficiency in r.
+
+LANGUAGES
+Advanced proficiency in english.
+Advanced proficiency in french.
+
+INDUSTRY EXPERIENCE
+Professional experience in finance.

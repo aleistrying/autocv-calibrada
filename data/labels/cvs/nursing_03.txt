@@ -1,0 +1,27 @@
+nursing_03
+Clinical Informatics Nurse
+Synthetic CV for evaluation purposes only.
+
+PROFESSIONAL EXPERIENCE
+6 years of experience as a Clinical Informatics Nurse.
+
+EDUCATION
+Completed education at master level.
+
+TECHNICAL SKILLS
+Advanced proficiency in electronic health records.
+Advanced proficiency in patient assessment.
+Advanced proficiency in data visualization.
+Intermediate proficiency in sql.
+Advanced proficiency in excel.
+
+LANGUAGES
+Advanced proficiency in english.
+Intermediate proficiency in french.
+
+PROFESSIONAL LICENCES
+Holds CNO registration (RN).
+
+INDUSTRY EXPERIENCE
+Professional experience in healthcare.
+Professional experience in data.

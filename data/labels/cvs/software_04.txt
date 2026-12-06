@@ -1,0 +1,24 @@
+software_04
+Frontend Developer
+Synthetic CV for evaluation purposes only.
+
+PROFESSIONAL EXPERIENCE
+3 years of experience as a Frontend Developer.
+
+EDUCATION
+Completed education at diploma level.
+
+TECHNICAL SKILLS
+Advanced proficiency in react.
+Advanced proficiency in javascript.
+Intermediate proficiency in typescript.
+Advanced proficiency in html.
+Advanced proficiency in css.
+Basic proficiency in node.js.
+
+LANGUAGES
+Advanced proficiency in english.
+
+INDUSTRY EXPERIENCE
+Professional experience in software.
+Professional experience in education.
