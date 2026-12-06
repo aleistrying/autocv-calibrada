@@ -8,6 +8,8 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { api } from "../api/client";
 import { useAuth } from "../auth";
+import { Icon, type IconName } from "../components/Icon";
+import { Logo } from "../components/Layout";
 import { useToast } from "../components/toast";
 import { Button, Card, ErrorBox, Loading } from "../components/ui";
 import type { TokenOut } from "../api/types";
@@ -26,6 +28,13 @@ declare global {
     google?: GoogleId;
   }
 }
+
+/** The three promises, one line each. */
+const POINTS: { icon: IconName; text: string }[] = [
+  { icon: "radar", text: "A short daily feed for Canada" },
+  { icon: "check", text: "Three reasons for every match" },
+  { icon: "shield", text: "Nothing changes without your OK" },
+];
 
 const GSI_SRC = "https://accounts.google.com/gsi/client";
 
@@ -74,31 +83,54 @@ export function Login() {
   if (user) return <Navigate to="/" replace />;
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 px-4">
-      <h1 className="text-3xl font-semibold">AutoCV Calibrada</h1>
-      <p className="text-ink-muted">Honest job matching for Canada: fewer, better matches, each with its reasons.</p>
-      <Card className="flex flex-col gap-3">
-        {config.isPending && <Loading />}
-        <ErrorBox error={config.error} onRetry={() => void config.refetch()} />
-        {clientId && <div ref={googleBtn} aria-label="Sign in with Google" />}
-        <ErrorBox error={gsiError} />
-        {config.data?.demo_login && (
-          <>
-            <Button variant="primary" onClick={() => demo.mutate("ana")} disabled={demo.isPending}>
-              Continue as Ana (demo)
-            </Button>
-            <Button onClick={() => demo.mutate("ben")} disabled={demo.isPending}>
-              Continue as Ben (demo)
-            </Button>
-          </>
-        )}
-        {config.data && !clientId && !config.data.demo_login && (
-          <p className="text-sm">No sign-in method is configured. Set GOOGLE_CLIENT_ID or DEMO_LOGIN=true.</p>
-        )}
-        {(demo.isPending || google.isPending) && <Loading label="Signing in…" />}
-        <ErrorBox error={demo.error ?? google.error} />
-      </Card>
-      <p className="text-xs text-ink-muted">Demo users are synthetic. Never upload someone else's CV.</p>
+    <main className="flex min-h-screen items-center justify-center px-4 py-8">
+      <div className="flex w-full max-w-sm flex-col gap-6">
+        <div className="flex flex-col gap-3">
+          <Logo />
+          <h1 className="text-[1.75rem] font-bold leading-tight tracking-tight">Fewer jobs. Better fits.</h1>
+          <ul className="flex flex-col gap-2 text-[0.9375rem]">
+            {POINTS.map((p) => (
+              <li key={p.text} className="flex items-center gap-2">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-ok-bg text-ok">
+                  <Icon name={p.icon} size={16} />
+                </span>
+                {p.text}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <Card className="flex flex-col gap-3 p-5">
+          {config.isPending && <Loading />}
+          <ErrorBox error={config.error} onRetry={() => void config.refetch()} />
+          {clientId && <div ref={googleBtn} aria-label="Sign in with Google" />}
+          <ErrorBox error={gsiError} />
+          {config.data?.demo_login && (
+            <>
+              <Button
+                variant="primary"
+                size="lg"
+                onClick={() => demo.mutate("ana")}
+                disabled={demo.isPending}
+                data-testid="login-ana"
+              >
+                Continue as Ana (demo)
+              </Button>
+              <Button size="lg" onClick={() => demo.mutate("ben")} disabled={demo.isPending} data-testid="login-ben">
+                Continue as Ben (demo)
+              </Button>
+            </>
+          )}
+          {config.data && !clientId && !config.data.demo_login && (
+            <p className="text-sm">No sign-in method is configured. Set GOOGLE_CLIENT_ID or DEMO_LOGIN=true.</p>
+          )}
+          {(demo.isPending || google.isPending) && <Loading label="Signing in…" />}
+          <ErrorBox error={demo.error ?? google.error} />
+        </Card>
+        <p className="flex items-center gap-2 text-sm text-ink-muted">
+          <Icon name="shield" size={16} />
+          Demo users are synthetic.
+        </p>
+      </div>
     </main>
   );
 }

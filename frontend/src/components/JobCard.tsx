@@ -1,63 +1,94 @@
 /**
- * One Radar card: fit + eligibility badges, title, company, place, pay, deadline, up to three reasons
- * and a chip for each requirement we could not check. The title button stretches over the whole card.
+ * One Radar card: fit label, title, company, place, pay and deadline (when stated), up to three
+ * reasons, and a chip for each requirement we could not check. The title button stretches over the
+ * whole card; an unknown chip sits above it and opens the job on its question.
  */
 import type { FeedItem } from "../api/types";
+import { gateName } from "../design/tokens";
 import { formatDate, formatSalary, placeLine } from "../format";
+import { Icon } from "./Icon";
 import { useJobDrawer } from "./JobDrawer";
 import { EligibilityChip, FitBadge } from "./StatusBadges";
+import { Pill } from "./ui";
 
 export function JobCard({ item }: { item: FeedItem }) {
   const { open } = useJobDrawer();
   const { posting, match } = item;
   const unknown = match.gates.filter((g) => g.status === "UNKNOWN");
+  const salary = formatSalary(posting);
   return (
     <li
-      className="relative flex flex-col gap-2 rounded-xl border border-line bg-surface p-4 hover:border-ink/40"
+      className="group relative flex flex-col gap-3 rounded-xl border border-line bg-card p-4 shadow-card transition-colors duration-[var(--dur-1)] hover:border-line-strong"
       data-testid="job-card"
+      data-posting-id={posting.id}
     >
       <div className="flex flex-wrap items-center gap-2">
         <FitBadge label={match.fit_label} />
-        <EligibilityChip status={match.eligibility} />
+        {/* Eligible is the normal case on the Radar, so only the exceptions get a chip. */}
+        {match.eligibility !== "PASS" && <EligibilityChip status={match.eligibility} />}
         {item.application_status && (
-          <span className="text-xs text-ink-muted">
-            <span aria-hidden>✓ </span>
+          <Pill tone="neutral" icon="bookmark" className="capitalize" testId="tracked-status">
             {item.application_status}
-          </span>
+          </Pill>
         )}
       </div>
-      <div>
-        <h2 className="font-semibold">
+      <div className="min-w-0">
+        <h2 className="text-lg font-semibold leading-snug">
           {/* The ::after layer makes the whole card clickable with a single tab stop. */}
           <button
             type="button"
             onClick={() => open(posting.id)}
-            className="text-left after:absolute after:inset-0 after:rounded-xl"
+            className="text-left after:absolute after:inset-0 after:rounded-xl group-hover:underline group-hover:underline-offset-4"
+            data-testid="job-open"
           >
             {posting.title}
           </button>
         </h2>
-        <p className="text-sm text-ink-muted">
-          {posting.company} · {placeLine(posting)}
-        </p>
-        <p className="text-sm text-ink-muted">
-          {formatSalary(posting) ?? "Pay not stated"} ·{" "}
-          {posting.deadline ? `Apply by ${formatDate(posting.deadline)}` : "No deadline stated"}
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
+          <span className="font-medium text-ink">{posting.company}</span>
+          <span className="inline-flex items-center gap-1">
+            <Icon name="mapPin" size={14} />
+            {placeLine(posting)}
+          </span>
+          {salary && (
+            <span className="inline-flex items-center gap-1">
+              <Icon name="money" size={14} />
+              {salary}
+            </span>
+          )}
+          {posting.deadline && (
+            <span className="inline-flex items-center gap-1">
+              <Icon name="calendar" size={14} />
+              By {formatDate(posting.deadline)}
+            </span>
+          )}
         </p>
       </div>
       {match.reasons.length > 0 && (
-        <ul className="list-disc pl-5 text-sm">
+        <ul className="flex flex-col gap-1.5 text-[0.9375rem]" aria-label="Why it fits">
           {match.reasons.slice(0, 3).map((r, i) => (
-            <li key={i}>{r.text}</li>
+            <li key={i} className="flex items-start gap-2" data-testid="reason-chip">
+              <Icon name="check" size={16} className="mt-0.5 text-ok" />
+              <span>{r.text}</span>
+            </li>
           ))}
         </ul>
       )}
       {unknown.length > 0 && (
-        <ul className="flex flex-wrap gap-2" aria-label="Not checked yet">
+        <ul className="relative z-10 flex flex-wrap gap-2" aria-label="Needs your answer">
           {unknown.map((g) => (
-            <li key={g.name} className="rounded-full border border-dashed border-ink-muted px-2 py-0.5 text-xs">
-              <span aria-hidden>? </span>
-              {g.name.replace("_", " ")} unknown
+            <li key={g.name}>
+              <button
+                type="button"
+                onClick={() => open(posting.id, { focus: g.name })}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-dashed border-warn bg-warn-bg px-3 text-sm font-semibold text-warn hover:brightness-95"
+                aria-label={`${gateName(g.name)}: ${g.reason}`}
+                data-testid="unknown-chip"
+                data-gate={g.name}
+              >
+                <Icon name="help" size={16} />
+                {gateName(g.name)}?
+              </button>
             </li>
           ))}
         </ul>
