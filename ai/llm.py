@@ -86,18 +86,23 @@ class FakeProvider:
     """Deterministic provider for tests/CI. Routes by prompt name to rule-based answers (ai/fake_llm.py).
 
     `script` makes it return canned replies in order (used to test retries and think-tag stripping).
+    `latency_ms` sleeps that long per call so the fake can stand in for a slow real model in timing
+    experiments (X19, `LLM_FAKE_LATENCY_MS`); 0, the default, keeps tests instant.
     """
 
     name = "fake"
 
-    def __init__(self, script: list[str] | None = None, model: str = "fake-rules-v1"):
+    def __init__(self, script: list[str] | None = None, model: str = "fake-rules-v1", latency_ms: int = 0):
         self.script = list(script) if script is not None else None
         self.model = model
+        self.latency_ms = max(0, int(latency_ms))
 
     def complete(self, req: LLMRequest) -> LLMResponse:
         from ai import fake_llm
 
         start = time.perf_counter()
+        if self.latency_ms:
+            time.sleep(self.latency_ms / 1000)
         text = self.script.pop(0) if self.script is not None else fake_llm.respond(req)
         return LLMResponse(text=text, parsed=None, provider=self.name, model=self.model,
                            input_tokens=_approx_tokens(req.system + req.user),
@@ -238,7 +243,7 @@ def make_provider(kind: str, model: str = ""):
     s = get_settings()
     model = model or s.LLM_MODEL
     if kind == "fake":
-        return FakeProvider()
+        return FakeProvider(latency_ms=s.LLM_FAKE_LATENCY_MS)
     if kind == "ollama":
         return OllamaProvider(s.LLM_BASE_URL, model or "qwen3:4b", s.LLM_TIMEOUT_S, s.LLM_NUM_CTX)
     if kind == "openai_compat":
@@ -269,9 +274,14 @@ def _cache_key(provider, req: LLMRequest) -> str:
 
 
 def _cache_enabled(provider) -> bool:
-    """LLM_CACHE=off turns the cache off. The fake provider is never cached: it is deterministic already,
-    and caching would hide scripted test replies."""
-    return provider.name != "fake" and get_settings().LLM_CACHE.strip().lower() != "off"
+    """LLM_CACHE=off turns the cache off. The fake provider is not cached: it is deterministic already, and
+    caching would hide scripted test replies. The one exception is an unscripted fake with a simulated latency
+    (LLM_FAKE_LATENCY_MS > 0): it stands in for a real model in the X19 cache experiment, so it is cached."""
+    if get_settings().LLM_CACHE.strip().lower() == "off":
+        return False
+    if provider.name == "fake":
+        return getattr(provider, "script", None) is None and getattr(provider, "latency_ms", 0) > 0
+    return True
 
 
 def _cache_get(key: str, provider) -> str | None:
@@ -295,7 +305,23 @@ def _cache_put(key: str, provider, text: str) -> None:
 
 
 def clear_cache() -> None:
+    """Forget the in-memory cache (the files in LLM_CACHE_DIR stay, as they would after a restart)."""
     _memory_cache.clear()
+
+
+# Process-local totals of what log_call recorded. llm_calls is the real trace; these counters let a script
+# (evals/x19_cache.py) read "how many calls did that run make" without knowing which database each call
+# was logged to (the agent suite logs into its own sandbox database).
+_stats = {"provider_calls": 0, "cache_hits": 0, "errors": 0, "input_tokens": 0, "output_tokens": 0}
+
+
+def call_stats() -> dict[str, int]:
+    return dict(_stats)
+
+
+def reset_call_stats() -> None:
+    for k in _stats:
+        _stats[k] = 0
 
 
 def log_call(session: Session | None, purpose: str, req: LLMRequest, provider, resp: LLMResponse | None,
@@ -304,6 +330,10 @@ def log_call(session: Session | None, purpose: str, req: LLMRequest, provider, r
     from backend.app.db import SessionLocal
     from backend.app.models import LLMCall
 
+    _stats["cache_hits" if cache_hit else "provider_calls"] += 1
+    _stats["errors"] += 0 if ok else 1
+    _stats["input_tokens"] += (resp.input_tokens or 0) if resp else 0
+    _stats["output_tokens"] += (resp.output_tokens or 0) if resp else 0
     row = LLMCall(purpose=purpose, prompt_name=req.prompt_name, prompt_version=req.prompt_version,
                   provider=provider.name, model=provider.model,
                   input_tokens=resp.input_tokens if resp else None,
@@ -336,11 +366,13 @@ def complete_json(prompt_name: str, values: dict, schema: type[T], purpose: str,
     provider = provider or get_provider()
     req = build_request(prompt_name, values, schema, version)
     key = _cache_key(provider, req)
+    start = time.perf_counter()
     cached = _cache_get(key, provider)
     if cached is not None:
         try:
             result = schema.model_validate(extract_json(cached))
-            log_call(session, purpose, req, provider, None, True, None, True, 0)
+            log_call(session, purpose, req, provider, None, True, None, True,
+                     int((time.perf_counter() - start) * 1000))
             return result
         except (ValueError, ValidationError):
             pass

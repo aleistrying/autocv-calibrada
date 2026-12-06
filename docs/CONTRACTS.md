@@ -305,7 +305,10 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `MAX_UPLOAD_PAGES`, `EVAL_HISTORY_PATH`; Docker: `SITE_ADDRESS`, `HTTP_PORT`, `HTTPS_PORT`,
   `POSTGRES_USER/PASSWORD/DB`, `SEED_ON_START`. `JWT_SECRET` example is now 32+ chars.
 - **`LLM_CACHE`** (`on` | `off`, default `on`; feat/ai-providers-hardening): `off` means `ai/llm.py` neither
-  reads nor writes the response cache in `LLM_CACHE_DIR`. The `fake` provider is never cached either way (X19).
+  reads nor writes the response cache in `LLM_CACHE_DIR`. The `fake` provider is not cached either way (X19),
+  except when `LLM_FAKE_LATENCY_MS` > 0 (default 0): then an unscripted fake sleeps that long per call and is
+  cached, standing in for a slow model in `python -m evals.x19_cache`. A cache hit is logged to `llm_calls` with
+  `cache_hit=true`, its real read latency and no tokens.
 - **Files added to the layout** (§1): `ai/fake_llm.py` (deterministic rules behind FakeProvider),
   `ai/prompts.py`, `ml/gaps.py`, `ml/fixture_views.py`, `ingest/sources/http.py`,
   `backend/app/services/demo_data.py`, `evals/{run,sandbox,metrics}.py`,
