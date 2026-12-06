@@ -64,6 +64,45 @@ Retired facts stay as history and are only deleted if the user asks for a purge.
 reminder ("Your CCNA expired in Nov 2026: update the CV wording?"). Matching uses only facts valid today. Two
 evals: the agent never stores a fact the user didn't approve, and a retired fact never reaches a generated CV.
 
+**Student-status gate.** Real internship postings set rules that no gate reads today: enrolment in one named
+program, a graduation window ("graduating between Dec 2027 and Summer 2028"), terms left after the internship,
+"must be returning to school", co-op-program only, or "current PhD; exceptional non-PhD considered". The
+current authorization gate only covers citizenship, clearance and held permits. Requirement extraction gets a
+`student_requirements` block (program, school, degree level, graduation window, terms remaining, co-op only),
+and it is matched against timed profile facts: program, school, expected graduation, co-op terms, break terms.
+**It is not a hard FAIL by default:** FAIL only when the posting states it as a must ("only open to", "must be
+enrolled"). Softer wording ("preferred", "typically", "exceptional candidates considered") and any missing
+profile fact give UNKNOWN, with an "ask the recruiter" reason that quotes the line.
+
+**Timed immigration and availability facts.** These are new fact kinds:
+- the study permit, with its off-campus hours cap during sessions and no cap in scheduled breaks;
+- co-op work-permit status;
+- required co-op windows (for example May 10 to Aug 20, 2027);
+- break terms;
+- PGWP eligibility from a date;
+- permit expiry.
+
+For each job's start date the matcher works out one of: full-time OK, capped hours, only as an approved co-op
+placement, or only after the PGWP. The card shows it ("Starts May 2027: must be your approved co-op
+placement"). This is always labelled "not legal advice", with the source of each rule.
+
+**Fact freshness.** Beyond `valid_until`, each fact kind has a freshness rule:
+- skills and tools fade slowly unless used recently;
+- certifications have hard expiry dates;
+- "currently enrolled", "open to relocate" and availability need re-confirming every few months.
+
+A stale fact loses weight in matching and triggers a "still true?" prompt. It is never silently deleted; it stays
+in the history with its timestamps.
+
+**Employer verification and direct apply.** A research step runs for each posting:
+- Is the employer real? The domain resolves to a real site, its careers page or ATS board exists, and there is
+  registry or funding news.
+- Is it an agency, lead-gen or ghost job? Signals: near-duplicate titles across posts, no ATS, a domain that only
+  redirects. One real example had an empty redirect domain, no board, and four copy-paste "Easy Apply" posts.
+- Can the same job be found on the employer's own ATS? If so, that link is used to apply.
+
+The card shows a trust badge (verified employer / agency / unverified) with the evidence links.
+
 ### Phase 3 — Always on (cloud)
 Same code, different adapters: Docker images on EC2/ECS, managed Postgres, S3 for raw CVs, a
 queue with workers for ingest and browser runs, per-user schedules, budgets and usage limits, hosted
