@@ -18,3 +18,6 @@ frontend/playwright-report/
 # Personal postings for local testing: never committed
 autocv-local/
 *.local.jsonl
+
+# Local MLflow store (eval and experiment runs): never committed
+mlruns/

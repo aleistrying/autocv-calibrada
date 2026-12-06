@@ -25,7 +25,7 @@ os.environ.update({
     "ACTIVE_SCORER": "auto", "ML_ARTIFACT_DIR": str(_TMP / "artifacts"),
     "LLM_CACHE_DIR": str(_TMP / "llm_cache"), "FILE_STORE_DIR": str(_TMP / "files"),
     "EVAL_HISTORY_PATH": str(_TMP / "runs.jsonl"), "SLACK_WEBHOOK_URL": "", "SCHEDULER_ENABLED": "false",
-    "PROMPT_PINS": "", "ADMIN_EMAILS": "",
+    "PROMPT_PINS": "", "ADMIN_EMAILS": "", "MLFLOW_DISABLE": "1", "MLFLOW_TRACKING_URI": "",
 })
 
 from sqlalchemy import create_engine, make_url, text  # noqa: E402

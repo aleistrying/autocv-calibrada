@@ -70,7 +70,8 @@ LLM_API_KEY=
 LLM_CLI_COMMAND=                                    # cli mode, prompt on stdin, answer on stdout, e.g. "claude -p"
 LLM_TIMEOUT_S=60
 JUDGE_PROVIDER=                                     # optional separate provider/model for LLM-as-judge
-MLFLOW_TRACKING_URI=                                # optional: mirror every eval run to MLflow; empty = off
+MLFLOW_TRACKING_URI=                                # MLflow store for eval runs; empty = local sqlite:///mlruns/mlflow.db
+MLFLOW_DISABLE=false                                # true = never import or log to mlflow (tests set it)
 JUDGE_MODEL=
 
 EMBED_PROVIDER=fake                                 # fake | fastembed
@@ -400,7 +401,10 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
 - `evals/metrics.py` adds `set_prf`, `binary_prf`, `context_precision`, `context_recall`.
 - `evals/experiments.yaml` is the experiment registry. A `planned` experiment's `flag` is a new `Settings`
   key whose default is the baseline behaviour, so adding one is additive and never changes current results.
-- `evals.run` accepts `--run-id` and `--tag`; `record_run` also mirrors to MLflow when `MLFLOW_TRACKING_URI` is set.
+- `evals.run` accepts `--run-id` and `--tag`; `record_run` also mirrors to MLflow (2026-12-06: by default to the
+  git-ignored local store `mlruns/mlflow.db`, off with `MLFLOW_DISABLE`; helper `evals/tracking.py`
+  `log_run(experiment, run_name, params, metrics, tags, texts)`). Each MLflow run carries a `history_key` tag
+  (`run_id|suite|variant|created_at`) so `python -m evals.mlflow_backfill` never imports a history line twice.
 - **Live sources** (2026-12-06): config key `INGEST_LIVE` (default false: public boards are skipped, so
   tests and CI stay offline). `GreenhouseSource` / `LeverSource` take an optional
   `on_payload(data)` callback, called with the full payload on `fetch()` (not on `health()`).

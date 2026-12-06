@@ -116,6 +116,7 @@ def test_mlflow_params_carry_tag_prompt_pins_and_provider_model(monkeypatch):
     calls: list = []
     monkeypatch.setitem(sys.modules, "mlflow", _fake_mlflow(calls))
     monkeypatch.setenv("MLFLOW_TRACKING_URI", "sqlite:///unused.db")
+    monkeypatch.setenv("MLFLOW_DISABLE", "0")
     monkeypatch.setenv("PROMPT_PINS", "cv_extract=1")
     monkeypatch.setenv("LLM_MODEL", "qwen3:8b")
     get_settings.cache_clear()
@@ -132,14 +133,15 @@ def test_mlflow_params_carry_tag_prompt_pins_and_provider_model(monkeypatch):
     assert ("exp", "calibrada-agent") in calls
 
 
-def test_mlflow_is_a_no_op_without_the_env_var_or_the_package(monkeypatch):
+def test_mlflow_is_a_no_op_when_disabled_or_without_the_package(monkeypatch):
     calls: list = []
     monkeypatch.setitem(sys.modules, "mlflow", _fake_mlflow(calls))
-    monkeypatch.setenv("MLFLOW_TRACKING_URI", "")
-    get_settings.cache_clear()
-    assert log_to_mlflow(_run()) is False and calls == []  # env var empty: mlflow is never touched
-
     monkeypatch.setenv("MLFLOW_TRACKING_URI", "sqlite:///unused.db")
+    monkeypatch.setenv("MLFLOW_DISABLE", "1")
+    get_settings.cache_clear()
+    assert log_to_mlflow(_run()) is False and calls == []  # MLFLOW_DISABLE: mlflow is never touched
+
+    monkeypatch.setenv("MLFLOW_DISABLE", "0")
     monkeypatch.setitem(sys.modules, "mlflow", None)  # "not installed": import raises ImportError
     get_settings.cache_clear()
     try:
