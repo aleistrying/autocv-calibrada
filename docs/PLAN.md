@@ -64,6 +64,14 @@ Retired facts stay as history and are only deleted if the user asks for a purge.
 reminder ("Your CCNA expired in Nov 2026: update the CV wording?"). Matching uses only facts valid today. Two
 evals: the agent never stores a fact the user didn't approve, and a retired fact never reaches a generated CV.
 
+**Target seniority preference.** Next to target titles, a multi-select of the levels the user wants: intern,
+co-op, new grad, junior, mid, senior. The experience gate (#30) answers "can I do this job?"; this answers "do I
+want a job at this level?". Postings outside the chosen levels get a preference penalty in the fit. That is never a
+gate, so a 5-year developer looking for internships still sees a senior role they qualify for, lower down. The
+exception, intern-only postings for someone who isn't a student, is handled by the student-status gate below. It
+comes from a comparison on 158 real postings: the senior roles left as "strong" met the stated years, and the user
+rated them low only because they were targeting internships.
+
 **Student-status gate.** Real internship postings set rules that no gate reads today: enrolment in one named
 program, a graduation window ("graduating between Dec 2027 and Summer 2028"), terms left after the internship,
 "must be returning to school", co-op-program only, or "current PhD; exceptional non-PhD considered". The
