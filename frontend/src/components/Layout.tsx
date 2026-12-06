@@ -1,22 +1,36 @@
 /**
- * App shell for signed-in pages: header with navigation, the Ask button and sign out.
+ * App shell for signed-in pages: a header with the logo, navigation, the Ask button and sign out.
+ * On phones the navigation moves to a bottom tab bar (thumb reach) and the header keeps only Ask.
  * The job drawer provider wraps every page so any component can open a job.
  */
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../auth";
 import { AssistantSheet } from "./AssistantSheet";
+import { Icon, type IconName } from "./Icon";
 import { JobDrawerProvider } from "./JobDrawer";
 import { useToast } from "./toast";
 import { Button } from "./ui";
 
-const NAV = [
-  { to: "/", label: "Radar" },
-  { to: "/check", label: "Check a job" },
-  { to: "/applications", label: "Applications" },
-  { to: "/profile", label: "Profile" },
-  { to: "/lab", label: "Lab" },
+const NAV: { to: string; label: string; short: string; icon: IconName; phone: boolean }[] = [
+  { to: "/", label: "Radar", short: "Radar", icon: "radar", phone: true },
+  { to: "/check", label: "Check a job", short: "Check", icon: "search", phone: true },
+  { to: "/applications", label: "Applications", short: "Applications", icon: "briefcase", phone: true },
+  { to: "/profile", label: "Profile", short: "Profile", icon: "user", phone: true },
+  // Lab is internal: on phones it is an icon in the header instead of a tab.
+  { to: "/lab", label: "Lab", short: "Lab", icon: "flask", phone: false },
 ];
+
+export function Logo() {
+  return (
+    <span className="flex items-center gap-2 font-bold tracking-tight">
+      <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-acc text-acc-ink">
+        <Icon name="radar" size={20} />
+      </span>
+      <span className="text-[1.0625rem]">AutoCV</span>
+    </span>
+  );
+}
 
 export function Layout() {
   const { user, logout } = useAuth();
@@ -28,40 +42,93 @@ export function Layout() {
   };
   return (
     <JobDrawerProvider>
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:bg-surface focus:p-2">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:bg-card focus:p-2">
         Skip to content
       </a>
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-2 px-4 py-2">
-          <span className="mr-2 font-semibold">AutoCV Calibrada</span>
-          <nav aria-label="Main" className="order-3 flex w-full flex-wrap gap-1 sm:order-none sm:w-auto">
+      <header className="sticky top-0 z-20 border-b border-line bg-card">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4">
+          <span className="mr-3">
+            <Logo />
+          </span>
+          <nav aria-label="Main" className="hidden items-center gap-1 sm:flex">
             {NAV.map((n) => (
               <NavLink
                 key={n.to}
                 to={n.to}
                 end={n.to === "/"}
+                aria-label={n.label}
+                title={n.label}
                 className={({ isActive }) =>
-                  `whitespace-nowrap rounded-lg px-2 py-2 text-sm sm:px-3 ${isActive ? "bg-bg font-semibold underline underline-offset-4" : "hover:bg-bg"}`
+                  `flex min-h-10 min-w-10 justify-center items-center gap-2 whitespace-nowrap rounded-lg px-3 text-[0.9375rem] transition-colors duration-[var(--dur-1)] ${
+                    isActive ? "bg-sunken font-semibold text-ink" : "font-medium text-ink-muted hover:bg-sunken hover:text-ink"
+                  }`
                 }
               >
-                {n.label}
+                <Icon name={n.icon} size={18} />
+                <span className="hidden lg:inline">{n.label}</span>
               </NavLink>
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-2">
-            <Button variant="secondary" onClick={() => setAssistantOpen(true)} aria-haspopup="dialog">
-              <span aria-hidden>💬</span> Ask
+            <NavLink
+              to="/lab"
+              aria-label="Lab"
+              title="Lab"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink-muted hover:bg-sunken sm:hidden"
+            >
+              <Icon name="flask" size={18} />
+            </NavLink>
+            <Button onClick={() => setAssistantOpen(true)} aria-haspopup="dialog" data-testid="ask-open">
+              <Icon name="sparkles" size={18} />
+              Ask
             </Button>
-            <span className="hidden text-sm text-ink-muted md:inline">{user?.display_name}</span>
-            <Button variant="ghost" onClick={signOut}>
-              Sign out
+            <span
+              className="hidden items-center gap-2 text-sm text-ink-muted md:flex"
+              data-testid="current-user"
+              title={user?.email}
+            >
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-sunken font-semibold text-ink">
+                {user?.display_name.charAt(0)}
+              </span>
+              <span className="hidden xl:inline">{user?.display_name}</span>
+            </span>
+            <Button variant="ghost" size="icon" onClick={signOut} aria-label="Sign out" title="Sign out">
+              <Icon name="logOut" size={18} />
             </Button>
           </div>
         </div>
       </header>
-      <main id="main" className="mx-auto max-w-5xl px-4 py-6">
+      <main id="main" className="mx-auto max-w-6xl px-4 pb-24 pt-5 sm:pb-8">
         <Outlet />
       </main>
+      <nav
+        aria-label="Main"
+        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-card sm:hidden"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
+        {NAV.filter((n) => n.phone).map((n) => (
+          <NavLink
+            key={n.to}
+            to={n.to}
+            end={n.to === "/"}
+            aria-label={n.label}
+            className={({ isActive }) =>
+              `flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs ${
+                isActive ? "font-semibold text-ink" : "text-ink-muted"
+              }`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <span className={`rounded-full px-3 py-0.5 ${isActive ? "bg-acc text-acc-ink" : ""}`}>
+                  <Icon name={n.icon} size={20} />
+                </span>
+                {n.short}
+              </>
+            )}
+          </NavLink>
+        ))}
+      </nav>
       <AssistantSheet open={assistantOpen} onOpenChange={setAssistantOpen} />
     </JobDrawerProvider>
   );
