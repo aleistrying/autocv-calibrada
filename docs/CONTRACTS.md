@@ -315,6 +315,9 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
 - **Agent protocol**: the final step is `{"action":"final","answer","confidence","source_ids"}`; the
   code builds `AgentAnswer` and takes `sources` from tool results (never from the model).
   `proposed_action = {type: "update_application", args: {posting_id, status, notes}, summary, run_id}`.
+- **`skill_gaps` role filter** (feat/ai-agent-system-v2, additive): optional arg `role` (e.g. `"data"`)
+  keeps only jobs whose title contains every role word (applications and feed together) and echoes
+  `role` in the result. Taught by `agent_system.v2`; v1 never passes it.
 - **Feed response** (§5) also returns `hidden_blocked`, `hidden_weak`, `active_scorer`. Private
   analyses (`scope=private`) never appear in the feed, not even the owner's; they appear in the owner's
   job detail, RAG and applications.

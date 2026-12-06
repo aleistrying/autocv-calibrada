@@ -25,6 +25,8 @@ def respond(req: LLMRequest) -> str:
     handler = handlers.get(req.prompt_name)
     if handler is None:
         return json.dumps({"answer": "fake provider has no rule for this prompt"})
+    if handler is agent_step:  # routing rules depend on which agent_system version the prompt is
+        return json.dumps(agent_step(req.user, req.prompt_version))
     return json.dumps(handler(req.user))
 
 
@@ -179,8 +181,33 @@ CITY_WORDS = ["ottawa", "toronto", "mississauga", "montreal", "vancouver", "calg
               "kingston", "halifax"]
 
 
-def route_question(question: str) -> tuple[str, dict, str]:
-    """Pick (tool, args, why) from keywords in the user's question only (never from posting text)."""
+# agent_system.v2 teaches these two intents (see its "Choosing a tool" section); v1 does not know them.
+PAY_WORDS = re.compile(r"\b(pay|pays|paid|salary|salaries|wages?|compensation|hourly rate|benefits)\b")
+# Words a salary line uses, added to the search query so the cited quote is the pay sentence, not the intro.
+PAY_QUERY_TERMS = "salary wage hour year"
+LEARN_WORDS = re.compile(r"\b(study|learn|prepare|ready|upskill)\b")  # not "learning": company names
+ROLE_PHRASE = re.compile(r"\bfor (?:more |my |the |a |an )?(?P<role>[a-z][a-z -]*?) "
+                         r"(?:jobs?|roles?|positions?|careers?)\b")
+NOT_A_ROLE = {"best", "top", "saved", "these", "those", "all", "any", "more", "other", "good", "better", "my",
+              "the", "matched", "matching", "new"}
+
+
+def role_from(question: str) -> str | None:
+    """The role or profession named as "for <role> jobs/roles", e.g. "data" or "mechanical engineering"."""
+    m = ROLE_PHRASE.search(question.lower())
+    if not m:
+        return None
+    words = [w for w in m["role"].split() if w not in NOT_A_ROLE]
+    return " ".join(words) or None
+
+
+def route_question(question: str, version: int = 1) -> tuple[str, dict, str]:
+    """Pick (tool, args, why) from keywords in the user's question only (never from posting text).
+
+    `version` is the agent_system prompt version. Version 2+ adds the rules its prompt teaches: pay
+    questions go to search_postings, learn/study/ready questions to skill_gaps with a role filter.
+    Version 1 keeps its original rules so its eval baseline can be reproduced.
+    """
     q = question.lower()
     status = next((s for s in STATUS_WORDS if re.search(rf"\b{s}\b", q)), None)
     if status is None and re.search(r"\bsave\b", q):
@@ -190,7 +217,16 @@ def route_question(question: str) -> tuple[str, dict, str]:
                         + "|".join(STATUS_WORDS) + r")\b", " ", q)
         return ("update_application", {"posting_query": " ".join(target.split()), "status": status},
                 "The user asked to change an application status, which needs their approval.")
-    if re.search(r"\bgaps?\b|missing|should i learn|skills? (do|am) i|what to learn|improve my", q):
+    if version >= 2 and PAY_WORDS.search(q):
+        return ("search_postings", {"query": f"{question} {PAY_QUERY_TERMS}"},
+                "Pay is stated in the posting text, so search the postings.")
+    gap_intent = re.search(r"\bgaps?\b|missing|should i learn|skills? (do|am) i|what to learn|improve my", q)
+    if version >= 2 and (gap_intent or LEARN_WORDS.search(q)):
+        role = role_from(question)
+        return ("skill_gaps", {"role": role} if role else {},
+                f"The user asked what to learn for {role} roles." if role
+                else "The user asked which skills they lack across their saved jobs.")
+    if gap_intent:
         return ("skill_gaps", {}, "The user asked which skills they lack across their saved jobs.")
     if re.search(r"\bwhy\b|explain|how good|how well|fit for|match for|am i a fit", q):
         return ("explain_match", {"posting_query": question},
@@ -210,11 +246,11 @@ def route_question(question: str) -> tuple[str, dict, str]:
             "The question is about what postings say, so search their text.")
 
 
-def agent_step(user: str) -> dict:
+def agent_step(user: str, version: str | int = 1) -> dict:
     question = _tag(user, "question")
     results = re.findall(r'<tool_result tool="(\w+)">(.*?)</tool_result>', user, re.S)
     if not results:
-        tool, args, why = route_question(question)
+        tool, args, why = route_question(question, int(str(version).lstrip("v") or 1))
         return {"action": "tool", "tool": tool, "args": args, "why": why}
     tool, payload = results[-1]
     try:
@@ -254,7 +290,8 @@ def _final_from(tool: str, data: dict) -> dict:
         if not items:
             return {"answer": "", "confidence": "low", "source_ids": []}
         parts = [f"{i['skill']} ({i['job_count']} jobs)" for i in items[:5]]
-        return {"answer": "Your most common skill gaps: " + ", ".join(parts) + ".", "confidence": "high",
+        scope = f" for {data['role']} roles" if data.get("role") else ""  # role is only set by v2 routing
+        return {"answer": f"Your most common skill gaps{scope}: " + ", ".join(parts) + ".", "confidence": "high",
                 "source_ids": sorted({pid for i in items[:5] for pid in i["posting_ids"]})}
     if tool == "update_application":
         action = data.get("proposed_action")
