@@ -1,6 +1,6 @@
 /**
  * Auth state: the JWT lives in localStorage (see api/client.ts). `useAuth()` gives the current user,
- * `login(token)` and `logout()`. A 401 from any call fires the "calibrada:logout" event.
+ * `login(token)` and `logout()`. `error`/`retry` cover a failed session check. A 401 from any call fires the "calibrada:logout" event.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
@@ -10,6 +10,8 @@ import type { TokenOut, User } from "./api/types";
 interface AuthState {
   user: User | null;
   loading: boolean;
+  error: unknown;
+  retry: () => void;
   login: (t: TokenOut) => void;
   logout: () => void;
 }
@@ -44,6 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value: AuthState = {
     user: hasToken ? (me.data ?? null) : null,
     loading: hasToken && me.isPending,
+    error: hasToken ? me.error : null,
+    retry: () => void me.refetch(),
     login,
     logout,
   };

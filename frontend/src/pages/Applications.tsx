@@ -7,6 +7,7 @@ import { useState } from "react";
 import { api } from "../api/client";
 import type { Application, AppStatus } from "../api/types";
 import { useJobDrawer } from "../components/JobDrawer";
+import { useToast } from "../components/toast";
 import { Button, Card, ErrorBox, Loading, PageTitle, inputClass } from "../components/ui";
 import { formatDate, placeLine } from "../format";
 
@@ -18,7 +19,7 @@ export function Applications() {
     <>
       <PageTitle title="Applications" subtitle="Everything you saved or applied to, in one place." />
       {apps.isPending && <Loading />}
-      <ErrorBox error={apps.error} />
+      <ErrorBox error={apps.error} onRetry={() => void apps.refetch()} />
       {apps.data && apps.data.length === 0 && (
         <Card>
           <p>Nothing tracked yet. Save a job from the Radar to start.</p>
@@ -49,9 +50,13 @@ function ApplicationRow({ app }: { app: Application }) {
   const qc = useQueryClient();
   const { open } = useJobDrawer();
   const [notes, setNotes] = useState(app.notes);
+  const toast = useToast();
   const patch = useMutation({
     mutationFn: (body: { status?: AppStatus; notes?: string }) => api.patchApplication(app.id, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["applications"] }),
+    onSuccess: (_, body) => {
+      toast(body.status ? `Status changed to ${body.status}` : "Notes saved");
+      return qc.invalidateQueries({ queryKey: ["applications"] });
+    },
   });
   return (
     <li>
