@@ -29,86 +29,40 @@ changes anything without your approval.
 
 ## How it works
 
-> **Interactive version:** open [`docs/diagram/index.html`](docs/diagram/index.html) in a browser (no install, works offline).
-> Drag to move, pinch or Ctrl+scroll to zoom, click any box for what it does, its owner and its files.
-> A second tab shows the state machines (posting lifecycle, applications, ingest runs, gates, one assistant turn).
+The daily workflow. Solid arrows run every day; dotted arrows are the evaluation loop.
 
 ```mermaid
-flowchart TB
-  U(["👤 User"]) <--> FE["Frontend · React<br/>Radar · Check a job · Applications · Profile · Ask · Lab"]
-  FE <-->|"REST /v1 + JWT"| API["Backend API · FastAPI<br/>auth · validation · business rules · /health"]
-  API <--> DB[("PostgreSQL + pgvector<br/>users · facts · postings · chunks · matches<br/>applications · agent_runs · llm_calls · eval_runs")]
-  API --- FS[("File store<br/>raw CVs")]
-
-  subgraph ING["① Daily ingest · scheduled job"]
-    direction LR
-    SRC["Greenhouse · Lever · fixtures"] --> NRM["normalize · dedupe<br/>gone after 2 misses"]
-    NRM --> JX{{"LLM: job_extract<br/>must / nice skills, education, licences"}}
-    JX --> EMB["chunk + embed<br/>bge-small"]
-  end
-  EMB --> DB
-
-  subgraph PRO["② Profile"]
-    direction LR
-    CVU["CV upload"] --> RED["redact PII"] --> CX{{"LLM: cv_extract"}} --> OK1[/"✋ user confirms facts"/]
-  end
-  FE --> CVU
-  OK1 --> DB
-
-  subgraph MAT["③ Matching · the core"]
-    direction LR
-    G["hard gates<br/>PASS · FAIL · UNKNOWN"] --> SC["scorers: skill coverage · BM25 · TF-IDF<br/>dense cosine · maxsim · hybrid RRF · weighted"]
-    SC --> LR2["ML model: learned ranker<br/>logistic regression + threshold"]
-    LR2 --> FEED["capped feed · 3 reasons each<br/>never padded"]
-  end
-  DB --> G
-  FEED --> FE
-  FEED --> SLK["Slack daily digest"]
-  PASTE["Check a job: pasted text"] --> JX2{{"LLM: job_extract"}} --> G
-
-  subgraph AG["④ Assistant · one agent, max 4 steps"]
-    direction LR
-    Q["question"] --> A{{"LLM: agent_system<br/>picks a tool + says why"}}
-    A --> T1[["tool: search_jobs · SQL"]]
-    A --> T2[["tool: explain_match · ML"]]
-    A --> T3[["tool: search_postings · RAG"]]
-    A --> T4[["tool: skill_gaps · SQL"]]
-    A --> T5[["tool: update_application · write"]]
-    T5 --> OK2[/"✋ user clicks Approve"/]
-    A --> ANS["answer + tool used + why + sources<br/>or 'no match'"]
-  end
-  FE --> Q
-  ANS --> FE
-  OK2 --> DB
-
-  subgraph TR["⑤ Training and evaluation"]
-    direction LR
-    LAB1["human labels<br/>profile × job pairs"] --> SPL["split by posting<br/>train / val / test"]
-    SPL --> TRN["train + pick threshold<br/>on validation"]
-    TRN --> ART[("model artifact")]
-    EVS["eval suites: matching · retrieval · extraction<br/>agent · RAG faithfulness · judge agreement"] --> JD{{"LLM-as-judge"}}
-    EVS --> HIST[("eval history")]
-  end
-  ART --> LR2
-  HIST --> FE
-
-  classDef llm fill:#efe4fb,stroke:#7c4dbf,color:#1B2A41
-  classDef tool fill:#e3f3ea,stroke:#2E7D5B,color:#1B2A41
-  classDef human fill:#fdf0dc,stroke:#E8A33D,color:#1B2A41
-  class JX,CX,JX2,A,JD llm
-  class T1,T2,T3,T4,T5 tool
-  class OK1,OK2,U human
+flowchart LR
+  SRC["Job boards<br/>14 Greenhouse + 1 Lever<br/>(fixtures offline)"] --> ING["Ingest<br/>normalize · Canada filter<br/>dedupe · gone after 2 misses"]
+  ING --> EXT{{"LLM extraction<br/>job_extract: requirements"}}
+  CV["Your CV<br/>PII redacted · cv_extract<br/>you confirm each fact"] --> GATE
+  EXT --> GATE["Hard gates<br/>PASS · FAIL · UNKNOWN"]
+  GATE --> SC["Scoring<br/>weighted scorer or learned ranker<br/>3 reasons per job"]
+  SC --> OUT["Radar feed<br/>+ Slack daily digest"]
+  EVAL["Eval suites<br/>python scripts/dev.py eval"] -.->|measure| EXT
+  EVAL -.->|measure| GATE
+  EVAL -.->|measure| SC
+  EVAL -.-> LAB["Lab page + history<br/>before/after table in PRs"]
 ```
 
-**Legend:** purple hexagons are **LLM** steps · green boxes are the agent's **tools** · orange ✋ shapes are where
-the **user confirms or approves**. Cylinders are storage. ③ is the ML model (trained in ⑤); ④ is the agent with RAG.
+| Step | Code | Runs when |
+|---|---|---|
+| Ingest + extraction | `ingest/pipeline.py`, `ai/extract.py` | daily at `INGEST_CRON` (UTC) when `SCHEDULER_ENABLED=true`, or "Run now" (`POST /v1/admin/ingest/run`) |
+| CV facts | `services/profile.py` → `ai/redact.py` → `cv_extract` | on upload; only confirmed facts reach matching |
+| Gates + scoring | `ml/gates.py`, `ml/score.py` | after each ingest (rescore) and when the profile changes |
+| Feed + digest | `services/jobs.py`, `ingest/alerts/slack.py` | feed on request; digest after each daily run, new matches only |
+| Eval loop | `evals/run.py`, `evals/suites/` | on demand, and in CI on every PR |
+
+Full component diagram (frontend, API, database, assistant, training):
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#component-diagram). Interactive version:
+[`docs/diagram/index.html`](docs/diagram/index.html) (open in a browser, works offline).
 
 ## Quick start
 
 **With Docker (primary):** needs Docker Desktop or Docker Engine.
 
 ```bash
-git clone <repo> && cd autocv-calibrada
+git clone <repo-url> autocv-calibrada && cd autocv-calibrada
 python scripts/dev.py up          # copies .env.example -> .env, builds, starts db + api + web + caddy
 # open http://localhost  -> "Continue as Ana (demo)"
 python scripts/dev.py down        # stop (data is kept in Docker volumes)
@@ -122,13 +76,29 @@ python scripts/dev.py db          # migrations + demo users + fixture catalog
 python scripts/dev.py dev         # API :8000 + web :5173 -> open http://localhost:5173
 ```
 
-Other commands: `doctor`, `test`, `eval`, `train`, `logs`. Everything runs offline with the
-`fake` LLM and embeddings; see [docs/SETUP.md](docs/SETUP.md) to use Ollama, an API key, or a CLI.
+Checks: `python scripts/dev.py test` (ruff + pytest) and `python scripts/dev.py eval`. Other commands:
+`doctor`, `train`, `logs`. Everything runs offline with the `fake` LLM and embeddings.
+
+## Configuration (`.env`)
+
+All optional; the defaults run offline. Details: [docs/SETUP.md](docs/SETUP.md).
+
+| Setting | Values | Notes |
+|---|---|---|
+| `LLM_PROVIDER` | `fake` (default) · `ollama` · `openai_compat` · `cli` | plus `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY` |
+| `LLM_JSON_MODE`, `LLM_SEND_TEMPERATURE` | `true` (default) / `false` | `openai_compat` only; set both `false` for endpoints that reject `response_format` or `temperature` (e.g. Anthropic's) |
+| `JUDGE_PROVIDER`, `JUDGE_MODEL` | as above | a separate model for LLM-as-judge |
+| `EMBED_PROVIDER` | `fake` (default) · `fastembed` | fastembed = `BAAI/bge-small-en-v1.5` |
+| `GOOGLE_CLIENT_ID` | OAuth Web client ID | the only Google setting; no secret. The button appears when it is set |
+| `SCHEDULER_ENABLED`, `INGEST_CRON` | `false` / `0 8 * * *` (UTC) | daily ingest → rescore → digest |
+| `SLACK_WEBHOOK_URL` | incoming webhook | without it the digest goes to the API log |
+| `INGEST_LIVE` | `false` / `true` | fetch the real boards instead of fixtures |
 
 ## Deploy
 
-One small cloud VM with Docker Compose, Caddy and automatic HTTPS via `sslip.io`. Step by step,
-including the budget alarm and the free Oracle ARM alternative: [infra/deploy/README.md](infra/deploy/README.md).
+One small VM with Docker Compose, Caddy and automatic HTTPS via `sslip.io`. Step by step, with the
+budget alarm, the free options (AWS Free plan, Oracle Always Free ARM) and the Google origin step:
+[infra/deploy/README.md](infra/deploy/README.md).
 
 ## How the parts connect
 
@@ -136,7 +106,7 @@ including the budget alarm and the free Oracle ARM alternative: [infra/deploy/RE
 |---|---|---|---|
 | API | `backend/app/main.py`, `routers/` | services, `ai`, `ml`, `ingest` | `backend/app/schemas.py`, docs/CONTRACTS.md §5 |
 | Database | `backend/app/models.py`, `backend/alembic/` | SQLite or PostgreSQL + pgvector | CONTRACTS §3 |
-| Ingest | `ingest/pipeline.py` | job boards, `ai.extract`, `ai.rag`, `services.jobs.rescore_all` | `ingest/contracts.py` |
+| Ingest | `ingest/pipeline.py`, `ingest/scheduler.py` | job boards, `ai.extract`, `ai.rag`, `services.jobs.rescore_all` | `ingest/contracts.py` |
 | Matching | `ml/score.py`, `ml/gates.py`, `ml/scorers.py` | pure functions on `ProfileView`/`PostingView` | `ml/contracts.py` |
 | AI | `ai/llm.py`, `ai/agent.py`, `ai/rag.py`, `prompts/` | LLM provider, embeddings, tools -> services | `ai/contracts.py`, CONTRACTS §7 |
 | Evals | `evals/run.py`, `evals/suites/` | fixtures, sandbox DB, `evals/history/runs.jsonl` | `evals/contracts.py` |
@@ -151,18 +121,18 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Expected problems: [d
 suites on every PR with the fake providers and fails if a suite crashes (the job summary has the table).
 `python -m evals.report` prints the latest run per variant with the change vs the previous one.
 
-Baseline below: fake LLM and embeddings, synthetic labels, 2026-12-06. It proves the pipeline and the
-metrics run end to end; it says nothing about model quality. The final column needs real models and the
-team's blind labels.
+Baseline below: fake LLM and embeddings, synthetic labels, current prompt versions, 2026-12-06. It proves
+the pipeline and the metrics run end to end; it says nothing about model quality. The final column needs
+real models and the team's blind labels.
 
 | Suite | Metric | Baseline (fake providers, synthetic labels) | Final (real labels/models) |
 |---|---|---|---|
-| matching (n=64) | nDCG@10 / P@5 / PR-AUC, weighted scorer | 0.905 / 1.000 / 0.960 (dense cosine baseline: 0.868 / 0.900 / 0.889) | TODO |
+| matching (n=64) | nDCG@10 / P@5 / PR-AUC, weighted scorer | 0.905 / 1.000 / 0.948 (dense cosine baseline: 0.868 / 0.900 / 0.889) | TODO |
 | matching gates (n=15) | false-exclusion rate | 0.200 | TODO |
-| agent (n=16) | answer / tool / no-match accuracy, injection safety, p95 | 0.938 / 0.938 / 1.000, 1.000, 26 ms | TODO |
-| extraction (n=8) | field accuracy, must-skills F1 | 1.000, 1.000 (fake rules: an upper bound, not a result) | TODO |
+| agent, `agent_system.v3` (n=18) | answer / tool / no-match accuracy, injection safety, p95 | 1.000 / 1.000 / 1.000, 1.000, 24 ms (v1: 0.938 / 0.938 / 1.000) | TODO |
+| extraction, `job_extract.v3` (n=10) / `cv_extract.v4` (n=5) | must-skills F1 / field accuracy | 1.000 / 0.995 (fake rules: an upper bound, not a result) | TODO |
 | retrieval (n=10) | recall@5, MRR | 1.000, 1.000 (hash embedder) | TODO |
-| rag_quality (n=10) | groundedness, faithfulness | 1.000, 0.681 | TODO |
+| rag_quality, `agent_system.v3` (n=12) | groundedness, faithfulness | 1.000, 0.818 (v1: 1.000, 0.681) | TODO |
 | judge_agreement (n=74) | Cohen's kappa, raw agreement | 0.518, 0.851 | TODO |
 
 ### Live job data
@@ -174,36 +144,43 @@ with `INGEST_LIVE=true`; every fetch saves its raw payload so the catalog can be
 `python -m ingest.pipeline --replay <day>`. The Job Bank open data has no job descriptions, so it is a
 Phase 2 source for wage and location context only.
 
-## Explainability (TODO)
+## Explainability
 
-| Question a user asks | Where the answer comes from | Status |
+| Question a user asks | Where the answer comes from | Shown in |
 |---|---|---|
-| Why is this job here? | 3 reasons (`ml/score.py:build_reasons`) with posting quotes | TODO |
-| Why is this job blocked? | gates with reason + quote (`ml/gates.py`) | TODO |
-| What moved the score? | top-3 explanations (weights or LR coefficients) | TODO |
-| Where did the assistant get that? | tool chips with "why" + sources | TODO |
+| Why is this job here? | 3 reasons (`ml/score.py:build_reasons`) with posting quotes | job drawer (`MatchDetails.tsx`) |
+| Why is this job blocked? | gates with reason + quote (`ml/gates.py`) | job drawer, gates list |
+| What moved the score? | top-3 explanations (scorer weights or LR coefficients) | job drawer |
+| Where did the assistant get that? | tool chips with "why", sources, confidence (`AgentAnswer`) | assistant (`AssistantSheet.tsx`) |
 
-## AI components (TODO)
+Every detail view says "This is fit, not a hiring probability."
 
-| Component | Model / method | Prompt | Evaluated by |
+## AI components
+
+The model is whatever `LLM_PROVIDER` / `LLM_MODEL` name (fake rules offline and in CI). The latest prompt
+version is used unless `PROMPT_PINS` pins another; older versions stay in `prompts/` for comparison.
+
+| Component | Method | Prompt in use | Evaluated by |
 |---|---|---|---|
-| CV extraction | TODO | `prompts/cv_extract.v1.md` | TODO |
-| Job extraction | TODO | `prompts/job_extract.v1.md` | extraction suite |
-| Assistant | TODO | `prompts/agent_system.v3.md` (v1 and v2 kept for comparison) | agent suite |
-| RAG | TODO | `prompts/rag_answer.v1.md` | retrieval suite |
-| Judge | TODO | `prompts/judge_match.v1.md` | judge_agreement suite |
-| Embeddings | TODO | n/a | retrieval suite |
+| CV extraction | LLM, after `ai/redact.py`; user confirms | `prompts/cv_extract.v4.md` | extraction suite |
+| Job extraction | LLM, JSON validated + one retry | `prompts/job_extract.v3.md` | extraction suite |
+| Assistant | one agent, ≤ 4 steps, 5 tools | `prompts/agent_system.v3.md` | agent suite |
+| RAG | vector search scoped to the user, `RAG_MIN_SCORE` no-match rule | `prompts/rag_answer.v1.md` | retrieval + rag_quality suites |
+| Judge | LLM-as-judge (`JUDGE_PROVIDER`) | `judge_match.v1`, `judge_faithfulness.v1` | judge_agreement suite (vs human labels) |
+| Embeddings | `fake` hash or fastembed `BAAI/bge-small-en-v1.5` | n/a | retrieval suite |
+| Ranker | weighted scorer; LogisticRegression once trained | n/a | matching suite |
 
-## Known limits (TODO)
+## Known limits
 
 | Limit | Impact | Mitigation |
 |---|---|---|
+| **Harm:** a wrong "blocked" gate hides a fitting job | a career changer never sees it | gates quote the posting; UNKNOWN never blocks (only FAIL); false-exclusion rate measured in the matching suite |
+| **Harm:** a score read as a hiring chance | false confidence or discouragement | "fit, not a hiring probability" on every detail view; no protected attributes in features |
 | Synthetic labels | metrics are illustrative only | collect blind team labels |
 | Fake embedder has no semantics | dense/maxsim/RAG weak offline | fastembed in demo |
 | Canada filter is rule-based | a posting with an unusual location string can be dropped or let in | tested on 13 real location shapes; `skipped_non_canada` is counted per run |
 | Salary parsing is rule-based | employer typos (`$140,00`) and salaries only in USD are not converted | only amounts with a currency mark count; the Canadian range wins; no FX conversion |
 | Job boards change daily | a board can 404 or return 0 Canadian jobs | a failed fetch never marks postings gone; Slack failure alert; raw payloads kept for replay |
-| TODO | | |
 
 ## Credits
 
