@@ -5,9 +5,9 @@ import json
 import pytest
 
 from ai.contracts import LLMRequest
-from ai.fake_llm import respond, role_from, route_question
+from ai.fake_llm import _final_from, respond, role_from, route_question
 from ai.prompts import load
-from ai.tools import title_matches_role
+from ai.tools import lines_naming, title_matches_role
 
 
 def first_tool(question: str, version: str) -> dict:
@@ -99,3 +99,37 @@ def test_both_agent_prompt_versions_load_and_only_v2_teaches_tool_choice():
     assert (v1.version, v2.version) == ("1", "2")
     assert "Choosing a tool" not in v1.system and "Choosing a tool" in v2.system
     assert v1.user_template == v2.user_template
+
+
+POSTING = """Acme is hiring a Mechanical Engineer in Toronto.
+
+Must have:
+- Experience with SolidWorks
+- 3+ years of relevant experience
+
+Nice to have:
+- Lean manufacturing experience
+"""
+
+
+def test_skill_gap_quote_is_the_line_naming_the_gap_even_when_it_is_nice_to_have():
+    quote = lines_naming(POSTING, ["lean manufacturing"])
+    assert quote == "Lean manufacturing experience"
+    assert "SolidWorks" not in quote  # the must-have line does not support a nice-to-have gap
+
+
+def test_skill_gap_quote_joins_one_line_per_gap_and_is_empty_when_none_names_it():
+    assert lines_naming(POSTING, ["solidworks", "lean manufacturing"]) == (
+        "Experience with SolidWorks / Lean manufacturing experience")
+    assert lines_naming(POSTING, ["kubernetes"]) == ""
+    assert lines_naming("", ["solidworks"]) == ""
+
+
+def test_skill_gap_answer_names_each_skill_with_the_jobs_that_ask_for_it():
+    data = {"role": "mechanical engineering", "posting_ids": [3, 4],
+            "items": [{"skill": "lean manufacturing", "job_count": 1, "posting_ids": [3],
+                       "titles": ["Mechanical Engineer"]}]}
+    final = _final_from("skill_gaps", data)
+    assert final["answer"] == ("Skill gaps for mechanical engineering roles in 1 job: "
+                               "lean manufacturing (Mechanical Engineer).")
+    assert final["source_ids"] == [3]

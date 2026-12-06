@@ -317,7 +317,9 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `proposed_action = {type: "update_application", args: {posting_id, status, notes}, summary, run_id}`.
 - **`skill_gaps` role filter** (feat/ai-agent-system-v2, additive): optional arg `role` (e.g. `"data"`)
   keeps only jobs whose title contains every role word (applications and feed together) and echoes
-  `role` in the result. Taught by `agent_system.v2`; v1 never passes it.
+  `role` in the result. Taught by `agent_system.v2`; v1 never passes it. Each item also carries
+  `titles` (the jobs that ask for the skill), and each source's `quote` is the posting line(s) naming
+  that job's gap skills, or `""` when no line names them.
 - **Feed response** (§5) also returns `hidden_blocked`, `hidden_weak`, `active_scorer`. Private
   analyses (`scope=private`) never appear in the feed, not even the owner's; they appear in the owner's
   job detail, RAG and applications.

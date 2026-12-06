@@ -289,10 +289,15 @@ def _final_from(tool: str, data: dict) -> dict:
         items = data.get("items", [])
         if not items:
             return {"answer": "", "confidence": "low", "source_ids": []}
-        parts = [f"{i['skill']} ({i['job_count']} jobs)" for i in items[:5]]
+        # Built only from the tool result: each skill is named next to the jobs (cited sources) that ask for it.
+        top = items[:5]
+        source_ids = sorted({pid for i in top for pid in i["posting_ids"]})
+        parts = [f"{i['skill']} ({', '.join(i.get('titles') or [])})" if i.get("titles")
+                 else f"{i['skill']} ({i['job_count']} jobs)" for i in top]
         scope = f" for {data['role']} roles" if data.get("role") else ""  # role is only set by v2 routing
-        return {"answer": f"Your most common skill gaps{scope}: " + ", ".join(parts) + ".", "confidence": "high",
-                "source_ids": sorted({pid for i in items[:5] for pid in i["posting_ids"]})}
+        n = len(source_ids)
+        return {"answer": f"Skill gaps{scope} in {n} job{'s' if n != 1 else ''}: " + "; ".join(parts) + ".",
+                "confidence": "high", "source_ids": source_ids}
     if tool == "update_application":
         action = data.get("proposed_action")
         if not action:

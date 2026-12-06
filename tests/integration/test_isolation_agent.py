@@ -11,6 +11,7 @@ from ai.rag import vector_search
 from ai.tools import skill_gaps
 from backend.app.config import REPO_ROOT
 from backend.app.models import Application, Posting, User
+from ml.taxonomy import canonicalize, find_skills
 from tests.conftest import pid
 
 PRIVATE_TEXT = ("Underwater Basket Weaving Lead - Ottawa, ON (Hybrid)\n\nRequirements:\n- Strong SQL skills\n"
@@ -66,6 +67,17 @@ def test_agent_chooses_expected_tool(seeded, q):
 
 def test_default_agent_prompt_is_v2():
     assert load_prompt("agent_system").version == "2"
+
+
+@pytest.mark.parametrize("key", ["ana", "ben"])
+def test_skill_gaps_quotes_the_line_that_names_the_gap(seeded, key):
+    """Every cited quote names a gap skill of that job, including nice-to-have gaps (never just the must-have line)."""
+    result = skill_gaps(seeded, _user(seeded, key))
+    assert result.sources
+    for src in result.sources:
+        gaps = {canonicalize(it["skill"]) for it in result.data["items"][:5] if src.id in it["posting_ids"]}
+        assert src.quote, src.title
+        assert gaps & {canonicalize(s) for s in find_skills(src.quote)}, (src.quote, gaps)
 
 
 def test_skill_gaps_role_filter_keeps_only_jobs_of_that_role(seeded):
