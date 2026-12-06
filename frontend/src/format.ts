@@ -15,6 +15,13 @@ export function formatSalary(
   return `${range}${unit} ${cur}`;
 }
 
+/**
+ * True for a "reason" that is really an open question: the matcher can list an UNKNOWN requirement
+ * ("Needs your answer: do you hold P.Eng.?") among the reasons. Cards and the drawer then show it with
+ * the unknown's question mark instead of a green check, which read as "you meet it".
+ */
+export const isOpenQuestion = (text: string) => text.startsWith("Needs your answer");
+
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });

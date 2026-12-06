@@ -5,7 +5,7 @@
  */
 import type { FeedItem } from "../api/types";
 import { gateName } from "../design/tokens";
-import { formatDate, formatSalary, placeLine } from "../format";
+import { formatDate, formatSalary, isOpenQuestion, placeLine } from "../format";
 import { Icon } from "./Icon";
 import { useJobDrawer } from "./JobDrawer";
 import { EligibilityChip, FitBadge } from "./StatusBadges";
@@ -70,7 +70,12 @@ export function JobCard({ item }: { item: FeedItem }) {
         <ul className="flex flex-col gap-1.5 text-[0.9375rem]" aria-label="Why it fits">
           {match.reasons.slice(0, 3).map((r, i) => (
             <li key={i} className="flex items-start gap-2" data-testid="reason-chip">
-              <Icon name="check" size={16} className="mt-0.5 text-ok" />
+              {/* An open question listed as a reason gets the unknown's question mark (see isOpenQuestion). */}
+              {isOpenQuestion(r.text) ? (
+                <Icon name="help" size={16} className="mt-0.5 text-warn" />
+              ) : (
+                <Icon name="check" size={16} className="mt-0.5 text-ok" />
+              )}
               <span>{r.text}</span>
             </li>
           ))}
