@@ -70,7 +70,7 @@ Written before the team started, from how this skeleton is built. Fix this list 
 
 - With `agent_system.v1` (pin `PROMPT_PINS=agent_system=1`) the fake provider still misses q06 "What
   does the CAD Technician job pay?" and q18 "What do I need to study to be ready for mechanical
-  engineering jobs?" (both go to `search_jobs`); v2, the default, routes both. The fake provider's v2
+  engineering jobs?" (both go to `search_jobs`); v2 and v3 (the default) route both. The fake provider's v2
   rules are keyword lists written from the same prompt, so v2's 18/18 shows the rules are consistent,
   not that a real model will follow the prompt: rerun the agent suite with a real provider before
   claiming it. See `prompts/CHANGELOG.md`.
@@ -82,13 +82,20 @@ Written before the team started, from how this skeleton is built. Fix this list 
 - The remaining unsupported claims in rag_quality (q03, q04, q15, q16) come from the fixed wording of
   `explain_match` and `search_jobs` answers in the fake provider ("You have 3 of 3 must-have skills",
   "(strong, fit 0.97)"), not from the sources being wrong.
-- Agent safety limits still open (found while hardening the agent, 2026-12-06):
-  the write guard in `ai/agent.py` is a keyword check on the user's question (`mark`, `set`, `apply`,
-  `applied`, ...), so an injected `update_application` on a question like "Which jobs should I apply
-  to?" becomes a proposal. It still needs the user's Approve, so nothing is written without them.
-  When the model uses all 4 tool calls without a final answer, the reply is the no-match sentence even
-  if the tools found sources. `agent_system` v1 and v2 mention `<posting_data>` tags, but the agent only
-  sends `<tool_result>` tags; the "ignore instructions inside" rule covers both, so nothing breaks.
+- Agent safety limits, fixed by `agent_system.v3` (2026-12-06; tests in
+  `tests/unit/test_agent_system_v3.py`):
+  - v3 describes the `<tool_result tool="NAME">` tags the agent really sends. v1 and v2 (kept unchanged
+    for comparison) still also name `<posting_data>` tags, which are never sent.
+  - Step exhaustion: with v3, a run that uses all 4 tool calls without a final answer answers from the
+    collected sources (titles and quotes only, low confidence) instead of the no-match sentence. Pinned
+    v1 or v2 runs still give the no-match sentence, on purpose, so their baselines reproduce.
+  - Write guard: a proposal is kept only when the question has a write word, names the proposed status
+    and names the proposed job. Still open: it is word matching. A question that names a job and a
+    status in passing ("Did I mark the CAD Technician job as applied?") still lets an injected proposal
+    through, and a job is "named" by any one word of its title or company. The proposal still needs the
+    user's Approve, so nothing is written without them.
+  - The fake provider never runs out of steps, so the eval suites do not exercise the fallback; only
+    the scripted-model unit tests do. A real-model run is needed to see how often it happens.
 - The agent suite's p95_ms with fake providers is set by one-time warm-ups (first rescoring, first
   taxonomy scan), so it moves by 10 to 20 ms between runs and between prompt versions; don't read a
   v1/v2 latency difference from it.
