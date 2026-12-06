@@ -1,9 +1,9 @@
 # Start here — for every Latin Mafia member
 
 You're building **AutoCV Calibrada**: a job-matching web app that brings jobs that genuinely fit to the
-user instead of making them scroll job boards. Phase 1 is our course deliverable (demo **Thu Dec 10**,
-D2L submission **Wed Dec 9**; we submit by 18:00). We build most of it this weekend, and Phase 1 is
-feature-complete **Sun Dec 6, 23:59**.
+user instead of making them scroll job boards. Phase 1 is our course deliverable: a 12-minute presentation
+plus 5 minutes of Q&A on **Thu Dec 10**, D2L submission due **Wed Dec 9 at 11:59 pm** (our target: 18:00). The
+features were built Dec 3-6; what is left, item by item, is in `docs/PLAN.md` (Status column).
 
 The repo already runs end to end with fake AI providers. Your job is to make your area real and
 good, not to start from zero.
@@ -62,10 +62,12 @@ Paste this, replacing `<you>`:
 > fake providers for tests, and never commit secrets or add AI co-author trailers.
 
 ## 5. Everyone's shared chores
-- **Labels:** 40 job/profile pairs each, by **Fri Dec 4 night**, using the sheet and 1-page rubric
-  Lili sends. Label **blind**: don't look at any score.
-- Your README section, your slide (≤ 12 slides total) and speaking part, your `AI_USE.md` line.
-- Integration call **Sun Dec 6** afternoon (2–3 h).
+- **Your presentation issue, due Tue Dec 8:** Lili #45, David #46, Brayan #47, Carlos #48. At least 2 merged
+  PRs of your own, a short write-up, and the hardest-problem answers. The contributions slide is checked
+  against the Git history.
+- **Labels:** 40 job/profile pairs each, using the sheet and 1-page rubric in `data/labels/`. Label **blind**:
+  don't look at any score. Not done yet; the matching numbers on real labels wait for them.
+- Your README section, your slide (12-13 slides in total) and speaking part, your `AI_USE.md` line.
 - Rehearsals Tue Dec 8 and Wed Dec 9.
 
 ## 6. What's out of scope for Phase 1

@@ -41,6 +41,18 @@ the evaluation slides.
    report one table. This settles the "remove stop words or not" question with evidence.
 7. **Skill gaps across saved jobs** (`/v1/skills/gaps`), showing which jobs each gap comes from.
 
+## Due Tue Dec 8: your part of the final presentation
+
+Your GitHub issue lists it: at least 2 merged PRs of your own from `feat/<area>-<thing>` branches, a short
+write-up of what you built, and answers to the hardest-problem questions. The contributions slide is checked
+against the Git history, so only merged work counts. Issue: **#45**.
+
+**Open question for you (#45):** with Claude Haiku extraction on 158 real postings one person rated, all 6
+postings labelled strong were rated 2/5 or lower for skills. Is that the skills category, the 0.70 strong
+threshold, or the labels? The model zoo (#44, `docs/EXPERIMENTS.md`) points at the thresholds: trained 3-class
+models get macro-F1 0.85-0.91 on strong / possible / not vs 0.70 for the hand-set cut-offs, while no trained
+model ranks better than the weighted formula.
+
 ## Tests you own (aim for 8+)
 Cross-profession regression (mechanical engineer gets no software-developer job labelled strong; architect with
 CAD isn't blocked from CAD drafting; insurance + cyber gets the domain bonus; nursing never shown to the
@@ -50,7 +62,8 @@ from the artifact; scorer outputs within range.
 
 ## Experiments you own (see `docs/EXPERIMENTS.md`)
 X01 (scorers vs cosine, ready now), X02 (stop words), X18 (LLM second opinion on borderline matches) and
-X20 (an LLM decides everything vs our formula, with Brayan). X03 (learned vs weighted) is Phase 2. The matching suite also reports precision, recall and F1 of the strong/shown thresholds
+X20 (an LLM decides everything vs our formula, with Brayan). X03 (learned vs weighted) is Phase 2; the model
+zoo (#44) already compares weighted with five trained model families on today's labels. The matching suite also reports precision, recall and F1 of the strong/shown thresholds
 (`feed_threshold`): use those to pick the thresholds, not by eye.
 
 ## Phase 2+ (after Dec 10)
