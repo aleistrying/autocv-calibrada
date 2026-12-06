@@ -57,7 +57,7 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
     <div role="alert" className="my-2 rounded-lg border border-danger/40 bg-danger/5 p-3 text-sm text-danger">
       <span aria-hidden>⚠ </span>
       {msg}
-      {trace && <span className="ml-2 text-xs opacity-70">(trace {trace})</span>}
+      {trace && <span className="ml-2 text-xs">(trace {trace})</span>}
       {onRetry && (
         <Button className="mt-2 flex" onClick={onRetry}>
           Try again

@@ -36,3 +36,8 @@ def test_darken_until_keeps_hue_and_passes():
 def test_audit_rows_have_a_proposal_exactly_when_they_fail():
     for row in audit.audit():
         assert (row["result"] == "FAIL") == bool(row["proposal"])
+
+
+def test_current_tokens_have_no_contrast_failures():
+    failing = [row["pair"] for row in audit.audit() if row["result"] == "FAIL"]
+    assert failing == []

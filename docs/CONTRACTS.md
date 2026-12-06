@@ -315,6 +315,15 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
 - **Agent protocol**: the final step is `{"action":"final","answer","confidence","source_ids"}`; the
   code builds `AgentAnswer` and takes `sources` from tool results (never from the model).
   `proposed_action = {type: "update_application", args: {posting_id, status, notes}, summary, run_id}`.
+- **Agent safety rules** (feat/ai-agent-hardening; tests in `tests/unit/test_agent_hardening.py` and
+  `tests/integration/test_agent_hardening_api.py`): `ask` always returns an `AgentAnswer`, never raises.
+  Two invalid replies in a row, or any provider exception, end the loop with the no-match answer; a
+  5th tool call is not run. An unknown tool name is not run and comes back as an error observation
+  (only word characters of the name go into the tag). A tool exception becomes `{"error": "<tool>
+  failed: <ExceptionType>"}`, and the log line names the arg keys, never their values. `user_id` in
+  tool args is dropped and every tool gets the token's user. If the loop ends after
+  `update_application` proposed an action but before a final answer, the answer is the action's
+  summary plus "Approve it to make the change." (previously an empty string).
 - **`skill_gaps` role filter** (feat/ai-agent-system-v2, additive): optional arg `role` (e.g. `"data"`)
   keeps only jobs whose title contains every role word (applications and feed together) and echoes
   `role` in the result. Taught by `agent_system.v2`; v1 never passes it. Each item also carries

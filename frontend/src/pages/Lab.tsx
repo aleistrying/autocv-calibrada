@@ -8,10 +8,11 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { api } from "../api/client";
 import type { EvalRun } from "../api/types";
 import { Button, Card, ErrorBox, Loading, PageTitle } from "../components/ui";
+import { chartColors } from "../design/tokens";
 import { formatDateTime } from "../format";
 
-// Distinguishable line colors; lines also differ by dash pattern so color is not the only cue.
-const LINE_COLORS = ["#1B2A41", "#2E7D5B", "#B7791F", "#6B7280", "#7C3AED", "#0E7490", "#B42318", "#E8A33D", "#334155"];
+// Distinguishable line colors (tokens.ts); lines also differ by dash pattern so color is not the only cue.
+const LINE_COLORS = chartColors.lines;
 const DASHES = ["", "6 3", "2 2", "8 4 2 4"];
 
 function groupBy<V>(xs: V[], key: (x: V) => string): Record<string, V[]> {
@@ -28,14 +29,14 @@ export function Lab() {
       <PageTitle title="Lab" subtitle="Internal: how well matching, the assistant and extraction work, over time." />
       {runs.isPending && <Loading />}
       <ErrorBox error={runs.error} />
-      {runs.data && runs.data.length === 0 && (
-        <Card>
-          <p>
-            No evaluation runs yet. Run <code>python scripts/dev.py eval</code>.
-          </p>
-        </Card>
-      )}
       <div className="flex flex-col gap-6">
+        {runs.data && runs.data.length === 0 && (
+          <Card>
+            <p>
+              No evaluation runs yet. Run <code>python scripts/dev.py eval</code>.
+            </p>
+          </Card>
+        )}
         {Object.entries(bySuite).map(([suite, list]) => (
           <SuiteSection key={suite} suite={suite} runs={list} />
         ))}
@@ -109,11 +110,11 @@ function MetricChart({ metric, runs, variants }: { metric: string; runs: EvalRun
       <div className="h-56 w-full">
         <ResponsiveContainer>
           <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 8, left: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#E5DED3" />
+            <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} />
             <XAxis dataKey="at" tick={{ fontSize: 10 }} />
             <YAxis tick={{ fontSize: 10 }} width={40} />
             <Tooltip />
-            <Legend wrapperStyle={{ fontSize: 11 }} />
+            <Legend wrapperStyle={{ fontSize: 11 }} formatter={(value) => <span className="text-ink">{value}</span>} />
             {variants.map((v, i) => (
               <Line
                 key={v}
