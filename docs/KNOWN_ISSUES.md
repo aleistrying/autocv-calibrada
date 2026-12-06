@@ -85,8 +85,10 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
   The UI's loading state has to cover that; the response cache only helps on repeated questions.
 - **The prompt versions still matter on a real model:** Haiku's agent answer accuracy is 0.778 (v1), 0.833 (v2),
   0.889 (v3). Two of 18 questions still fail on v3; see the run notes before writing them up (#47).
-- **qwen3:8b on the lead's GPU timed out** on part of 175 real postings (more than 30 read timeouts in one run), so it is
-  not the evaluation model.
+- **qwen3:8b on the lead's GPU timed out** on 175 real postings because Qwen3's reasoning was on (`/no_think` does
+  not stop it on Ollama 0.16). Fixed by `LLM_THINK=false` (the default): about 15 s per real posting on qwen3:8b,
+  8 s on qwen3:4b (EXPERIMENTS.md, "X12 local models"). Still open: no `num_predict` cap, so a rare repetition loop
+  runs to the timeout, and about 1 real posting in 10 (qwen3:4b) fails the `job_extract` schema.
 
 ## Product/logic caveats already known
 
