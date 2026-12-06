@@ -1,6 +1,11 @@
 """Ingest pipeline: fetch -> normalize -> dedupe -> extract requirements (cached by content hash)
 -> chunk + embed -> lifecycle -> rescore users.
 
+A posting whose extraction hits a timeout or another transient error (connection error, HTTP 429/5xx) is retried
+once at the end of the same run, with LLM_RETRY_TIMEOUT_S when it is set; permanent errors (invalid JSON after
+the provider's own retry, validation errors, bad data) are never retried. Counts: retried, recovered,
+retry_failed; errors = postings not stored.
+
     python -m ingest.pipeline                       # all enabled sources in ingest/sources.yaml
     python -m ingest.pipeline --check greenhouse:faire
     python -m ingest.pipeline --replay 2026-12-06   # rebuild from saved payloads, no network
@@ -11,16 +16,19 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import re
+import subprocess
 from datetime import UTC, date, datetime, time
 from pathlib import Path
 
+import httpx
 import yaml
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.config import REPO_ROOT
 from backend.app.models import IngestRun, Posting
-from ingest.contracts import IngestCounts, SourceAdapter
+from ingest.contracts import IngestCounts, RawPosting, SourceAdapter
 from ingest.dedupe import upsert_posting
 from ingest.lifecycle import apply_misses
 from ingest.normalize import normalize
@@ -81,7 +89,53 @@ def _prefix(adapter) -> tuple[str, str]:
     return adapter.name, ""
 
 
-def ensure_requirements(session: Session, posting: Posting) -> None:
+TRANSIENT_TYPES = (httpx.TimeoutException, httpx.TransportError, subprocess.TimeoutExpired, TimeoutError,
+                   ConnectionError)
+TRANSIENT_MESSAGE = re.compile(r"Timeout|HTTP (429|5\d\d)\b")
+
+
+def is_transient(exc: BaseException) -> bool:
+    """True for a timeout or a temporary provider error, worth one more try in the same run.
+
+    Follows the exception's cause chain (providers wrap network errors in LLMError). An LLMError without a
+    cause counts when its message names a timeout or HTTP 429 / 5xx. Anything else is permanent.
+    """
+    from ai.contracts import LLMError
+
+    seen: BaseException | None = exc
+    while seen is not None:
+        if isinstance(seen, TRANSIENT_TYPES):
+            return True
+        if isinstance(seen, httpx.HTTPStatusError):
+            return seen.response.status_code == 429 or seen.response.status_code >= 500
+        if isinstance(seen, LLMError) and seen.__cause__ is None:
+            return bool(TRANSIENT_MESSAGE.search(str(seen)))
+        seen = seen.__cause__
+    return False
+
+
+def error_type(exc: BaseException) -> str:
+    """Name of the root cause's type (e.g. ReadTimeout inside an LLMError), for logs without message text."""
+    while exc.__cause__ is not None:
+        exc = exc.__cause__
+    return type(exc).__name__
+
+
+def retry_provider():
+    """The provider for the retry pass: a fresh one with LLM_RETRY_TIMEOUT_S, or None (= the usual provider)."""
+    from ai.llm import make_provider
+    from backend.app.config import get_settings
+
+    s = get_settings()
+    if s.LLM_RETRY_TIMEOUT_S <= 0:
+        return None
+    provider = make_provider(s.LLM_PROVIDER)
+    if hasattr(provider, "timeout_s"):
+        provider.timeout_s = s.LLM_RETRY_TIMEOUT_S
+    return provider
+
+
+def ensure_requirements(session: Session, posting: Posting, provider=None) -> None:
     """Fill posting.requirements: reuse any posting with the same content hash, else ask the LLM.
 
     The lookup skips the posting itself and empty values: a cleared JSON column holds a JSON null, which
@@ -97,14 +151,30 @@ def ensure_requirements(session: Session, posting: Posting) -> None:
         return
     from ai.extract import extract_requirements
 
-    posting.requirements = extract_requirements(posting.description, session=session).model_dump()
+    extra = {"provider": provider} if provider is not None else {}  # only the retry pass sets one
+    posting.requirements = extract_requirements(posting.description, session=session, **extra).model_dump()
+
+
+def _ingest_one(session: Session, raw: RawPosting, now: datetime, counts: IngestCounts, provider=None) -> None:
+    """Upsert, extract and index one posting inside a savepoint: on any error nothing of it is kept."""
+    from ai.rag import index_posting
+
+    with session.begin_nested():
+        posting, action = upsert_posting(session, normalize(raw), now)
+        if action in ("new", "updated"):
+            ensure_requirements(session, posting, provider)
+            index_posting(session, posting)
+    field = "duplicates" if action == "duplicate" else action
+    setattr(counts, field, getattr(counts, field) + 1)
 
 
 def run_source(session: Session, adapter: SourceAdapter, now: datetime | None = None,
                run: IngestRun | None = None) -> IngestRun:
-    """Ingest one source. A failed fetch marks the run failed and never counts as a miss."""
-    from ai.rag import index_posting
+    """Ingest one source. A failed fetch marks the run failed and never counts as a miss.
 
+    Postings that fail with a transient error are retried once after the others (see the module docstring).
+    Logs carry the posting id and the error type only, never the error text (it can quote the posting).
+    """
     now = now or datetime.now(UTC)
     run = run or IngestRun(source=adapter.name, status="running", started_at=now)
     session.add(run)
@@ -121,19 +191,30 @@ def run_source(session: Session, adapter: SourceAdapter, now: datetime | None = 
     counts.fetched = len(raws)
     counts.skipped_non_canada = getattr(adapter, "skipped_non_canada", 0)
     seen: set[str] = set()
+    to_retry: list[RawPosting] = []
     for raw in raws:
         seen.add(raw.source_id)
         try:
-            with session.begin_nested():
-                posting, action = upsert_posting(session, normalize(raw), now)
-                field = "duplicates" if action == "duplicate" else action
-                setattr(counts, field, getattr(counts, field) + 1)
-                if action in ("new", "updated"):
-                    ensure_requirements(session, posting)
-                    index_posting(session, posting)
+            _ingest_one(session, raw, now, counts)
         except Exception as e:  # noqa: BLE001 - one bad posting must not stop the run
-            counts.errors += 1
-            log.warning("posting %s failed: %s", raw.source_id, e)
+            if is_transient(e):
+                to_retry.append(raw)
+                log.info("posting %s failed (%s), retrying at the end of the run", raw.source_id, error_type(e))
+            else:
+                counts.errors += 1
+                log.warning("posting %s failed (%s)", raw.source_id, error_type(e))
+    if to_retry:
+        provider = retry_provider()
+        for raw in to_retry:
+            counts.retried += 1
+            try:
+                _ingest_one(session, raw, now, counts, provider)
+                counts.recovered += 1
+                log.info("posting %s recovered on retry", raw.source_id)
+            except Exception as e:  # noqa: BLE001 - one retry only; the next run tries again
+                counts.retry_failed += 1
+                counts.errors += 1
+                log.warning("posting %s failed again on retry (%s)", raw.source_id, error_type(e))
     source, prefix = _prefix(adapter)
     counts.gone = apply_misses(session, source, prefix, seen, now)
     run.status, run.finished_at, run.counts = "ok", datetime.now(UTC), counts.model_dump()

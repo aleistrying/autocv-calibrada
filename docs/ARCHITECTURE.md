@@ -123,6 +123,15 @@ only if the profile hash or catalog changed) → filter public active postings �
 (unless `include_blocked`) → keep only `strong`/`possible` → sort → cap at `feed_cap`.
 `checked_count` counts every posting considered; the feed is never padded with weak jobs.
 
+**Ingest** `ingest.pipeline.run_source(session, adapter)`: fetch → for each posting, inside a savepoint:
+normalize → upsert (dedupe) → `job_extract` (skipped when a posting with the same content hash already has
+requirements) → chunk + embed. A failing posting rolls back alone. If it failed on a timeout or a transient
+provider error (connection error, HTTP 429/5xx; `ingest.pipeline.is_transient` follows the exception's cause
+chain), it is retried once after all the others, with `LLM_RETRY_TIMEOUT_S` when that is set (0 = the normal
+`LLM_TIMEOUT_S`). Permanent errors (invalid JSON after the LLM layer's own retry, validation, bad data) are not
+retried. `ingest_runs.counts` adds `retried`, `recovered` and `retry_failed`; `errors` counts the postings not
+stored. Logs carry posting ids and error types only. A posting that still fails is picked up by the next run.
+
 **Scoring** `ml.score.score_many(profile, candidates)`: gates (`ml/gates.py`) → every scorer
 (corpus scorers fitted on the candidate set) → active scorer (`learned` if its artifact exists,
 else `weighted`) → label = thresholds + must-skill floor → 3 reasons + 3 explanations.

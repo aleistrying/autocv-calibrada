@@ -85,4 +85,7 @@ class IngestCounts(BaseModel):
     duplicates: int = 0
     gone: int = 0
     skipped_non_canada: int = 0
-    errors: int = 0
+    errors: int = 0  # postings not stored in this run (permanent errors + failed retries)
+    retried: int = 0  # postings that hit a timeout or transient error and were retried once at the end
+    recovered: int = 0  # retried and stored
+    retry_failed: int = 0  # retried and failed again (also counted in errors)
