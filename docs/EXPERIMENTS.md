@@ -10,8 +10,64 @@ python scripts/dev.py exp --id X01    # run one; prints a delta table and writes
 python scripts/dev.py exp --ready     # run every experiment whose status is ready
 ```
 
-Every run also lands in `evals/history/runs.jsonl`, the `eval_runs` table (the Lab charts) and, if
-`MLFLOW_TRACKING_URI` is set, MLflow (`pip install -r requirements-extras.txt`, then `mlflow ui`).
+Every run also lands in `evals/history/runs.jsonl`, the `eval_runs` table (the Lab charts) and MLflow when it is
+installed (see "MLflow" below).
+
+## MLflow: every run in one UI
+
+```bash
+pip install -r requirements-extras.txt                       # mlflow is an extra, never needed by CI
+mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db     # from the repo root, then http://127.0.0.1:5000
+python scripts/dev.py backfill [PATH ...]                    # import older runs.jsonl histories (default: ours)
+```
+
+Once mlflow is installed, every eval and experiment command logs to a local SQLite store in `mlruns/` (git-ignored,
+artifacts in `mlruns/artifacts/`). `MLFLOW_TRACKING_URI` sends it somewhere else; `MLFLOW_DISABLE=true` turns it
+off (the tests set it, so they never write there). An MLflow error is only a warning.
+
+| Command | MLflow experiment | One run per | Params | Metrics | Artifact |
+|---|---|---|---|---|---|
+| `dev.py eval` / `evals.run` | `calibrada-<suite>` | suite variant | provider, model, judge, embeddings, prompt pins, cache, tag, dataset hash, git sha, run id | every suite metric | - |
+| `dev.py exp` | `calibrada-experiments` | experiment | id, baseline, candidates, suites, primary metric + the same settings | `<variant>.<metric>` and `.delta` | `<id>.md` |
+| `python -m evals.x19_cache` | `calibrada-x19-cache` | X19 run | latency, suites + settings | `<phase>.<number>` | the table |
+| `dev.py zoo` | `calibrada-model-zoo` | model | seeds, folds, features, labels hash, embeddings | mean and `_std` of every column | the table |
+| `dev.py agree` | `calibrada-human-agreement` | run | rating column names (never the email or the path) | `<column>.spearman`, `.n`, `.strong`, `.false_strong` | the table |
+| `dev.py backfill` | `calibrada-<suite>` | history line | as `evals.run`, `tag=(backfill)` | the line's metrics | - |
+
+The backfill keeps each line's original time and tags it `backfilled_from=<file name>`; a line already in MLflow
+(same run id, suite, variant and time, logged live or backfilled) is skipped, so running it twice is harmless.
+Not logged yet: `ml.train` (Lili's folder) prints its metrics only.
+
+## Model zoo: does a different ML model change the results?
+
+`python scripts/dev.py zoo` (`evals/model_zoo.py`) trains other scikit-learn models on exactly the learned scorer's
+inputs (the 13 features of `ml/features.py`) and the same labelled pairs as the matching suite (active postings
+of `data/labels/labels_sample.csv`), and compares them with the live weighted formula, which needs no training.
+Each pair is scored by a model that never saw it (stratified 5-fold cross-validation, out-of-fold), repeated over
+seeds 0-4 and shown as mean ± std. Ranking metrics rank each user's postings with FAIL gates last, as the feed does.
+Label accuracy / macro-F1 compare strong / possible / not with the human label: the same model family trained as a
+3-class classifier, and the weighted scorer's own label (weak = not); a FAIL gate always counts as not.
+
+Run on 2026-12-06 (fake embeddings, 64 pairs: 5 strong, 10 possible, 49 not; 32 behind a FAIL gate):
+
+| model | nDCG@10 | P@5 | P@10 | MRR | PR-AUC | Spearman | label acc. | label macro-F1 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| weighted (no training) | 0.905 | 1.000 | 0.600 | 1.000 | 0.948 | 0.620 | 0.875 | 0.703 |
+| logistic (live learned) | 0.898 ± 0.003 | 0.900 | 0.600 | 1.000 | 0.941 ± 0.013 | 0.610 ± 0.007 | 0.891 ± 0.022 | 0.846 ± 0.027 |
+| random forest | 0.903 ± 0.003 | 0.980 ± 0.040 | 0.600 | 1.000 | 0.955 ± 0.017 | 0.617 ± 0.009 | 0.916 ± 0.008 | 0.873 ± 0.015 |
+| hist gradient boosting | 0.846 ± 0.024 | 1.000 | 0.600 | 1.000 | 0.902 ± 0.046 | 0.616 ± 0.007 | 0.934 ± 0.012 | 0.905 ± 0.018 |
+| linear SVM (calibrated) | 0.896 ± 0.011 | 0.900 | 0.590 ± 0.020 | 1.000 | 0.942 ± 0.017 | 0.613 ± 0.011 | 0.841 ± 0.006 | 0.645 ± 0.023 |
+| kNN (k=5) | 0.892 ± 0.011 | 0.900 | 0.590 ± 0.020 | 1.000 | 0.920 ± 0.025 | 0.629 ± 0.013 | 0.891 ± 0.010 | 0.822 ± 0.010 |
+
+Reading it: for **ranking**, no model beats the weighted formula. Random forest ties it (nDCG 0.903 vs 0.905, PR-AUC
+0.955 vs 0.948, both inside one std), logistic and SVM are a hair lower, and gradient boosting ranks worst. The
+weighted row reproduces the matching suite exactly, which checks the harness. For the **strong / possible / not
+label**, the trained 3-class models do better than the weighted thresholds (macro-F1 0.85-0.91 vs 0.70), because
+they learn the label cut-offs from the labels while the weighted thresholds were set by hand; always answering
+"not" would already score 0.766 accuracy, which is why macro-F1 is the column to read. These are 64 synthetic,
+rubric-labelled pairs from two users (ranking metrics average just two users), so differences under ~0.03 are
+noise, and the label gain says more about calibrating thresholds than about the model family. Re-run on the team's
+held-out labels before choosing anything.
 
 - **`mode: within_run`**: one eval run already reports every variant (for example all scorers), so the runner compares variant names.
 - **`mode: env`**: the suites run once per variant in a subprocess with the variant's environment overrides.
@@ -27,13 +83,13 @@ Every run also lands in `evals/history/runs.jsonl`, the `eval_runs` table (the L
 | X01 | Scorers (matching) | Lili | dense_cosine → skill_coverage, jaccard, tfidf, bm25, maxsim, hybrid_rrf, weighted, learned | nDCG@10 |
 | X02 | Stop words for lexical scorers | Lili | keep → remove | PR-AUC |
 | X03 | Learned ranker (**Phase 2**, per user from 👍/👎) | Lili | weighted → learned (logistic; XGBoost as a second variant) | PR-AUC |
-| X04 | Embedding model (context) | Brayan | hash → bge-small | recall@5 |
-| X05 | bge query prefix (context) | Brayan | none → instruction prefix | recall@5 |
+| X04 | Embedding model (context) | Alejandro | hash → bge-small | recall@5 |
+| X05 | bge query prefix (context) | Alejandro | none → instruction prefix | recall@5 |
 | X06 | RAG no-match floor (guardrail) | Brayan | 0.6 → 0.5 / 0.7 | no-match accuracy |
 | X07 | Hybrid retrieval for RAG (context) | Brayan | dense → hybrid RRF | recall@5 |
 | X08 | Cross-encoder rerank (context, stretch) | Brayan | off → on | context precision |
 | X09 | Query rewriting (context) | Brayan | off → on | recall@5 |
-| X10 | Extraction prompt versions | Brayan | v1 → v2 → v3 | field accuracy (+ skill F1) |
+| X10 | Extraction prompt versions | Alejandro | v1 → v2 → v3 | field accuracy (+ skill F1) |
 | X11 | Agent prompt versions | Brayan | v1 → v2 → v3 | answer accuracy |
 | X12 | Model choice | Alejandro | qwen3:1.7b → 4b → 8b (→ API key) | answer accuracy |
 | X13 | Agent loop guards (loop) | Brayan | off → on | answer accuracy (+ p95) |

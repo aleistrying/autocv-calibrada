@@ -262,7 +262,7 @@ _Note on the slide: fake provider: shows rules match prompts; real-model run pen
 _Brayan writes these._ The fake provider's rules were written from the same prompts, so these numbers
 show the rules and the prompts agree, not that a real model follows them. The 2 new postings and 3 new
 CVs in the extraction set were drafted by a model and still need a human review of their labels (#24).
-Judge vs human labels: Cohen's kappa 0.518 on 74 synthetic pairs (baseline; the LLM judge, brief item 6,
+Judge vs human labels: Cohen's kappa 0.518 on 74 synthetic pairs (baseline; the LLM judge, brief item 4,
 is still open).
 
 **Evidence / figure**
@@ -381,8 +381,9 @@ mode plus EN/ES.
 The table is built from merged PRs and the Git history, not from memory, so it matches what the course
 checks. Each of us ran our own coding agent under our own Git identity, and every AI-assisted change has
 a row in `AI_USE.md` saying how it was verified. Numbers are re-pulled on Dec 9 before submission. Some
-of Brayan's AI items were taken over by the lead while Brayan did not have access yet; the PR bodies
-say which brief item each one covers.
+of Brayan's first AI items were done by the lead while Brayan did not have access yet; the PR bodies
+say which brief item each one covers. Since Dec 6 Brayan's area is the assistant plus AI validation and
+metrics, and the LLM layer (providers, extraction, redaction, embeddings) is Alejandro's (`docs/PLAN.md` §3).
 
 Roadmap, if asked "what's next" (`docs/PLAN.md`; nothing below is built):
 - Phase 2, apply faster: tailored CV and cover letter from confirmed facts; a learned ranker per user;
@@ -411,7 +412,7 @@ Every `[REAL-MODEL RESULT: pending]` line above (slides 6, 7, 8) is the first ro
 | Slack webhook (and the digest screenshot) and the Google OAuth client | 5 | Alejandro | create the webhook and set `SLACK_WEBHOOK_URL`; create the OAuth client and set `GOOGLE_CLIENT_ID` |
 | Review of #30 (merged): the weight of a "working" skill level and the "possible" floor | 6 | Lili | her review on #30 |
 | The eight frontend proposals from the UI audit | 11 | David | `docs/ui-audit/2026-12-06.md`, "Proposals for David" |
-| RAG tuning (brief item 3) and the LLM judge (brief item 6) | 8 | Brayan | `docs/briefs/brayan.md` |
+| RAG tuning (brief item 1) and the LLM judge (brief item 4) | 8 | Brayan | `docs/briefs/brayan.md` |
 | Human review of the model-drafted extraction labels (2 postings, 5 CVs) | 8 | a team member | header of `evals/datasets/extraction.yaml` |
 | Public URL | 3, 5 | Alejandro | first EC2 deploy per `infra/deploy/README.md`; check `curl -s https://<ip>.sslip.io/health` |
 | Deployed LLM provider and seeded DB | 5 | Alejandro | deploy `.env` (`openai_compat` or Ollama on CPU); qwen3:8b extraction seed |

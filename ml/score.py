@@ -13,7 +13,15 @@ from backend.app.config import get_settings
 from ml.contracts import Explanation, Gate, MatchResult, PostingView, ProfileView, Reason, ScorerOutput
 from ml.features import FEATURE_NAMES, PLAIN, feature_dict, to_row
 from ml.gates import eligibility, evaluate_gates
-from ml.scorers import WEIGHTS, WeightedScorer, build_scorers, hard_set, must_coverage, user_skills
+from ml.scorers import (
+    WEIGHTS,
+    WeightedScorer,
+    build_scorers,
+    hard_set,
+    must_coverage,
+    preference_breakdown,
+    user_skills,
+)
 
 DEFAULT_THRESHOLDS = {"strong": 0.70, "possible": 0.45}
 SKILL_FLOOR = {"strong": 0.5, "possible": 0.25}  # a label also needs this much must-have coverage
@@ -130,15 +138,20 @@ def build_reasons(profile: ProfileView, posting: PostingView, gates: list[Gate])
     return reasons[:3]
 
 
-def weighted_explanations(cats: dict[str, float | None]) -> list[Explanation]:
+def weighted_explanations(cats: dict[str, float | None], preference_note: str = "") -> list[Explanation]:
+    """Top 3 weighted categories by contribution. `preference_note` (from preference_breakdown) is added to the
+    preferences line so it says what matched, e.g. "title close to your target 'ML Engineer'"."""
     known = {k: v for k, v in cats.items() if v is not None}
     total = sum(WEIGHTS[k] for k in known) or 1
     items = [(k, WEIGHTS[k] * v / total) for k, v in known.items()]
     items.sort(key=lambda kv: -kv[1])
     plain = {"skills": "Skills and duties", "experience": "Years of experience", "location": "Location and work mode",
              "education": "Education", "domain": "Industry background", "preferences": "Salary and title"}
-    out = [Explanation(feature=k, contribution=round(c, 4), plain=f"{plain[k]} added {c:.2f} to the fit")
-           for k, c in items[:3]]
+    def line(k: str, c: float) -> str:
+        note = f" ({preference_note})" if k == "preferences" and preference_note else ""
+        return f"{plain[k]} added {c:.2f} to the fit{note}"
+
+    out = [Explanation(feature=k, contribution=round(c, 4), plain=line(k, c)) for k, c in items[:3]]
     unknown = [k for k, v in cats.items() if v is None]
     if unknown and len(out) == 3:
         out[-1] = Explanation(feature="unknown", contribution=0.0,
@@ -178,7 +191,7 @@ def score_many(profile: ProfileView, postings: list[PostingView], now: datetime 
             version = artifact["version"]
         else:
             thresholds = DEFAULT_THRESHOLDS
-            explanations = weighted_explanations(cats)
+            explanations = weighted_explanations(cats, preference_breakdown(profile, posting)[1])
             version = f"{active}-v1"
         cov = must_coverage(profile, posting)
         missing = sorted(hard_set(posting.requirements.must_skills) - user_skills(profile))

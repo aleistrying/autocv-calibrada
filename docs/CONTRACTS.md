@@ -9,7 +9,8 @@ additive (new optional fields, new endpoints) unless the contract owner approves
 | DB models, migrations, API request/response schemas | Carlos | `backend/app/models.py`, `backend/app/schemas.py`, `backend/alembic/` |
 | Source adapters, normalized posting, ingest runs | Alejandro | `ingest/contracts.py` |
 | Scorers, gates, `MatchResult` | Lili | `ml/contracts.py` |
-| LLM provider, embeddings, tools, `AgentAnswer` | Brayan | `ai/contracts.py` |
+| LLM provider, embeddings | Alejandro | `ai/contracts.py` |
+| Tools, `AgentAnswer` | Brayan | `ai/contracts.py` |
 | Eval run records (the metrics history) | Alejandro | `evals/contracts.py` |
 | Design tokens, UI states | David | `frontend/src/design/tokens.ts` |
 
@@ -69,7 +70,8 @@ LLM_API_KEY=
 LLM_CLI_COMMAND=                                    # cli mode, prompt on stdin, answer on stdout, e.g. "claude -p"
 LLM_TIMEOUT_S=60
 JUDGE_PROVIDER=                                     # optional separate provider/model for LLM-as-judge
-MLFLOW_TRACKING_URI=                                # optional: mirror every eval run to MLflow; empty = off
+MLFLOW_TRACKING_URI=                                # MLflow store for eval runs; empty = local sqlite:///mlruns/mlflow.db
+MLFLOW_DISABLE=false                                # true = never import or log to mlflow (tests set it)
 JUDGE_MODEL=
 
 EMBED_PROVIDER=fake                                 # fake | fastembed
@@ -353,6 +355,9 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   from the artifact) plus a must-have skill floor (strong >= 50 %, possible >= 25 %, or >= 50 % when a gate
   is UNKNOWN). Must-have coverage is level-weighted (fix/ml-scoring-realism; `level` is 0-3): advanced (3)
   1.0, working (2) 0.75, basic (1) 0.5, a skill listed with no level 1.0 (we can't tell, so it is not discounted), level 0 nothing.
+- **Education gate** (fix/gates-education-pursuing): no contract change. Its PASS / UNKNOWN / FAIL rules, one
+  per CV-education x posting-wording case, are the matrix in `docs/EDUCATION_RULES.md`; a required degree above
+  the user's is a FAIL unless an exception there applies.
 - **Scoring realism** (fix/ml-scoring-realism, additive):
   - Gate `experience` (9th gate, `ml/gates.py:gate_experience`). Seniority comes from the title (entry:
     intern, co-op, new grad, junior, graduate, student, trainee; mid: II, a trailing 2, Level 2, L2,
@@ -396,7 +401,10 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
 - `evals/metrics.py` adds `set_prf`, `binary_prf`, `context_precision`, `context_recall`.
 - `evals/experiments.yaml` is the experiment registry. A `planned` experiment's `flag` is a new `Settings`
   key whose default is the baseline behaviour, so adding one is additive and never changes current results.
-- `evals.run` accepts `--run-id` and `--tag`; `record_run` also mirrors to MLflow when `MLFLOW_TRACKING_URI` is set.
+- `evals.run` accepts `--run-id` and `--tag`; `record_run` also mirrors to MLflow (2026-12-06: by default to the
+  git-ignored local store `mlruns/mlflow.db`, off with `MLFLOW_DISABLE`; helper `evals/tracking.py`
+  `log_run(experiment, run_name, params, metrics, tags, texts)`). Each MLflow run carries a `history_key` tag
+  (`run_id|suite|variant|created_at`) so `python -m evals.mlflow_backfill` never imports a history line twice.
 - **Live sources** (2026-12-06): config key `INGEST_LIVE` (default false: public boards are skipped, so
   tests and CI stay offline). `GreenhouseSource` / `LeverSource` take an optional
   `on_payload(data)` callback, called with the full payload on `fetch()` (not on `health()`).

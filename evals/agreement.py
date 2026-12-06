@@ -24,6 +24,7 @@ from sqlalchemy import select
 
 from backend.app.db import SessionLocal
 from backend.app.models import Match, Posting, User
+from evals.tracking import log_run
 
 LABELS = ["strong", "possible", "weak", "blocked"]
 RATINGS = [1, 2, 3, 4, 5]
@@ -66,24 +67,41 @@ def spearman(x: list[float], y: list[float]) -> float | None:
 
 
 # ------------------------------------------------------------------ inputs
-def load_ratings(path: str | Path) -> tuple[dict[str, dict[str, int | None]], list[str]]:
-    """Read the ratings CSV. Returns ({posting_id: {column: rating or None}}, rating column names)."""
+def _number(cell: str) -> float | None:
+    try:
+        return float(cell)
+    except ValueError:
+        return None
+
+
+def load_ratings(path: str | Path, only: list[str] | None = None
+                 ) -> tuple[dict[str, dict[str, float | None]], list[str]]:
+    """Read the ratings CSV. Returns ({posting_id: {column: rating or None}}, rating column names).
+
+    Real tracking sheets mix ratings with notes, so: a column counts as a rating column when it holds at least one
+    number (or when it is named in `only`); half points such as 4.5 are kept; a text cell inside a rating column is
+    skipped like a blank one. A number outside 1..5 is still an error, because it means the wrong column or scale."""
     with open(path, encoding="utf-8", newline="") as f:
         reader = csv.DictReader(f)
         fields = reader.fieldnames or []
         if "posting_id" not in fields:
             raise ValueError("ratings CSV needs a posting_id column")
-        columns = [c for c in fields if c != "posting_id"]
-        ratings: dict[str, dict[str, int | None]] = {}
-        for row in reader:
+        rows = list(reader)
+        candidates = only or [c for c in fields if c != "posting_id"]
+        missing = [c for c in candidates if c not in fields]
+        if missing:
+            raise ValueError(f"ratings CSV has no column {missing[0]}")
+        columns = [c for c in candidates
+                   if only or any(_number((r.get(c) or "").strip()) is not None for r in rows)]
+        ratings: dict[str, dict[str, float | None]] = {}
+        for row in rows:
             pid = (row.get("posting_id") or "").strip()
             if not pid:
                 continue
-            values: dict[str, int | None] = {}
+            values: dict[str, float | None] = {}
             for c in columns:
-                cell = (row.get(c) or "").strip()
-                value = int(cell) if cell else None
-                if value is not None and value not in RATINGS:
+                value = _number((row.get(c) or "").strip())
+                if value is not None and not RATINGS[0] <= value <= RATINGS[-1]:
                     raise ValueError(f"rating {c}={value} for {pid} is outside 1..5")
                 values[c] = value
             ratings[pid] = values
@@ -110,6 +128,11 @@ def load_matches(session, email: str) -> dict[str, tuple[float, str]]:
 
 
 # ------------------------------------------------------------------ the report
+def _bucket(rating: float) -> int:
+    """Table column for a rating: half points round up (4.5 -> 5), so the table keeps its five columns."""
+    return min(RATINGS[-1], int(rating + 0.5))
+
+
 def agreement(matches: dict[str, tuple[float, str]], ratings: dict[str, dict[str, int | None]],
               columns: list[str]) -> dict:
     """Join on posting id and compute Spearman, the label x rating table and false strong per column."""
@@ -120,14 +143,14 @@ def agreement(matches: dict[str, tuple[float, str]], ratings: dict[str, dict[str
         pairs = [(matches[pid], ratings[pid][col]) for pid in joined if ratings[pid].get(col) is not None]
         table = {label: {str(r): 0 for r in RATINGS} for label in LABELS}
         for (_, label), rating in pairs:
-            table[label][str(rating)] += 1
+            table[label][str(_bucket(rating))] += 1
         rho = spearman([fit for (fit, _), _ in pairs], [float(r) for _, r in pairs])
         per_column[col] = {
             "n": len(pairs),
             "spearman": None if rho is None else round(rho, 4),
             "table": table,
             "strong": sum(table["strong"].values()),
-            "false_strong": sum(table["strong"][str(r)] for r in RATINGS if r <= FALSE_STRONG_MAX),
+            "false_strong": sum(1 for (_, label), r in pairs if label == "strong" and r <= FALSE_STRONG_MAX),
         }
     return {"joined": len(joined), "unknown_ids": len(unknown), "columns": per_column}
 
@@ -147,16 +170,31 @@ def to_markdown(report: dict) -> str:
     return "\n".join(lines)
 
 
+def log_agreement(report: dict, text: str) -> bool:
+    """One MLflow run in "calibrada-human-agreement" with the printed numbers. The email and the ratings path
+    are personal and never logged; the table holds only counts and labels."""
+    metrics: dict[str, float] = {"joined": report["joined"], "unknown_ids": report["unknown_ids"]}
+    for col, c in report["columns"].items():
+        metrics |= {f"{col}.n": c["n"], f"{col}.strong": c["strong"], f"{col}.false_strong": c["false_strong"]}
+        if c["spearman"] is not None:
+            metrics[f"{col}.spearman"] = c["spearman"]
+    params = {"rating_columns": ",".join(report["columns"]), "false_strong_max": FALSE_STRONG_MAX}
+    return log_run("calibrada-human-agreement", "agreement", params, metrics, texts={"agreement.md": text})
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--ratings", required=True, help="CSV with posting_id + integer 1-5 rating columns")
+    ap.add_argument("--ratings", required=True, help="CSV with posting_id + 1-5 rating columns (half points ok)")
+    ap.add_argument("--columns", help="comma-separated rating columns to use (default: every numeric column)")
     ap.add_argument("--email", required=True, help="the user whose stored matches are compared")
     ap.add_argument("--json", dest="json_out", help="also write the report as JSON to this path")
     args = ap.parse_args(argv)
-    ratings, columns = load_ratings(args.ratings)
+    ratings, columns = load_ratings(args.ratings, args.columns.split(",") if args.columns else None)
     with SessionLocal() as session:
         report = agreement(load_matches(session, args.email), ratings, columns)
-    print(to_markdown(report))
+    text = to_markdown(report)
+    print(text)
+    log_agreement(report, text)
     if args.json_out:
         Path(args.json_out).write_text(json.dumps(report, indent=2), encoding="utf-8")
 

@@ -81,7 +81,7 @@ def test_delta_table_knows_lower_is_better_for_latency():
 
 def test_mlflow_mirror_is_optional_and_logs_when_configured(monkeypatch):
     run = _run({"answer_accuracy": 0.9})
-    assert log_to_mlflow(run) is False  # not configured -> no-op
+    assert log_to_mlflow(run) is False  # MLFLOW_DISABLE=1 in the tests -> no-op
 
     calls = []
     fake = types.SimpleNamespace(
@@ -102,10 +102,11 @@ def test_mlflow_mirror_is_optional_and_logs_when_configured(monkeypatch):
     fake.start_run = lambda run_name: _Ctx()
     monkeypatch.setitem(sys.modules, "mlflow", fake)
     monkeypatch.setenv("MLFLOW_TRACKING_URI", "sqlite:///unused.db")
+    monkeypatch.setenv("MLFLOW_DISABLE", "0")
     get_settings.cache_clear()
     try:
         assert log_to_mlflow(run) is True
     finally:
-        monkeypatch.delenv("MLFLOW_TRACKING_URI")
+        monkeypatch.undo()
         get_settings.cache_clear()
     assert ("exp", "calibrada-agent") in calls and ("metrics", {"answer_accuracy": 0.9}) in calls

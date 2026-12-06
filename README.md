@@ -12,10 +12,10 @@ changes anything without your approval.
 
 | Name | Area | Owns |
 |---|---|---|
-| Alejandro (lead) | ingest, infra, evals, admin | `ingest/`, `infra/`, `evals/`, `backend/app/routers/admin.py` |
+| Alejandro (lead) | ingest, infra, evals, admin, LLM layer (providers, extraction, redaction, embeddings) | `ingest/`, `infra/`, `evals/`, `backend/app/routers/admin.py`, `ai/llm.py`, `ai/extract.py`, `ai/redact.py`, `ai/embeddings.py`, `prompts/cv_extract.*`, `prompts/job_extract.*` |
 | Carlos | backend, DB, auth, profile, applications | `backend/app/` (models, schemas, auth, services) |
 | Lili | matching: gates, scorers, training | `ml/` |
-| Brayan | AI: prompts, agent, RAG, judge | `ai/`, `prompts/` |
+| Brayan | AI assistant; AI validation and metrics | `ai/agent.py`, `ai/tools.py`, `ai/rag.py`, `ai/judge.py`, `prompts/agent_system.*`, `prompts/rag_answer.*`, `prompts/judge_*` |
 | David | frontend | `frontend/` |
 
 ## Phases

@@ -72,6 +72,37 @@ exception, intern-only postings for someone who isn't a student, is handled by t
 comes from a comparison on 158 real postings: the senior roles left as "strong" met the stated years, and the user
 rated them low only because they were targeting internships.
 
+**Skills or direction (one onboarding choice).** Fit today only measures "what I can do". One member's own job
+ratings mix skill fit with interest, roughly 0.6 skill + 0.4 interest, so roles that match someone's strongest skills
+but not the career they are moving into (web and full-stack roles for someone moving into ML/LLM work) rank as high
+as the roles they want. The user never sees or moves a weight. Onboarding asks one question with three big buttons,
+one tap, changeable later in settings:
+- "Jobs I'm good at": skills-led;
+- "A mix": the default;
+- "Where I want to go": direction-led, for career switchers.
+
+Interest themes are picked as chips on the next screen ("AI/agents", "data", "web dev"...), plus "Never show"
+chips ("ads", "gambling"). Chips come from three sources, and every one ends as a chip the user confirms with one
+tap, never a number:
+- onboarding: "What kind of work do you want next?" with suggested chips;
+- the assistant: from a short chat ("I'd like to move into AI agents") it suggests chips, shown as suggestions
+  until the user taps them, never applied silently;
+- the confirmed fact sheet: skills, projects and past titles from the CV give a starting set.
+
+"Never show" chips come from the same three sources the same way. Internally
+`fit = w·skill_fit + (1−w)·direction_fit`, where `skill_fit` is today's weighted fit and `direction_fit` is how similar the posting is to the chosen themes and target titles; `w` is
+0.8 / 0.6 / 0.4 for the three buttons. A "Never show" theme lowers `direction_fit` as a penalty, never a gate.
+No number appears anywhere in the UI: the job card explains in plain words, for example "Strong at this, but it's
+web dev, not AI". This sits next to two items above: career-switch mode decides which jobs are shown and adds the
+Stretch tab, and the target seniority preference covers level; this choice covers field and kind of work inside
+the normal ranking. Measured with the human agreement eval (`evals/agreement.py`, `python scripts/dev.py agree`):
+`combined_fit` Spearman before and after, plus the false-strong count.
+
+UI rules for this and every AutoCV onboarding screen (`docs/UI_PRINCIPLES.md`): one decision per screen; at most
+3-4 options (G5, Hick's law); big tinted buttons (G3) with short labels whose first word carries the meaning (G7);
+EN/ES copy; a short spotlight tour on the real elements, never slides (G8); and the UI audit
+(`python scripts/contrast_audit.py` plus screenshots as in `docs/ui-audit/`) run before a UI PR merges.
+
 **Student-status gate.** Real internship postings set rules that no gate reads today: enrolment in one named
 program, a graduation window ("graduating between Dec 2027 and Summer 2028"), terms left after the internship,
 "must be returning to school", co-op-program only, or "current PhD; exceptional non-PhD considered". The
@@ -81,6 +112,15 @@ and it is matched against timed profile facts: program, school, expected graduat
 **It is not a hard FAIL by default:** FAIL only when the posting states it as a must ("only open to", "must be
 enrolled"). Softer wording ("preferred", "typically", "exceptional candidates considered") and any missing
 profile fact give UNKNOWN, with an "ask the recruiter" reason that quotes the line.
+
+**"Show jobs where I'm missing the required degree" filter (frontend).** A required degree above the user's is
+an education FAIL (`docs/EDUCATION_RULES.md`), so those jobs are hidden like any blocked job. One plain filter
+toggle on the feed, OFF by default: "Show jobs where I'm missing the required degree" / "Mostrar empleos donde me
+falta el título requerido". When it is on, those cards show a red badge "Degree required: you have X" (the
+education gate's reason). No numeric penalty: the fit is unchanged. The data side already exists:
+`GET /v1/jobs/feed?include_blocked=true` returns FAIL-gated jobs with their `match.gates`, so the frontend keeps
+the jobs whose only FAIL gate is `education` and drops the rest. No backend or contract change; a server-side
+filter on the gate name is only worth adding if the feed cap starts hiding them.
 
 **Timed immigration and availability facts.** These are new fact kinds:
 - the study permit, with its off-campus hours cap during sessions and no cap in scheduled breaks;
@@ -177,11 +217,16 @@ ranges. Every claim is linked to its source and has a trust label.
 
 | Person | Area | Owns | Speaks on |
 |---|---|---|---|
-| **Alejandro** | Lead, integration, data ingestion, evaluation platform, deployment | `ingest/`, `evals/` (framework + history), `infra/`, `scripts/`, `.github/`, admin + evals routers, README | problem, architecture, deployment |
+| **Alejandro** | Lead, integration, data ingestion, evaluation platform, deployment, LLM layer | `ingest/`, `evals/` (framework + history), `infra/`, `scripts/`, `.github/`, admin + evals routers, README; LLM providers, embeddings, redaction, extraction and the prompt loader (`ai/llm.py`, `ai/embeddings.py`, `ai/redact.py`, `ai/extract.py`, `ai/prompts.py`, `prompts/cv_extract.*`, `prompts/job_extract.*`) | problem, architecture, deployment |
 | **Carlos** | Backend + database + auth | `backend/app/` (models, schemas, migrations, auth, profile, jobs feed, analyze, applications, feedback) | backend, data model, privacy and harm |
 | **Lili** | Matching + ML | `ml/` (gates, scorers, learned ranker), `data/taxonomy/`, `data/labels/`, matching eval suite | scorers comparison, threshold, explanations |
-| **Brayan** | LLM, prompts, RAG, agent, judge | `ai/`, `prompts/`, agent/extraction/retrieval/judge eval suites | agent, prompts v1→v3, RAG, judge |
+| **Brayan** | AI assistant; AI validation and metrics | Assistant: `ai/agent.py`, `ai/tools.py`, `ai/rag.py`, `prompts/agent_system.*`, `prompts/rag_answer.*`, `backend/app/routers/agent.py`, the assistant safety rules (`CONTRACTS.md` §8). Validation: `ai/judge.py`, `prompts/judge_*`, the extraction, retrieval, rag_quality, agent and judge_agreement eval suites, AI metrics reporting | assistant, RAG, AI results, judge |
 | **David** | Frontend + UX | `frontend/`, `tests/e2e/` | drives the live demo, UX choices |
+
+**Scope change (Dec 6).** Brayan's area is the AI assistant plus AI validation and metrics. The other LLM
+items first listed under him moved to Alejandro, who had already merged most of them: providers (#20, #27,
+#33), extraction prompts v1→v3 and v4 (#24, #34), redaction and embeddings. Assistant work already merged
+(#19, #21, #23, #26) stays in Brayan's area as the starting point. Details in `docs/briefs/brayan.md`.
 
 Everyone: labels 40 pairs, reviews PRs, writes their README section and their slide, adds their entry to `AI_USE.md`, and
 can answer questions about any part.
