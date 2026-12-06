@@ -2,6 +2,9 @@
 
     python -m evals.run                  # all suites
     python -m evals.run --suite matching
+
+Every suite runs even if an earlier one crashes; the command then exits with status 1 and names the crashed
+suites (CI relies on this).
 """
 
 from __future__ import annotations
@@ -9,10 +12,35 @@ from __future__ import annotations
 import argparse
 import importlib
 import logging
+import sys
+import traceback
 
 from evals.history import new_run_id, record_run
 
 SUITES = ["matching", "agent", "extraction", "retrieval", "rag_quality", "judge_agreement"]
+
+
+def run_suites(suites: list[str], run_id: str, tag: str = "") -> list[str]:
+    """Run and record each suite. Returns the names of suites that crashed or produced no result."""
+    failed = []
+    for suite in suites:
+        try:
+            runs = list(importlib.import_module(f"evals.suites.{suite}").run(run_id))
+        except Exception:  # noqa: BLE001 - report the crash, keep going with the other suites
+            traceback.print_exc()
+            print(f"[{suite}] CRASHED (traceback above)")
+            failed.append(suite)
+            continue
+        if not runs:
+            print(f"[{suite}] produced no result")
+            failed.append(suite)
+        for run in runs:
+            if tag:
+                run.notes = f"[{tag}] {run.notes}".strip()
+            record_run(run)
+            shown = ", ".join(f"{k}={v:.3f}" for k, v in list(run.metrics.items())[:6])
+            print(f"[{run.suite}] {run.variant:<40} n={run.n:<3} {shown}")
+    return failed
 
 
 def main() -> None:
@@ -23,14 +51,11 @@ def main() -> None:
     args = ap.parse_args()
     logging.basicConfig(level=logging.WARNING)
     run_id = args.run_id or new_run_id()
-    for suite in args.suite or SUITES:
-        for run in importlib.import_module(f"evals.suites.{suite}").run(run_id):
-            if args.tag:
-                run.notes = f"[{args.tag}] {run.notes}".strip()
-            record_run(run)
-            shown = ", ".join(f"{k}={v:.3f}" for k, v in list(run.metrics.items())[:6])
-            print(f"[{run.suite}] {run.variant:<40} n={run.n:<3} {shown}")
+    failed = run_suites(args.suite or SUITES, run_id, args.tag)
     print(f"run_id={run_id}")
+    if failed:
+        print(f"FAILED suites: {', '.join(failed)}")
+        sys.exit(1)
 
 
 if __name__ == "__main__":

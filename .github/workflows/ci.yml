@@ -46,6 +46,35 @@ jobs:
       - name: Tests on PostgreSQL + pgvector
         run: pytest
 
+  evals:
+    # Every eval suite with the fake LLM and embeddings (no key, no GPU). Fails if a suite crashes.
+    # The committed history is copied first, so the report's "change" column compares with the last
+    # recorded run on main: paste it into the PR when you change a prompt, scorer, model or retrieval setting.
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: sqlite:///./var/ci-evals.db
+      EVAL_HISTORY_PATH: ./var/ci-runs.jsonl
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: "requirements*.txt"}
+      - run: pip install -r requirements-dev.txt
+      - run: mkdir -p var && cp evals/history/runs.jsonl var/ci-runs.jsonl
+      - name: Run every suite
+        run: python -m evals.run
+      - name: Report (also in the job summary)
+        if: always()
+        run: |
+          python -m evals.report | tee var/eval-report.txt
+          { echo '### Eval report (fake providers)'; echo '```'; cat var/eval-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-runs
+          path: |
+            var/ci-runs.jsonl
+            var/eval-report.txt
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
