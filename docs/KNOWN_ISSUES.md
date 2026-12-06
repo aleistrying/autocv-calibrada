@@ -72,19 +72,27 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 
 Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
 
-- **Answers are poorly grounded.** On the 12 rag_quality questions only 34% (Haiku) to 36% (Sonnet) of the
-  assistant's claims are backed by a cited source, and 1 answer in 12 is grounded as a whole. The fake judge
-  reported 0.818 / 1.000 because it counts word overlap. Owner: Brayan (#47). Next: read the unsupported claims
-  in the run notes; a stricter "only say what a source quotes" rule as `agent_system.v4`.
-- **The judge is the generator.** Both runs used the same model to answer and to judge (`JUDGE_PROVIDER` empty),
-  so rag_quality is self-graded. Run the judge with a different model before quoting these numbers as final.
+- **Answers mention postings they don't cite.** The first runs said only 34-36% of claims were backed; that was
+  the judge seeing only a title and a quote per source (fixed in fix/ai-real-model-findings: Haiku faithfulness
+  0.852, groundedness 0.667; Sonnet judging the same answers 0.829 / 0.500). What stays unsupported is claims
+  about postings the agent read but did not cite, and hedges ("the full posting may state pay"). Owner: Brayan
+  (#47). Next: an `agent_system.v4` rule "cite every posting you mention".
+- **Judge model.** The default judge is still the generator. `JUDGE_MODEL=<model>` alone now grades with another
+  model on the same provider; quote rag_quality numbers with the judge named (the variant shows it).
 - **Strong is too generous on skills.** With Haiku extraction on 158 postings one person rated, all 6 strong
   labels were rated 2/5 or lower for skills (3 of them also for combined fit). Cause not settled: the skills
   category weight, the 0.70 strong threshold, or the labels. Owner: Lili (#45). Sonnet gave 3 strong (2 rated ≤ 2).
+  `python scripts/dev.py sweep` (fix/ai-real-model-findings) relabels the team's fixtures over strong 0.65-0.85 x
+  skill floor 0.50-0.75, with fixture or Haiku re-extraction: the default's two wrong strongs are both 2-of-3
+  must-have jobs, and a 0.70 strong floor removes them under both extractions (macro-F1 0.703 -> 0.838 fixture,
+  0.749 -> 0.873 Haiku). Recommended in `docs/EXPERIMENTS.md`, not applied: 2 pairs on synthetic labels.
 - **Real-model latency.** Agent p95 is about 7 s on Haiku and 10.6 s on Sonnet for the 18 questions (fake: 50 ms).
   The UI's loading state has to cover that; the response cache only helps on repeated questions.
 - **The prompt versions still matter on a real model:** Haiku's agent answer accuracy is 0.778 (v1), 0.833 (v2),
-  0.889 (v3). Two of 18 questions still fail on v3; see the run notes before writing them up (#47).
+  0.889 (v3), measured with the old skill-gap checks. The failures that were left on v3 (q07, q17, q18) were the
+  eval demanding the fake's wording "skill gaps", not wrong answers: with the content check of
+  fix/ai-real-model-findings the same answers score 1.000, and a fresh run 0.944 (q14 missed "Full-Stack
+  Developer" once). Those per-version numbers were not re-measured with the new check.
 - **qwen3:8b on the lead's GPU timed out** on 175 real postings because Qwen3's reasoning was on (`/no_think` does
   not stop it on Ollama 0.16). Fixed by `LLM_THINK=false` (the default): about 15 s per real posting on qwen3:8b,
   8 s on qwen3:4b (EXPERIMENTS.md, "X12 local models"). Still open: no `num_predict` cap, so a rare repetition loop
@@ -94,16 +102,18 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
 
 - With `agent_system.v1` (pin `PROMPT_PINS=agent_system=1`) the fake provider still misses q06 "What
   does the CAD Technician job pay?" and q18 "What do I need to study to be ready for mechanical
-  engineering jobs?" (both go to `search_jobs`); v2 and v3 (the default) route both. The fake provider's v2
+  engineering jobs?" (both go to `search_jobs`); v2 and v3 (the default) route both. Since the skill-gap
+  questions are checked on content (fix/ai-real-model-findings) v1 also misses q17: without the role filter its
+  answer lists the top five gaps of every job, none of them a data-role gap. The fake provider's v2
   rules are keyword lists written from the same prompt, so the fake's 18/18 only shows the rules are
   consistent; the real-model runs above are the evidence that v2/v3 help. See `prompts/CHANGELOG.md`.
 - q13 still cites the Full-Stack Developer intro sentence instead of its React requirement: the quote
   comes from `ai.rag.best_sentence`, which scores the intro highest because it repeats the job title.
 - `skill_gaps` finds the posting line that names a gap with the skill taxonomy, so a gap spelled in a way the
   taxonomy doesn't know gets an empty quote rather than a wrong one.
-- The remaining unsupported claims in rag_quality (q03, q04, q15, q16) come from the fixed wording of
-  `explain_match` and `search_jobs` answers in the fake provider ("You have 3 of 3 must-have skills",
-  "(strong, fit 0.97)"), not from the sources being wrong.
+- The fake judge's unsupported claims in rag_quality (q03, q04, q15, q16: "(strong, fit 0.97)") came from the
+  judge not seeing the tool fields; with them (fix/ai-real-model-findings) the fake scores 1.000. The fake judge
+  counts word overlap, so this number only shows the context reaches it.
 - Agent safety, still open after `agent_system.v3` (the fixed parts are in `docs/CONTRACTS.md` §8 and
   `prompts/CHANGELOG.md`):
   - v1 and v2 (kept unchanged for comparison) still name `<posting_data>` tags, which are never sent.
@@ -121,9 +131,16 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
 - Extraction v1 to v3 (2026-12-06): the fake provider's extraction rules were written from the v2/v3
   prompts, so its v3 1.000 (postings) and 0.995 (CVs) only show the rules and prompts agree. On Claude Haiku,
   `job_extract` must-skill F1 is 1.000 for every version and `cv_extract` fact F1 is 0.836 / 0.893 / 0.874 / 0.871
-  (v1-v4), so v2 is the real gain and v3/v4 don't add to it on these 5 CVs. Still open: the 2 inline postings and
-  3 new CVs in `evals/datasets/extraction.yaml` (plus the Ana/Ben CV labels) are model-drafted and need a human
-  review. See `prompts/CHANGELOG.md`.
+  (v1-v4), so v2 is the real gain and v3/v4 don't add to it on these 5 CVs. v5 (fix/ai-real-model-findings) lifts
+  recall 0.81 -> 0.92-0.94 and F1 to 0.88-0.90 but lowers precision to 0.85-0.88: most of its "extra" facts are true
+  but not in the gold set ("shop drawings", "data analysis", "software development"), and two are spelling
+  ("motor control" vs gold "motor controls"; "309a" vs gold "309a industrial electrician certificate of
+  qualification", while Ben's gold says "eit"). Still open: the 2 inline postings and 3 new CVs in
+  `evals/datasets/extraction.yaml` (plus the Ana/Ben CV labels) are model-drafted and need a human review, which
+  should also settle those spellings. See `prompts/CHANGELOG.md`.
+- Redaction is not what drops CV terms (checked on the 5 eval CVs: only contact words removed), but the address
+  pattern has a narrow false positive: a number, capitalised words and a street suffix such as "Dr", "Pl" or "Ct"
+  ("2 Machine Learning Projects Dr. Smith supervised") is replaced by [ADDRESS]. Rare in real CVs; not changed.
 - Requirements are cached by content hash with no prompt version attached: a posting extracted with
   `job_extract.v1` keeps those requirements after v3 becomes the default. Re-extract (clear
   `postings.requirements`) after changing the prompt if you want old postings to use the new one.

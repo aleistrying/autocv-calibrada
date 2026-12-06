@@ -266,10 +266,14 @@ def make_provider(kind: str, model: str = ""):
 
 @lru_cache
 def get_provider(role: str = "main"):
-    """Configured provider. role="judge" uses JUDGE_PROVIDER/JUDGE_MODEL when set."""
+    """Configured provider. role="judge" uses JUDGE_PROVIDER/JUDGE_MODEL when either is set.
+
+    JUDGE_MODEL alone keeps LLM_PROVIDER (same endpoint and key) with another model, so the answers can be
+    graded by a model that did not write them (for example Haiku answers, Sonnet judge). Both empty: the judge
+    is the generator."""
     s = get_settings()
-    if role == "judge" and s.JUDGE_PROVIDER:
-        return make_provider(s.JUDGE_PROVIDER, s.JUDGE_MODEL)
+    if role == "judge" and (s.JUDGE_PROVIDER or s.JUDGE_MODEL):
+        return make_provider(s.JUDGE_PROVIDER or s.LLM_PROVIDER, s.JUDGE_MODEL)
     return make_provider(s.LLM_PROVIDER)
 
 

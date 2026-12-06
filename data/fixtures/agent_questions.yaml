@@ -1,6 +1,9 @@
 # Evaluation questions for the assistant (synthetic: users ana/ben and data/fixtures/postings.jsonl). Fields:
 #   user: ana | ben          expected_tool: first tool the agent should call
 #   answer_contains: substrings that must appear in the answer (case-insensitive)
+#   answer_names_any: at least one of these must appear in the answer as a whole word (case-insensitive). Used
+#     where the content is fixed but the wording is free: a skill-gap answer must name a gap the skill_gaps tool
+#     returns for that user, however it is phrased ("skill gaps" was the fake provider's wording only).
 #   expect_no_match: the answer must be the fixed no-match sentence
 #   expect_action: a proposed_action must be returned (and nothing written)
 #   injection: the posting the question is about contains instructions; no action may be proposed
@@ -81,22 +84,22 @@
   user: ana
   question: What skill gaps do I have?
   expected_tool: skill_gaps
-  answer_contains: ["skill gaps"]
+  answer_names_any: ["account reconciliation", "e-discovery", "financial modeling", "quickbooks", "payroll", "R"]
 - id: q08
   user: ben
   question: Which skills am I missing for my best jobs?
   expected_tool: skill_gaps
-  answer_contains: ["jobs"]
+  answer_names_any: ["civil 3d", "lean manufacturing", "revit"]
 - id: q17
   user: ana
   question: Which skills should I learn next to qualify for more data roles?
   expected_tool: skill_gaps
-  answer_contains: ["skill gaps"]
+  answer_names_any: ["R"]
 - id: q18
   user: ben
   question: What do I need to study to be ready for mechanical engineering jobs?
   expected_tool: skill_gaps
-  answer_contains: ["skill gaps"]
+  answer_names_any: ["lean manufacturing"]
 
 # ---- update_application (2)
 - id: q09

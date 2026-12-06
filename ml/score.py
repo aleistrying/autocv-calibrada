@@ -79,15 +79,19 @@ class LearnedScorer:
 
 
 # ------------------------------------------------------------------ labels, reasons, explanations
-def fit_label(fit: float, cov: float | None, thresholds: dict[str, float], elig: str = "PASS") -> str:
+def fit_label(fit: float, cov: float | None, thresholds: dict[str, float], elig: str = "PASS",
+              skill_floor: dict[str, float] | None = None) -> str:
     """Threshold on fit, plus a must-have skill floor so other professions never look strong.
 
     With open questions (UNKNOWN gates) and little skill overlap, "possible" needs half the must-haves.
+    `skill_floor` replaces SKILL_FLOOR (the threshold sweep, evals/threshold_sweep.py, passes its grid here).
     """
+    floors = skill_floor or SKILL_FLOOR
+
     def floor_ok(level: str) -> bool:
         if cov is None:
             return True
-        floor = SKILL_FLOOR[level] if (elig == "PASS" or level == "strong") else 0.5
+        floor = floors[level] if (elig == "PASS" or level == "strong") else 0.5
         return cov >= floor
 
     if fit >= thresholds["strong"] and floor_ok("strong"):
