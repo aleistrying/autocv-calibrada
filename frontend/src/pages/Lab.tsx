@@ -4,7 +4,7 @@
  * Data comes from eval_runs (written by `python scripts/dev.py eval`), llm_calls and ingest_runs.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../api/client";
 import type { EvalRun } from "../api/types";
@@ -34,7 +34,7 @@ const LOWER_IS_BETTER = ["p95_ms", "unsupported_claim_rate", "false_no_match_rat
 const METRIC_HELP: Record<string, string> = {
   groundedness: "Is the answer supported by the sources it cites?",
   faithfulness: "Share of the answer's claims that its sources support.",
-  unsupported_claim_rate: "Share of claims with no support. Lower is better.",
+  unsupported_claim_rate: "Share of claims with no support.",
   answer_relevancy: "Does the answer address the question asked?",
   citation_rate: "Answers that cite at least one source.",
   context_precision: "Relevant passages are ranked above irrelevant ones.",
@@ -45,7 +45,7 @@ const sortSuites = (names: string[]) =>
   [...names].sort((a, b) => (SUITE_ORDER.indexOf(a) + 1 || 99) - (SUITE_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b));
 
 /** Draw a chart only once it is near the screen: the page has dozens of charts and drawing all of them freezes it. */
-function WhenNear({ children, height }: { children: React.ReactNode; height: string }) {
+function WhenNear({ children, height }: { children: ReactNode; height: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   useEffect(() => {
@@ -57,7 +57,7 @@ function WhenNear({ children, height }: { children: React.ReactNode; height: str
     return () => io.disconnect();
   }, [near]);
   return (
-    <div ref={ref} className={near ? "" : `${height} rounded-lg bg-bg`} aria-busy={!near}>
+    <div ref={ref} className={near ? "" : `${height} rounded-lg bg-sunken`} aria-busy={!near}>
       {near ? children : <span className="sr-only">Chart loads when you scroll to it.</span>}
     </div>
   );
@@ -70,10 +70,7 @@ function groupBy<V>(xs: V[], key: (x: V) => string): Record<string, V[]> {
 }
 
 export function Lab() {
-  const runs = useQuery({
-    queryKey: ["eval-runs"],
-    queryFn: () => api.evalRuns(),
-  });
+  const runs = useQuery({ queryKey: ["eval-runs"], queryFn: () => api.evalRuns() });
   const bySuite = groupBy(runs.data ?? [], (r) => r.suite);
   return (
     <>
@@ -160,7 +157,7 @@ function MetricChart({ metric, runs, variants }: { metric: string; runs: EvalRun
       <figcaption className="mb-1 text-sm">
         <span className="font-semibold">{metric}</span>
         {LOWER_IS_BETTER.includes(metric) && <span className="text-ink-muted"> (lower is better)</span>}
-        {METRIC_HELP[metric] && <span className="block text-xs text-ink-muted">{METRIC_HELP[metric]}</span>}
+        {METRIC_HELP[metric] && <span className="block text-ink-muted">{METRIC_HELP[metric]}</span>}
       </figcaption>
       <WhenNear height="h-56">
         <div className="h-56 w-full">
@@ -205,7 +202,8 @@ function LlmStats() {
         <>
           <p className="mb-2 text-sm">
             {stats.data.total_calls} calls · error rate {(stats.data.error_rate * 100).toFixed(1)}% · cache hits{" "}
-            {(stats.data.cache_hit_rate * 100).toFixed(1)}% · p50 {Math.round(stats.data.p50_ms)} ms · p95 {Math.round(stats.data.p95_ms)} ms
+            {(stats.data.cache_hit_rate * 100).toFixed(1)}% · p50 {Math.round(stats.data.p50_ms)} ms · p95{" "}
+            {Math.round(stats.data.p95_ms)} ms
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">

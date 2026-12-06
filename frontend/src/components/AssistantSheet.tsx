@@ -1,7 +1,9 @@
 /**
  * Assistant side sheet. The user asks a question; the answer always shows which tools were used and
  * why (chips), and its sources (click a posting source to open the job drawer). A no-match answer
- * gets its own muted styling. Write actions arrive as `proposed_action` and only run after Approve.
+ * gets its own muted styling and says so in words. Write actions arrive as `proposed_action` and only run
+ * after Approve; Cancel says that nothing changed. Every answer can be rated (thumbs, saved as
+ * `agent_answer` feedback). A failed call shows the error with "Try again", which repeats the question.
  * Layout: header, a scrolling answer area, and the question box pinned at the bottom.
  */
 import * as Dialog from "@radix-ui/react-dialog";
@@ -22,6 +24,16 @@ const EXAMPLES = [
   { label: "Why my top job?", question: "Why is my top job a match?" },
 ];
 
+/** Plain-words names for the tools the assistant can call. Unknown tools show their own name. */
+const TOOL_NAMES: Record<string, string> = {
+  search_jobs: "Search your matches",
+  search_postings: "Search job text",
+  skill_gaps: "Check skill gaps",
+  update_application: "Change an application",
+};
+
+const CANCELLED = "Cancelled. Nothing was changed.";
+
 const CONFIDENCE: Record<AgentAnswer["confidence"], { tone: Tone; icon: IconName; label: string }> = {
   high: { tone: "ok", icon: "circleCheck", label: "High confidence" },
   medium: { tone: "warn", icon: "circleHalf", label: "Medium confidence" },
@@ -37,10 +49,11 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
 
   const ask = useMutation({
     mutationFn: (q: string) => api.ask(q),
-    onSuccess: (a) => {
-      setAnswer(a);
+    onMutate: () => {
+      setAnswer(null);
       setActionResult(null);
     },
+    onSuccess: (a) => setAnswer(a),
   });
   const approve = useMutation({
     mutationFn: (runId: number) => api.approve(runId),
@@ -69,6 +82,8 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
   };
   const pendingAction = answer?.proposed_action ?? null;
   const empty = !answer && !ask.isPending && !ask.error;
+  const canAsk = question.trim().length >= 2;
+  const cancelled = actionResult === CANCELLED;
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -128,7 +143,7 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
               </div>
             )}
 
-            {ask.variables && (answer || ask.isPending) && (
+            {ask.variables && (answer || ask.isPending || ask.error) && (
               <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-sunken px-4 py-2 text-[0.9375rem]" data-testid="assistant-question">
                 {ask.variables}
               </p>
@@ -167,7 +182,11 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
                           disabled={approve.isPending}
                           data-testid="approve-button"
                         >
-                          <Icon name="check" size={18} />
+                          {approve.isPending ? (
+                            <Icon name="loader" size={18} className="animate-spin" />
+                          ) : (
+                            <Icon name="check" size={18} />
+                          )}
                           {approve.isPending ? "Approving…" : "Approve"}
                         </Button>
                         <Button
@@ -176,7 +195,7 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
                           disabled={approve.isPending}
                           onClick={() => {
                             if (answer) setAnswer({ ...answer, proposed_action: null });
-                            setActionResult("Cancelled. Nothing was changed.");
+                            setActionResult(CANCELLED);
                           }}
                           data-testid="cancel-action"
                         >
@@ -193,10 +212,13 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
             {actionResult && (
               <p
                 role="status"
-                className="anim-rise flex items-center gap-2 rounded-lg bg-ok-bg px-3 py-2 text-sm font-medium text-ok"
+                className={`anim-rise flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${
+                  cancelled ? "bg-sunken text-ink-muted" : "bg-ok-bg text-ok"
+                }`}
                 data-testid="action-result"
+                data-cancelled={cancelled}
               >
-                <Icon name={actionResult.startsWith("Cancelled") ? "x" : "circleCheck"} size={18} />
+                <Icon name={cancelled ? "ban" : "circleCheck"} size={18} />
                 {actionResult}
               </p>
             )}
@@ -221,7 +243,7 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
               variant={pendingAction ? "secondary" : "primary"}
               size="lg"
               type="submit"
-              disabled={ask.isPending}
+              disabled={ask.isPending || !canAsk}
               data-testid="assistant-send"
             >
               <Icon name="send" size={18} />
@@ -235,32 +257,6 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
 }
 
 /** The answer, then the approval card (when the assistant proposes a change), then tools and sources. */
-/** 👍/👎 on one answer. Needs the run id; without it (no stored run) nothing is shown. */
-function AnswerFeedback({ runId }: { runId: number | null }) {
-  const send = useMutation({ mutationFn: (value: 1 | -1) => api.feedback("agent_answer", runId as number, value) });
-  if (runId === null) return null;
-  if (send.isSuccess) {
-    return (
-      <p role="status" className="flex items-center gap-2 text-sm text-ink-muted">
-        <Icon name="circleCheck" size={16} />
-        Thanks, your feedback helps check the assistant.
-      </p>
-    );
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
-      <span>Was this answer useful?</span>
-      <Button variant="ghost" size="icon" aria-label="Useful answer" disabled={send.isPending} onClick={() => send.mutate(1)} data-testid="answer-up">
-        <Icon name="thumbUp" size={18} />
-      </Button>
-      <Button variant="ghost" size="icon" aria-label="Not useful answer" disabled={send.isPending} onClick={() => send.mutate(-1)} data-testid="answer-down">
-        <Icon name="thumbDown" size={18} />
-      </Button>
-      <ErrorBox error={send.error} />
-    </div>
-  );
-}
-
 function AnswerView({ answer, onClose, action }: { answer: AgentAnswer; onClose: () => void; action?: ReactNode }) {
   const { open } = useJobDrawer();
   const conf = CONFIDENCE[answer.confidence];
@@ -278,7 +274,7 @@ function AnswerView({ answer, onClose, action }: { answer: AgentAnswer; onClose:
         {answer.no_match && (
           <p className="mb-1 flex items-center gap-2 text-sm font-semibold">
             <Icon name="search" size={16} />
-            No match found
+            No match in your jobs or profile
           </p>
         )}
         <p className="whitespace-pre-line text-[0.9375rem] leading-relaxed">{answer.answer}</p>
@@ -290,7 +286,6 @@ function AnswerView({ answer, onClose, action }: { answer: AgentAnswer; onClose:
       </div>
 
       {action}
-
       <AnswerFeedback runId={answer.run_id} />
 
       {answer.tools_used.length > 0 && (
@@ -299,9 +294,12 @@ function AnswerView({ answer, onClose, action }: { answer: AgentAnswer; onClose:
           <ul className="flex flex-col gap-2">
             {answer.tools_used.map((t, i) => (
               <li key={i} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm" data-testid="tool-chip">
-                <span className="inline-flex items-center gap-1 self-center rounded-full bg-sunken px-2.5 py-1 font-mono text-[0.8125rem] font-semibold">
+                <span
+                  className="inline-flex items-center gap-1 self-center rounded-full bg-sunken px-2.5 py-1 text-[0.8125rem] font-semibold"
+                  title={t.tool}
+                >
                   <Icon name="wrench" size={14} />
-                  {t.tool}
+                  {TOOL_NAMES[t.tool] ?? t.tool}
                 </span>
                 <span className="text-ink-muted">{t.why}</span>
               </li>
@@ -349,5 +347,47 @@ function AnswerView({ answer, onClose, action }: { answer: AgentAnswer; onClose:
         </div>
       )}
     </section>
+  );
+}
+
+/** Thumbs on one answer, saved as `agent_answer` feedback (a second click changes the vote). Without a stored run id nothing is shown. */
+function AnswerFeedback({ runId }: { runId: number | null }) {
+  const send = useMutation({ mutationFn: (value: 1 | -1) => api.feedback("agent_answer", runId as number, value) });
+  if (runId === null) return null;
+  const sent = send.isSuccess ? send.variables : null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="answer-feedback">
+      <span className="font-semibold">Useful answer?</span>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Useful answer"
+        aria-pressed={sent === 1}
+        className="aria-pressed:bg-ok-bg aria-pressed:text-ok"
+        disabled={send.isPending}
+        onClick={() => send.mutate(1)}
+        data-testid="answer-feedback-up"
+      >
+        <Icon name="thumbUp" size={18} />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Not useful answer"
+        aria-pressed={sent === -1}
+        className="aria-pressed:bg-bad-bg aria-pressed:text-bad"
+        disabled={send.isPending}
+        onClick={() => send.mutate(-1)}
+        data-testid="answer-feedback-down"
+      >
+        <Icon name="thumbDown" size={18} />
+      </Button>
+      {sent !== null && (
+        <span role="status" className="text-ink-muted">
+          Thanks, noted.
+        </span>
+      )}
+      <ErrorBox error={send.error} />
+    </div>
   );
 }
