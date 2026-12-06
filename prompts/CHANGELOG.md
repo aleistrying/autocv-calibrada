@@ -252,4 +252,28 @@ on this set because none of the 5 CVs relies on date ranges alone (each states i
 the 10 postings has a skill on a years line, so neither fix moves a metric here. The new behaviour is
 covered by unit tests (`tests/unit/test_scoring_realism.py`: `test_cv_date_ranges_only_from_v4_whose_prompt_asks_for_them`,
 `test_job_extract_years_line_keeps_its_skill`). Same caveat as above: the fake rules were written from
-the prompt, so this shows they agree, not that a real model follows v4. Real-model run pending.
+the prompt, so this shows they agree, not that a real model follows v4. The real-model run is in the next
+section.
+
+## Every version on real models (2026-12-06, Claude Haiku and Claude Sonnet)
+
+Each version pinned in turn (`PROMPT_PINS`) through `python -m evals.run`, on Anthropic's OpenAI-compatible
+endpoint (`LLM_JSON_MODE=false`, `LLM_SEND_TEMPERATURE=false`), fake embeddings, and the same model as the
+judge. Model choice and caveats: `docs/EXPERIMENTS.md`, X12.
+
+| Prompt | Metric | v1 | v2 | v3 | v4 |
+|---|---|---:|---:|---:|---:|
+| agent_system, Haiku (18 questions) | answer accuracy | 0.778 | 0.833 | **0.889** | - |
+| agent_system, Sonnet | answer accuracy | 0.778 | 0.778 | 0.833 | - |
+| agent_system, Haiku | p95_ms | 8,938 | 9,323 | 7,060 | - |
+| agent_system, Haiku (12 questions) | faithfulness | 0.311 | 0.306 | 0.343 | - |
+| job_extract, Haiku (10 postings) | must-skill F1 | 1.000 | 1.000 | 1.000 | (v3) |
+| cv_extract, Haiku (5 CVs) | fact F1 | 0.836 | **0.893** | 0.874 | 0.871 |
+| cv_extract, Haiku | null-vs-guess errors | 3 | 0 | 0 | 0 |
+| cv_extract, Sonnet | fact F1 | 0.880 | 0.893 | 0.893 | 0.883 |
+
+What it says: the agent prompt versions help on a real model too (Haiku 0.778 → 0.889, tool accuracy
+0.944 → 1.000), and v3 is also the fastest at p95. For CVs, v2's "use null when you don't know" rule is the
+real gain (null-vs-guess errors to 0, fact F1 +0.06); the v3 few-shot examples and the v4 years rule don't add
+to it on these 5 CVs, which don't need them. Faithfulness stays near a third on every version: grounding is the
+open problem (`docs/KNOWN_ISSUES.md`), not routing.

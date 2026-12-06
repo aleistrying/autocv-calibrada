@@ -1,63 +1,48 @@
 /**
- * Status badges. Color is never used alone: every badge shows an icon and a word.
+ * Status badges. Colour is never used alone: every badge shows an icon and a word.
  * - FitBadge: Strong / Possible / Weak
- * - EligibilityChip: Eligible / "Needs your answer" (outlined, for UNKNOWN) / Blocked
+ * - EligibilityChip: Eligible / "Needs your answer" / Blocked
  * - GateRow: one hard gate with its reason and the posting quote it came from
  */
 import type { FitLabel, Gate, GateStatus } from "../api/types";
-import { eligibilityStyles, fitStyles, gateStyles } from "../design/tokens";
+import { eligibilityStyles, fitStyles, gateName, gateStyles, toneClass } from "../design/tokens";
+import { Icon } from "./Icon";
+import { Pill } from "./ui";
 
 export function FitBadge({ label }: { label: FitLabel }) {
   const s = fitStyles[label];
   return (
-    <span
-      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold text-white"
-      style={{ background: s.color }}
-    >
-      <span aria-hidden>{s.icon}</span>
+    <Pill tone={s.tone} icon={s.icon} testId="fit-label">
       {s.label}
-    </span>
+    </Pill>
   );
 }
 
 export function EligibilityChip({ status }: { status: GateStatus }) {
   const s = eligibilityStyles[status];
-  if (s.outlined) {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-ink px-2 py-0.5 text-xs font-semibold text-ink">
-        <span aria-hidden>{s.icon}</span>
-        {s.label}
-      </span>
-    );
-  }
   return (
-    <span
-      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold text-white"
-      style={{ background: s.color }}
-    >
-      <span aria-hidden>{s.icon}</span>
+    <Pill tone={s.tone} icon={s.icon} testId="eligibility">
       {s.label}
-    </span>
+    </Pill>
   );
 }
 
 export function GateRow({ gate }: { gate: Gate }) {
   const s = gateStyles[gate.status];
   return (
-    <li className="flex flex-col gap-1 border-b border-line py-2 last:border-0">
-      <div className="flex items-center gap-2 text-sm">
-        <span className="inline-flex w-24 shrink-0 items-center gap-1 font-semibold" style={{ color: s.color }}>
-          <span aria-hidden>{s.icon}</span>
-          {s.label}
-        </span>
-        <span className="font-semibold capitalize">{gate.name.replace("_", " ")}</span>
+    <li className="flex gap-3 py-2" data-testid="gate-row">
+      <span
+        className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${toneClass[s.tone]}`}
+        title={s.label}
+      >
+        <Icon name={s.icon} size={14} />
+        <span className="sr-only">{s.label}</span>
+      </span>
+      <div className="min-w-0 text-sm">
+        <p className="font-semibold">{gateName(gate.name)}</p>
+        <p className="text-ink-muted">{gate.reason}</p>
+        {gate.posting_quote && <p className="mt-0.5 text-ink-muted italic">“{gate.posting_quote}”</p>}
       </div>
-      <p className="text-sm text-ink-muted">{gate.reason}</p>
-      {gate.posting_quote && (
-        <blockquote className="border-l-4 border-line pl-2 text-sm italic text-ink-muted">
-          “{gate.posting_quote}”
-        </blockquote>
-      )}
     </li>
   );
 }

@@ -34,4 +34,14 @@ test("Ana logs in, saves a job, sees it tracked, and asks the assistant", async 
   await page.getByLabel("Your question").fill("Which jobs match me in Ottawa?");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.getByTestId("tool-chip").first()).toBeVisible();
+  await expect(page.getByTestId("source-chip").first()).toBeVisible();
+
+  // A write is only proposed: it waits for Approve, and Cancel leaves everything as it was.
+  await page.getByTestId("assistant-input").fill("Save the Rideau Health Data Analyst job");
+  await page.getByTestId("assistant-send").click();
+  const proposal = page.getByTestId("proposed-action");
+  await expect(proposal).toContainText("Nothing changes until you approve.");
+  await expect(proposal.getByTestId("approve-button")).toBeVisible();
+  await proposal.getByTestId("cancel-action").click();
+  await expect(proposal).toHaveCount(0);
 });

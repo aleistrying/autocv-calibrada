@@ -1,48 +1,91 @@
 /**
- * Tiny UI primitives styled with Tailwind + design tokens. Use <Button variant="primary"> at most
- * once per screen (the marigold action); everything else is "secondary" or "ghost".
+ * Tiny UI primitives styled with Tailwind + the theme tokens (src/index.css). Use <Button
+ * variant="primary"> at most once per screen (the marigold action); everything else is "secondary",
+ * "ghost" or "danger". <Pill> is the one badge shape: a tinted tone plus an icon and a word.
  */
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { ApiError } from "../api/client";
+import { toneClass, type Tone } from "../design/tokens";
+import { Icon, type IconName } from "./Icon";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-accent text-ink font-semibold hover:brightness-95",
-  secondary: "bg-surface text-ink border border-line hover:bg-bg",
-  ghost: "bg-transparent text-ink hover:bg-line/50",
-  danger: "bg-surface text-danger border border-danger/40 hover:bg-danger/5",
+  primary: "bg-acc text-acc-ink font-semibold shadow-sm hover:brightness-95",
+  secondary: "bg-card text-ink font-medium border border-line hover:bg-sunken",
+  ghost: "bg-transparent text-ink font-medium hover:bg-sunken",
+  danger: "bg-card text-bad font-medium border border-line hover:bg-bad-bg",
 };
 
 export function Button({
   variant = "secondary",
+  size = "md",
   className = "",
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "md" | "lg" | "icon" }) {
+  const sizes = {
+    sm: "min-h-9 px-3 text-sm",
+    md: "min-h-10 px-4 text-[0.9375rem]",
+    lg: "min-h-12 px-5 text-base",
+    icon: "h-10 w-10 p-0",
+  };
   return (
     <button
-      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm disabled:opacity-50 ${variants[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-lg transition-[background-color,filter,transform] duration-[var(--dur-1)] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${sizes[size]} ${variants[variant]} ${className}`}
       {...rest}
     />
   );
 }
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-xl border border-line bg-surface p-4 ${className}`}>{children}</div>;
+  return <div className={`rounded-xl border border-line bg-card p-4 shadow-card ${className}`}>{children}</div>;
 }
 
-export function PageTitle({ title, subtitle }: { title: string; subtitle?: ReactNode }) {
+/** A status pill: tinted background, ink text, an icon and a word (never colour alone). */
+export function Pill({
+  tone,
+  icon,
+  children,
+  className = "",
+  testId,
+}: { tone: Tone; icon?: IconName; children: ReactNode; className?: string; testId?: string }) {
   return (
-    <header className="mb-4">
-      <h1 className="text-2xl font-semibold">{title}</h1>
-      {subtitle && <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>}
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[0.8125rem] font-semibold leading-none ${toneClass[tone]} ${className}`}
+      data-testid={testId}
+    >
+      {icon && <Icon name={icon} size={14} />}
+      {children}
+    </span>
+  );
+}
+
+export function PageTitle({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+  return (
+    <header className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+      <div className="min-w-0">
+        <h1 className="text-[1.625rem] font-bold leading-tight tracking-tight">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>}
+      </div>
+      {actions}
     </header>
+  );
+}
+
+/** Section heading with an optional count, used inside cards. */
+export function SectionTitle({ id, icon, children }: { id?: string; icon?: IconName; children: ReactNode }) {
+  return (
+    <h2 id={id} className="mb-2 flex items-center gap-2 text-lg font-semibold">
+      {icon && <Icon name={icon} size={18} className="text-ink-muted" />}
+      {children}
+    </h2>
   );
 }
 
 export function Loading({ label = "Loading…" }: { label?: string }) {
   return (
-    <p role="status" className="py-4 text-ink-muted">
+    <p role="status" className="flex items-center gap-2 py-4 text-ink-muted">
+      <Icon name="loader" size={18} className="animate-spin" />
       {label}
     </p>
   );
@@ -54,12 +97,15 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
   const msg = error instanceof Error ? error.message : String(error);
   const trace = error instanceof ApiError ? error.traceId : undefined;
   return (
-    <div role="alert" className="my-2 rounded-lg border border-danger/40 bg-danger/5 p-3 text-sm text-danger">
-      <span aria-hidden>⚠ </span>
-      {msg}
-      {trace && <span className="ml-2 text-xs">(trace {trace})</span>}
+    <div role="alert" className="my-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-bad-bg p-3 text-sm text-bad">
+      <Icon name="alert" size={18} />
+      <span className="min-w-0 flex-1">
+        {msg}
+        {trace && <span className="ml-2 text-xs">(trace {trace})</span>}
+      </span>
       {onRetry && (
-        <Button className="mt-2 flex" onClick={onRetry}>
+        <Button size="sm" onClick={onRetry}>
+          <Icon name="refresh" size={16} />
           Try again
         </Button>
       )}
@@ -69,7 +115,7 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
 
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
-    <label className="flex flex-col gap-1 text-sm">
+    <label className="flex min-w-0 flex-col gap-1 text-sm">
       <span className="font-semibold">{label}</span>
       {children}
       {hint && <span className="text-xs text-ink-muted">{hint}</span>}
@@ -77,4 +123,23 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   );
 }
 
-export const inputClass = "min-h-10 rounded-lg border border-line bg-surface px-3 py-2 text-base text-ink";
+export const inputClass =
+  "min-h-10 min-w-0 rounded-lg border border-line-strong bg-card px-3 py-2 text-base text-ink placeholder:text-ink-muted";
+
+/** One level of progressive disclosure. The body is only rendered while open, so closed content costs nothing. */
+export function Disclosure({ title, children, className = "" }: { title: ReactNode; children: ReactNode; className?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details
+      className={`group rounded-lg border border-line bg-card ${className}`}
+      open={open}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 font-semibold">
+        <Icon name="chevronRight" size={16} className="transition-transform duration-[var(--dur-2)] group-open:rotate-90" />
+        {title}
+      </summary>
+      {open && <div className="px-3 pb-3">{children}</div>}
+    </details>
+  );
+}

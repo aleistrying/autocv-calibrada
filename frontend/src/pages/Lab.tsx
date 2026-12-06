@@ -8,11 +8,14 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { api } from "../api/client";
 import type { EvalRun } from "../api/types";
 import { Button, Card, ErrorBox, Loading, PageTitle } from "../components/ui";
+import { Icon } from "../components/Icon";
 import { chartColors } from "../design/tokens";
 import { formatDateTime } from "../format";
 
 // Distinguishable line colors (tokens.ts); lines also differ by dash pattern so color is not the only cue.
 const LINE_COLORS = chartColors.lines;
+/** Secondary table columns are left out on phones (the summary line above still has them). */
+const WIDE_ONLY = "hidden sm:table-cell";
 const DASHES = ["", "6 3", "2 2", "8 4 2 4"];
 
 function groupBy<V>(xs: V[], key: (x: V) => string): Record<string, V[]> {
@@ -26,7 +29,7 @@ export function Lab() {
   const bySuite = groupBy(runs.data ?? [], (r) => r.suite);
   return (
     <>
-      <PageTitle title="Lab" subtitle="Internal: how well matching, the assistant and extraction work, over time." />
+      <PageTitle title="Lab" subtitle="Internal: eval metrics over time." />
       {runs.isPending && <Loading />}
       <ErrorBox error={runs.error} />
       <div className="flex flex-col gap-6">
@@ -56,7 +59,7 @@ function SuiteSection({ suite, runs }: { suite: string; runs: EvalRun[] }) {
     <Card>
       <h2 className="mb-2 text-lg font-semibold capitalize">{suite.replace("_", " ")}</h2>
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
+        <table className="w-full text-left text-sm">
           <caption className="mb-1 text-left text-sm font-semibold">Latest run per variant</caption>
           <thead>
             <tr className="border-b border-line">
@@ -111,10 +114,10 @@ function MetricChart({ metric, runs, variants }: { metric: string; runs: EvalRun
         <ResponsiveContainer>
           <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 8, left: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} />
-            <XAxis dataKey="at" tick={{ fontSize: 10 }} />
-            <YAxis tick={{ fontSize: 10 }} width={40} />
-            <Tooltip />
-            <Legend wrapperStyle={{ fontSize: 11 }} formatter={(value) => <span className="text-ink">{value}</span>} />
+            <XAxis dataKey="at" tick={{ fontSize: 12, fill: chartColors.text }} stroke={chartColors.grid} />
+            <YAxis tick={{ fontSize: 12, fill: chartColors.text }} stroke={chartColors.grid} width={44} />
+            <Tooltip contentStyle={{ background: "var(--card)", border: "1px solid var(--line)", color: "var(--ink)" }} />
+            <Legend wrapperStyle={{ fontSize: 12 }} formatter={(value) => <span className="text-ink">{value}</span>} />
             {variants.map((v, i) => (
               <Line
                 key={v}
@@ -149,12 +152,12 @@ function LlmStats() {
             {Math.round(stats.data.p95_ms)} ms
           </p>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-sm">
               <caption className="sr-only">LLM calls by purpose and prompt version</caption>
               <thead>
                 <tr className="border-b border-line">
-                  {["Purpose", "Prompt", "Provider / model", "Calls", "Errors", "Cache", "p50 ms", "p95 ms", "Tokens in/out"].map((h) => (
-                    <th key={h} className="py-1 pr-2">
+                  {["Purpose", "Prompt", "Provider / model", "Calls", "Errors", "Cache", "p50 ms", "p95 ms", "Tokens in/out"].map((h, i) => (
+                    <th key={h} className={`py-1 pr-2 ${i >= 5 ? WIDE_ONLY : ""}`}>
                       {h}
                     </th>
                   ))}
@@ -172,10 +175,10 @@ function LlmStats() {
                     </td>
                     <td className="py-1 pr-2">{r.calls}</td>
                     <td className="py-1 pr-2">{r.errors}</td>
-                    <td className="py-1 pr-2">{r.cache_hits}</td>
-                    <td className="py-1 pr-2">{Math.round(r.p50_ms)}</td>
-                    <td className="py-1 pr-2">{Math.round(r.p95_ms)}</td>
-                    <td className="py-1 pr-2">
+                    <td className={`py-1 pr-2 ${WIDE_ONLY}`}>{r.cache_hits}</td>
+                    <td className={`py-1 pr-2 ${WIDE_ONLY}`}>{Math.round(r.p50_ms)}</td>
+                    <td className={`py-1 pr-2 ${WIDE_ONLY}`}>{Math.round(r.p95_ms)}</td>
+                    <td className={`py-1 pr-2 ${WIDE_ONLY}`}>
                       {r.input_tokens}/{r.output_tokens}
                     </td>
                   </tr>
@@ -206,14 +209,15 @@ function IngestRuns() {
       </div>
       {start.data && (
         <p role="status" className="text-sm">
-          ✓ Started run {start.data.run_ids.join(", ")}
+          <Icon name="circleCheck" size={16} className="mr-1 inline text-ok" />
+          Started run {start.data.run_ids.join(", ")}
         </p>
       )}
       <ErrorBox error={start.error ?? runs.error} />
       {runs.isPending && <Loading />}
       {runs.data && (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-left text-sm">
             <caption className="sr-only">Recent ingest runs</caption>
             <thead>
               <tr className="border-b border-line">
@@ -231,8 +235,14 @@ function IngestRuns() {
                   <td className="py-1 pr-2">{r.source}</td>
                   <td className="py-1 pr-2">{formatDateTime(r.started_at)}</td>
                   <td className="py-1 pr-2">
-                    <span aria-hidden>{r.status === "ok" ? "✓ " : r.status === "failed" ? "✕ " : "… "}</span>
-                    {r.status}
+                    <span className="inline-flex items-center gap-1">
+                      <Icon
+                        name={r.status === "ok" ? "check" : r.status === "failed" ? "x" : "clock"}
+                        size={14}
+                        className={r.status === "ok" ? "text-ok" : r.status === "failed" ? "text-bad" : "text-ink-muted"}
+                      />
+                      {r.status}
+                    </span>
                   </td>
                   <td className="py-1 pr-2">
                     {Object.entries(r.counts)

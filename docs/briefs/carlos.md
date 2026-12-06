@@ -32,8 +32,13 @@ schema you can explain, `/health`, and the whole product working together. You'r
 7. **Schema diagram** (`docs/diagrams/schema.md`, mermaid `erDiagram`) and your README section:
    data model + "one way this product could mislead a user, and what we built against it".
 
-Stretch (Mon Dec 7, only if everything is green): tailored one-page CV PDF from confirmed facts, with every bullet
-linked to a fact id. This is the start of Phase 2.
+The stretch goal (a tailored one-page CV PDF from confirmed facts) is **Deferred to Phase 2** (`docs/PLAN.md`).
+
+## Due Tue Dec 8: your part of the final presentation
+
+Your GitHub issue lists it: at least 2 merged PRs of your own from `feat/<area>-<thing>` branches, a short
+write-up of what you built, and answers to the hardest-problem questions. The contributions slide is checked
+against the Git history, so only merged work counts. Issue: **#48**.
 
 ## Tests you own (aim for 8+)
 Tenant isolation across applications, facts, CVs and private analyses; upload limits; expired fact excluded;
