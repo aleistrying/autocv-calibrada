@@ -72,19 +72,29 @@ exception, intern-only postings for someone who isn't a student, is handled by t
 comes from a comparison on 158 real postings: the senior roles left as "strong" met the stated years, and the user
 rated them low only because they were targeting internships.
 
-**Direction slider.** Fit today only measures "what I can do". One member's own job ratings mix skill fit with
-interest, roughly 0.6 skill + 0.4 interest, so roles that match someone's strongest skills but not the career they
-are moving into (web and full-stack roles for someone moving into ML/LLM work) rank as high as the roles they
-want. Preferences get a slider, "Follow my skills ↔ Follow where I want to go", default 60/40:
-`fit = w·skill_fit + (1−w)·direction_fit`, where `skill_fit` is today's weighted fit and `direction_fit` is how
-similar the posting is to the user's target career and interest themes. Interest themes have weights the user can
-edit. They are seeded from the target titles and one onboarding question ("what kind of work do you want more
-of?"). Negative themes ("never ads or gambling ML") lower `direction_fit` as a penalty, never a gate. The job card
-explains both parts: "Skills 0.9 · Direction 0.3 — strong at this, but it's web dev, not AI". This is the
-continuous version of two items above: career-switch mode decides which jobs are shown and adds the Stretch tab,
-and the target seniority preference covers level; the slider covers field and kind of work, inside the normal
-ranking. Measured with the human agreement eval (`evals/agreement.py`, `python scripts/dev.py agree`):
+**Skills or direction (one onboarding choice).** Fit today only measures "what I can do". One member's own job
+ratings mix skill fit with interest, roughly 0.6 skill + 0.4 interest, so roles that match someone's strongest skills
+but not the career they are moving into (web and full-stack roles for someone moving into ML/LLM work) rank as high
+as the roles they want. The user never sees or moves a weight. Onboarding asks one question with three big buttons,
+one tap, changeable later in settings:
+- "Jobs I'm good at": skills-led;
+- "A mix": the default;
+- "Where I want to go": direction-led, for career switchers.
+
+Interest themes are picked as chips on the next screen ("AI/agents", "data", "web dev"...), plus "Never show"
+chips ("ads", "gambling"). Internally `fit = w·skill_fit + (1−w)·direction_fit`, where `skill_fit` is today's
+weighted fit and `direction_fit` is how similar the posting is to the chosen themes and target titles; `w` is
+0.8 / 0.6 / 0.4 for the three buttons. A "Never show" theme lowers `direction_fit` as a penalty, never a gate.
+No number appears anywhere in the UI: the job card explains in plain words, for example "Strong at this, but it's
+web dev, not AI". This sits next to two items above: career-switch mode decides which jobs are shown and adds the
+Stretch tab, and the target seniority preference covers level; this choice covers field and kind of work inside
+the normal ranking. Measured with the human agreement eval (`evals/agreement.py`, `python scripts/dev.py agree`):
 `combined_fit` Spearman before and after, plus the false-strong count.
+
+UI rules for this and every AutoCV onboarding screen (`docs/UI_PRINCIPLES.md`): one decision per screen; at most
+3-4 options (G5, Hick's law); big tinted buttons (G3) with short labels whose first word carries the meaning (G7);
+EN/ES copy; a short spotlight tour on the real elements, never slides (G8); and the UI audit
+(`python scripts/contrast_audit.py` plus screenshots as in `docs/ui-audit/`) run before a UI PR merges.
 
 **Student-status gate.** Real internship postings set rules that no gate reads today: enrolment in one named
 program, a graduation window ("graduating between Dec 2027 and Summer 2028"), terms left after the internship,
