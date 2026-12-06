@@ -350,3 +350,7 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   the range next to "CAD"/"Canada", and converts monthly pay to yearly (x 12; `salary_unit` stays
   hour/year/unknown). `parse_work_mode(..., full_description=...)` falls back to explicit phrases
   ("hybrid schedule", "#LI-Remote", "calendrier hybride") anywhere in the description.
+- **Daily job** (2026-12-06): `ingest.scheduler.run_daily(session, sources=None, now=None)` = ingest +
+  rescore + failure alert + digests; the scheduler and tests call it. The digest lists only postings first
+  seen in that run (`send_daily_digests(session, since=...)`), so a rerun repeats nothing. Any failed source
+  (scheduled or "Run now") posts one Slack alert listing the source and its error (`format_failure_alert`).
