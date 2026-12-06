@@ -55,8 +55,9 @@ class Settings(BaseSettings):
     MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024
     MAX_UPLOAD_PAGES: int = 20
     EVAL_HISTORY_PATH: str = "./evals/history/runs.jsonl"
-    # Optional: also log every eval run to MLflow (pip install -r requirements-extras.txt).
-    MLFLOW_TRACKING_URI: str = ""
+    # MLflow (pip install -r requirements-extras.txt): every eval/experiment command logs its runs there.
+    MLFLOW_TRACKING_URI: str = ""  # empty = the local, git-ignored store sqlite:///mlruns/mlflow.db
+    MLFLOW_DISABLE: bool = False  # true = never import or log to mlflow (the tests set it)
 
     def path(self, value: str) -> Path:
         """Resolve a relative path setting against the repository root."""

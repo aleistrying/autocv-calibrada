@@ -14,6 +14,8 @@
     python scripts/dev.py eval      run every eval suite with fake providers, then print the report
     python scripts/dev.py train     train the learned scorer from data/labels
     python scripts/dev.py agree     AutoCV fit vs one person's own ratings: agree --email E --ratings PATH
+    python scripts/dev.py zoo       compare ML models on the learned scorer's features (evals/model_zoo.py)
+    python scripts/dev.py backfill  import eval histories (runs.jsonl format) into the local MLflow store
 """
 
 from __future__ import annotations
@@ -170,6 +172,14 @@ def agree() -> None:
     run([py(), "-m", "evals.agreement", *sys.argv[2:]])
 
 
+def zoo() -> None:
+    run([py(), "-m", "evals.model_zoo", *sys.argv[2:]])
+
+
+def backfill() -> None:
+    run([py(), "-m", "evals.mlflow_backfill", *sys.argv[2:]])
+
+
 def train() -> None:
     run([py(), "-m", "ml.train", *sys.argv[2:]])
 
@@ -181,7 +191,7 @@ def doctor() -> None:
 COMMANDS = {
     "up": up, "down": down, "logs": logs, "setup": setup, "doctor": doctor, "db": db, "seed": seed,
     "api": api, "web": web, "dev": dev, "test": test, "eval": eval_, "exp": exp, "train": train,
-    "agree": agree,
+    "agree": agree, "zoo": zoo, "backfill": backfill,
 }
 
 if __name__ == "__main__":

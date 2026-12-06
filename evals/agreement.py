@@ -24,6 +24,7 @@ from sqlalchemy import select
 
 from backend.app.db import SessionLocal
 from backend.app.models import Match, Posting, User
+from evals.tracking import log_run
 
 LABELS = ["strong", "possible", "weak", "blocked"]
 RATINGS = [1, 2, 3, 4, 5]
@@ -147,6 +148,18 @@ def to_markdown(report: dict) -> str:
     return "\n".join(lines)
 
 
+def log_agreement(report: dict, text: str) -> bool:
+    """One MLflow run in "calibrada-human-agreement" with the printed numbers. The email and the ratings path
+    are personal and never logged; the table holds only counts and labels."""
+    metrics: dict[str, float] = {"joined": report["joined"], "unknown_ids": report["unknown_ids"]}
+    for col, c in report["columns"].items():
+        metrics |= {f"{col}.n": c["n"], f"{col}.strong": c["strong"], f"{col}.false_strong": c["false_strong"]}
+        if c["spearman"] is not None:
+            metrics[f"{col}.spearman"] = c["spearman"]
+    params = {"rating_columns": ",".join(report["columns"]), "false_strong_max": FALSE_STRONG_MAX}
+    return log_run("calibrada-human-agreement", "agreement", params, metrics, texts={"agreement.md": text})
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--ratings", required=True, help="CSV with posting_id + integer 1-5 rating columns")
@@ -156,7 +169,9 @@ def main(argv: list[str] | None = None) -> None:
     ratings, columns = load_ratings(args.ratings)
     with SessionLocal() as session:
         report = agreement(load_matches(session, args.email), ratings, columns)
-    print(to_markdown(report))
+    text = to_markdown(report)
+    print(text)
+    log_agreement(report, text)
     if args.json_out:
         Path(args.json_out).write_text(json.dumps(report, indent=2), encoding="utf-8")
 

@@ -1,4 +1,4 @@
-"""Record and load evaluation runs: evals/history/runs.jsonl (committed) + the eval_runs table (Lab page)."""
+"""Record and load evaluation runs: evals/history/runs.jsonl (committed), the eval_runs table (Lab page) and MLflow."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from pathlib import Path
 
 from backend.app.config import REPO_ROOT, get_settings
 from evals.contracts import EvalRun
+from evals.tracking import log_run
 
 log = logging.getLogger("calibrada.evals")
 
@@ -84,36 +85,24 @@ def run_settings() -> dict[str, str]:
             "llm_cache": s.LLM_CACHE}
 
 
+def history_key(run: EvalRun) -> str:
+    """One string that identifies a history line; the MLflow backfill uses it to never import a run twice."""
+    return f"{run.run_id}|{run.suite}|{run.variant}|{run.created_at.isoformat()}"
+
+
 def log_to_mlflow(run: EvalRun, tag: str = "") -> bool:
-    """Optional mirror to MLflow when MLFLOW_TRACKING_URI is set. Never required; never breaks an eval.
+    """Mirror one eval run to MLflow (see evals/tracking.py: local store by default, off with MLFLOW_DISABLE).
 
     One MLflow experiment per suite ("calibrada-<suite>"), one MLflow run per variant, with the dataset hash,
     git sha and our run id as parameters, so MLflow's compare view lines up with runs.jsonl and the Lab.
     The tag, prompt pins and provider/model settings are parameters too, so two runs of an experiment can be
     told apart in MLflow without opening runs.jsonl.
     """
-    uri = get_settings().MLFLOW_TRACKING_URI
-    if not uri:
-        return False
-    try:
-        import mlflow
-    except ImportError:
-        log.warning("MLFLOW_TRACKING_URI is set but mlflow is not installed: pip install -r requirements-extras.txt")
-        return False
-    try:
-        mlflow.set_tracking_uri(uri)
-        mlflow.set_experiment(f"calibrada-{run.suite}")
-        with mlflow.start_run(run_name=run.variant[:250]):
-            mlflow.log_params({"suite": run.suite, "variant": run.variant[:250], "dataset": run.dataset,
-                               "dataset_hash": run.dataset_hash, "git_sha": run.git_sha or "", "run_id": run.run_id,
-                               "n": run.n, "tag": tag or "(none)", **run_settings()})
-            mlflow.log_metrics(run.metrics)
-            if run.notes:
-                mlflow.set_tag("notes", run.notes[:500])
-        return True
-    except Exception as e:  # noqa: BLE001 - tracking is best-effort
-        log.warning("eval run not logged to MLflow (%s)", e)
-        return False
+    params = {"suite": run.suite, "variant": run.variant[:250], "dataset": run.dataset,
+              "dataset_hash": run.dataset_hash, "git_sha": run.git_sha or "", "run_id": run.run_id,
+              "n": run.n, "tag": tag or "(none)", **run_settings()}
+    tags = {"history_key": history_key(run)} | ({"notes": run.notes[:500]} if run.notes else {})
+    return log_run(f"calibrada-{run.suite}", run.variant, params, run.metrics, tags)
 
 
 def load_runs(suite: str | None = None) -> list[EvalRun]:

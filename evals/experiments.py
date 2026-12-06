@@ -22,7 +22,8 @@ from pydantic import BaseModel, Field
 
 from backend.app.config import REPO_ROOT
 from evals.contracts import EvalRun
-from evals.history import load_runs, new_run_id
+from evals.history import load_runs, new_run_id, run_settings
+from evals.tracking import log_run
 
 REGISTRY = REPO_ROOT / "evals" / "experiments.yaml"
 REPORTS = REPO_ROOT / "evals" / "reports"
@@ -101,8 +102,27 @@ def run_experiment(exp: Experiment) -> list[dict]:
             assert isinstance(c, Variant)
             candidates[c.name] = _run_suites(exp, f"{base_id}-{exp.id}-{c.name}", f"{exp.id}:{c.name}", c.env)
     rows = delta_table(exp, baseline, candidates)
-    write_report(exp, baseline_name, rows)
+    report = write_report(exp, baseline_name, rows)
+    log_experiment(exp, baseline_name, base_id, rows, report)
     return rows
+
+
+def log_experiment(exp: Experiment, baseline_name: str, base_id: str, rows: list[dict], report: str) -> bool:
+    """One MLflow run per experiment in "calibrada-experiments": every baseline/candidate value and delta of
+    the table as metrics ("<candidate>.<metric>"), the report as an artifact. Each variant's own suite runs
+    are already in MLflow under "calibrada-<suite>" through record_run."""
+    metrics: dict[str, float] = {}
+    for r in rows:
+        metrics[f"{baseline_name}.{r['metric']}"] = r["baseline"]
+        metrics[f"{r['candidate']}.{r['metric']}"] = r["value"]
+        metrics[f"{r['candidate']}.{r['metric']}.delta"] = r["delta"]
+    params = {"experiment": exp.id, "title": exp.title, "owner": exp.owner, "mode": exp.mode,
+              "suites": ",".join(exp.suites), "baseline": baseline_name,
+              "candidates": ",".join(c if isinstance(c, str) else c.name for c in exp.candidates),
+              "primary_metric": exp.primary_metric, "run_id": base_id, **run_settings()}
+    wins = sorted({r["candidate"] for r in rows if r["primary"] and r["verdict"] == "better"})
+    return log_run("calibrada-experiments", exp.id, params, metrics, tags={"primary_winners": ",".join(wins)},
+                   texts={f"{exp.id}.md": report})
 
 
 def write_report(exp: Experiment, baseline_name: str, rows: list[dict]) -> str:

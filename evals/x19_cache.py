@@ -31,6 +31,8 @@ from pathlib import Path
 from ai import llm
 from backend.app.config import get_settings
 from backend.app.db import Base, get_engine, reset_engine
+from evals.history import run_settings
+from evals.tracking import log_run
 
 PHASES = [("no-cache", "off"), ("cache-cold", "on"), ("cache-warm", "on")]
 
@@ -119,7 +121,23 @@ def main() -> None:
     logging.basicConfig(level=logging.WARNING)
     s = get_settings()
     print(f"X19 with {s.LLM_PROVIDER}:{s.LLM_MODEL or 'default'}, simulated latency {args.latency_ms} ms\n")
-    print(table(run_x19(args.latency_ms, args.suite or ["agent", "extraction"])))
+    suites = args.suite or ["agent", "extraction"]
+    results = run_x19(args.latency_ms, suites)
+    text = table(results)
+    print(text)
+    log_x19(results, args.latency_ms, suites, text)
+
+
+def log_x19(results: list[dict], latency_ms: int, suites: list[str], text: str) -> bool:
+    """One MLflow run in "calibrada-x19-cache"; metrics are "<phase>.<number>" for every number in the table."""
+    metrics = {}
+    for r in results:
+        for k in ("provider_calls", "cache_hits", "wall_s", "agent_p95_ms"):
+            if r.get(k) is not None:
+                metrics[f"{r['phase']}.{k}"] = r[k]
+        metrics[f"{r['phase']}.quality_identical"] = float(r["identical"])
+    params = {"latency_ms": latency_ms, "suites": ",".join(suites), **run_settings()}
+    return log_run("calibrada-x19-cache", "X19", params, metrics, texts={"x19_cache.md": text})
 
 
 if __name__ == "__main__":
