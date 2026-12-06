@@ -12,6 +12,75 @@ browser ──> Caddy ──> web (static React build)
                         └─ ingest/  sources -> normalize -> dedupe -> extract -> embed -> lifecycle (APScheduler)
 ```
 
+## Component diagram
+
+The daily workflow alone is in the [README](../README.md#how-it-works). Interactive version with owners and
+files per box: [`diagram/index.html`](diagram/index.html).
+
+```mermaid
+flowchart TB
+  U(["👤 User"]) <--> FE["Frontend · React<br/>Radar · Check a job · Applications · Profile · Ask · Lab"]
+  FE <-->|"REST /v1 + JWT"| API["Backend API · FastAPI<br/>auth · validation · business rules · /health"]
+  API <--> DB[("PostgreSQL + pgvector<br/>users · facts · postings · chunks · matches<br/>applications · agent_runs · llm_calls · eval_runs")]
+  API --- FS[("File store<br/>raw CVs")]
+
+  subgraph ING["① Daily ingest · scheduled job"]
+    direction LR
+    SRC["Greenhouse · Lever · fixtures"] --> NRM["normalize · dedupe<br/>gone after 2 misses"]
+    NRM --> JX{{"LLM: job_extract<br/>must / nice skills, education, licences"}}
+    JX --> EMB["chunk + embed<br/>bge-small"]
+  end
+  EMB --> DB
+
+  subgraph PRO["② Profile"]
+    direction LR
+    CVU["CV upload"] --> RED["redact PII"] --> CX{{"LLM: cv_extract"}} --> OK1[/"✋ user confirms facts"/]
+  end
+  FE --> CVU
+  OK1 --> DB
+
+  subgraph MAT["③ Matching · the core"]
+    direction LR
+    G["hard gates<br/>PASS · FAIL · UNKNOWN"] --> SC["scorers: skill coverage · BM25 · TF-IDF<br/>dense cosine · maxsim · hybrid RRF · weighted"]
+    SC --> LR2["ML model: learned ranker<br/>logistic regression + threshold"]
+    LR2 --> FEED["capped feed · 3 reasons each<br/>never padded"]
+  end
+  DB --> G
+  FEED --> FE
+  FEED --> SLK["Slack daily digest"]
+  PASTE["Check a job: pasted text"] --> JX2{{"LLM: job_extract"}} --> G
+
+  subgraph AG["④ Assistant · one agent, max 4 steps"]
+    direction LR
+    Q["question"] --> A{{"LLM: agent_system<br/>picks a tool + says why"}}
+    A --> T1[["tool: search_jobs · SQL"]]
+    A --> T2[["tool: explain_match · ML"]]
+    A --> T3[["tool: search_postings · RAG"]]
+    A --> T4[["tool: skill_gaps · SQL"]]
+    A --> T5[["tool: update_application · write"]]
+    T5 --> OK2[/"✋ user clicks Approve"/]
+    A --> ANS["answer + tool used + why + sources<br/>or 'no match'"]
+  end
+  FE --> Q
+  ANS --> FE
+  OK2 --> DB
+
+  subgraph TR["⑤ Training and evaluation"]
+    direction LR
+    LAB1["human labels<br/>profile × job pairs"] --> SPL["split by posting<br/>train / val / test"]
+    SPL --> TRN["train + pick threshold<br/>on validation"]
+    TRN --> ART[("model artifact")]
+    EVS["eval suites: matching · retrieval · extraction<br/>agent · RAG faithfulness · judge agreement"] --> JD{{"LLM-as-judge"}}
+    EVS --> HIST[("eval history")]
+  end
+  ART --> LR2
+  HIST --> FE
+```
+
+**Shapes:** hexagons are **LLM** steps · double-edged boxes are the agent's **tools** · ✋ slanted boxes are where
+the **user confirms or approves** · cylinders are storage. ③ is the ML model (trained in ⑤); ④ is the agent with RAG.
+Until a learned-ranker artifact is trained (`python scripts/dev.py train`), the active scorer is `weighted`.
+
 ## Module map
 
 | Package | Files | Responsibility |
