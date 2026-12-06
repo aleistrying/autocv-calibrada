@@ -37,7 +37,7 @@ def run_suites(suites: list[str], run_id: str, tag: str = "") -> list[str]:
         for run in runs:
             if tag:
                 run.notes = f"[{tag}] {run.notes}".strip()
-            record_run(run)
+            record_run(run, tag=tag)
             shown = ", ".join(f"{k}={v:.3f}" for k, v in list(run.metrics.items())[:6])
             print(f"[{run.suite}] {run.variant:<40} n={run.n:<3} {shown}")
     return failed

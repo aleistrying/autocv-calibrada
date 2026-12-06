@@ -51,6 +51,31 @@ gives the "several samples" benefit for the judge at a fraction of the cost.
 
 Tracing is not an experiment of its own. Every LLM call is already logged to `llm_calls` (purpose, prompt
 version, model, latency, tokens, errors, cache hit). The Lab shows it, and MLflow mirrors the eval runs.
+A cache hit is logged with its own (disk read) latency and no tokens, so summing tokens gives what was spent.
+
+## X19 result: the LLM response cache (fake provider)
+
+`python -m evals.x19_cache` runs the agent and extraction suites three times in one process with a fresh,
+empty cache folder: **no-cache** (`LLM_CACHE=off`), **cache-cold** (on, empty) and **cache-warm** (on, same
+folder, in-memory cache cleared as after a restart). The cache key is the provider, model, prompt name and
+version, and a SHA-256 of the rendered system + user text and the JSON schema; only the reply is stored (in
+`LLM_CACHE_DIR`), and `llm_calls` gets metadata only.
+
+**Fake provider**, with `LLM_FAKE_LATENCY_MS=50` so it sleeps like a slow model (the plain fake is never
+cached). Run on 2026-12-06, 18 agent questions + the extraction set (51 LLM calls per pass):
+
+| phase | provider calls | cache hits | wall time (s) | agent p95 (ms) | quality identical |
+|---|---:|---:|---:|---:|---|
+| no-cache | 51 | 0 | 3.40 | 130 | yes |
+| cache-cold | 51 | 0 | 3.32 | 121 | yes |
+| cache-warm | 0 | 51 | 0.49 | 17 | yes |
+
+Reading it: a cold cache costs nothing extra (same calls, same time), and a warm one makes zero provider
+calls with every quality metric and every failed-item note unchanged. The time saved is whatever the model
+takes per call, so with the fake it is ~50 ms × 51; with qwen3:8b at seconds per call it is minutes. Within one
+pass there are no repeated prompts, so the win only appears on re-runs (re-scoring, re-extracting an
+unchanged posting, running an eval twice). That is also why `LLM_CACHE=off` matters when timing a model.
+The real-model run (`--latency-ms 0` with a real `LLM_PROVIDER`) is still to do with X12.
 
 ## Metrics glossary
 
@@ -68,6 +93,29 @@ version, model, latency, tokens, errors, cache hit). The Lab shows it, and MLflo
 | answer relevancy | rag_quality | does the answer address the question that was asked? |
 | citation rate | rag_quality | answers that cite at least one source |
 | kappa | judge_agreement | agreement of the LLM judge with our human labels, beyond chance |
+| Spearman, false strong | human agreement (`evals/agreement.py`) | rank agreement of AutoCV's fit with one person's own 1-5 ratings; "strong" labels the person rated 2 or lower |
+
+## Human agreement: AutoCV against one person's own ratings
+
+`evals/agreement.py` compares a user's stored matches with that person's hand ratings of the same postings.
+It is not a suite in `evals/run.py`: the ratings are private and live outside the repo, so the CSV path is
+always passed on the command line and the script prints only ids, numbers and labels.
+
+```bash
+python scripts/dev.py agree --email you@example.com --ratings PATH [--json OUT]
+# same as: python -m evals.agreement --email you@example.com --ratings PATH [--json OUT]
+```
+
+The CSV has `posting_id` (the posting's `source_id` in the DB) and integer 1-5 rating columns, for example
+`skill_fit` and `combined_fit`; a blank cell skips that posting for that column. Ids not in the DB are skipped
+and counted. Per column it reports Spearman (average ranks for ties), a label x rating table
+(strong / possible / weak / blocked, where blocked = a FAIL gate) and false strong (strong, rated <= 2).
+A synthetic example for the demo user Ana is `evals/fixtures/ratings_ana_synthetic.csv`
+(`--email ana.demo@example.com` after `python scripts/dev.py db`).
+
+First measurement (2026-12-06, the project owner's ratings, 158 joined postings): Spearman 0.222 on
+`skill_fit` and 0.367 on `combined_fit`; 58 postings labelled strong, 36 of them rated 2 or lower.
+The opinions behind those ratings are pinned as regression tests in `tests/unit/test_user_opinions.py`.
 
 The fake LLM's faithfulness judge marks a claim as supported when at least half of its content words appear
 in the sources. That is enough to exercise the code in CI. The real numbers come from a real judge model,

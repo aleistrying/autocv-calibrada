@@ -4,11 +4,29 @@ Result: `https://<public-ip>.sslip.io` serving the app with automatic HTTPS (Cad
 Encrypt), PostgreSQL + pgvector in a container, demo login on. About 30 minutes the first time.
 Cost: a t3.small is roughly USD 0.02/hour plus ~USD 2/month for a 20 GB disk; stop it when idle.
 
+## Free options (checked 2026-12-06)
+
+| Option | What you get free | Runs this app? | Catch |
+|---|---|---|---|
+| **AWS Free plan** (accounts created on or after 2025-07-15) | USD 100 sign-up credit + up to USD 100 more from activities; **no charges on the Free plan** | yes: EC2 **t3.small** (x86) or **t4g.small** (ARM) + Docker Compose, this runbook | ends after **6 months or when credits run out**, whichever is first; then the account closes unless upgraded to the Paid plan (content kept 90 days) |
+| **Oracle Cloud Always Free** | Ampere A1: **2 OCPU + 12 GB RAM total**, 200 GB block storage, no end date | yes: ARM VM, [section below](#free-alternative-oracle-cloud-always-free-arm) | idle instances (7 days under 20 % CPU, network and memory) may be reclaimed |
+
+AWS for the course demo (Dec 10), Oracle A1 as the long-term free home. Accounts created before
+2025-07-15 are on the Legacy Free Tier (750 h/month of t2.micro, or t3.micro where t2 is missing): a
+t3.small there is billed.
+
+Sources: [AWS Free Tier](https://aws.amazon.com/free/) ·
+[AWS Billing guide: choosing a plan](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html) ·
+[EC2 Free Tier instance types](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-free-tier-usage.html) ·
+[Legacy Free Tier FAQ](https://aws.amazon.com/free/legacy/free-tier-faqs) ·
+[Oracle Always Free resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm).
+
 ## 1. Create the instance
 
 1. AWS console, region **Canada (Central) ca-central-1** > EC2 > Launch instance.
 2. AMI **Ubuntu Server 24.04 LTS** (x86_64), type **t3.small** or larger (2 GB RAM; use t3.medium
-   with the Ollama profile), storage 20 GB gp3, create/download a key pair.
+   with the Ollama profile), storage 20 GB gp3, create/download a key pair. For **t4g.small** pick the
+   Ubuntu **arm64** AMI; the images build for arm64 (see the Oracle section).
 3. Security group: **SSH 22 from My IP only**, **HTTP 80** and **HTTPS 443** from anywhere.
 4. Optional but recommended: allocate an **Elastic IP** and associate it, so the address (and the
    `sslip.io` hostname and Google origin) survives stop/start. A stopped instance with an attached
@@ -73,9 +91,16 @@ certificate; `docker compose ... logs caddy` shows the ACME result.
 
 ## 4. Google sign-in on the server
 
-Add `https://<public-ip>.sslip.io` to the OAuth client's **Authorized JavaScript origins**
-(docs/SETUP.md §4) and set `GOOGLE_CLIENT_ID` in `.env`, then `up -d` again. Without this the
-button shows "origin_mismatch". Demo login keeps working regardless.
+The app only needs `GOOGLE_CLIENT_ID` (no client secret, no redirect URI). The OAuth client already
+lists `http://localhost:5173` and `http://localhost`; the deployed origin must be added too:
+
+1. Google Cloud console > APIs & Services > **Credentials** > the Web OAuth client.
+2. **Authorized JavaScript origins** > Add URI > `https://<public-ip>.sslip.io` (exact scheme + host,
+   no path, no trailing slash, same dashes/dots as `SITE_ADDRESS`) > Save.
+3. `GOOGLE_CLIENT_ID=<...>.apps.googleusercontent.com` in `.env`, then `up -d` again.
+
+"Error 400: origin_mismatch" means step 2 is missing or the origin differs (new IP after a stop/start
+without an Elastic IP, or http vs https). Demo login keeps working regardless. More: docs/SETUP.md §4.
 
 ## 5. Budget alarm (do this first day)
 
@@ -103,8 +128,12 @@ Migrations run automatically when the api container starts.
 
 ## Free alternative: Oracle Cloud Always Free (ARM)
 
-An Ampere A1 VM (up to 4 OCPU / 24 GB RAM, Ubuntu 24.04 **aarch64**) costs nothing and can even run
-qwen3:1.7b on CPU. The same steps apply (open 80/443 in both the VCN security list and the
+An Ampere A1 VM (`VM.Standard.A1.Flex`, Ubuntu 24.04 **aarch64**) costs nothing. Always Free is
+**2 OCPU and 12 GB RAM in total** across all A1 instances (it used to be 4 OCPU / 24 GB), plus 200 GB of
+block storage; checked on Oracle's
+[Always Free resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
+page on 2026-12-06. One VM with all of it fits the app, and qwen3:1.7b on CPU should fit in 12 GB (not
+measured on A1). Oracle may reclaim an instance that is idle for 7 days. The same steps apply (open 80/443 in both the VCN security list and the
 instance firewall: `sudo iptables -I INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT`). The images
 must build for **linux/arm64**: the Dockerfiles only use multi-arch base images
 (`python:3.12-slim`, `node:22-alpine`, `caddy:2-alpine`, `pgvector/pgvector:pg16`) and
