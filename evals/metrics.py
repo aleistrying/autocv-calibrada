@@ -71,3 +71,42 @@ def context_precision(relevant: list[bool]) -> float:
 def context_recall(retrieved: set, relevant: set) -> float:
     """Share of the relevant documents that made it into the retrieved context."""
     return len(retrieved & relevant) / len(relevant) if relevant else 1.0
+
+
+def macro_f1(y_true: list[str], y_pred: list[str], classes: list[str]) -> float:
+    """Unweighted mean of the per-class F1 (a class absent from both gold and prediction is skipped)."""
+    f1s = []
+    for c in classes:
+        t = [int(x == c) for x in y_true]
+        p = [int(x == c) for x in y_pred]
+        if any(t) or any(p):
+            f1s.append(binary_prf(t, p)[2])
+    return sum(f1s) / len(f1s) if f1s else 0.0
+
+
+def class_report(y_true: list, y_pred: list, prefix: str = "", labels: list | None = None) -> dict[str, float]:
+    """Accuracy next to the imbalance-aware numbers for one classification decision.
+
+    Keys (each starting with `prefix`):
+    - n_<class>: gold items of that class (the class distribution);
+    - accuracy, and macro_f1: mean F1 over the classes, so a rare class weighs as much as a common one;
+    - precision_<class>, recall_<class> (a class that is never predicted has precision 0);
+    - majority_accuracy, majority_macro_f1: the score of always answering the most common gold class.
+    Accuracy alone rewards guessing the majority class: read it next to the baseline and macro-F1.
+    """
+    if len(y_true) != len(y_pred):
+        raise ValueError("y_true and y_pred have different lengths")
+    if not y_true:
+        return {}
+    t, p = [str(c) for c in y_true], [str(c) for c in y_pred]
+    classes = [str(c) for c in labels] if labels else sorted(set(t) | set(p))
+    out: dict[str, float] = {f"{prefix}n_{c}": float(t.count(c)) for c in classes}
+    out[f"{prefix}accuracy"] = sum(a == b for a, b in zip(t, p, strict=True)) / len(t)
+    out[f"{prefix}macro_f1"] = macro_f1(t, p, classes)
+    for c in classes:
+        prec, rec, _ = binary_prf([int(x == c) for x in t], [int(x == c) for x in p])
+        out[f"{prefix}precision_{c}"], out[f"{prefix}recall_{c}"] = prec, rec
+    majority = max(classes, key=lambda c: t.count(c))  # ties: the first class in `classes`
+    out[f"{prefix}majority_accuracy"] = t.count(majority) / len(t)
+    out[f"{prefix}majority_macro_f1"] = macro_f1(t, [majority] * len(t), classes)
+    return out
