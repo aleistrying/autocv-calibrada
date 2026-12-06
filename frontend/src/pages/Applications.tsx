@@ -5,6 +5,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { Application, AppStatus } from "../api/types";
 import { Icon } from "../components/Icon";
@@ -89,7 +90,14 @@ export function Applications() {
       <ErrorBox error={apps.error} onRetry={() => void apps.refetch()} />
       {apps.data && apps.data.length === 0 && (
         <Card>
-          <p>Nothing tracked yet. Save a job from the Radar to start.</p>
+          {/* "Radar" is a link so the empty page has a way forward (the text is unchanged: the auto-demo reads it). */}
+          <p>
+            Nothing tracked yet. Save a job from the{" "}
+            <Link to="/" className="font-semibold underline underline-offset-4">
+              Radar
+            </Link>{" "}
+            to start.
+          </p>
         </Card>
       )}
       {apps.data && apps.data.length > 0 && <Deadlines apps={apps.data} />}

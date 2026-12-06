@@ -3,7 +3,7 @@
  * scope=private for this user only; it never enters the shared catalog or other users' feeds.
  */
 import { useMutation } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import { Icon } from "../components/Icon";
 import { JobCard } from "../components/JobCard";
@@ -17,6 +17,13 @@ export function CheckJob() {
   const [title, setTitle] = useState("");
   const [company, setCompany] = useState("");
   const analyze = useMutation({ mutationFn: () => api.analyze(text, title, company) });
+  const resultRef = useRef<HTMLElement>(null);
+  // On a phone the result lands below the fold, so a first-time user saw nothing happen: bring it into view.
+  useEffect(() => {
+    if (!analyze.data) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    resultRef.current?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+  }, [analyze.data]);
 
   const missing = Math.max(0, MIN_CHARS - text.trim().length);
   const count = `${text.length.toLocaleString("en-CA")} / ${MAX_CHARS.toLocaleString("en-CA")} characters`;
@@ -58,7 +65,7 @@ export function CheckJob() {
       </Card>
       {analyze.isPending && <Loading label="Reading the posting and checking requirements…" />}
       {analyze.data && (
-        <section className="mt-4" aria-labelledby="result-heading">
+        <section ref={resultRef} className="mt-4 scroll-mt-20" aria-labelledby="result-heading">
           <h2 id="result-heading" className="mb-1 text-lg font-semibold">
             Result
           </h2>

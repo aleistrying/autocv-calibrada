@@ -5,6 +5,7 @@
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { FeedParams } from "../api/types";
 import { Icon } from "../components/Icon";
@@ -29,6 +30,13 @@ export function Radar() {
   const reset = () => setParams((p) => ({ ...defaults, sort: p.sort }));
   const set = (patch: Partial<FeedParams>) => setParams((p) => ({ ...p, ...patch }));
   const data = feed.data;
+  // A brand-new account has no confirmed facts, so nothing can match yet. Without this the empty state
+  // said "No strong matches today" and a first-time user had no idea the next step is the Profile.
+  // Asked only once the feed came back empty: no extra call for a normal day, and not in parallel with the
+  // first feed call (on a brand-new account both lazily create the preferences row; see the PR notes).
+  const profile = useQuery({ queryKey: ["profile"], queryFn: api.profile, enabled: data?.items.length === 0 });
+  const noFacts = profile.data !== undefined && !profile.data.facts.some((f) => f.confirmed);
+  const profileKnown = profile.data !== undefined || profile.isError; // avoids flashing the wrong empty state
 
   return (
     <>
@@ -138,7 +146,21 @@ export function Radar() {
       {feed.isPending && <Loading label="Checking your jobs…" />}
       {feed.isPlaceholderData && feed.isFetching && <Loading label="Updating the list…" />}
       <ErrorBox error={feed.error} onRetry={() => void feed.refetch()} />
-      {data && data.items.length === 0 && (
+      {data && data.items.length === 0 && noFacts && (
+        <Card className="flex flex-col items-center gap-2 py-10 text-center" data-testid="feed-empty-no-facts">
+          <Icon name="upload" size={32} className="text-ink-muted" />
+          <p className="text-lg font-semibold">Start with your CV.</p>
+          <p className="text-sm text-ink-muted">We match jobs to the facts you confirm in your Profile.</p>
+          <Link
+            to="/profile"
+            className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-lg bg-acc px-4 text-[0.9375rem] font-semibold text-acc-ink hover:brightness-95"
+          >
+            <Icon name="user" size={16} />
+            Go to Profile
+          </Link>
+        </Card>
+      )}
+      {data && data.items.length === 0 && profileKnown && !noFacts && (
         <Card className="flex flex-col items-center gap-2 py-10 text-center">
           <Icon name="radar" size={32} className="text-ink-muted" />
           <p className="text-lg font-semibold">No strong matches today. We checked {data.checked_count} jobs.</p>
