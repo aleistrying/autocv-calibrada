@@ -233,11 +233,40 @@ def test_openai_compat_network_error_becomes_llm_error(monkeypatch):
 
 def test_ollama_adds_no_think_for_qwen3_only(monkeypatch):
     calls: list = []
-    _mock_post(monkeypatch, 200, {"choices": [{"message": {"content": "{}"}}]}, calls)
+    _mock_post(monkeypatch, 200, {"message": {"content": "{}"}}, calls)
     req = LLMRequest(prompt_name="p", prompt_version="1", system="sys", user="u")
     OllamaProvider("", "qwen3:1.7b", 5).complete(req)
     OllamaProvider("", "llama3.2:3b", 5).complete(req)
-    assert calls[0]["url"] == "http://localhost:11434/v1/chat/completions"
+    assert calls[0]["url"] == "http://localhost:11434/api/chat"
     assert calls[0]["json"]["messages"][0]["content"] == "sys\n/no_think"
     assert calls[1]["json"]["messages"][0]["content"] == "sys"
-    assert calls[0]["json"]["temperature"] == 0.0
+    assert calls[0]["json"]["options"]["temperature"] == 0.0
+
+
+@pytest.mark.parametrize("base", ["", "http://localhost:11434/v1", "http://ollama:11434/v1/", "http://ollama:11434"])
+def test_ollama_uses_the_native_api_with_a_context_size(monkeypatch, base):
+    """The OpenAI-compatible endpoint ignores num_ctx, so Ollama's 4096 default would cut long postings."""
+    calls: list = []
+    _mock_post(monkeypatch, 200, {"message": {"content": '{"a": 1}'}, "prompt_eval_count": 900,
+                                  "eval_count": 12}, calls)
+    req = LLMRequest(prompt_name="p", prompt_version="1", system="s", user="u", json_schema={"type": "object"})
+    out = OllamaProvider(base, "qwen3:8b", 5, num_ctx=8192).complete(req)
+    assert calls[0]["url"].endswith(":11434/api/chat") and "/v1" not in calls[0]["url"]
+    body = calls[0]["json"]
+    assert body["options"]["num_ctx"] == 8192 and body["stream"] is False and body["format"] == "json"
+    assert out.text == '{"a": 1}' and out.input_tokens == 900 and out.output_tokens == 12
+
+
+def test_ollama_warns_when_the_prompt_fills_the_context(monkeypatch, caplog):
+    _mock_post(monkeypatch, 200, {"message": {"content": "{}"}, "prompt_eval_count": 4096}, [])
+    req = LLMRequest(prompt_name="p", prompt_version="1", system="s", user="secret posting text")
+    with caplog.at_level("WARNING", logger="calibrada.llm"):
+        OllamaProvider("", "qwen3:8b", 5, num_ctx=4096).complete(req)
+    assert "LLM_NUM_CTX" in caplog.text and "secret posting text" not in caplog.text
+
+
+def test_ollama_errors_are_status_only(monkeypatch):
+    _mock_post(monkeypatch, 500, {"error": "echo of the prompt"}, [])
+    with pytest.raises(LLMError, match=r"^ollama: HTTP 500$"):
+        OllamaProvider("", "qwen3:8b", 5).complete(LLMRequest(prompt_name="p", prompt_version="1", system="s",
+                                                              user="u"))

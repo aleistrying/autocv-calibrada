@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     LLM_API_KEY: str = ""
     LLM_CLI_COMMAND: str = ""
     LLM_TIMEOUT_S: int = 60
+    LLM_NUM_CTX: int = 8192  # Ollama context; its own default (4096) silently cuts long postings
     LLM_CACHE_DIR: str = "./var/llm_cache"
     LLM_CACHE: str = "on"  # on | off; off = the response cache is neither read nor written (X19)
     JUDGE_PROVIDER: str = ""
