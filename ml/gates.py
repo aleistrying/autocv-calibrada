@@ -122,19 +122,42 @@ def gate_posted_window(profile: ProfileView, posting: PostingView, now: datetime
 # Seniority read from the posting title. Entry is checked first, so "Senior Intern" stays entry-level.
 ENTRY_TITLE = re.compile(r"\b(intern|interns|internship|co-?op|new grads?|new graduate|junior|jr\.?|graduate|"
                          r"student|trainee|entry[- ]level)\b", re.I)
-SENIOR_TITLE = re.compile(r"\b(senior|sr\.?|principal|lead|manager|director|head of)\b|"
+SENIOR_TITLE = re.compile(r"\b(senior|sr\.?|principal|director|head of)\b|"
                           r"\bstaff (?:software |data |ml |machine learning |security |backend |frontend )?"
                           r"(?:engineer|developer|scientist)\b", re.I)
-SENIOR_LEVEL = re.compile(r"\b(III|IV|V|VI)\b|\b[3-9]\s*$")  # case-sensitive: roman numerals as written
-MID_TITLE = re.compile(r"\bII\b|\b2\s*$|\b(?i:intermediate|mid[- ]level)\b")
+# "Lead" is senior only as a role word: at the end of the title or before a separator ("Tech Lead",
+# "Team Lead - Payments"; not "Lead-Gen"), or right before a role noun ("Lead Engineer", "Lead Data Scientist").
+# "Lead Generation Specialist" is neither.
+LEAD_ROLE = re.compile(r"\blead\s*(?:$|[,(|/])|\blead\s+[–—-]|"
+                       r"\blead\s+(?:[\w+#.]+\s+){0,2}(?:engineers?|developers?|scientists?|analysts?|architects?|"
+                       r"designers?|programmers?|consultants?)\b", re.I)
+# "Manager" is senior only when the title names a technical team being managed ("Engineering Manager",
+# "Manager, Data Science") and no customer-facing word ("Account Manager", "Community Manager").
+MANAGER = re.compile(r"\bmanager\b", re.I)
+MANAGED_TEAM = re.compile(r"\b(engineering|software|development|data|analytics|data science|machine learning|ml|ai|"
+                          r"it|technology|technical|infrastructure|platform|security|qa|quality assurance|devops)\b",
+                          re.I)
+CUSTOMER_FACING = re.compile(r"\b(account|accounts|community|social media|customer|client|sales|relationship|"
+                             r"success|marketing|store|retail|office|property|case)\b", re.I)
+SENIOR_LEVEL = re.compile(r"\b(III|IV|V|VI)\b|\b[3-9]\s*$|\bL[3-9]\b|"  # case-sensitive: roman numerals, L3
+                          r"\b(?i:level)\s*-?\s*(?:[3-9]|III|IV|V|VI)\b")
+MID_TITLE = re.compile(r"\bII\b|\b2\s*$|\bL2\b|\b(?i:level)\s*-?\s*(?:2|II)\b|\b(?i:intermediate|mid[- ]level)\b")
 TITLE_YEARS = {"mid": 2.0, "senior": 5.0}  # assumed when the posting states no years (title only)
 
 
+def _senior_manager(title: str) -> bool:
+    """A people-management title over a technical team, not a customer-facing "X Manager"."""
+    return bool(MANAGER.search(title) and MANAGED_TEAM.search(title) and not CUSTOMER_FACING.search(title))
+
+
 def seniority(title: str) -> str | None:
-    """Seniority from the title: entry, mid, senior, or None when the title does not say."""
+    """Seniority from the title: entry, mid, senior, or None when the title does not say.
+
+    Entry words win first, so "Senior Intern" and "Lead Intern" stay entry-level."""
     if ENTRY_TITLE.search(title):
         return "entry"
-    if SENIOR_TITLE.search(title) or SENIOR_LEVEL.search(title):
+    if SENIOR_TITLE.search(title) or LEAD_ROLE.search(title) or _senior_manager(title) \
+            or SENIOR_LEVEL.search(title):
         return "senior"
     if MID_TITLE.search(title):
         return "mid"

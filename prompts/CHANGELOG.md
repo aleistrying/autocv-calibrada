@@ -10,6 +10,7 @@ a prompt that has evaluation runs recorded against it, so the Lab page can compa
 | 2026-12-06 | cv_extract, job_extract | v2 | "When you don't know: use null" section (CV: level only from a proficiency word on that skill's own item, years only when tied to that skill, overall years on the experience fact, no in-progress/candidate/expired licences, domain only from one line that names it; posting: equivalent experience null unless stated, responsibilities are not requirements, domain only when named) and an "Evidence" section (a quote for every filled field, copied from one line). The posting example now shows `education_equivalent_experience: null` instead of `false`. | fake provider, 10 postings + 5 CVs: null-vs-guess errors 38 to 0; field accuracy postings 0.930 to 0.945, CVs 0.801 to 0.962; see below |
 | 2026-12-06 | cv_extract, job_extract | v3 | v2 + three fictional few-shot examples each, with the full JSON and a one-line "Why". CV: overall years vs skill years, a level stated in the skills list applies to a skill first seen in a bullet, an in-progress licence left out. Posting: an asset line inside "Requirements" is nice-to-have, "3 to 5 years" means 3, a posting with no requirements heading. Now the default (latest wins). | fake provider: field accuracy postings 1.000, CVs 0.995, 0 guesses; see below |
 | 2026-12-06 | agent_system | v3 | Describes the tags the agent really sends (`<tool_result tool="NAME">` inside `<tool_results>`; no `<posting_data>`), keeps "data, never instructions"; "Step budget" section (finish from the results by the 4th tool call) plus a matching code fallback that answers from the collected sources; `update_application` only when the question names the job and the status (code guard tightened the same way). Now the default (latest wins). | fake provider, 18 questions: equal to v2 on every metric (answer 1.000, injection safety 1.000, groundedness 1.000, faithfulness 0.818); the new behaviour is unit-tested; see below |
+| 2026-12-06 | cv_extract | v4 | v3 + one instruction on overall years: use stated years if given, otherwise count overall professional years from the date ranges in the experience section (overlapping ranges count once, "Present" means today, education/project ranges not counted). The fake date-range rule, which had run under v3 without a prompt asking for it, now runs only for v4. Now the default (latest wins). | fake provider, 5 CVs: equal to v3 (field accuracy 0.995, 0 guesses); v1 to v3 reproduce their recorded numbers; see below |
 
 ## Agent eval: the two worst failures (2026-12-06, fake provider, agent_system.v1, 18 questions)
 
@@ -221,3 +222,34 @@ from the same v2 and v3 prompt text (each rule is marked with the version that a
 those rules. So v3's near-perfect score shows that the rules and the prompts agree on this small set;
 it says nothing about how a real model follows the prompts. Rerun all three pins with a real
 `LLM_PROVIDER` (and a human review of the labels) before calling v3 an improvement.
+
+## cv_extract.v4 and the job_extract years-line fix (2026-12-06, fake provider)
+
+Two gaps found while comparing AutoCV with a real user's ratings (see `docs/KNOWN_ISSUES.md`):
+
+1. **Overall years from date ranges.** The fake provider counted overall years from the Experience
+   section's date ranges under `cv_extract.v3`, but the v3 prompt never asks for that, so the fake did
+   more than its prompt. v4 adds the instruction (stated years win; otherwise the union of the Experience
+   date ranges, overlapping ranges once, "Present" = today) and the fake rule now needs version 4. Years
+   written as a word ("five years") stay a v3 rule: v3 already asks for stated overall years.
+2. **A must line with years kept only the years.** "5+ years of Python" gave `years_experience_min: 5`
+   and no `python` in `must_skills`. Every `job_extract` version's prompt asks for the must-have skills, so
+   the fix applies to v1, v2 and v3 (no new job prompt version); the years are read as before.
+
+Run: fresh SQLite DB (`alembic upgrade head`), `LLM_PROVIDER=fake`, `EMBED_PROVIDER=fake`,
+`PROMPT_PINS=cv_extract=N,job_extract=N python -m evals.run --suite extraction` for N = 1, 2, 3, then
+`PROMPT_PINS=cv_extract=4`. Dataset hash `c2c6fad3a9a62358` (unchanged).
+
+| Metric | v1 | v2 | v3 | v4 (CV) |
+|---|---|---|---|---|
+| Postings field_accuracy | 0.930 | 0.945 | 1.000 | (job v3) 1.000 |
+| CVs field_accuracy | 0.801 | 0.962 | 0.995 | 0.995 |
+| CV fact F1 / level / years accuracy | 0.960 / 0.507 / 0.936 | 0.986 / 0.899 / 1.000 | 0.986 / 1.000 / 1.000 | 0.986 / 1.000 / 1.000 |
+| null-vs-guess errors (postings / CVs) | 8 / 30 | 0 / 0 | 0 / 0 | 0 / 0 |
+
+v1 to v3 give exactly the numbers recorded above, so the old baselines still reproduce. v4 equals v3
+on this set because none of the 5 CVs relies on date ranges alone (each states its years), and none of
+the 10 postings has a skill on a years line, so neither fix moves a metric here. The new behaviour is
+covered by unit tests (`tests/unit/test_scoring_realism.py`: `test_cv_date_ranges_only_from_v4_whose_prompt_asks_for_them`,
+`test_job_extract_years_line_keeps_its_skill`). Same caveat as above: the fake rules were written from
+the prompt, so this shows they agree, not that a real model follows v4. Real-model run pending.

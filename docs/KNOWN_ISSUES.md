@@ -124,19 +124,21 @@ Written before the team started, from how this skeleton is built. Fix this list 
 - Scoring realism (fix/ml-scoring-realism, 2026-12-06), from a real user's 175 postings vs their own
   ratings (Spearman 0.16, 35 "strong" rated <= 2/5, mostly mid/senior titles for an intern-level CV).
   Still open:
-  - Seniority is read from the title with word lists (`ml/gates.py`). "Lead" in "Lead Generation
-    Specialist" reads as senior; "Account Manager" reads as senior; a level written as "Level 3" is not read.
+  - Seniority is read from the title with word lists (`ml/gates.py`). Since fix/extraction-and-seniority-gaps
+    "Lead" counts only as a role word, "Manager" only with a technical team word and no customer-facing
+    word, and "Level 3"/"L3" (senior) and "Level 2"/"L2" (mid) are read. Still word lists: a title they
+    don't know ("Project Manager", "Office Manager", "Lead Hand") gets no seniority, and "L2 Support" is a
+    support tier read as mid.
   - Soft skills are an explicit list (`ml/scorers.py:SOFT_SKILLS`), not the whole taxonomy category `general`,
     which also holds real requirements (project management, customer service, documentation) that stay scored.
     Lili may prefer a `soft` taxonomy category instead of the list.
   - The fixture labels can't show the fix: Ana and Ben both have a years fact, no fixture posting has a
     mid/senior title without years or is older than 30 days and active. Matching metrics moved only from
     level weighting (see the PR). The 175-posting comparison stays outside the repo (personal data).
-  - The CV years rules (years in words, Experience date ranges) were added to the fake provider for
-    `cv_extract.v3` without a prompt change, so v3's fake output now does more than the v3 prompt asks.
-    A real model needs a prompt version that asks for overall years from date ranges.
-  - `job_extract`: a must line that states years ("5+ years of Python") is used for the years only, so
-    its skills are not read (all versions).
+  - `cv_extract.v4` (fix/extraction-and-seniority-gaps) asks for overall years from the Experience date
+    ranges, and the fake date-range rule now runs only for v4. Still open: the prompt says "'Present' means
+    today", but the CV extraction call sends no date, so a real model has to guess today's year. Passing
+    the date in the user message would need a new prompt input.
 - The `learned` scorer is trained and evaluated on the same 76 synthetic labels: its metrics are
   optimistic until a held-out, human-labelled split exists.
 - Corpus scorers (tfidf, bm25, hybrid_rrf) are relative to the candidate set, so a value is not

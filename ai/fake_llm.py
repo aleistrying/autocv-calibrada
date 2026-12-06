@@ -72,7 +72,7 @@ _NUM = r"(\d+(?:\.\d+)?|" + "|".join(NUMBER_WORDS) + r")"
 OVERALL_YEARS_V3 = re.compile(rf"\bwith (?:over |more than |nearly |about )?{_NUM}\s*\+?\s*years|"
                               rf"^(?:over |more than |nearly |about )?{_NUM}\s*\+?\s*years of (?:\w+ )?experience",
                               re.I)
-# cv_extract.v3: years from the date ranges of an "Experience" section ("Jun 2021 to Present", "2019-2022").
+# cv_extract.v4: years from the date ranges of an "Experience" section ("Jun 2021 to Present", "2019-2022").
 EXPERIENCE_HEAD = re.compile(r"^(work |professional |relevant )?(experience|employment history|work history)\s*:?$",
                              re.I)
 SECTION_HEAD = re.compile(r"^(education|skills|technical skills|projects|certifications?|licen[cs]es|languages|"
@@ -123,13 +123,16 @@ def years_from_ranges(lines: list[str], today: date) -> tuple[float | None, str 
     return round(total / 12, 1), quote
 
 
-def _overall_years_v3(lines: list[str], today: date) -> tuple[float, str] | None:
-    """Stated overall years (digits or a word) win; otherwise the Experience section's date ranges."""
+def _overall_years_v3(lines: list[str], today: date, ranges: bool = False) -> tuple[float, str] | None:
+    """Stated overall years (digits or a word) win; otherwise, with `ranges` (cv_extract.v4), the
+    Experience section's date ranges."""
     for line in lines:
         m = OVERALL_YEARS_V3.search(line)
         if m:
             word = (m.group(1) or m.group(2)).lower()
             return float(NUMBER_WORDS.get(word) or word), line
+    if not ranges:
+        return None
     years, quote = years_from_ranges(lines, today)
     return (years, quote) if years else None
 
@@ -179,8 +182,8 @@ def cv_extract(user: str, version: str | int = 1, today: date | None = None) -> 
                                                         line, re.I):
                 facts.append({"kind": "education", "value": level, "evidence_quote": line})
                 break
-    overall = _overall_years_v3(lines, today) if v >= 3 else None
-    if overall:  # v3: years written as words, or from Experience date ranges
+    overall = _overall_years_v3(lines, today, ranges=v >= 4) if v >= 3 else None
+    if overall:  # v3: stated overall years, also written as words; v4: else from Experience date ranges
         facts.append({"kind": "experience", "value": "Professional experience", "years": overall[0],
                       "evidence_quote": overall[1]})
     for line in lines if v < 3 else []:
@@ -293,7 +296,8 @@ def job_extract(user: str, version: str | int = 1) -> dict:
         if m and out["years_experience_min"] is None:
             out["years_experience_min"] = float(m.group(1))
             ev["years_experience_min"] = line
-            continue
+        # Every version's prompt asks for the must-have skills, so a years line ("5+ years of Python")
+        # gives both the years and its skills.
         for skill in find_skills(line):
             if skill not in out["must_skills"]:
                 out["must_skills"].append(skill)
