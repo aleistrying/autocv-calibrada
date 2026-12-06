@@ -34,29 +34,40 @@ test("assistant: tools with why, sources open the job, feedback, and a no-match 
   await openAssistant(page);
   const sheet = page.getByRole("dialog");
 
-  // A suggestion asks straight away. The answer repeats the question and shows the tool with its reason.
-  await sheet.getByRole("button", { name: "Jobs in Ottawa" }).click();
+  // Ask stays off until there is a question.
+  const ask = sheet.getByTestId("assistant-send");
+  await expect(ask).toBeDisabled();
+  await sheet.getByTestId("assistant-input").fill("Which jobs match me in Ottawa?");
+  await expect(ask).toBeEnabled();
+  await ask.click();
+
+  // The answer shows the question, the tool in plain words with its reason, and the sources.
   await expect(sheet.getByTestId("assistant-question")).toHaveText("Which jobs match me in Ottawa?");
   const chip = sheet.getByTestId("tool-chip").first();
-  await expect(chip).toBeVisible();
-  await expect(chip).toContainText(/\w+_\w+/);
+  await expect(chip).toContainText("Search your matches");
+  await expect(chip).toContainText("The user asked");
   await noSideScroll(page);
 
-  // Thumbs on the answer.
-  await sheet.getByRole("button", { name: "Useful answer", exact: true }).click();
-  await expect(sheet.getByText("Thanks, your feedback helps check the assistant.")).toBeVisible();
+  // Thumbs on the answer (the feedback call is mocked).
+  await page.route("**/v1/feedback", (route) => route.fulfill({ json: { id: 1 } }));
+  await sheet.getByTestId("answer-feedback-up").click();
+  await expect(sheet.getByTestId("answer-feedback-up")).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.getByTestId("answer-feedback").getByText("Thanks, noted.")).toBeVisible();
 
   // A posting source opens the job drawer.
-  await sheet.getByTestId("source-chip").first().click();
+  const source = sheet.getByTestId("source-chip").filter({ hasText: /Analyst/ }).first();
+  const title = ((await source.textContent()) ?? "").trim();
+  await source.click();
   await expect(page.getByRole("dialog").getByText("This is fit, not a hiring probability.")).toBeVisible();
+  expect(title.length).toBeGreaterThan(0);
   await page.keyboard.press("Escape");
 
   // A question the jobs cannot answer is shown as "no match", not as a failure.
   await openAssistant(page);
   const next = page.getByRole("dialog");
   await next.getByLabel("Your question").fill("Do you know the weather on Mars?");
-  await next.getByRole("button", { name: "Ask", exact: true }).click();
-  await expect(next.getByText("No match found")).toBeVisible();
+  await next.getByTestId("assistant-send").click();
+  await expect(next.getByText("No match in your jobs or profile")).toBeVisible();
   await noSideScroll(page);
 });
 
@@ -73,8 +84,10 @@ test("assistant: a failing call shows an error with retry; changes need Approve,
     return route.fulfill({ json: PROPOSAL });
   });
   await sheet.getByLabel("Your question").fill("Please mark the Data Analyst job as applied");
-  await sheet.getByRole("button", { name: "Ask", exact: true }).click();
+  await sheet.getByTestId("assistant-send").click();
   await expect(sheet.getByRole("alert")).toContainText("Something went wrong on our side.");
+  // The question stays on screen next to the error.
+  await expect(sheet.getByTestId("assistant-question")).toHaveText("Please mark the Data Analyst job as applied");
   await sheet.getByRole("button", { name: "Try again" }).click();
 
   // Nothing changes until Approve.
@@ -82,14 +95,16 @@ test("assistant: a failing call shows an error with retry; changes need Approve,
   await expect(action).toContainText("Move “Data Analyst” to Applied");
   await expect(action).toContainText("Nothing changes until you approve.");
   await action.getByRole("button", { name: "Cancel" }).click();
-  await expect(sheet.getByText("Cancelled. Nothing was changed.")).toBeVisible();
+  await expect(sheet.getByTestId("action-result")).toHaveText("Cancelled. Nothing was changed.");
+  await expect(sheet.getByTestId("action-result")).toHaveAttribute("data-cancelled", "true");
   await expect(action).toHaveCount(0);
 
   // Ask again and approve (the server call is mocked).
   await page.route("**/v1/agent/approve", (route) => route.fulfill({ json: { ok: true, message: "Moved Data Analyst to Applied.", application: {} } }));
-  await sheet.getByRole("button", { name: "Ask", exact: true }).click();
-  await sheet.getByRole("region", { name: "Proposed action" }).getByRole("button", { name: "Approve" }).click();
-  await expect(sheet.getByText("Moved Data Analyst to Applied.").first()).toBeVisible();
+  await sheet.getByTestId("assistant-send").click();
+  await sheet.getByTestId("approve-button").click();
+  await expect(sheet.getByTestId("action-result")).toHaveText("Moved Data Analyst to Applied.");
+  await expect(page.getByTestId("toast").filter({ hasText: "Moved Data Analyst to Applied." })).toBeVisible();
   await expect(sheet.getByRole("region", { name: "Proposed action" })).toHaveCount(0);
 });
 
