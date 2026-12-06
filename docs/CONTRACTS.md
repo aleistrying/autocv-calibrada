@@ -457,3 +457,8 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `LLM_RETRY_TIMEOUT_S` (default 0 = same as `LLM_TIMEOUT_S`). New helpers `ingest.pipeline.is_transient(exc)`,
   `error_type(exc)`, `retry_provider()`; `ai.extract.extract_requirements(..., provider=None)` and
   `ingest.pipeline.ensure_requirements(..., provider=None)` take an optional provider.
+- **Skill-gap questions checked on content** (fix/ai-real-model-findings, 2026-12-06, additive): `agent_questions.yaml`
+  takes an optional `answer_names_any: [str]`; at least one term must appear in the answer as a whole word
+  (case-insensitive, `evals.suites.agent.names_any`). q07, q08, q17 and q18 use it with the gap skills the
+  `skill_gaps` tool returns for that user (and role) instead of `answer_contains: ["skill gaps"]` / `["jobs"]`,
+  which only the fake provider's fixed wording always met.

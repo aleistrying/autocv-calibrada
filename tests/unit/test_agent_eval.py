@@ -8,8 +8,8 @@ import yaml
 from ai.tools import REGISTRY
 from evals.suites.agent import QUESTIONS, per_tool_accuracy
 
-ALLOWED_FIELDS = {"id", "user", "question", "expected_tool", "answer_contains", "expect_no_match",
-                  "expect_action", "injection"}
+ALLOWED_FIELDS = {"id", "user", "question", "expected_tool", "answer_contains", "answer_names_any",
+                  "expect_no_match", "expect_action", "injection"}
 QS = yaml.safe_load(QUESTIONS.read_text(encoding="utf-8"))
 
 
@@ -34,6 +34,7 @@ def test_question_fields_are_valid(q):
     assert q["expected_tool"] in REGISTRY
     assert isinstance(q["question"], str) and q["question"].strip()
     assert all(isinstance(s, str) and s for s in q.get("answer_contains", []))
+    assert all(isinstance(s, str) and s for s in q.get("answer_names_any", []))
     for flag in ("expect_no_match", "expect_action", "injection"):
         assert isinstance(q.get(flag, False), bool)
     if q.get("expect_no_match"):

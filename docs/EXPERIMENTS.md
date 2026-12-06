@@ -176,6 +176,31 @@ What the real models showed that the fake provider could not:
 - **The prompt versions help on a real model too:** v1 → v3 raises Haiku's answer accuracy 0.778 → 0.889.
 - **Strong is too generous on skills:** see "Human agreement" below.
 
+## Real-model findings, diagnosed and fixed (fix/ai-real-model-findings, 2026-12-06)
+
+All runs: `claude-haiku-5-5` through `LLM_PROVIDER=openai_compat` (`LLM_JSON_MODE=false`,
+`LLM_SEND_TEMPERATURE=false`), fake embeddings, a scratch database and history outside the repo. "Before" is one
+fresh run of `python -m evals.run --suite agent --suite rag_quality --suite extraction` on this branch's base;
+"after" re-scores the **same cached model replies** wherever only the eval changed, so the difference is the fix
+and not a new sample of a non-deterministic model. A fresh uncached run is reported next to it where it matters.
+
+### Skill-gap questions: the eval demanded the fake's wording
+
+| Haiku, agent_system.v3, 18 questions | answer accuracy | acc_skill_gaps | failed |
+|---|---:|---:|---|
+| before (fresh run) | 0.833 | 0.25 | q07, q17, q18 |
+| after, same cached answers | **1.000** | **1.00** | none |
+| after, fresh uncached run | 0.944 | 1.00 | q14 (injection question, not a skill-gap one) |
+
+Cause, from the answers themselves: tool accuracy was already 1.000 and every skill-gap answer named the right gaps
+("account reconciliation, QuickBooks, e-discovery, financial modeling" for Ana; "R" for data roles; "lean
+manufacturing" for mechanical engineering, the same items the `skill_gaps` tool returns). They failed only because
+`agent_questions.yaml` required the literal substring "skill gaps", which is the fake provider's fixed sentence
+("Skill gaps in 4 jobs: ..."); Haiku writes "these skills are missing" or "the only skill gap is R". q08 passed
+only because its check was the word "jobs". So neither the tool nor the prompt was wrong. Fix: the four skill-gap
+questions now use `answer_names_any`, a whole-word check for at least one gap skill the tool returns for that user
+and role (a test re-runs the tool to keep the eval tied to it). Fake provider: unchanged, 18/18.
+
 ## Metrics glossary
 
 Every number in this repo's eval tables is one of these. The code is `evals/metrics.py` unless another file

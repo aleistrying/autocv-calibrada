@@ -84,7 +84,10 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
 - **Real-model latency.** Agent p95 is about 7 s on Haiku and 10.6 s on Sonnet for the 18 questions (fake: 50 ms).
   The UI's loading state has to cover that; the response cache only helps on repeated questions.
 - **The prompt versions still matter on a real model:** Haiku's agent answer accuracy is 0.778 (v1), 0.833 (v2),
-  0.889 (v3). Two of 18 questions still fail on v3; see the run notes before writing them up (#47).
+  0.889 (v3), measured with the old skill-gap checks. The failures that were left on v3 (q07, q17, q18) were the
+  eval demanding the fake's wording "skill gaps", not wrong answers: with the content check of
+  fix/ai-real-model-findings the same answers score 1.000, and a fresh run 0.944 (q14 missed "Full-Stack
+  Developer" once). Those per-version numbers were not re-measured with the new check.
 - **qwen3:8b on the lead's GPU timed out** on part of 175 real postings (more than 30 read timeouts in one run), so it is
   not the evaluation model.
 
