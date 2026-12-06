@@ -76,11 +76,16 @@ def _prefix(adapter) -> tuple[str, str]:
 
 
 def ensure_requirements(session: Session, posting: Posting) -> None:
-    """Fill posting.requirements: reuse any posting with the same content hash, else ask the LLM."""
+    """Fill posting.requirements: reuse any posting with the same content hash, else ask the LLM.
+
+    The lookup skips the posting itself and empty values: a cleared JSON column holds a JSON null, which
+    `IS NOT NULL` does not filter out, so taking the first row could pick an empty one and extract again.
+    """
     if posting.requirements:
         return
-    cached = session.scalar(select(Posting.requirements).where(Posting.content_hash == posting.content_hash,
-                                                               Posting.requirements.is_not(None)).limit(1))
+    same_content = session.scalars(select(Posting.requirements).where(Posting.content_hash == posting.content_hash,
+                                                                      Posting.id != posting.id)).all()
+    cached = next((r for r in same_content if r), None)
     if cached:
         posting.requirements = cached
         return

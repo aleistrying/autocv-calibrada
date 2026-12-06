@@ -79,6 +79,29 @@ def test_requirements_are_extracted_once_per_content_hash(session):
     assert status(session, "c").requirements is not None
 
 
+def test_same_content_hash_never_calls_the_llm_twice(session, monkeypatch):
+    """Counts real extraction calls: a posting whose content matches one already extracted reuses it."""
+    import ai.extract
+
+    calls = []
+    real = ai.extract.extract_requirements
+    monkeypatch.setattr(ai.extract, "extract_requirements", lambda text, session=None: calls.append(text) or
+                        real(text, session=session))
+    run_source(session, ListSource([raw("a"), raw("b", body="Python and Django.")]), DAY1)
+    assert len(calls) == 2  # two different contents
+    run_source(session, ListSource([raw("a"), raw("b", body="Python and Django.")]), DAY1 + timedelta(hours=1))
+    assert len(calls) == 2  # unchanged postings are not extracted again
+    # "a" is edited so its content now equals "b": its requirements are cleared, then reused from "b".
+    run_source(session, ListSource([raw("a", body="Python and Django."), raw("b", body="Python and Django.")]),
+               DAY1 + timedelta(hours=2))
+    assert len(calls) == 2
+    assert status(session, "a").content_hash == status(session, "b").content_hash
+    assert status(session, "a").requirements == status(session, "b").requirements
+    # A different content is still extracted.
+    run_source(session, ListSource([raw("d", body="Excel and Tableau.")]), DAY1 + timedelta(hours=3))
+    assert len(calls) == 3
+
+
 def test_migrations_from_scratch_match_models(clean_db):
     """alembic upgrade head on an empty database, then autogenerate must find no differences."""
     from alembic import command
