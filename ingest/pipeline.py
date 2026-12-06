@@ -28,6 +28,7 @@ from ingest.sources import archive
 from ingest.sources.fixture import FixtureSource
 from ingest.sources.greenhouse import GreenhouseSource
 from ingest.sources.lever import LeverSource
+from ingest.sources.local_file import LocalFileSource
 
 log = logging.getLogger("calibrada.ingest")
 SOURCES_YAML = REPO_ROOT / "ingest" / "sources.yaml"
@@ -63,6 +64,11 @@ def load_sources(path: Path = SOURCES_YAML, live: bool | None = None, replay_day
     if boards_on and lv.get("enabled"):
         sources += [LeverSource(c["company"], c.get("display_name"), **io(f"lever:{c['company']}"))
                     for c in lv.get("companies", [])]
+    # Local file: on when sources.yaml enables it with a path, or when LOCAL_POSTINGS_JSONL is set (the override).
+    local = cfg.get("local_file") or {}
+    local_path = get_settings().LOCAL_POSTINGS_JSONL or (local.get("path") if local.get("enabled") else "")
+    if local_path:
+        sources.append(LocalFileSource(Path(local_path)))
     return sources
 
 

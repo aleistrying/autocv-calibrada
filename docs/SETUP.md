@@ -123,3 +123,24 @@ browser gets an ID token; the API verifies it).
 
 Create an Incoming Webhook in a Slack workspace you own and set `SLACK_WEBHOOK_URL`. Without it
 the digest is written to the API log. `SCHEDULER_ENABLED=true` runs ingest + digest at `INGEST_CRON` (UTC).
+
+## 6. Test with your own postings (optional)
+
+To see how AutoCV ranks jobs you are actually looking at, point it at a JSONL file of your own postings.
+**Keep the file outside the repo**, for example `~/autocv-local/my_postings.jsonl`. `.gitignore` also ignores
+`autocv-local/` and `*.local.jsonl` as a guard, but the safest place is still outside the repo.
+
+1. Write one JSON object per line, in the shape of `data/fixtures/postings.jsonl`. You need `source_id`,
+   `title`, `company` and `description`. These are optional: `url`, `location_text`, `city`, `province`,
+   `country`, `work_mode`, `salary_min`/`salary_max`/`salary_currency`/`salary_unit`,
+   `posted_at` (or `published_at`) and `deadline`. A missing or null field is parsed from the text, as for
+   a live board.
+2. Set `LOCAL_POSTINGS_JSONL=/path/to/my_postings.jsonl` in `.env`. Setting the path turns the `local`
+   source on. Clearing it turns the source off again. Alternatively, set `local_file: {enabled: true, path: ...}` in
+   `ingest/sources.yaml`, but don't commit that change.
+3. Run `python -m ingest.pipeline`. The postings go through the same normalize, dedupe and lifecycle
+   steps as every other source, with no network. Lines that aren't valid postings are skipped and
+   counted in the source's health.
+
+Only put public posting fields in this file (title, company, location, pay, description), never notes or
+personal data.

@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     INGEST_CRON: str = "0 8 * * *"
     SCHEDULER_ENABLED: bool = False
     INGEST_LIVE: bool = False  # fetch the public boards in ingest/sources.yaml; off = fixture only (tests, CI)
+    LOCAL_POSTINGS_JSONL: str = ""  # your own postings file, outside the repo; set = the "local" source is on
     FILE_STORE_DIR: str = "./var/files"
     MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024
     MAX_UPLOAD_PAGES: int = 20
