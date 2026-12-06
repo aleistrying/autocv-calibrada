@@ -2,15 +2,18 @@
  * Profile: CV upload (facts come back unconfirmed), fact review (confirm / edit / remove),
  * preferences (which of the user's own wishes are hard or nice to have), and skill gaps across the
  * user's saved jobs. Only confirmed, unexpired facts are used for matching.
+ * Layout: facts are the main column (pending first); CV, preferences and gaps sit in a side column.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import type { Fact, Preferences, WorkMode } from "../api/types";
+import { Icon } from "../components/Icon";
 import { useToast } from "../components/toast";
-import { Button, Card, ErrorBox, Field, Loading, PageTitle, inputClass } from "../components/ui";
+import { Button, Card, ErrorBox, Field, Loading, PageTitle, Pill, SectionTitle, inputClass } from "../components/ui";
 
 const MODES: WorkMode[] = ["onsite", "hybrid", "remote"];
+const MODE_LABELS: Record<string, string> = { onsite: "On-site", hybrid: "Hybrid", remote: "Remote" };
 const MAX_CV_BYTES = 10 * 1024 * 1024;
 const CV_EXTENSIONS = [".pdf", ".docx"];
 /** The only wishes the matcher lets the user choose as hard (ml/gates.py). Job requirements such as
@@ -20,20 +23,34 @@ const USER_GATES = [
   { key: "work_mode", label: "Work mode" },
 ];
 const PICKS_KEY = "autocv.skillPicks";
+const FACT_KINDS = ["skill", "education", "experience", "domain", "language", "authorization", "licence"];
 
 export function Profile() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: api.profile });
+  const facts = profile.data?.facts ?? [];
+  const confirmed = facts.filter((f) => f.confirmed).length;
   return (
     <>
-      <PageTitle title="Profile" subtitle="Only facts you confirm are used for matching." />
+      <PageTitle
+        title="Profile"
+        subtitle={
+          profile.data ? (
+            <>
+              <strong className="font-semibold text-ink">{confirmed} confirmed facts</strong> · only these are used for matching
+            </>
+          ) : undefined
+        }
+      />
       {profile.isPending && <Loading label="Loading your profile…" />}
       <ErrorBox error={profile.error} onRetry={() => void profile.refetch()} />
       {profile.data && (
-        <div className="flex flex-col gap-6">
-          <CvUpload />
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <FactsSection facts={profile.data.facts} />
-          <PreferencesForm key={profile.data.preferences.updated_at ?? "p"} prefs={profile.data.preferences} />
-          <SkillGaps />
+          <div className="flex flex-col gap-4">
+            <CvUpload />
+            <PreferencesForm key={profile.data.preferences.updated_at ?? "p"} prefs={profile.data.preferences} />
+            <SkillGaps />
+          </div>
         </div>
       )}
     </>
@@ -84,39 +101,41 @@ function CvUpload() {
 
   return (
     <Card>
-      <h2 className="mb-2 text-lg font-semibold">Upload your CV</h2>
-      <p className="mb-2 text-sm text-ink-muted">
-        PDF or DOCX, up to 10 MB and 20 pages. Emails, phone numbers and street addresses are removed before any AI
-        model reads it.
-      </p>
+      <SectionTitle icon="upload">Upload CV</SectionTitle>
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-semibold">CV file</span>
         <input
           key={inputKey}
           type="file"
-          className="max-w-full file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-lg file:border file:border-line file:bg-surface file:px-4 file:font-semibold file:text-ink hover:file:bg-bg"
+          className="max-w-full text-sm file:mr-3 file:min-h-10 file:cursor-pointer file:rounded-lg file:border file:border-line file:bg-card file:px-4 file:font-semibold file:text-ink hover:file:bg-sunken"
           accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           onChange={(e) => e.target.files?.[0] && send(e.target.files[0])}
           disabled={upload.isPending}
         />
       </label>
-      {upload.isPending && <Loading label={`Uploading and reading your CV… ${seconds} s`} />}
+      <p className="mt-2 flex items-start gap-2 text-sm text-ink-muted">
+        <Icon name="shield" size={16} className="mt-0.5" />
+        PDF or DOCX, 10 MB. Contact details are removed before AI.
+      </p>
+      {upload.isPending && <Loading label={`Reading your CV… ${seconds} s`} />}
       {problem && (
-        <p role="alert" className="mt-2 text-sm text-danger">
-          <span aria-hidden>⚠ </span>
+        <p role="alert" className="mt-2 flex items-center gap-2 text-sm text-bad">
+          <Icon name="alert" size={16} />
           {problem}
         </p>
       )}
       <ErrorBox error={upload.error} onRetry={upload.variables ? () => upload.mutate(upload.variables) : undefined} />
       {upload.data && (
-        <p role="status" className="mt-2 text-sm">
-          <span aria-hidden>✓ </span>Read {upload.data.document.filename}. Found {upload.data.facts.length} facts to
-          review below. Removed before AI:{" "}
-          {Object.entries(upload.data.redactions)
-            .filter(([, v]) => v > 0)
-            .map(([k, v]) => `${v} ${k}`)
-            .join(", ") || "nothing"}
-          .
+        <p role="status" className="mt-2 flex items-start gap-2 text-sm">
+          <Icon name="circleCheck" size={16} className="mt-0.5 text-ok" />
+          <span>
+            Read {upload.data.document.filename}: {upload.data.facts.length} facts to review. Removed before AI:{" "}
+            {Object.entries(upload.data.redactions)
+              .filter(([, v]) => v > 0)
+              .map(([k, v]) => `${v} ${k}`)
+              .join(", ") || "nothing"}
+            .
+          </span>
         </p>
       )}
     </Card>
@@ -127,26 +146,40 @@ function FactsSection({ facts }: { facts: Fact[] }) {
   const pending = facts.filter((f) => !f.confirmed);
   const confirmed = facts.filter((f) => f.confirmed);
   return (
-    <Card>
-      <h2 className="mb-2 text-lg font-semibold">Your facts</h2>
+    <Card className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Your facts</h2>
+        <AddFact />
+      </div>
       {pending.length > 0 && (
-        <>
-          <h3 className="mt-2 font-semibold">
-            <span aria-hidden>? </span>Needs your answer ({pending.length})
+        <section aria-labelledby="pending-heading" className="rounded-xl bg-warn-bg p-3" data-testid="pending-facts">
+          <h3 id="pending-heading" className="mb-1 flex items-center gap-2 font-semibold text-warn">
+            <Icon name="help" size={18} />
+            Needs your answer ({pending.length})
           </h3>
-          <p className="text-sm text-ink-muted">Read each quote from your CV, then confirm, fix or remove the fact.</p>
-          <ul className="flex flex-col">{pending.map((f) => <FactRow key={f.id} fact={f} />)}</ul>
-        </>
+          <p className="mb-2 text-sm text-ink-muted">Check the quote, then confirm.</p>
+          <ul className="grid grid-cols-1 gap-2 xl:grid-cols-2">
+            {pending.map((f) => (
+              <FactRow key={f.id} fact={f} />
+            ))}
+          </ul>
+        </section>
       )}
-      <h3 className="mt-4 font-semibold">
-        <span aria-hidden>✓ </span>Confirmed ({confirmed.length})
-      </h3>
-      {confirmed.length === 0 ? (
-        <p className="text-sm text-ink-muted">No confirmed facts yet. Upload your CV or add a fact below.</p>
-      ) : (
-        <ul className="flex flex-col">{confirmed.map((f) => <FactRow key={f.id} fact={f} />)}</ul>
-      )}
-      <AddFact />
+      <section aria-labelledby="confirmed-heading">
+        <h3 id="confirmed-heading" className="mb-2 flex items-center gap-2 font-semibold">
+          <Icon name="circleCheck" size={18} className="text-ok" />
+          Confirmed ({confirmed.length})
+        </h3>
+        {confirmed.length === 0 ? (
+          <p className="text-sm text-ink-muted">None yet. Upload your CV or add a fact.</p>
+        ) : (
+          <ul className="grid grid-cols-1 gap-2 xl:grid-cols-2">
+            {confirmed.map((f) => (
+              <FactRow key={f.id} fact={f} />
+            ))}
+          </ul>
+        )}
+      </section>
     </Card>
   );
 }
@@ -179,57 +212,80 @@ function FactRow({ fact }: { fact: Fact }) {
   };
 
   return (
-    <li className="flex flex-col gap-1 border-b border-line py-2 last:border-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="rounded-full border border-line px-2 py-0.5 text-xs">{fact.kind}</span>
-        {editing ? (
-          <input
-            className={inputClass}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && cancel()}
-            aria-label={`New value for ${fact.value}`}
-            autoFocus
-          />
-        ) : (
-          <span className="font-semibold">{fact.value}</span>
-        )}
-        {fact.years != null && <span className="text-sm text-ink-muted">{fact.years} yrs</span>}
-        {expired && <span className="text-xs text-blocked">⊘ expired {fact.valid_until}</span>}
-      </div>
-      {fact.evidence_quote ? (
-        <blockquote className="border-l-4 border-line pl-2 text-sm italic text-ink-muted">
-          <span className="sr-only">From your CV: </span>“{fact.evidence_quote}”
-        </blockquote>
-      ) : (
-        <p className="text-xs text-ink-muted">{fact.source === "user" ? "Added by you" : "No quote from your CV"}</p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {editing ? (
-          <>
-            <Button onClick={() => patch.mutate({ value: value.trim(), confirmed: true })} disabled={busy || !value.trim()}>
-              Save
-            </Button>
-            <Button variant="ghost" onClick={cancel}>
-              Cancel
-            </Button>
-          </>
-        ) : (
-          <>
+    <li className="flex flex-col gap-1 rounded-lg border border-line bg-card p-3" data-testid="fact-row" data-fact-id={fact.id}>
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{fact.kind}</p>
+          {editing ? (
+            <input
+              className={`${inputClass} mt-1 w-full`}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && cancel()}
+              aria-label={`New value for ${fact.value}`}
+              autoFocus
+            />
+          ) : (
+            <p className="flex flex-wrap items-baseline gap-x-2">
+              <span className="text-base font-semibold">{fact.value}</span>
+              {fact.years != null && <span className="text-sm text-ink-muted">{fact.years} yrs</span>}
+            </p>
+          )}
+        </div>
+        {!editing && (
+          <div className="flex shrink-0 gap-1">
             {!fact.confirmed && (
-              <Button onClick={() => patch.mutate({ confirmed: true })} disabled={busy} aria-label={`Confirm ${fact.value}`}>
+              <Button size="sm" onClick={() => patch.mutate({ confirmed: true })} disabled={busy} aria-label={`Confirm ${fact.value}`}>
+                <Icon name="check" size={16} />
                 Confirm
               </Button>
             )}
-            <Button variant="ghost" onClick={() => setEditing(true)} aria-label={`Edit ${fact.value}`}>
-              Edit
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9"
+              onClick={() => setEditing(true)}
+              aria-label={`Edit ${fact.value}`}
+              title="Edit"
+            >
+              <Icon name="pencil" size={16} />
             </Button>
-          </>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 text-bad hover:bg-bad-bg"
+              onClick={() => remove.mutate()}
+              disabled={busy}
+              aria-label={`Remove ${fact.value}`}
+              title="Remove"
+            >
+              <Icon name="trash" size={16} />
+            </Button>
+          </div>
         )}
-        <Button variant="danger" onClick={() => remove.mutate()} disabled={busy} aria-label={`Remove ${fact.value}`}>
-          Remove
-        </Button>
       </div>
+      {expired && (
+        <Pill tone="bad" icon="ban" className="self-start">
+          Expired {fact.valid_until}
+        </Pill>
+      )}
+      {fact.evidence_quote ? (
+        <p className="text-sm text-ink-muted italic">
+          <span className="sr-only">From your CV: </span>“{fact.evidence_quote}”
+        </p>
+      ) : (
+        <p className="text-sm text-ink-muted">{fact.source === "user" ? "Added by you" : "No quote from your CV"}</p>
+      )}
+      {editing && (
+        <div className="flex gap-2">
+          <Button size="sm" onClick={() => patch.mutate({ value: value.trim(), confirmed: true })} disabled={busy || !value.trim()}>
+            Save
+          </Button>
+          <Button size="sm" variant="ghost" onClick={cancel}>
+            Cancel
+          </Button>
+        </div>
+      )}
       <ErrorBox error={patch.error ?? remove.error} />
     </li>
   );
@@ -250,23 +306,27 @@ function AddFact() {
   });
   return (
     <form
-      className="mt-4 flex flex-wrap items-end gap-2"
+      className="flex flex-wrap items-center gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         if (value.trim()) add.mutate({ kind, value: value.trim() });
       }}
+      data-testid="add-fact"
     >
-      <Field label="Kind">
-        <select className={inputClass} value={kind} onChange={(e) => setKind(e.target.value)}>
-          {["skill", "education", "experience", "domain", "language", "authorization", "licence"].map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Add a fact">
-        <input className={inputClass} value={value} onChange={(e) => setValue(e.target.value)} />
-      </Field>
+      <select className={inputClass} value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind">
+        {FACT_KINDS.map((k) => (
+          <option key={k}>{k}</option>
+        ))}
+      </select>
+      <input
+        className={`${inputClass} w-44 flex-1 sm:flex-none`}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        aria-label="Add a fact"
+        placeholder="Add a fact"
+      />
       <Button type="submit" disabled={!value.trim() || add.isPending}>
+        <Icon name="plus" size={16} />
         Add
       </Button>
       <ErrorBox error={add.error} />
@@ -318,61 +378,64 @@ function PreferencesForm({ prefs }: { prefs: Preferences }) {
 
   return (
     <Card>
-      <h2 className="mb-2 text-lg font-semibold">Preferences</h2>
-      <form onSubmit={submit} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <SectionTitle icon="sliders">Preferences</SectionTitle>
+      <form onSubmit={submit} className="grid grid-cols-1 gap-3">
         <Field label="Target titles" hint="Comma separated">
           <input className={inputClass} value={titles} onChange={(e) => setTitles(e.target.value)} />
         </Field>
-        <Field label="Cities" hint="Comma separated, e.g. Ottawa, Toronto">
+        <Field label="Cities" hint="e.g. Ottawa, Toronto">
           <input className={inputClass} value={locations} onChange={(e) => setLocations(e.target.value)} />
         </Field>
         <fieldset className="flex flex-col gap-1 text-sm">
-          <legend className="font-semibold">Work mode</legend>
-          {MODES.map((m) => (
-            <label key={m} className="flex items-center gap-2">
-              <input type="checkbox" checked={modes.includes(m)} onChange={() => setModes(toggle(modes, m))} />
-              {m}
-            </label>
-          ))}
+          <legend className="mb-1 font-semibold">Work mode</legend>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {MODES.map((m) => (
+              <label key={m} className="flex min-h-8 items-center gap-2">
+                <input type="checkbox" checked={modes.includes(m)} onChange={() => setModes(toggle(modes, m))} />
+                {MODE_LABELS[m]}
+              </label>
+            ))}
+          </div>
         </fieldset>
         <fieldset className="flex flex-col gap-2 text-sm">
-          <legend className="font-semibold">How strict?</legend>
-          <p className="text-ink-muted">Must match: a job that fails is hidden. Nice to have: it stays, with a lower fit.</p>
+          <legend className="mb-1 font-semibold">How strict?</legend>
           {USER_GATES.map((g) => (
             <div key={g.key} role="radiogroup" aria-label={g.label} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="w-full">{g.label}</span>
-              <label className="flex items-center gap-1">
+              <span className="w-full text-ink-muted">{g.label}</span>
+              <label className="flex min-h-8 items-center gap-1">
                 <input type="radio" name={`gate-${g.key}`} checked={hard.includes(g.key)} onChange={() => setGate(g.key, true)} />
                 Must match
               </label>
-              <label className="flex items-center gap-1">
+              <label className="flex min-h-8 items-center gap-1">
                 <input type="radio" name={`gate-${g.key}`} checked={!hard.includes(g.key)} onChange={() => setGate(g.key, false)} />
                 Nice to have
               </label>
             </div>
           ))}
-          <p className="text-xs text-ink-muted">Job requirements such as education, licences and languages always count.</p>
+          <p className="text-ink-muted">Must match hides jobs that fail it.</p>
         </fieldset>
-        <Field label="Minimum salary (CAD per year)">
-          <input className={inputClass} type="number" min={0} value={salary} onChange={(e) => setSalary(e.target.value)} />
-        </Field>
-        <Field label="Highest education">
-          <select className={inputClass} value={education} onChange={(e) => setEducation(e.target.value)}>
-            <option value="">Not set</option>
-            <option value="none">None</option>
-            <option value="diploma">Diploma</option>
-            <option value="bachelor">Bachelor</option>
-            <option value="master">Master</option>
-            <option value="phd">PhD</option>
-          </select>
-        </Field>
-        <Field label="Jobs per day (feed cap)">
-          <input className={inputClass} type="number" min={1} max={50} value={cap} onChange={(e) => setCap(Number(e.target.value))} />
-        </Field>
-        <Field label="Posted within (days)">
-          <input className={inputClass} type="number" min={1} max={365} value={days} onChange={(e) => setDays(Number(e.target.value))} />
-        </Field>
-        <div className="sm:col-span-2">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Min salary (CAD/yr)">
+            <input className={inputClass} type="number" min={0} value={salary} onChange={(e) => setSalary(e.target.value)} />
+          </Field>
+          <Field label="Highest education">
+            <select className={inputClass} value={education} onChange={(e) => setEducation(e.target.value)}>
+              <option value="">Not set</option>
+              <option value="none">None</option>
+              <option value="diploma">Diploma</option>
+              <option value="bachelor">Bachelor</option>
+              <option value="master">Master</option>
+              <option value="phd">PhD</option>
+            </select>
+          </Field>
+          <Field label="Jobs per day">
+            <input className={inputClass} type="number" min={1} max={50} value={cap} onChange={(e) => setCap(Number(e.target.value))} />
+          </Field>
+          <Field label="Posted within (days)">
+            <input className={inputClass} type="number" min={1} max={365} value={days} onChange={(e) => setDays(Number(e.target.value))} />
+          </Field>
+        </div>
+        <div>
           <Button variant="primary" type="submit" disabled={save.isPending}>
             {save.isPending ? "Saving…" : "Save preferences"}
           </Button>
@@ -406,11 +469,9 @@ function SkillGaps() {
 
   return (
     <Card>
-      <h2 className="mb-1 text-lg font-semibold">Skill gaps across your saved jobs</h2>
-      <p className="mb-2 text-sm text-ink-muted">
-        Skills your saved jobs ask for that are not in your confirmed facts. Tick the ones you want to work on.
-      </p>
-      {gaps.isPending && <Loading label="Comparing your facts with your saved jobs…" />}
+      <SectionTitle icon="briefcase">Skill gaps</SectionTitle>
+      <p className="mb-2 text-sm text-ink-muted">From your saved jobs. Tick what to learn.</p>
+      {gaps.isPending && <Loading label="Comparing with your saved jobs…" />}
       <ErrorBox error={gaps.error} onRetry={() => void gaps.refetch()} />
       {gaps.data && items.length === 0 && (
         <p className="text-sm text-ink-muted">
@@ -421,21 +482,25 @@ function SkillGaps() {
       )}
       {items.length > 0 && (
         <>
-          <p role="status" className="mb-2 text-sm">
+          <p role="status" className="mb-2 text-sm font-medium">
             {picked.length === 0 ? "Nothing picked yet." : `You picked ${picked.length}: ${picked.map((g) => g.skill).join(", ")}.`}
           </p>
-          <ul className="flex flex-col">
+          <ul className="flex flex-col divide-y divide-line">
             {items.map((g) => (
-              <li key={g.skill} className="border-b border-line py-2 last:border-0">
+              <li key={g.skill} className="py-2">
                 <label className="flex items-start gap-2">
-                  <input type="checkbox" className="mt-1" checked={picks.includes(g.skill)} onChange={() => togglePick(g.skill)} />
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={picks.includes(g.skill)}
+                    onChange={() => togglePick(g.skill)}
+                  />
                   <span className="flex min-w-0 flex-col">
                     <span className="font-semibold">{g.skill}</span>
                     <span className="text-sm text-ink-muted">
-                      {g.job_count} {g.job_count === 1 ? "job" : "jobs"}: {g.required_count} required, {g.nice_count} nice to
-                      have
+                      {g.job_count} {g.job_count === 1 ? "job" : "jobs"} · {g.required_count} required
                     </span>
-                    <span className="text-sm break-words text-ink-muted">From: {g.posting_ids.map(titleOf).join(" · ")}</span>
+                    <span className="text-sm break-words text-ink-muted">{g.posting_ids.map(titleOf).join(" · ")}</span>
                   </span>
                 </label>
               </li>

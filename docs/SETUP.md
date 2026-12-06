@@ -84,7 +84,8 @@ Optional: `JUDGE_PROVIDER` / `JUDGE_MODEL` use a different model for LLM-as-judg
 ### What works on small models
 
 What `ai/llm.py` does for you (covered by `tests/unit/test_llm_providers.py`). No accuracy numbers here:
-compare models with experiment X12 (`evals/experiments.yaml`) on your own machine.
+compare models with experiment X12 (`evals/experiments.yaml`) on your own machine. The team's run (Claude Haiku vs
+Sonnet on Anthropic's endpoint; Haiku kept) is in `docs/EXPERIMENTS.md`, X12.
 
 - **Qwen3 thinking.** With `LLM_PROVIDER=ollama` and a `qwen3*` model, `/no_think` is added to the system
   prompt. `<think>...</think>` blocks are removed anyway, also when the opening tag was cut off or the

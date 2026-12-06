@@ -91,8 +91,8 @@ test("applications: deadlines and only the allowed status moves", async ({ page 
   await card.getByLabel(/Your deadline for/).fill(ymd);
   await card.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByTestId("toast").filter({ hasText: "Changes saved" })).toBeVisible();
-  await expect(card.getByText("⏰ Closes in 5 days")).toBeVisible();
+  await expect(card.getByText("Closes in 5 days", { exact: false })).toBeVisible();
   const deadlines = page.locator("section", { has: page.getByRole("heading", { name: "Coming deadlines" }) });
-  await expect(deadlines.getByText("⏰ Closes in 5 days").first()).toBeVisible();
+  await expect(deadlines.getByText("Closes in 5 days", { exact: false }).first()).toBeVisible();
   await noSideScroll(page);
 });

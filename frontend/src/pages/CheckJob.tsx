@@ -5,6 +5,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api } from "../api/client";
+import { Icon } from "../components/Icon";
 import { JobCard } from "../components/JobCard";
 import { Button, Card, ErrorBox, Field, Loading, PageTitle, inputClass } from "../components/ui";
 
@@ -27,7 +28,7 @@ export function CheckJob() {
 
   return (
     <>
-      <PageTitle title="Check a job" subtitle="Your pasted job stays private: it never enters the shared catalog." />
+      <PageTitle title="Check a job" subtitle="Paste a posting. It stays private." />
       <Card>
         <form onSubmit={submit} className="flex flex-col gap-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -41,14 +42,15 @@ export function CheckJob() {
           <Field label="Job description" hint={missing ? `${count} · ${missing} more needed` : count}>
             <textarea
               className={inputClass}
-              rows={10}
+              rows={8}
               value={text}
               maxLength={MAX_CHARS}
               placeholder="Paste the full job posting here"
               onChange={(e) => setText(e.target.value)}
             />
           </Field>
-          <Button variant="primary" type="submit" disabled={missing > 0 || analyze.isPending}>
+          <Button variant="primary" size="lg" type="submit" disabled={missing > 0 || analyze.isPending} className="self-start">
+            <Icon name="search" size={18} />
             {analyze.isPending ? "Scoring…" : "Score this job"}
           </Button>
         </form>
@@ -57,11 +59,14 @@ export function CheckJob() {
       {analyze.isPending && <Loading label="Reading the posting and checking requirements…" />}
       {analyze.data && (
         <section className="mt-4" aria-labelledby="result-heading">
-          <h2 id="result-heading" className="text-lg font-semibold">
+          <h2 id="result-heading" className="mb-1 text-lg font-semibold">
             Result
           </h2>
-          <p className="mb-2 text-sm text-ink-muted">
-            <span aria-hidden>🔒 </span>Private, source not verified. Open the card to see why, or to save it.
+          <p className="mb-2 flex items-center gap-2 text-sm text-ink-muted">
+            <Icon name="lock" size={16} />
+            <span>
+              <span className="font-semibold text-ink">Private, source not verified.</span> Open the card for details.
+            </span>
           </p>
           <ul>
             <JobCard item={{ posting: analyze.data.posting, match: analyze.data.match, application_status: null }} />

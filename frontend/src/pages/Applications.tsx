@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api/client";
 import type { Application, AppStatus } from "../api/types";
+import { Icon } from "../components/Icon";
 import { useJobDrawer } from "../components/JobDrawer";
 import { useToast } from "../components/toast";
 import { Button, Card, ErrorBox, Loading, PageTitle, inputClass } from "../components/ui";
@@ -52,21 +53,38 @@ function daysLeft(iso: string, now = new Date()): number {
   return Math.round((startOfEnd - startOfToday) / DAY_MS);
 }
 
-/** "⏰ Closes in 3 days (Dec 8, 2026)", always with an icon and words, never color alone. */
+/** "Closes in 3 days (Dec 8, 2026)" with an icon, always words too, never colour alone. */
 function DeadlineText({ iso }: { iso: string }) {
   const left = daysLeft(iso);
   const date = formatDate(iso);
-  if (left < 0) return <span className="text-blocked">⊘ Closed {date}</span>;
-  if (left === 0) return <span className="font-semibold">⏰ Closes today ({date})</span>;
-  if (left <= 7) return <span className="font-semibold">⏰ Closes in {left} {left === 1 ? "day" : "days"} ({date})</span>;
-  return <span>📅 Closes {date}</span>;
+  const cls = "inline-flex items-center gap-1";
+  if (left < 0)
+    return (
+      <span className={`${cls} text-bad`}>
+        <Icon name="ban" size={14} />
+        Closed {date}
+      </span>
+    );
+  if (left <= 7)
+    return (
+      <span className={`${cls} font-semibold text-warn`}>
+        <Icon name="clock" size={14} />
+        {left === 0 ? `Closes today (${date})` : `Closes in ${left} ${left === 1 ? "day" : "days"} (${date})`}
+      </span>
+    );
+  return (
+    <span className={cls}>
+      <Icon name="calendar" size={14} />
+      Closes {date}
+    </span>
+  );
 }
 
 export function Applications() {
   const apps = useQuery({ queryKey: ["applications"], queryFn: api.applications });
   return (
     <>
-      <PageTitle title="Applications" subtitle="Everything you saved or applied to, in one place." />
+      <PageTitle title="Applications" subtitle="Saved and applied jobs." />
       {apps.isPending && <Loading label="Loading your applications…" />}
       <ErrorBox error={apps.error} onRetry={() => void apps.refetch()} />
       {apps.data && apps.data.length === 0 && (
@@ -120,7 +138,7 @@ function Deadlines({ apps }: { apps: Application[] }) {
               <li key={app.id} className="flex flex-wrap items-baseline gap-x-2">
                 <DeadlineText iso={iso} />
                 <span aria-hidden>·</span>
-                <button type="button" className="text-left underline" onClick={() => open(app.posting_id)}>
+                <button type="button" className="min-h-6 text-left underline underline-offset-4" onClick={() => open(app.posting_id)}>
                   {app.posting.title}
                 </button>
                 <span className="text-ink-muted">({LABELS[app.status]})</span>
@@ -162,7 +180,7 @@ function ApplicationRow({ app }: { app: Application }) {
       <Card className="flex flex-col gap-2">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <button type="button" className="text-left font-semibold underline" onClick={() => open(app.posting_id)}>
+            <button type="button" className="min-h-6 text-left text-lg font-semibold underline underline-offset-4" onClick={() => open(app.posting_id)}>
               {app.posting.title}
             </button>
             <p className="text-sm text-ink-muted">

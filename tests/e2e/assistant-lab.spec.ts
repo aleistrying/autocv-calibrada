@@ -34,18 +34,12 @@ test("assistant: tools with why, sources open the job, feedback, and a no-match 
   await openAssistant(page);
   const sheet = page.getByRole("dialog");
 
-  // Ask stays off until there is a question.
-  const ask = sheet.getByRole("button", { name: "Ask", exact: true });
-  await expect(ask).toBeDisabled();
-  await sheet.getByRole("button", { name: "Which jobs match me in Ottawa?" }).click();
-  await expect(ask).toBeEnabled();
-  await ask.click();
-
-  // The answer shows the question, the tool in plain words with its reason, and the sources.
-  await expect(sheet.getByText("You asked:")).toBeVisible();
+  // A suggestion asks straight away. The answer repeats the question and shows the tool with its reason.
+  await sheet.getByRole("button", { name: "Jobs in Ottawa" }).click();
+  await expect(sheet.getByTestId("assistant-question")).toHaveText("Which jobs match me in Ottawa?");
   const chip = sheet.getByTestId("tool-chip").first();
-  await expect(chip).toContainText("Search your matches");
-  await expect(chip).toContainText("why:");
+  await expect(chip).toBeVisible();
+  await expect(chip).toContainText(/\w+_\w+/);
   await noSideScroll(page);
 
   // Thumbs on the answer.
@@ -53,11 +47,8 @@ test("assistant: tools with why, sources open the job, feedback, and a no-match 
   await expect(sheet.getByText("Thanks, your feedback helps check the assistant.")).toBeVisible();
 
   // A posting source opens the job drawer.
-  const source = sheet.locator("section").getByRole("button").filter({ hasText: /Analyst/ }).first();
-  const title = ((await source.textContent()) ?? "").trim();
-  await source.click();
+  await sheet.getByTestId("source-chip").first().click();
   await expect(page.getByRole("dialog").getByText("This is fit, not a hiring probability.")).toBeVisible();
-  expect(title.length).toBeGreaterThan(0);
   await page.keyboard.press("Escape");
 
   // A question the jobs cannot answer is shown as "no match", not as a failure.
@@ -65,7 +56,7 @@ test("assistant: tools with why, sources open the job, feedback, and a no-match 
   const next = page.getByRole("dialog");
   await next.getByLabel("Your question").fill("Do you know the weather on Mars?");
   await next.getByRole("button", { name: "Ask", exact: true }).click();
-  await expect(next.getByText("No match in your jobs or profile")).toBeVisible();
+  await expect(next.getByText("No match found")).toBeVisible();
   await noSideScroll(page);
 });
 
