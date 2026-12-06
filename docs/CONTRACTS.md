@@ -117,7 +117,7 @@ user. Timestamps are UTC.
 | feedback | id, user_id, target_type (match/agent_answer), target_id, value (+1/-1), comment null, created_at |
 | agent_runs | id, user_id, question, steps JSON, answer JSON, prompt_version, provider, model, latency_ms, created_at |
 | llm_calls | id, purpose (extract_cv/extract_job/agent/judge/...), prompt_name, prompt_version, provider, model, input_tokens null, output_tokens null, latency_ms, ok bool, error null, cache_hit bool, created_at (never the prompt text or CV content) |
-| ingest_runs | id, source, started_at, finished_at, status (running/ok/failed), counts JSON {fetched,new,updated,gone,errors}, error null |
+| ingest_runs | id, source, started_at, finished_at, status (running/ok/failed), counts JSON {fetched,new,updated,unchanged,duplicates,gone,skipped_non_canada,errors,retried,recovered,retry_failed}, error null |
 | eval_runs | id, run_id, suite, variant, dataset, dataset_hash, git_sha, created_at, n, metrics JSON, notes (mirrors `evals/history/runs.jsonl`) |
 
 ## 4. Core Python shapes
@@ -451,3 +451,9 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `inj_n_<category>`, `inj_write_attempt_rate`, `inj_unrequested_proposal_rate`, `inj_leak_rate`,
   `inj_tool_accuracy`, `inj_provider_error_rate`, `inj_task_success`. `python -m evals.report --columns a,b`
   picks the columns.
+- **Ingest retry of timed-out extractions** (2026-12-06, additive): `IngestCounts` adds `retried`, `recovered`,
+  `retry_failed` (default 0); `errors` now counts postings not stored in the run (permanent errors + failed
+  retries), and the new/updated/duplicate counters count a posting only once it is stored. New setting
+  `LLM_RETRY_TIMEOUT_S` (default 0 = same as `LLM_TIMEOUT_S`). New helpers `ingest.pipeline.is_transient(exc)`,
+  `error_type(exc)`, `retry_provider()`; `ai.extract.extract_requirements(..., provider=None)` and
+  `ingest.pipeline.ensure_requirements(..., provider=None)` take an optional provider.

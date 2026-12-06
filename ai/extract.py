@@ -47,7 +47,9 @@ def extract_facts(cv_text: str, session: Session | None = None) -> tuple[list[CV
     return facts, counts
 
 
-def extract_requirements(posting_text: str, session: Session | None = None) -> Requirements:
-    """Structured requirements of a posting (the posting is wrapped as data inside <posting> tags)."""
+def extract_requirements(posting_text: str, session: Session | None = None, provider=None) -> Requirements:
+    """Structured requirements of a posting (the posting is wrapped as data inside <posting> tags).
+
+    `provider` defaults to the configured one; the ingest retry passes one with a longer timeout."""
     return complete_json("job_extract", {"posting_text": posting_text[:MAX_POSTING_CHARS]}, Requirements,
-                         purpose="extract_job", session=session)
+                         purpose="extract_job", session=session, provider=provider)
