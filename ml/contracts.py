@@ -9,12 +9,12 @@ from ingest.contracts import Requirements
 
 GateStatus = Literal["PASS", "FAIL", "UNKNOWN"]
 GATE_NAMES = ("location", "work_mode", "education", "licence", "language", "authorization",
-              "posted_window", "status")
+              "posted_window", "status", "experience")
 
 
 class Gate(BaseModel):
     name: Literal["location", "work_mode", "education", "licence", "language", "authorization",
-                  "posted_window", "status"]
+                  "posted_window", "status", "experience"]
     status: GateStatus
     reason: str
     posting_quote: str | None = None

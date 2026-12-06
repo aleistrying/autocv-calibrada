@@ -496,7 +496,7 @@ def test_eligibility(statuses, expected):
             status=status,
             reason="Synthetic test case.",
         )
-        for name, status in zip(GATE_NAMES, statuses, strict=True)
+        for name, status in zip(GATE_NAMES[: len(statuses)], statuses, strict=True)
     ]
 
     assert eligibility(gates) == expected
@@ -545,9 +545,10 @@ def test_gate_status(status, deadline, expected):
         (REFERENCE_NOW - timedelta(days=1), 30, "PASS"),
         (REFERENCE_NOW - timedelta(days=29), 30, "PASS"),
         (REFERENCE_NOW - timedelta(days=30), 30, "PASS"),
-        (REFERENCE_NOW - timedelta(days=31), 30, "FAIL"),
+        # Older than the window but still active: PASS (old but open is not a FAIL; see ml/gates.py).
+        (REFERENCE_NOW - timedelta(days=31), 30, "PASS"),
         (REFERENCE_NOW - timedelta(days=7), 7, "PASS"),
-        (REFERENCE_NOW - timedelta(days=8), 7, "FAIL"),
+        (REFERENCE_NOW - timedelta(days=8), 7, "PASS"),
         (
             (REFERENCE_NOW - timedelta(days=5)).replace(tzinfo=None),
             30,
@@ -556,7 +557,7 @@ def test_gate_status(status, deadline, expected):
         (
             (REFERENCE_NOW - timedelta(days=31)).replace(tzinfo=None),
             30,
-            "FAIL",
+            "PASS",
         ),
     ],
 )
@@ -592,7 +593,7 @@ def test_gate_posted_window(published_at, window, expected):
 def test_evaluate_gates(
     country, mode, required_licences, status, expected
 ):
-    """Evaluate all eight gates and aggregate eligibility."""
+    """Evaluate every gate and aggregate eligibility."""
     profile = _profile(
         locations=["Ottawa, ON"],
         hard_constraints=["location"],
@@ -624,7 +625,7 @@ def test_evaluate_gates(
         now=REFERENCE_NOW,
     )
 
-    assert len(gates) == 8
+    assert len(gates) == len(GATE_NAMES)
     assert {gate.name for gate in gates} == set(GATE_NAMES)
     assert all(gate.reason.strip() for gate in gates)
     assert eligibility(gates) == expected

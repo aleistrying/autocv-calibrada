@@ -147,7 +147,8 @@ class Requirements(BaseModel):            # filled by ai.extract.extract_require
 GateStatus = Literal["PASS", "FAIL", "UNKNOWN"]
 
 class Gate(BaseModel):
-    name: Literal["location","work_mode","education","licence","language","authorization","posted_window","status"]
+    name: Literal["location","work_mode","education","licence","language","authorization","posted_window","status",
+                  "experience"]           # "experience" added by fix/ml-scoring-realism (additive)
     status: GateStatus; reason: str; posting_quote: str | None = None
 
 class Reason(BaseModel):
@@ -347,7 +348,26 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
 - **Feedback**: for `target_type=match`, `target_id` is the posting id.
 - **Scorers** all return 0..1. Labels use thresholds (weighted: strong >= 0.70, possible >= 0.45; learned:
   from the artifact) plus a must-have skill floor (strong >= 50 %, possible >= 25 %, or >= 50 % when a gate
-  is UNKNOWN). Basic-level skills (level 1) count half.
+  is UNKNOWN). Must-have coverage is level-weighted (fix/ml-scoring-realism; `level` is 0-3): advanced (3)
+  1.0, working (2) 0.75, basic (1) 0.5, a skill listed with no level 0.5, level 0 nothing.
+- **Scoring realism** (fix/ml-scoring-realism, additive):
+  - Gate `experience` (9th gate, `ml/gates.py:gate_experience`). Seniority comes from the title (entry:
+    intern, co-op, new grad, junior, graduate, student, trainee; mid: II, a trailing 2, intermediate;
+    senior: senior, sr, staff engineer/developer/scientist, principal, lead, manager, director, III or
+    higher). Entry titles always PASS. Years needed = `years_experience_min`, else 2 for a mid title and
+    5 for a senior one. No years fact and (needs >= 3 or a mid/senior title): UNKNOWN, reason
+    "Needs N+ years; we couldn't find your years of experience on your CV". Stated years short by >= 2:
+    FAIL. A gap implied by the title alone is UNKNOWN, never FAIL. The weighted `experience` category
+    uses the same years-needed rule.
+  - An UNKNOWN `experience` gate caps `fit_label` at "possible" (`ml/score.py:cap_label`).
+  - Soft skills (taxonomy category `general`) are shown in the posting but never scored: they are left out
+    of must/nice coverage, jaccard, maxsim, `missing_skills`, reasons and `skill_gaps`. Must-haves that are
+    all soft give coverage None.
+  - `posted_window` FAILs only a posting that is no longer active; an active posting older than the
+    window PASSes ("Posted N days ago; still open.") and the weighted fit loses 0.05. The feed's date filter
+    applies only when the request passes `posted_within_days`; the saved preference no longer drops them.
+  - `skill_gaps`: a skill is held at working level or above, or with no stated level; basic or level 0
+    still counts as a gap.
 - **postings.quality** JSON holds `repost_of` (id of the gone posting with the same content hash) and
   `last_miss_date` (lifecycle). Private analyses use `source="private"`.
 - **Timestamps** use a `UTCDateTime` type so SQLite returns timezone-aware UTC like PostgreSQL.
