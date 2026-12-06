@@ -1,0 +1,107 @@
+"""evals/agreement.py: Spearman with ties, the join on source_id, the label x rating table and false strong."""
+
+import json
+
+import pytest
+
+from backend.app.config import REPO_ROOT
+from evals.agreement import agreement, average_ranks, load_matches, load_ratings, main, spearman
+
+RATINGS = REPO_ROOT / "evals" / "fixtures" / "ratings_ana_synthetic.csv"  # synthetic, for the demo user Ana
+
+# Hand-set AutoCV output for the synthetic ratings: {source_id: (fit, shown label)}.
+MATCHES = {
+    "fx-005": (0.90, "strong"), "fx-008": (0.80, "strong"), "fx-023": (0.85, "strong"),
+    "fx-027": (0.75, "strong"), "fx-034": (0.72, "strong"), "fx-006": (0.60, "blocked"),
+    "fx-033": (0.50, "possible"), "fx-001": (0.40, "weak"), "fx-009": (0.30, "weak"),
+    "fx-013": (0.20, "blocked"), "fx-021": (0.25, "blocked"),
+    "fx-500": (0.99, "strong"),  # in the DB but not rated: ignored
+}
+
+
+# ------------------------------------------------------------------ statistics
+def test_average_ranks_with_ties():
+    assert average_ranks([10, 20, 20, 30]) == [1, 2.5, 2.5, 4]
+    assert average_ranks([3, 1, 3, 3]) == [3, 1, 3, 3]  # ranks 2, 3, 4 averaged
+    assert average_ranks([]) == []
+
+
+def test_spearman_perfect_inverse_and_undefined():
+    assert spearman([1, 2, 3, 4], [10, 20, 30, 40]) == pytest.approx(1.0)
+    assert spearman([1, 2, 3, 4], [9, 7, 5, 1]) == pytest.approx(-1.0)
+    assert spearman([1, 2, 3], [5, 5, 5]) is None  # a constant side has no ranking
+    assert spearman([1], [2]) is None
+
+
+def test_spearman_with_ties_hand_checked():
+    # y ranks: 5->1, 6->2, 7->3.5, 8->5, 7->3.5. dx = -2,-1,0,1,2; dy = -2,-1,.5,2,.5
+    # sxy = 4+1+0+2+1 = 8, sxx = 10, syy = 9.5 -> 8 / sqrt(95)
+    assert spearman([1, 2, 3, 4, 5], [5, 6, 7, 8, 7]) == pytest.approx(8 / 95 ** 0.5)
+    # Monotone but nonlinear is still 1: Spearman only sees the order.
+    assert spearman([1, 2, 3, 4], [1, 4, 9, 100]) == pytest.approx(1.0)
+
+
+# ------------------------------------------------------------------ inputs
+def test_load_ratings_reads_columns_and_blanks():
+    ratings, columns = load_ratings(RATINGS)
+    assert columns == ["skill_fit", "combined_fit"]
+    assert len(ratings) == 13
+    assert ratings["fx-021"] == {"skill_fit": 1, "combined_fit": None}
+
+
+def test_load_ratings_rejects_out_of_range(tmp_path):
+    bad = tmp_path / "bad.csv"
+    bad.write_text("posting_id,skill_fit\nfx-001,7\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_ratings(bad)
+
+
+# ------------------------------------------------------------------ the report on synthetic data
+def test_join_skips_unknown_ids_and_counts_them():
+    ratings, columns = load_ratings(RATINGS)
+    report = agreement(MATCHES, ratings, columns)
+    assert report["joined"] == 11 and report["unknown_ids"] == 2  # fx-998 and fx-999 are not in the DB
+    assert report["columns"]["skill_fit"]["n"] == 11
+    assert report["columns"]["combined_fit"]["n"] == 10  # fx-021 has no combined_fit
+
+
+def test_label_by_rating_table_and_false_strong():
+    ratings, columns = load_ratings(RATINGS)
+    cols = agreement(MATCHES, ratings, columns)["columns"]
+    skill, combined = cols["skill_fit"], cols["combined_fit"]
+    assert skill["table"]["strong"] == {"1": 0, "2": 1, "3": 1, "4": 2, "5": 1}
+    assert skill["table"]["blocked"] == {"1": 2, "2": 0, "3": 0, "4": 1, "5": 0}
+    assert skill["table"]["possible"] == {"1": 0, "2": 1, "3": 0, "4": 0, "5": 0}
+    assert skill["table"]["weak"] == {"1": 0, "2": 1, "3": 1, "4": 0, "5": 0}
+    assert (skill["strong"], skill["false_strong"]) == (5, 1)  # fx-027
+    assert (combined["strong"], combined["false_strong"]) == (5, 2)  # fx-027 and fx-034
+    # Reference values cross-checked once with scipy.stats.spearmanr (not a dependency).
+    assert skill["spearman"] == pytest.approx(0.8374, abs=1e-4)
+    assert combined["spearman"] == pytest.approx(0.8103, abs=1e-4)
+
+
+# ------------------------------------------------------------------ against the seeded demo DB
+def test_report_on_the_seeded_demo_user(seeded):
+    matches = load_matches(seeded, "ana.demo@example.com")
+    ratings, columns = load_ratings(RATINGS)
+    report = agreement(matches, ratings, columns)
+    assert report["joined"] == 11 and report["unknown_ids"] == 2
+    for col in columns:
+        c = report["columns"][col]
+        assert sum(sum(row.values()) for row in c["table"].values()) == c["n"]
+        assert c["spearman"] is not None
+
+
+def test_cli_prints_numbers_only_and_writes_json(seeded, tmp_path, capsys):
+    seeded.commit()
+    out = tmp_path / "agreement.json"
+    main(["--ratings", str(RATINGS), "--email", "ana.demo@example.com", "--json", str(out)])
+    printed = capsys.readouterr().out
+    assert "| skill_fit | 11 |" in printed and "| combined_fit | 10 |" in printed
+    assert "Data Analyst" not in printed and "Maplewave" not in printed  # no posting text
+    assert json.loads(out.read_text(encoding="utf-8"))["joined"] == 11
+
+
+def test_unknown_email_is_an_error(seeded):
+    with pytest.raises(ValueError):
+        load_matches(seeded, "nobody@example.com")

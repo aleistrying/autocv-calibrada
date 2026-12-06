@@ -13,6 +13,7 @@
     python scripts/dev.py test      ruff + pytest
     python scripts/dev.py eval      run every eval suite with fake providers, then print the report
     python scripts/dev.py train     train the learned scorer from data/labels
+    python scripts/dev.py agree     AutoCV fit vs one person's own ratings: agree --email E --ratings PATH
 """
 
 from __future__ import annotations
@@ -165,6 +166,10 @@ def exp() -> None:
     run([py(), "-m", "evals.experiments", *sys.argv[2:]])
 
 
+def agree() -> None:
+    run([py(), "-m", "evals.agreement", *sys.argv[2:]])
+
+
 def train() -> None:
     run([py(), "-m", "ml.train", *sys.argv[2:]])
 
@@ -176,6 +181,7 @@ def doctor() -> None:
 COMMANDS = {
     "up": up, "down": down, "logs": logs, "setup": setup, "doctor": doctor, "db": db, "seed": seed,
     "api": api, "web": web, "dev": dev, "test": test, "eval": eval_, "exp": exp, "train": train,
+    "agree": agree,
 }
 
 if __name__ == "__main__":
