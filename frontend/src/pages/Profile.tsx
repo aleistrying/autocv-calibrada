@@ -213,8 +213,8 @@ function FactRow({ fact }: { fact: Fact }) {
 
   return (
     <li className="flex flex-col gap-1 rounded-lg border border-line bg-card p-3" data-testid="fact-row" data-fact-id={fact.id}>
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-start gap-2">
+        <div className="min-w-[10rem] flex-1">
           <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{fact.kind}</p>
           {editing ? (
             <input
@@ -319,7 +319,7 @@ function AddFact() {
         ))}
       </select>
       <input
-        className={`${inputClass} w-44 flex-1 sm:flex-none`}
+        className={`${inputClass} w-full min-w-0 sm:w-44 sm:flex-none`}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         aria-label="Add a fact"
