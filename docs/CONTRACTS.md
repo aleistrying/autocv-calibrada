@@ -9,7 +9,8 @@ additive (new optional fields, new endpoints) unless the contract owner approves
 | DB models, migrations, API request/response schemas | Carlos | `backend/app/models.py`, `backend/app/schemas.py`, `backend/alembic/` |
 | Source adapters, normalized posting, ingest runs | Alejandro | `ingest/contracts.py` |
 | Scorers, gates, `MatchResult` | Lili | `ml/contracts.py` |
-| LLM provider, embeddings, tools, `AgentAnswer` | Brayan | `ai/contracts.py` |
+| LLM provider, embeddings | Alejandro | `ai/contracts.py` |
+| Tools, `AgentAnswer` | Brayan | `ai/contracts.py` |
 | Eval run records (the metrics history) | Alejandro | `evals/contracts.py` |
 | Design tokens, UI states | David | `frontend/src/design/tokens.ts` |
 
