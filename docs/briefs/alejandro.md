@@ -1,10 +1,23 @@
-# Alejandro — lead, ingestion, evaluation platform, deployment
+# Alejandro — lead, ingestion, evaluation platform, deployment, LLM layer
 
 Read `docs/briefs/00-everyone.md` first.
 
 **You own:** `ingest/`, `evals/` (framework, history, report), `infra/`, `scripts/`, `.github/`,
 `backend/app/routers/admin.py` and `evals.py`, the README, and the shared contracts
 `ingest/contracts.py` and `evals/contracts.py`.
+
+**LLM layer (moved from Brayan's first brief on Dec 6).** Brayan now owns the AI assistant plus AI validation
+and metrics; these items are yours:
+- LLM providers (`ai/llm.py`: `ollama`, `openai_compat`, `cli`, cache, JSON retry, safe errors): done in #20
+  (cache switch, safer errors, offline tests), #27 (native Ollama API with `num_ctx`) and #33
+  (`openai_compat` without `response_format`/temperature, for Anthropic's endpoint);
+- extraction (`ai/extract.py`, `prompts/cv_extract.*`, `prompts/job_extract.*`): v1 → v3 with the 10 postings
+  + 5 CVs eval in #24, `cv_extract` v4 in #34;
+- redaction (`ai/redact.py`), embeddings (`ai/embeddings.py`) and the prompt loader (`ai/prompts.py`): in the
+  skeleton, no follow-up PR yet;
+- the provider and embedding parts of the shared contract `ai/contracts.py`;
+- experiments X04, X05 (embeddings) and X10 (extraction prompt versions);
+- tests: provider JSON retry → error, think-tag stripping, redaction.
 
 ## Tonight / Thu Dec 3
 - Review the skeleton, commit it as yourself, create the GitHub repo (private), invite the four teammates,
@@ -48,3 +61,5 @@ X12 (model choice; needs the GPU fix) and X19 (cache). Also: the CI eval job, th
 ## Phase 2+ (after Dec 10)
 More sources (Job Bank, Adzuna), worker queue and isolated browser containers for auto-apply, cloud
 adapters (S3, managed Postgres, queue), per-user schedules and budgets.
+From the LLM items above: application-question answering from confirmed facts, a Playwright mock portal
+and form filling with pause/approve, email status classification.

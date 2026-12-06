@@ -82,8 +82,15 @@ one tap, changeable later in settings:
 - "Where I want to go": direction-led, for career switchers.
 
 Interest themes are picked as chips on the next screen ("AI/agents", "data", "web dev"...), plus "Never show"
-chips ("ads", "gambling"). Internally `fit = w·skill_fit + (1−w)·direction_fit`, where `skill_fit` is today's
-weighted fit and `direction_fit` is how similar the posting is to the chosen themes and target titles; `w` is
+chips ("ads", "gambling"). Chips come from three sources, and every one ends as a chip the user confirms with one
+tap, never a number:
+- onboarding: "What kind of work do you want next?" with suggested chips;
+- the assistant: from a short chat ("I'd like to move into AI agents") it suggests chips, shown as suggestions
+  until the user taps them, never applied silently;
+- the confirmed fact sheet: skills, projects and past titles from the CV give a starting set.
+
+"Never show" chips come from the same three sources the same way. Internally
+`fit = w·skill_fit + (1−w)·direction_fit`, where `skill_fit` is today's weighted fit and `direction_fit` is how similar the posting is to the chosen themes and target titles; `w` is
 0.8 / 0.6 / 0.4 for the three buttons. A "Never show" theme lowers `direction_fit` as a penalty, never a gate.
 No number appears anywhere in the UI: the job card explains in plain words, for example "Strong at this, but it's
 web dev, not AI". This sits next to two items above: career-switch mode decides which jobs are shown and adds the
@@ -201,11 +208,16 @@ ranges. Every claim is linked to its source and has a trust label.
 
 | Person | Area | Owns | Speaks on |
 |---|---|---|---|
-| **Alejandro** | Lead, integration, data ingestion, evaluation platform, deployment | `ingest/`, `evals/` (framework + history), `infra/`, `scripts/`, `.github/`, admin + evals routers, README | problem, architecture, deployment |
+| **Alejandro** | Lead, integration, data ingestion, evaluation platform, deployment, LLM layer | `ingest/`, `evals/` (framework + history), `infra/`, `scripts/`, `.github/`, admin + evals routers, README; LLM providers, embeddings, redaction, extraction and the prompt loader (`ai/llm.py`, `ai/embeddings.py`, `ai/redact.py`, `ai/extract.py`, `ai/prompts.py`, `prompts/cv_extract.*`, `prompts/job_extract.*`) | problem, architecture, deployment |
 | **Carlos** | Backend + database + auth | `backend/app/` (models, schemas, migrations, auth, profile, jobs feed, analyze, applications, feedback) | backend, data model, privacy and harm |
 | **Lili** | Matching + ML | `ml/` (gates, scorers, learned ranker), `data/taxonomy/`, `data/labels/`, matching eval suite | scorers comparison, threshold, explanations |
-| **Brayan** | LLM, prompts, RAG, agent, judge | `ai/`, `prompts/`, agent/extraction/retrieval/judge eval suites | agent, prompts v1→v3, RAG, judge |
+| **Brayan** | AI assistant; AI validation and metrics | Assistant: `ai/agent.py`, `ai/tools.py`, `ai/rag.py`, `prompts/agent_system.*`, `prompts/rag_answer.*`, `backend/app/routers/agent.py`, the assistant safety rules (`CONTRACTS.md` §8). Validation: `ai/judge.py`, `prompts/judge_*`, the extraction, retrieval, rag_quality, agent and judge_agreement eval suites, AI metrics reporting | assistant, RAG, AI results, judge |
 | **David** | Frontend + UX | `frontend/`, `tests/e2e/` | drives the live demo, UX choices |
+
+**Scope change (Dec 6).** Brayan's area is the AI assistant plus AI validation and metrics. The other LLM
+items first listed under him moved to Alejandro, who had already merged most of them: providers (#20, #27,
+#33), extraction prompts v1→v3 and v4 (#24, #34), redaction and embeddings. Assistant work already merged
+(#19, #21, #23, #26) stays in Brayan's area as the starting point. Details in `docs/briefs/brayan.md`.
 
 Everyone: labels 40 pairs, reviews PRs, writes their README section and their slide, adds their entry to `AI_USE.md`, and
 can answer questions about any part.
