@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from ai.llm import complete_json
 from ai.redact import redact
+from backend.app.observability import timed
 from ingest.contracts import Requirements
 from ml.gates import GRAD_CERT, degree_levels
 
@@ -45,17 +46,26 @@ def normalize_fact(fact: CVFactDraft) -> CVFactDraft:
 
 
 def extract_facts(cv_text: str, session: Session | None = None) -> tuple[list[CVFactDraft], dict[str, int]]:
-    """Redact PII, then ask the LLM for facts. Returns (facts, redaction counts)."""
-    redacted, counts = redact(cv_text[:MAX_CV_CHARS])
-    result = complete_json("cv_extract", {"cv_text": redacted}, CVExtraction, purpose="extract_cv",
-                           session=session)
-    seen: set[tuple[str, str]] = set()
-    facts = []
-    for f in map(normalize_fact, result.facts):
-        key = (f.kind, f.value.lower())
-        if key not in seen:
-            seen.add(key)
-            facts.append(f)
+    """Redact PII, then ask the LLM for facts. Returns (facts, redaction counts).
+
+    Logged as extract.cv: sizes, redaction and fact counts per kind, time (the llm.call event has the model,
+    prompt version, tokens and the failure reason). Never the text or the facts."""
+    with timed("extract.cv", cv_chars=len(cv_text)) as log:
+        redacted, counts = redact(cv_text[:MAX_CV_CHARS])
+        log.update(redacted_chars=len(redacted), redaction_counts=counts)
+        result = complete_json("cv_extract", {"cv_text": redacted}, CVExtraction, purpose="extract_cv",
+                               session=session)
+        seen: set[tuple[str, str]] = set()
+        facts = []
+        for f in map(normalize_fact, result.facts):
+            key = (f.kind, f.value.lower())
+            if key not in seen:
+                seen.add(key)
+                facts.append(f)
+        kinds: dict[str, int] = {}
+        for f in facts:
+            kinds[f.kind] = kinds.get(f.kind, 0) + 1
+        log.update(facts_count=len(facts), fact_kind_counts=kinds, duplicates_dropped=len(result.facts) - len(facts))
     return facts, counts
 
 
@@ -63,5 +73,9 @@ def extract_requirements(posting_text: str, session: Session | None = None, prov
     """Structured requirements of a posting (the posting is wrapped as data inside <posting> tags).
 
     `provider` defaults to the configured one; the ingest retry passes one with a longer timeout."""
-    return complete_json("job_extract", {"posting_text": posting_text[:MAX_POSTING_CHARS]}, Requirements,
-                         purpose="extract_job", session=session, provider=provider)
+    with timed("extract.job", posting_chars=len(posting_text),
+               truncated=len(posting_text) > MAX_POSTING_CHARS) as log:
+        reqs = complete_json("job_extract", {"posting_text": posting_text[:MAX_POSTING_CHARS]}, Requirements,
+                             purpose="extract_job", session=session, provider=provider)
+        log.update(must_skills_count=len(reqs.must_skills), nice_skills_count=len(reqs.nice_skills))
+    return reqs

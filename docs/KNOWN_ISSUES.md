@@ -234,6 +234,21 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 | The model invents or misremembers domains | qwen2.5:7b gave `rbccorp.com` for RBC (it redirected to an unrelated company) and domains that do not resolve | a domain that does not resolve falls back to a "<name> careers" search; one that lands on an unrelated host (`companies.same_site`) is dropped |
 | The model proposes mostly the best-known institutions | asked for employers of a role, a 7B model lists universities, hospitals, the big banks and the Big Four, which are exactly the sites above | the prompt asks for mid-sized and small employers too; search proposals (when search works) and the catalog add smaller employers |
 
+## Logging (feat/backend-central-logging, 2026-12-07)
+
+Every request and the important steps are logged through `backend/app/observability.py`
+(docs/OBSERVABILITY.md). Open gaps:
+
+| Gap | Why | Avoid / fix |
+|---|---|---|
+| Two processes writing one `app.jsonl` (uvicorn `--workers N`, or the API and `python -m ingest.pipeline` at once) can lose or mix lines when the file rotates | `RotatingFileHandler` is per process | One process per `LOG_DIR`, or `LOG_DIR=` (stdout only) and let the container collect stdout |
+| The redaction guard is a list of risky field names plus patterns, not a proof | A new field called e.g. `title_list` holding CV words would pass | Log ids, counts, field names and error types only; reviewers check every new `log_event` field. Tests plant a name/email/phone and grep the file |
+| A failed request that never reached the API (network down, CORS) has no trace id | The id is made by the API | The browser console shows it; check the API is running (`/health`) |
+| The frontend sends no logs of its own | Phase 1 scope | A JavaScript error is only in the browser console |
+| `llm.call` errors from the `cli` provider keep 200 scrubbed characters of the command's stderr | That is the only clue when the CLI fails | Dev only; a CLI that prints its prompt to stderr would leak part of it: don't use one |
+| Eval, training and discovery CLIs still `print` their reports | They are command-line tools whose output is the report | Their failures still reach the log through `logging` |
+| No retention or shipping beyond 5 rotated files of 5 MB | Phase 1 runs on one box | `add_sink` is the place for a hosted log service or an OpenTelemetry exporter (FastAPI's own OTel spans are no-ops: no SDK installed) |
+
 ## Product/logic caveats already known
 
 - Relocation preference (feat/ml-relocation-preference, 2026-12-07), limits by design:
