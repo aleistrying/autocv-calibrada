@@ -327,7 +327,8 @@ def db_table(db_path: str) -> dict[str, np.ndarray]:
         users = s.scalars(select(User)).all()
         if len(users) != 1:
             raise ValueError("--db expects a run database with exactly one user")
-        postings = [posting_view(p) for p in s.scalars(select(Posting)).all()]
+        # Public postings only: a private analysis is one user's own data and never training data (brief, PR 5).
+        postings = [posting_view(p) for p in s.scalars(select(Posting).where(Posting.scope == "public")).all()]
         t.add(profile_view(s, users[0], date.today()), postings, datetime.now(UTC), {}, 4, {})
     return t.arrays()
 
