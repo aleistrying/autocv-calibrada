@@ -1,0 +1,78 @@
+{
+  "apiVersion": "1",
+  "jobs": [
+    {
+      "id": "11111111-aaaa-4bbb-8ccc-000000000001",
+      "title": "Payroll Specialist",
+      "department": "Finance",
+      "team": "Accounting",
+      "employmentType": "FullTime",
+      "location": "Toronto",
+      "secondaryLocations": [],
+      "publishedAt": "2026-11-28T15:00:00.000+00:00",
+      "isListed": true,
+      "isRemote": false,
+      "workplaceType": "Hybrid",
+      "address": {"postalAddress": {"addressLocality": "Toronto", "addressRegion": "Ontario", "addressCountry": "Canada"}},
+      "jobUrl": "https://jobs.ashbyhq.com/examplefin/11111111-aaaa-4bbb-8ccc-000000000001",
+      "applyUrl": "https://jobs.ashbyhq.com/examplefin/11111111-aaaa-4bbb-8ccc-000000000001/application",
+      "descriptionHtml": "<p>Run bi-weekly payroll for 400 employees across Canada.</p><ul><li>CPP Payroll Compliance Professional</li><li>3+ years of payroll experience</li></ul><p>Salary range: $62,000 - $74,000 CAD per year.</p>",
+      "descriptionPlain": "Run bi-weekly payroll for 400 employees across Canada.\n- CPP Payroll Compliance Professional\n- 3+ years of payroll experience\nSalary range: $62,000 - $74,000 CAD per year."
+    },
+    {
+      "id": "11111111-aaaa-4bbb-8ccc-000000000002",
+      "title": "Machine Learning Engineer",
+      "department": "Engineering",
+      "employmentType": "FullTime",
+      "location": "San Francisco",
+      "secondaryLocations": [
+        {"location": "Montreal", "address": {"postalAddress": {"addressLocality": "Montreal", "addressRegion": "Quebec ", "addressCountry": "Canada"}}}
+      ],
+      "publishedAt": "2026-11-20T10:00:00.000+00:00",
+      "isListed": true,
+      "workplaceType": "OnSite",
+      "address": {"postalAddress": {"addressLocality": "San Francisco", "addressRegion": "California", "addressCountry": "United States"}},
+      "jobUrl": "https://jobs.ashbyhq.com/examplefin/11111111-aaaa-4bbb-8ccc-000000000002",
+      "descriptionHtml": "<p>Train ranking models in Python and PyTorch.</p>",
+      "descriptionPlain": "Train ranking models in Python and PyTorch."
+    },
+    {
+      "id": "11111111-aaaa-4bbb-8ccc-000000000003",
+      "title": "Account Executive, UK",
+      "location": "London",
+      "secondaryLocations": [],
+      "publishedAt": "2026-11-25T10:00:00.000+00:00",
+      "isListed": true,
+      "workplaceType": "Hybrid",
+      "address": {"postalAddress": {"addressLocality": "London", "addressRegion": "England", "addressCountry": "United Kingdom"}},
+      "jobUrl": "https://jobs.ashbyhq.com/examplefin/11111111-aaaa-4bbb-8ccc-000000000003",
+      "descriptionHtml": "<p>Sell to UK banks. We also have offices in Canada.</p>",
+      "descriptionPlain": "Sell to UK banks. We also have offices in Canada."
+    },
+    {
+      "id": "11111111-aaaa-4bbb-8ccc-000000000004",
+      "title": "Customer Support Representative",
+      "location": "Remote",
+      "secondaryLocations": [],
+      "publishedAt": "2026-11-30T10:00:00.000+00:00",
+      "isListed": true,
+      "isRemote": true,
+      "workplaceType": "Remote",
+      "jobUrl": "https://jobs.ashbyhq.com/examplefin/11111111-aaaa-4bbb-8ccc-000000000004",
+      "descriptionHtml": "<p>Help customers by chat. Open to candidates anywhere in Canada.</p>",
+      "descriptionPlain": "Help customers by chat. Open to candidates anywhere in Canada."
+    },
+    {
+      "id": "11111111-aaaa-4bbb-8ccc-000000000005",
+      "title": "Internal Transfer Only",
+      "location": "Toronto",
+      "secondaryLocations": [],
+      "publishedAt": "2026-11-30T10:00:00.000+00:00",
+      "isListed": false,
+      "address": {"postalAddress": {"addressLocality": "Toronto", "addressRegion": "Ontario", "addressCountry": "Canada"}},
+      "jobUrl": "https://jobs.ashbyhq.com/examplefin/11111111-aaaa-4bbb-8ccc-000000000005",
+      "descriptionHtml": "<p>Not public.</p>",
+      "descriptionPlain": "Not public."
+    }
+  ]
+}

@@ -35,7 +35,7 @@ autocv-calibrada/
       routers/           health, auth, profile, jobs, analyze, applications, agent, feedback, admin, evals
       services/          profile.py, jobs.py (feed assembly), applications.py
     alembic/ + alembic.ini
-  ingest/                contracts.py, sources/{fixture,greenhouse,lever}.py, normalize.py,
+  ingest/                contracts.py, sources/{fixture,greenhouse,lever,ashby,smartrecruiters}.py, normalize.py,
                          dedupe.py, lifecycle.py, pipeline.py, scheduler.py, alerts/slack.py, sources.yaml
   ml/                    contracts.py, taxonomy.py, gates.py, scorers.py, features.py,
                          score.py, train.py, artifacts/, reports/
@@ -498,6 +498,16 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   them; `load_sources(path, live=None, replay_day=None, raw_dir=...)`; CLI `python -m ingest.pipeline
   --live` / `--replay <day>`. A location that names another country (or "London" with no province) is
   not Canadian.
+- **More Canadian boards** (2026-12-06, additive; no contract shape changed): `AshbySource(org, company)` and
+  `SmartRecruitersSource(company, display_name, max_postings=None)` implement `SourceAdapter` like the other
+  boards (`canada_only`, `get_json`, `on_payload`, `skipped_non_canada`). `RawPosting.source` gains the values
+  `"ashby"` and `"smartrecruiters"`; `source_id` is `<org or company>:<job id>`. A SmartRecruiters payload is
+  archived as one document `{"postings": [detail, ...]}` (list + one detail request per posting). Config:
+  `ingest/sources.yaml` may hold `ashby: {enabled, boards: [{org, company}]}` and `smartrecruiters: {enabled,
+  companies: [{company, display_name, max_postings}]}`, and `canada_boards: {enabled: false, path}` names a
+  plain board list (`ingest/canada_boards.yaml`, same shape as `diverse_boards.yaml`) that joins the daily run
+  only when enabled. `ingest.pipeline.board_adapters(cfg, io)` reads both shapes. `python -m ingest.pipeline
+  --check ashby:<org>` / `smartrecruiters:<company>`.
 - **Salary and work mode** (2026-12-06): `parse_salary` counts only amounts with a currency mark, prefers
   the range next to "CAD"/"Canada", and converts monthly pay to yearly (x 12; `salary_unit` stays
   hour/year/unknown). `parse_work_mode(..., full_description=...)` falls back to explicit phrases
