@@ -8,7 +8,7 @@
    postings, with its real reason from the calibrated scorer (PR #70); titles shortened only to fit.
    Provenance: docs/slides/NUMBERS.md. ==================================================================== */
 const TITLE = 'Job boards show everything. <span class="hl">You filter by hand.</span><span class="h1sub">For job seekers in Canada, especially career changers</span>';
-const BOARD = { name: "One real search", total: 173, meta: "postings · Dec 6" };
+const BOARD = { name: "One real search", total: 173, meta: "postings" };
 /* Screening time, modelled on the same 173 postings (script outside the repo, reading_time.py): a rejected
    posting costs page overhead (~15 s) + skimming to where its dealbreaker actually sits in the text (~550 wpm)
    + reading that sentence; a kept one is read fully at 238 wpm (Brysbaert 2019); 15% of dealbreakers are
@@ -16,6 +16,9 @@ const BOARD = { name: "One real search", total: 173, meta: "postings · Dec 6" }
    "about 6 h". The five rows below are all rejections, so they cost the rejected rate. */
 const MIN_PER_REJECT = 1.4;
 const ALL_LABEL = "about 6 h";
+// The time bars: one scale for both sides. Full width = all 173 read by hand (5.8 h = 348 min, the model above);
+// AutoCV's reading (the 2 Strong, about 9 min) is drawn on the same scale.
+const ALL_MIN = 348, AUTO_MIN = 9;
 // AutoCV's time for the same postings, measured on the Dec 6 run of 462 postings (49 min wall, about 6.3 s a
 // posting with Claude Haiku, run overnight in the background) and the scorer (under 1 s for all). The person
 // then reads only the 2 Strong (main 548e023), at 4.3 min each (the same reading model as the left side): about 9 min.
@@ -91,12 +94,15 @@ h1 .h1sub{display:block;margin:2px 0 0 2px;font-size:17px;font-weight:700;color:
   gap:6px;font-size:17px;font-weight:700;background:var(--badbg);color:var(--bad);border:1.5px solid var(--bad);white-space:nowrap}
 #eye{position:absolute;left:66px;width:34px;height:34px;border-radius:50%;background:var(--acc);color:#1B2A41;
   display:flex;align-items:center;justify-content:center}
+/* Time bars on one scale (full width = all 173 by hand) */
+.tb{position:absolute;height:14px;border-radius:7px;box-sizing:border-box}
+.tbl{position:absolute;font-size:16px;font-weight:800;white-space:nowrap}
 #counter{position:absolute;left:68px;top:590px;display:flex;flex-wrap:wrap;width:520px;row-gap:6px;align-items:center;gap:10px;font-size:19px;font-weight:700;
   color:var(--mute);white-space:nowrap}
 #counter b{color:var(--ink)} #counter .zero{color:var(--bad)}
 #counter .all{flex-basis:100%;width:max-content;max-width:max-content;padding:2px 10px;border-radius:999px;background:var(--badbg);color:var(--bad)}
 /* AutoCV's time, same counter and pill style as the manual side, under the feed */
-#acounter{position:absolute;left:672px;top:636px;display:flex;flex-direction:column;gap:6px;font-size:17px;font-weight:700;
+#acounter{position:absolute;left:672px;top:592px;display:flex;flex-direction:column;gap:6px;font-size:17px;font-weight:700;
   color:var(--mute);white-space:nowrap}
 #acounter .row{display:flex;align-items:center;gap:8px}
 #acounter .all{width:max-content;padding:2px 10px;border-radius:999px;background:var(--okbg);color:var(--ok);font-size:19px}
@@ -195,6 +201,13 @@ for (let k = 0; k < SKEL; k++) {
 }
 const eye = el("", EYE); eye.id = "eye";
 const counter = el("", ""); counter.id = "counter";
+const tScaleL = el("tb", ""), tFillL = el("tb", ""), tEndL = el("tbl", "≈ 6 h"), tScaleR = el("tb", ""), tFillR = el("tb", ""), tEndR = el("tbl", "9 min");
+Object.assign(tScaleL.style, {left: "40px", top: "692px", width: "570px", border: "2px dashed var(--bad)"});
+Object.assign(tFillL.style, {left: "40px", top: "692px", width: "0", background: "var(--bad)"});
+Object.assign(tEndL.style, {left: "610px", top: "671px", color: "var(--bad)", transform: "translateX(-100%)"});
+Object.assign(tScaleR.style, {left: "666px", top: "692px", width: "570px", border: "2px dashed var(--line)"});
+Object.assign(tFillR.style, {left: "666px", top: "692px", width: "0", background: "var(--ok)"});
+Object.assign(tEndR.style, {left: "666px", top: "671px", color: "var(--ok)"});
 const acounter = el("", ""); acounter.id = "acounter";
 
 // The flood: a rejected job is a plain row with its reason; a passing job is a card that grows from a row.
@@ -306,6 +319,16 @@ function renderAt(ms) {
     ? `<span>When none pass</span><span>·</span><span class="bad">${X_ICON}0 shown</span>`
     : `<span>${FLOOD.length} checked</span><span>·</span><span class="bad">${X_ICON}${nOut} removed</span><span>·</span><span class="ok">${CHECK_ICON}${nKept} kept</span>`;
   sum.style.opacity = sumIn * (1 - easeOut(prog(ms, B2, 300)) + easeOut(prog(ms, B2 + 300, 400)));
+
+  // ---------- Time on one scale: minutes read by hand grow as a bar; AutoCV's 9 min on the same scale ----------
+  const FULL = 570, px = m => FULL * m / ALL_MIN, mins = Math.round(read * MIN_PER_REJECT);
+  const tOn = counter.style.opacity > 0 ? +counter.style.opacity : 0;
+  tFillL.style.width = Math.max(4, px(mins)) + "px"; tFillL.style.opacity = tOn;
+  const whole = easeOut(prog(ms, B1 - 500, 450));
+  tScaleL.style.opacity = whole * tOn; tScaleL.style.width = px(mins) + (FULL - px(mins)) * whole + "px";
+  tEndL.style.opacity = whole * tOn;
+  const aBar = easeOut(prog(ms, I0 + (FLOOD.length - 1) * PER + EXIT + EXD, 450)) * (1 - feedOut);
+  tScaleR.style.opacity = aBar; tFillR.style.width = px(AUTO_MIN) * aBar + "px"; tFillR.style.opacity = aBar; tEndR.style.opacity = aBar;
 
   // ---------- Step 3: the empty state ----------
   const em = easeOut(prog(ms, B2 + 350, 500));

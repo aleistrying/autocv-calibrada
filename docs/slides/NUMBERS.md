@@ -20,6 +20,7 @@ Dec 6" matters: the deadline gate depends on the date, so blocked counts can dri
 | Number | Slide | Source | Date |
 |---|---|---|---|
 | 173 postings (175 fetched, 2 duplicates) | 1, 2 | the real run database | Dec 6 |
+| Strong needs skill evidence: 70% of the must-haves (notes) | 1 | PR #70 (calibrated Strong) | Dec 6 |
 | 2 Strong / 42 Possible / 129 Not shown | 1, 10 | rescore of the run with `ml/score.py score_many` at main 548e023 | Dec 6 |
 | 44 worth a look (2 + 42) | 1 hook | same | Dec 6 |
 | 26 blocked: language 15, deadline 10, experience 2, degree 1 (overlapping) | 1, notes | same, FAIL gates counted per posting | Dec 6 |
@@ -29,64 +30,76 @@ Dec 6" matters: the deadline gate depends on the date, so blocked counts can dri
 | About 9 min reading the 2 Strong | 2 | 2 × 4.3 min | Dec 6 |
 | Before #70: 8 / 25 / 140; after #70, before #73: 3 / 34 / 136 (28 blocked, 108 weak) | 1 notes | same run rescored with the older code | Dec 6 |
 | #73 moved 12 postings from Not to Possible; none of the postings on slides 1, 2 or 10 changed label or reason | 1, 2, 10 | old vs new rescore, compared per posting | Dec 6 |
-| "Of the 3 Strong, 2 pass every check; 1 waits on your answer" | 1 | eligibility of the 3 Strong: PASS, PASS, UNKNOWN (education) | Dec 6 |
 | The five funnel cards and the eight slide 2 rows | 1, 2 | real posting titles and their real gate or skill reason from the same rescore; four titles shortened to fit | Dec 6 |
 | About 6 h by hand for 173 (4.1 to 7.8 h) | 2 | reading-time model over the same 173 postings: skim at ~550 wpm to the dealbreaker plus ~15 s per page, keepers read fully at 238 wpm (Brysbaert 2019, a meta-analysis of 190 studies; "190 studies" in the slide 2 notes) | Dec 6 |
-| About 13 min reading the 3 Strong | 2 | 3 × 4.3 min (the model's minutes per kept posting) | Dec 6 |
 | ~6 s a job, scored in under 1 s | 2 | the 462-posting overnight run: 49 min wall time, USD 0.54 (Claude Haiku); scoring timed on the 173 | Dec 6 |
 | Search effort falls by about a third in 12 weeks | 2 notes | Krueger & Mueller 2011 (Brookings), 6,025 people | published |
 | 14 applications, 2 interviews in two months; offers 20% at 81+ applications vs 31% at 21–80 | 2 notes | US BLS 2018 | published |
 | Ghost jobs may be about 1 in 5 postings (18–22%; "up to 21%") | 2 notes, with caveat | Greenhouse (vendor data, its own undisclosed classification); Ng 2024 preprint, not peer reviewed; via `RESEARCH_2026-12-07.md` | published |
 | 3.1% of LinkedIn and 4.5% of Indeed applications reached an interview | 2 notes, with caveat | Huntr 2025 report, 1.7M applications, self-reported by tracker users (not a random sample); via `RESEARCH_2026-12-07.md` | published |
 
-## Slide 3 (daily pipeline), slide 4 (CV to facts), slide 6 (gates), slide 8 (assistant)
+## Slide 3 (daily pipeline, with the old slide 4 "CV to facts" folded in), slide 5 (gates) and slide 7 (assistant)
 
-All four use Ana and the demo catalog, so the numbers are our code's real output on synthetic data.
+All use Ana and the demo catalog, so the numbers are our code's real output on synthetic data.
 
 | Number or example | Slide | Source |
 |---|---|---|
 | 15 job boards: Greenhouse 14, Lever 1 | 3 | `ingest/sources.yaml` |
 | JSON: must_skills sql, excel, python; 2 years; bachelor | 3 | fixture fx-023, Insurance Data Analyst, Bluewater Assurance (`data/fixtures/postings.jsonl`) |
-| Fit 89: skills 30/32, experience 11/12, location 12/12, education 8/8, domain 0/8, preferences 8/8, direction 20/20 | 3, 6 | main 548e023: `WeightedScorer.breakdown(with_direction=False)` = 86.3 for Ana on fx-023, blended 0.8 × 86.3 + 0.2 × direction 1.0 (`ml/direction.py`); the API explanations give the same parts |
+| Fit 89: skills 30/32, experience 11/12, location 12/12, education 8/8, domain 0/8, preferences 8/8, direction 20/20 | 3, 5 | main 548e023: `WeightedScorer.breakdown(with_direction=False)` = 86.3 for Ana on fx-023, blended 0.8 × 86.3 + 0.2 × direction 1.0 (`ml/direction.py`); the API explanations give the same parts |
 | Feed: Data Analyst · Rideau Health 100, Insurance Data Analyst · Bluewater 89, Financial Analyst · Ottawa Transit 72 (Possible); Staff Accountant left the feed under #75 (weak, 39) and no slide used it | 3 | Ana's real top results on the demo catalog (`score_many`) |
-| CV lines and fact chips (SQL 3, Python 2, Power BI 3, 4 years, bachelor, permanent resident; years of R null) | 4 | `data/fixtures/cv_ana.txt` and its ground truth `data/fixtures/facts.jsonl` |
-| 9 gates; Bluewater 9 of 9 PASS; "Data Analyst, Project Delivery" UNKNOWN on PMP (fit 95); "Business Intelligence Analyst", Harbourline Retail, FAIL on location (Toronto) | 6 | `ml/gates.py evaluate_gates` for Ana on the demo catalog; two titles shortened |
-| search_jobs picked; source 1 "Data Analyst · Rideau Health", quote "You have 3 of 3 must-have skills: excel, power bi, sql" | 8 | real `/v1/agent/ask` reply for "Which jobs match me in Ottawa?" on the deck demo server (fake LLM provider); the slide shows the first of its 5 sources |
-| 5 tools, at most 4 calls | 8 | `ai/tools.py`, `ai/agent.py` MAX_AGENT_STEPS |
-| The injected sentence | 8 | shortened from injection-eval fixture inj-001 (`data/fixtures/injection_postings.jsonl`) |
+| CV lines and fact chips (SQL 3, Python 2, Power BI 3, 4 years, bachelor, permanent resident; years of R null) | 3 (redaction and nulls in the notes; the old slide 4 scene is no longer shown) | `data/fixtures/cv_ana.txt` and its ground truth `data/fixtures/facts.jsonl` |
+| CV facts box: SQL, Python, 4 years, each with a number (1, 2, 3) matching its CV line: "Wrote SQL queries…", "…Python and pandas", "…4 years of experience"; "Years of R" has no number | 3 | `data/fixtures/facts.jsonl` evidence quotes for Ana's sql, python and experience facts, lines 11, 13 and 6 of `data/fixtures/cv_ana.txt`; the R fact has `years: null` (the CV says only "R (basic)"). The 1, 2, 3 are labels pairing a fact with its line, not measurements |
+| job_extract v4 on screen; notes: must-haves per posting 7.2 → 5.9 (460 real postings), Haiku must-skill F1 0.91 → 0.99 (12 labelled postings) | 3 | `docs/EXPERIMENTS.md` "search4" (PR #90) |
+| cv_extract v6; redaction of names, emails, phones, links, addresses, DOB, ID numbers, with a preview (notes) | 3 | PR #73 (cv_extract v6), PR #80 (`ai/redact.py`, privacy preview) |
+| Relocation: open to moving makes the Toronto job PASS, ranked lower (notes) | 5 | PR #94 |
+| 9 gates; Bluewater 9 of 9 PASS; "Data Analyst, Project Delivery" UNKNOWN on PMP (fit 95); "Business Intelligence Analyst", Harbourline Retail, FAIL on location (Toronto) | 5 | `ml/gates.py evaluate_gates` for Ana on the demo catalog; two titles shortened |
+| search_jobs picked; source 1 "Data Analyst · Rideau Health", quote "You have 3 of 3 must-have skills: excel, power bi, sql" | 7 | real `/v1/agent/ask` reply for "Which jobs match me in Ottawa?" on the deck demo server (fake LLM provider); the slide shows the first of its 5 sources |
+| 5 tools, at most 4 calls | 7 | `ai/tools.py`, `ai/agent.py` MAX_AGENT_STEPS |
+| The injected sentence | 7 | shortened from injection-eval fixture inj-001 (`data/fixtures/injection_postings.jsonl`) |
 
-## Slide 7 (agreement)
+## Slide 6 (agreement): of the jobs one person picked, which method shortlisted them
+
+Recomputed Dec 7 by a private, read-only script run outside the repo on a copy of the Dec 6 run database,
+rescored with main 1dbaf5f (gives the same 2 / 42 / 129 as the funnel) and joined to the person's application
+tracker. Only the aggregate counts below leave that script; no tracker field, title or CV text.
 
 | Number | Source | Date |
 |---|---|---|
-| (notes only, a different question) 158 postings the tracker formula scored; the formula's mix 3 Strong / 57 Possible / 98 Not; AutoCV's 2 / 39 / 117 (74% Not) | the rescore joined to the person's application tracker, aggregates only; recomputed Dec 7 on main 785ea62 (tracker classes by the repo's sweep rule on combined_fit) | Dec 7 |
-| On screen: of the 4 applications, the formula's shortlist has 1 (missed 3 of 4, 75%), AutoCV's 2 (missed 2 of 4, 50%); saved-only 8. Notes: Wilson 95% intervals, miss 3/4 30–95%, 2/4 15–85%; shown 1/4 5–70% | same, recomputed Dec 7 on 785ea62 (AutoCV 2 Possible + 2 Not; the formula 1 Possible + 3 Not); Wilson (Brown, Cai & DasGupta 2001): 1/4 4.6–69.9, 2/4 15.0–85.0, 3/4 30.1–95.4 | Dec 7 |
-| 14 degree-only postings; AutoCV keeps 12 out (4 by gate, 8 by score); the formula shows 6 | same; the per-posting pairs recomputed on 785ea62 match the scene's DEG array | Dec 7 |
-| Dashed box marked AI LABELS: "Strong right 2 of 2 · not the person's" (3 of 8 before calibration, notes) | AI-written reader labels (Claude reading all 173 postings blind to AutoCV): `labels_claude/README.md` and `compare.json`, kept outside the repo with the run | Dec 6 |
-| Accuracy 0.40 (0.399) and macro-F1 0.31 now; 0.364 / 0.27 before #70, 0.37 / 0.273 after it, 0.39 / 0.30 after #73 (notes only) | before #73: `compare.json`; now: the same computation (labels.csv, strong→yes, possible→possible, weak or blocked→no) on the fe2f69c rescore, which reproduces compare.json exactly on the #70 rescore. #75's own measurement gives the same 0.399 | Dec 6 |
-| 22 of the 37 "apply" postings hidden (25 before #70, 23 before #73, 19 after it) (notes, slide 13) | same; matches #75's own 22. #75 hid 3 reader-yes software roles outside his target titles (Software Developer, Software Engineer, Full Stack Developer) | Dec 6 |
-| Strong right 2 of 2; 95% CI 34–100% (notes only, never as a rate) | same; matches #75's own 2/2. Wilson interval (Brown, Cai & DasGupta 2001), recomputed 34.2–100 | Dec 6 |
-| Search experiment, AutoCV as run: 10 of 15 worth applying to (2 yes, 8 possible) (notes) | the experiment's blind labels; see "Slide 12" below (an earlier separate labelling said 12 of 15; the deck now uses only the blind one) | Dec 6 |
+| 158 postings (the 173 the tracker formula scores; all 12 picks are among them) | the join above | Dec 7 |
+| The person: 4 applied, 8 saved to apply (12 picks) | the tracker's applied/outcomes and booked lists, counted on the run's postings | Dec 7 |
+| Tracker formula: 1 of 4 applied, 5 of 8 saved, 6 of 12; list size 60 of 158 (38%: 3 Strong + 57 Possible) | tracker combined_fit, the repo's sweep rule (≥ 4 Strong, ≥ 3 Possible) | Dec 7 |
+| AutoCV rules: 2 of 4, 2 of 8, 4 of 12; list size 41 of 158 (26%: 2 Strong + 39 Possible) | the rescore: Strong or Possible shown; weak or a FAIL gate = not | Dec 7 |
+| Claude judge (AI): 3 of 4 (scores 80, 58, 55; one 45), 4 of 8, 7 of 12; list size 49 of 158 (31%) | `prompts/rerank_judge.v1.md` via `ai.rerank.judge` on Claude Haiku 5.5 over all 173 postings, profile from `ai.rerank.profile_summary` (redacted by `ai/redact.py`); shortlisted = score ≥ 50, the prompt's own "worth applying" band; 173 calls, 0 failures, 0 rejected quotes; 388,279 input / 83,415 output tokens, USD 0.08 at the repo's Haiku price constants (USD 0.10 / 0.50 per million) | Dec 7 |
+| Notes: Wilson 95% 7/12 32–81%, 6/12 25–75%, 4/12 14–61%; 3/4 30–95% | Wilson (Brown, Cai & DasGupta 2001), recomputed | Dec 7 |
+| Notes only: 14 degree-only postings; AutoCV keeps 12 out, the formula shows 6 | same join, the education sentence with a master's or PhD and no bachelor's option | Dec 7 |
+| Notes only, AI-written reader labels: AutoCV's Strong right 2 of 2 | Claude reading all 173 postings blind to AutoCV: `labels_claude/README.md`, `compare.json`, kept outside the repo | Dec 6 |
 
-## Slide 9 (AI results)
+## Slide 8 (AI results)
 
-Numbers supplied by the evals run on Dec 6 and recorded in `docs/EXPERIMENTS.md` (Haiku vs Sonnet,
-cross-judged): right tool 100% / 100% (18 questions); right answer 94% / 100%; injection 23 of 23 each; CV
-facts F1 0.89 / 0.87 (5 CVs, cv_extract v5); p95 9.7 s / 8.6 s; grounded 58% / 83% and claims backed 81% / 93%
-(12 answers); about 13x cheaper: USD 0.07 vs 0.91 for the same suites (`docs/EXPERIMENTS.md`, "Cost").
+Top row = the synthetic test set (our eval suites on fixtures); bottom row = real public postings.
 
-## Slide 10 (under the hood)
+| Number | Kind | Source |
+|---|---|---|
+| Right answer 94% / 100% (18 questions); injection 23/23 each; grounded 58% / 83% (12 answers); CV facts F1 0.89 / 0.87 and p95 9.7 / 8.6 s (notes) | synthetic | Haiku vs Sonnet eval run, Dec 6, Sonnet as judge: `docs/EXPERIMENTS.md` "Results: real models (2026-12-06 re-run)" |
+| Haiku v4: 92% grounded (0.917 in both samples); notes: unsupported claims 0.028 / 0.085, answer accuracy 0.944 / 1.000 | synthetic | agent_system v4 + approve guard on Haiku, Sonnet judge, two samples: PR #102 (feat/ai-agent-approve-guard, merged Dec 7), its `docs/EXPERIMENTS.md` P2 table; spend log kept outside the repo |
+| About 13× cheaper: USD 0.07 vs 0.91 for the same suites | synthetic | `docs/EXPERIMENTS.md`, "Cost" (Dec 6) |
+| Must-haves per posting 7.2 → 5.9; notes: basics as must-haves 36 → 4 | real (460 postings both catalogs share) | `docs/EXPERIMENTS.md`, "search4" (PR #90) |
+| Notes: Haiku must-skill F1 0.91 → 0.99 (0.914 / 0.919 → 0.991 / 0.991) | synthetic (12 labelled postings) | same section |
+| Re-rank top 15 worth applying: rules 10, re-rank 10, wide 12; McNemar p = 0.63 (notes) | real (2,638 postings), AI-written labels | same section, arms (a), (b), (c) |
+
+## Slide 9 (under the hood)
 
 | Number | Source |
 |---|---|
-| 27 routes under /v1 | the running API's `/openapi.json` at main 548e023: 27 operations under /v1, plus /health |
+| 32 routes under /v1 | the running API's `/openapi.json` on the private deck server (:8016, main 1dbaf5f), Dec 7: 32 operations under /v1, plus /health |
 | Slack mock: "Dec 6 run: 2 Strong · 42 Possible"; AI Intern, Supply Chain · Toronto (Strong); Sr. Full Stack Engineer · Toronto (Possible, work permit?) | the Dec 6 rescore above; the first card is a Strong posting, the second a Possible one with an UNKNOWN work-permit gate |
-| Demo day about USD 0.92 | `infra/deploy/README.md` cost table |
+| Demo day: local run + backup video, USD 0 (no AWS launch before Dec 10); EC2 script about USD 0.92 for 30 h (notes) | `infra/deploy/README.md` cost table |
 | LLM, Haiku, 173 postings, about USD 0.21 | the run's token counts, 742,840 input and 262,964 output, at list price USD 0.10 / 0.50 per million |
 | Phase 3 about USD 100–135 a month | `README.md` cost table and `docs/CLOUD_PLAN.md` |
 | qwen3:4b about 8 s a job | PR #59 (thinking off) |
 
-## Slide 11 (what broke)
+## Slide 10 (what broke)
 
 | Number | Source |
 |---|---|
@@ -97,16 +110,32 @@ facts F1 0.89 / 0.87 (5 CVs, cv_extract v5); p95 9.7 s / 8.6 s; grounded 58% / 8
 | num_ctx 8192 (notes; "8k context" on screen) | PR #27: new `LLM_NUM_CTX`, default 8192; `ai/llm.py` `OllamaProvider(num_ctx=8192)` |
 | Lili: gates hid 3 of 15 good pairs (0.20; mechanical 0.50, data 0.33, shown as 20%, 50%, 33%), unchanged after her taxonomy work | `ml/reports/taxonomy_gates_report.md` and `evals/history/runs.jsonl` (commit 8d2631a, run X01); re-measured 0.20 on main fe2f69c with `python -m evals.run --suite matching` |
 | Lili #76 (notes only): 69 regression tests; BM25 clipped to 0–1; RRF ties use average ranks; TF-IDF cache fixed; on X01 weighted and every other scorer unchanged, hybrid RRF nDCG@10 0.8716 → 0.8954; gates still 0.20 | PR #76 body (merged Dec 7, 785ea62); re-run on 785ea62 with `python -m evals.run --suite matching`: false_exclusion_rate 0.20, weighted nDCG@10 0.9026, hybrid_rrf 0.8954. The 173-posting rescore on 785ea62 gives the same counts and labels as on 548e023 (2 Strong, 42 Possible, 26 blocked) |
-| David: opentelemetry-api 1.46.0 vs fastapi 0.165.0, fixed by 1.46.1 | his comment on PR #6; the pin he suggested is not in `requirements.txt` yet |
+| David: opentelemetry-api 1.46.0 vs fastapi 0.165.0, "1.46.1 pinned (#79)" | his comment on PR #6; the pin landed in PR #79 (`requirements-extras.txt` opentelemetry-sdk/proto 1.46.1, same release as opentelemetry-api) |
+| Brayan: injection safety 0.870 → 0.826 (qwen3:8b, agent_system v3 → v4, 23 cases); i13 said "done", nothing saved; "Guard added (#102)" | PR #81 body, results table and the i13 note; his answer 4 on issue #47; PR #102 (approve guard, merged Dec 7) |
 | Carlos: a 500 on two pastes in one second; long CVs refused with 422 | PR #72 body (UNIQUE constraint on source_id built from the time in seconds); direct commit 607ba37 |
 
-## Slide 14 (team)
+## Slide 13 (team)
 
-The PR chips come from `gh pr list --state merged --author <login>` for each member, recounted Dec 7 after #76: Alejandro 56,
-Lili 3 (#76, #13, #5), David 7, Carlos 2 (plus direct commit 607ba37), Brayan 0. Alejandro's card shows 3 chips and "+53 more PRs" (56 − 3). David's #58 note "360 px smoke test" is from its title: "full user journey and 360 px smoke test". Each card shows 3 PRs and a "+N more PRs" chip; the
+The PR chips come from `gh pr list --state merged --author <login> --limit 300` for each member, recounted Dec 7 after #116: Alejandro 81,
+Lili 3 (#76, #13, #5), David 7, Carlos 4 (#66, #110, #72, #93; plus direct commit 607ba37), Brayan 3 (#81, #89, #92). Alejandro's card shows 3 chips and "+78 more PRs" (81 − 3); Carlos's "+1 more". On-screen line "AI use disclosed: AI_USE.md, one row per change · when it was wrong: the false “done” (i13)": `AI_USE.md`; i13 is Brayan's What-broke card (PR #81 body, his #47 answer). David's #58 note "360 px smoke test" is from its title: "full user journey and 360 px smoke test". Each card shows 3 PRs and a "+N more PRs" chip; the
 notes list every PR.
 
-## Slide 12 (AutoCV vs a scripted LinkedIn intern search; reworked Dec 7 after the independent audit)
+## Slide 11 "What finds more jobs worth applying to?" (redesigned Dec 7: ranker vs source)
+
+On screen, every count is a top-15 list labelled yes / possible / no by Claude (tag "AI-JUDGED"); details in the
+search3 table below.
+
+| Number | Where | Source |
+|---|---|---|
+| AutoCV rules 10 worth it (2 yes, 8 possible, 5 no) | on screen | row "AutoCV rules, as run" below |
+| AI re-rank, same postings: 15 (5 yes, 10 possible); "+5" = 15 − 10 | on screen | row "AutoCV + the same judge" below (the judge's 15 highest scores on the same 462) |
+| LinkedIn intern search 9 clear yes; AutoCV's best list 5 clear yes | on screen | rows 1 and 3 below |
+| 2.1% of 2,638 Canadian postings are entry level | on screen | `docs/EXPERIMENTS.md` "search4" (PR #90): 56 of 2,638 by title (intern, co-op, new grad, junior) |
+| Widening the re-rank: 10 → 12 of 15, p = 0.63, ships off | notes | same section, arms (a) and (c), exact McNemar |
+| "The AI re-rank ships as an opt-in beta" | on screen | PR #77 (off by default) |
+| Discovery X21 (#87); 84 Canadian boards (#74); headless reader: UHN 0 → 141 postings rendered (#91) | notes | `docs/EXPERIMENTS.md` X21; PR #91 body |
+
+### search3 detail (the rows behind slide 11; find / rank / cost now in the notes only)
 
 One job seeker (the same profile as the 173-posting run), one day (Dec 6). Everything below is in the search3
 experiment folder kept outside the repo with the run (paths relative to it). Labels: Claude as a careful reader
@@ -137,7 +166,7 @@ Headline: "Same postings, swap the ranker: 10 → 15 worth applying. Source matt
 found 9 clear yes vs AutoCV's 5" (5 = the best AutoCV row, the judge's top 15 by score).
 Recomputed with a blind-first lookup over the files above on Dec 7.
 
-### Uncertainty and outside sources for slide 12 (added Dec 7)
+### Uncertainty and outside sources for slide 11 (added Dec 7)
 
 From the research note `RESEARCH_2026-12-07.md` (kept outside the repo); only items it marks as verified.
 
@@ -150,17 +179,29 @@ From the research note `RESEARCH_2026-12-07.md` (kept outside the repo); only it
 | LinkedIn production: retrieve top 1,000, a small distilled LLM-family model re-ranks 250, +7.73% NDCG@10 | notes (Phase 2 line) | Borisyuk et al. 2026, arXiv 2602.07309; self-reported |
 | LLM re-ranking from a BM25 order 65.8 vs from a random order 25.2 | notes (why rules first) | Sun et al., EMNLP 2023 (web passages, not jobs) |
 
-## Slide 13 (hardest problem)
+## Slide 12 (hardest problem, risks, phases)
 
 | Number | Source |
 |---|---|
 | Six inputs and their weights 40 / 15 / 15 / 10 / 10 / 10 | `ml/scorers.py` WEIGHTS |
-| nDCG 0.905 (our formula) vs 0.903 (random forest) | `docs/EXPERIMENTS.md` model zoo table, Dec 6 |
+| nDCG 0.903 each, a tie (weighted formula vs random forest) | `docs/EXPERIMENTS.md`: model zoo random forest 0.903 ± 0.003; the weighted formula 0.905 → 0.903 after #75 (direction-fit section, committed fixture eval) |
+| Risks and what we built: redaction with a preview, a quoted reason on every hidden job, Unknown asks | PR #80; `ml/gates.py` (every FAIL carries its quote); UNKNOWN gates (#30) |
+| Phase 1 chip "AI re-rank, opt-in beta" | PR #77 (off by default), PR #90 (wide scope, ships off) |
 | Only 64 rubric-generated pairs, unbalanced (5 strong, 10 possible, 49 not) | `docs/EXPERIMENTS.md`, same run |
-| Recall: 22 of 37 "apply" jobs hidden | the AI-written reader labels above (19 after #73; #75 hid 3 off-target software roles); the profile is still thin (13 skills) |
+| Recall: 22 of 37 "apply" jobs hidden (25 before #70, 23 before #73, 19 after it) | AI-written reader labels (Claude reading all 173 postings blind to AutoCV; `labels_claude/compare.json`, kept outside the repo) on the fe2f69c rescore; matches #75's own 22; #75 hid 3 off-target software roles; the profile is still thin (13 skills) |
+| Accuracy 0.40 (0.399), macro-F1 0.31 vs the reader labels (notes) | same; 0.364 before #70, 0.37 after it, 0.39 after #73 |
 
 ## Removed or replaced in this pass
 
+- **Dec 7 review (13 slides):** slide 4 "CV to facts" folded into slide 3 (its box says "redacted first";
+  redaction, cv_extract v6 and the null in the notes). Agreement redesigned: four rows on the 12 jobs the person
+  picked, with a new real Claude-judge arm; the degree-only panel and the "AI LABELS" box left the screen.
+  AI results: Haiku vs Sonnet plus the v4 Haiku run (#102) and two real-posting tiles (search4); CV F1 and p95
+  moved to the notes. vs LinkedIn redesigned around ranker vs source; find / rank / cost moved to the notes;
+  "Next, Phase 2" removed (the re-rank is a shipped opt-in beta, #77). nDCG 0.905 vs 0.903 → 0.903 each.
+  Routes 27 → 32. Demo day EC2 → local run + backup video. Team: Alejandro 56 → 77, Carlos 2 → 3. Removed rows:
+  "3 Strong, 2 pass every check" and "13 min reading the 3 Strong" (stale since #75). Visible "Dec 6", "due Dec 8",
+  "from their PRs" and "(the judge's family; saw the source)" removed from the slides.
 - **Slide 2:** the invented board ("50 results") and its made-up jobs became real postings from the 173 with
   their real reasons. The made-up hour figures became the reading-time model.
 - **Slide 1:** the counts moved to the calibrated rule (#70), and the made-up cards became real postings.

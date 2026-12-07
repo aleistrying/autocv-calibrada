@@ -33,6 +33,7 @@ import http.client
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -92,6 +93,20 @@ def start_postgres() -> None:
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+GOOGLE = {"off": False}
+
+
+def env_file_value(name: str) -> str:
+    """Read one variable from the repo's .env as plain text, without executing the file."""
+    path = ROOT / ".env"
+    if not path.exists():
+        return ""
+    for line in path.read_text().splitlines():
+        if line.startswith(name + "="):
+            return line.split("=", 1)[1].strip().strip('"').strip("'")
+    return ""
+
+
 def api_env(url: str) -> dict:
     """Environment for the demo API: its own database and the offline fake providers."""
     env = dict(os.environ)
@@ -105,7 +120,8 @@ def api_env(url: str) -> dict:
         "DEMO_LOGIN": "true",
         "PASSWORD_LOGIN": "true",  # the login page's email + password form works in the demo
         "SLACK_WEBHOOK_URL": "",
-        "GOOGLE_CLIENT_ID": "",  # no Google button: the login page would load a script from google.com
+        # Google button only when the repo's .env has a client ID and --no-google is not passed (its script loads from google.com).
+        "GOOGLE_CLIENT_ID": "" if GOOGLE["off"] else env_file_value("GOOGLE_CLIENT_ID"),
     })
     if PG["on"]:
         env["SCHEDULER_ENABLED"] = "true"  # the production stack includes the scheduler; fixtures only (INGEST_LIVE)
@@ -138,6 +154,10 @@ def make_template() -> None:
     subprocess.run([py, str(Path(__file__).resolve().parent / "seed_demo.py")], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)
 
 
+class ApiError(RuntimeError):
+    """The demo API could not be (re)started."""
+
+
 class Api:
     """The demo API as a child process. reset() = stop, copy the template over the live DB, start."""
 
@@ -153,7 +173,17 @@ class Api:
         except OSError:
             return False
 
-    def start(self) -> None:
+    def start(self, wait: float = 15.0) -> None:
+        """Start the API and return once it answers /health. Raises ApiError when it cannot.
+
+        A RuntimeError, not sys.exit: reset() runs inside a request thread, where SystemExit only kills that
+        thread, so the browser saw the connection close with no answer (net::ERR_EMPTY_RESPONSE).
+        """
+        # An API left over from an earlier run (e.g. a serve.py killed with SIGTERM before that was handled) would
+        # answer /health on this port, so the new one would fail to bind unnoticed and the deck would show old code.
+        if self.healthy():
+            raise ApiError(f"port {self.port} already has an API answering /health (a leftover demo API?). "
+                           f"Stop it first, e.g.: kill $(lsof -t -i :{self.port})")
         if PG["on"]:  # a fresh copy of the template database; the old API is stopped, so nothing holds it
             pg_admin(f'DROP DATABASE IF EXISTS "{PG["live"]}" WITH (FORCE)',
                      f'CREATE DATABASE "{PG["live"]}" TEMPLATE "{PG["template"]}"')
@@ -163,13 +193,14 @@ class Api:
         self.proc = subprocess.Popen(
             [venv_python(), "-m", "uvicorn", "backend.app.main:app", "--host", "127.0.0.1", "--port", str(self.port)],
             cwd=ROOT, env=api_env(db_url("live")), stdout=out, stderr=subprocess.STDOUT)
-        for _ in range(150):
+        deadline = time.time() + wait
+        while time.time() < deadline:
             if self.healthy():
                 return
             if self.proc.poll() is not None:
-                sys.exit(f"the demo API exited; see {self.log}")
+                raise ApiError(f"the demo API exited; see {self.log}")
             time.sleep(0.1)
-        sys.exit(f"the demo API did not answer /health in 15 s; see {self.log}")
+        raise ApiError(f"the demo API did not answer /health in {wait:.0f} s; see {self.log}")
 
     def stop(self) -> None:
         if self.proc and self.proc.poll() is None:
@@ -180,10 +211,15 @@ class Api:
                 self.proc.kill()
 
     def reset(self) -> float:
+        """Stop, copy the template, start; returns only once the fresh API answers /health.
+
+        The budget is longer than at launch: a reset happens while the browser is busy with the deck, and the
+        API's cold start (imports + SQLite copy) has been seen past 15 s under that load.
+        """
         with self.lock:
             t = time.time()
             self.stop()
-            self.start()
+            self.start(wait=60.0)
             return time.time() - t
 
 
@@ -231,9 +267,14 @@ def make_handler(api: Api):
             if path.startswith("/v1/") or path == "/health":
                 return self._proxy()
             if path == "/demo/reset" and self.command == "POST":
-                secs = api.reset()
-                msg = json.dumps({"ok": True, "seconds": round(secs, 2)}).encode()
-                self.send_response(200)
+                try:
+                    secs = api.reset()
+                    status, msg = 200, json.dumps({"ok": True, "seconds": round(secs, 2)}).encode()
+                    print(f"demo reset: {secs:.1f} s", flush=True)
+                except ApiError as e:  # answer with the reason instead of dropping the connection
+                    status, msg = 503, json.dumps({"ok": False, "code": "demo_reset_failed", "message": str(e)}).encode()
+                    print(f"demo reset FAILED: {e}", flush=True)
+                self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(msg)))
                 self.end_headers()
@@ -302,7 +343,9 @@ def main() -> None:
     ap.add_argument("--db", choices=["sqlite", "postgres"], default="sqlite",
                     help="sqlite (default): a file in var/. postgres: the compose Postgres + pgvector container")
     ap.add_argument("--pg-url", default=PG["server"], help="with --db postgres: the server, without a database name")
+    ap.add_argument("--no-google", action="store_true", help="hide the Google button even if .env has GOOGLE_CLIENT_ID")
     args = ap.parse_args()
+    GOOGLE["off"] = args.no_google
     if args.root:
         set_root(args.root.resolve())
     if args.db == "postgres":
@@ -320,11 +363,19 @@ def main() -> None:
     where = f"Postgres database {PG['live']}" if PG["on"] else "SQLite var/deck-demo.db"
     print(f"starting the demo API on :{args.api_port} ({where}, fake providers, log in var/deck-demo-api.log) ...",
           flush=True)
-    api.start()
+    try:
+        api.start()
+    except ApiError as e:
+        sys.exit(str(e))
     server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(api))
     base = f"http://localhost:{args.port}"
     print(f"\n  deck:  {base}/slides/deck.html   (the Live demo slide embeds the app)\n"
           f"  app:   {base}/\n  Ctrl+C to stop.\n", flush=True)
+    # `kill` (SIGTERM) stops the deck the same way as Ctrl+C, so the demo API is always stopped with it.
+    def on_sigterm(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, on_sigterm)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

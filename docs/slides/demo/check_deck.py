@@ -135,9 +135,9 @@ def main() -> None:
         pres.keyboard.press("ArrowRight")
         page.wait_for_timeout(2600)
         check("presenter → advances the deck", page.evaluate("stepNow().beat") == 2)
-        pres.click("#plan [data-go='10']")
+        pres.click("#plan [data-go='9']")
         page.wait_for_timeout(600)
-        check("presenter: slide list jumps the deck", slide() == 10)
+        check("presenter: slide list jumps the deck", slide() == 9)
         key("ArrowRight", 400)
         pres.wait_for_timeout(300)
         check("deck → updates the presenter",
@@ -404,7 +404,10 @@ def main() -> None:
         page4.close()
         browser.close()
 
-    real = [e for e in errors if "ERR_FAILED" not in e and "ERR_CONNECTION_REFUSED" not in e]
+    # Google's sign-in button frame logs its own report-only CSP note when the app runs inside the deck's iframe
+    # ("has been logged, but no further action has been taken"): Google's message, nothing blocked, not ours.
+    google_note = lambda e: "accounts.google.com" in e and "report-only Content Security Policy" in e
+    real = [e for e in errors if "ERR_FAILED" not in e and "ERR_CONNECTION_REFUSED" not in e and not google_note(e)]
     check("no console errors", not real, "; ".join(real[:5]))
     failed = [r for r in results if not r[1]]
     print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")

@@ -13,7 +13,7 @@ const INPUTS = [["skills", "wrench"], ["experience", "case"], ["location", "pin"
 const ONE_NUMBER = ["Six inputs, combined", "into one fit score"];
 const TRIED = { h: "What didn't work, what did",
   before: "Models agreed poorly with the tracker formula",
-  after: "Our formula ranks as well (nDCG 0.905 vs 0.903)" };
+  after: "Our formula ties a trained model: nDCG 0.903 each" };
 /* The weighted formula's category weights (PLAN.md section 4): skills/duties, experience, location,
    education, domain, preferences. */
 const WEIGHTS = [[40, "wrench"], [15, "case"], [15, "pin"], [10, "cap"], [10, "building"], [10, "sliders"]];
@@ -24,11 +24,14 @@ const HARD = { h: "Still hard", rows: [
   ["person", "No person-made labels yet", "only 64 rubric-generated pairs, unbalanced"],
   ["gauge", "Recall: good jobs get hidden", "AI reader labels: 22 of 37 “apply” jobs hidden"],
   ["bell", "Slack webhook is a mock", "the digest is built; the webhook is not set up yet"]] };
-const RISKS = [["Data leaks", "lock"], ["Too few jobs found", "search"], ["One wrong match, user leaves", "userx"]];
+/* Each risk with what we built against it: redaction with a preview (#80), a quoted reason on every hidden job,
+   UNKNOWN asks instead of rejecting. */
+const RISKS = [["Data leaks|CV redacted, preview shown", "lock"], ["Good jobs hidden|every hide has a quote", "search"],
+  ["A wrong reject|Unknown asks you first", "userx"]];
 /* Roadmap: phase names and order exactly as docs/PLAN.md section 1. No dates (the plan gives none after Dec 10). */
 const PHASES = [
   { n: 1, name: "Career Radar", status: "Built", done: true, chips: [["Job feed", "list"], ["Hard gates", "filter"],
-    ["Explainable score", "gauge"], ["Assistant", "chat"], ["Daily digest|Slack webhook pending", "bell"]] },
+    ["Explainable score", "gauge"], ["Assistant", "chat"], ["AI re-rank|opt-in beta", "trend"], ["Daily digest|Slack webhook pending", "bell"]] },
   { n: 2, name: "Apply faster", status: "Not built", chips: [["Tailored CV", "doc"], ["Auto-apply, you approve", "send"],
     ["Learned ranker", "trend"]] },
   { n: 3, name: "Always on (cloud)", status: "Not built", chips: [["Cloud workers", "cloud"], ["Per-user schedules", "clock"],
@@ -109,6 +112,8 @@ h1 svg{color:var(--acc)}
 /* Risks */
 .rk-h{position:absolute;left:40px;top:596px;display:flex;align-items:center;gap:10px;font-size:22px;font-weight:800;color:var(--bad)}
 .risk{position:absolute;height:84px;width:322px;display:flex;align-items:center;gap:14px;padding:0 16px;font-size:20px;font-weight:800;line-height:1.2}
+.risk .two{display:flex;flex-direction:column;gap:2px}
+.risk .two small{font-size:16px;font-weight:700;color:var(--ok)}
 .risk .ibox{width:50px;height:50px;border-radius:14px;background:var(--badbg);color:var(--bad)}
 /* Roadmap */
 #road{position:absolute;left:0;top:0;overflow:visible}
@@ -262,8 +267,8 @@ h1 svg{color:var(--acc)}
   const lims = [...cardB.querySelectorAll(".lim")];
 
   // ---- step 4: top risks land -------------------------------------------------------------------------------
-  const rkH = el("rk-h", `${svg("warn", 26, 2.2)}Top risks`);
-  const risks = RISKS.map(([t, ic], i) => el("card risk", `<span class="ibox">${svg(ic, 28)}</span><span>${esc(t)}</span>`,
+  const rkH = el("rk-h", `${svg("warn", 26, 2.2)}Risks`);
+  const risks = RISKS.map(([t, ic], i) => el("card risk", `<span class="ibox">${svg(ic, 28)}</span><span class="two"><span>${esc(t.split("|")[0])}</span><small>${esc(t.split("|")[1])}</small></span>`,
     { left: 218 + i * 340 + "px", top: "574px" }));
 
   // ---- step 5: the roadmap ------------------------------------------------------------------------------------

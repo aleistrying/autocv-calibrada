@@ -2,300 +2,130 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Do the scores agree with a person?</title>
+<title>Which method finds the jobs he picked?</title>
 <!--
-  Three columns on the same 173 real postings: the job tracker's own formula, what the person actually
-  did, and AutoCV. AutoCV is the same Claude Haiku run (2026-12-06) as the opening funnel, rescored with main at
-  785ea62 (#70 calibrated Strong, #73 no-match fixes, #75 direction fit; #76 changes no count), so its counts agree
-  with the opening funnel (2 Strong / 42 Possible over all 173).
-  Steps (window.BEATS):
-    1 all three column frames; the person's column fills first: 4 applications and 8 saved to apply, and no
-      person-made yes / no labels,
-    2 the tracker formula: how many of the 4 applications it put on the shortlist, and how many it missed,
-    3 AutoCV on the same 4 (same layout), then a dashed note marked AI: on AI-written reader labels (Claude as a
-      careful reader, blind to the scores; not the person's) AutoCV's Strong is right 2 of 2,
-    4 the 14 postings whose education line asks for a master's or PhD with no bachelor's option:
-      each chip flies to "shown" or "kept out" for both scorers, using that posting's real pair of outcomes,
-    5 the takeaway.
-  Numbers come from a private, read-only comparison script run outside the repo (aggregates only).
-  Tracker classes use the repo's sweep rule on combined_fit: >= 4 Strong, >= 3 Possible, else Not.
-  AutoCV class is what the feed shows: weak or a FAIL gate = Not.
+  One question, four rows: of the 12 real postings the person picked (4 applied, 8 saved to apply), how many
+  did each method put on its shortlist? Base: the 158 of the 173 real postings that the tracker formula scores
+  (all 12 picks are among them), so every row is measured on the same jobs.
+    Tracker formula   combined_fit >= 3 (the repo's sweep rule: >= 4 Strong, >= 3 Possible)
+    AutoCV rules      Strong or Possible in the feed (weak or a FAIL gate = not shown); main 1dbaf5f
+    Claude judge      prompts/rerank_judge.v1 on Claude Haiku 5.5, profile redacted by ai/redact.py;
+                      score >= 50 (the prompt's own "worth applying" band) = shortlisted
+  Steps (window.BEATS): 1 the person's 12 picks, 2 tracker, 3 AutoCV, 4 Claude, 5 the takeaway.
+  Counts only (no titles, no tracker fields). Provenance: docs/slides/NUMBERS.md, slide 7.
   renderAt(ms) is a pure function of time: no transitions, timers or animation frames.
 -->
 <style>
 :root{
   --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3; --acc:#E8A33D; --accInk:#1B2A41;
-  --ok:#17683F; --okbg:#E3F3E9; --warn:#8A5A00; --warnbg:#FCEFD6; --bad:#B42318; --badbg:#FDE7E4;
-  --pile:#F1ECE4; --chipnot:#8A93A3; --shadow:0 6px 20px rgba(27,42,65,.10), 0 1px 3px rgba(27,42,65,.08);
+  --ok:#17683F; --okbg:#E3F3E9; --pile:#F1ECE4; --miss:#8A93A3;
 }
 @media (prefers-color-scheme: dark){
   :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647; --acc:#E8A33D; --accInk:#1B2A41;
-         --ok:#5CCB92; --okbg:#13301F; --warn:#F0B95A; --warnbg:#33280F; --bad:#F28B82; --badbg:#3A1C1C;
-         --pile:#172036; --chipnot:#6E7889; --shadow:0 6px 20px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.3); }
+         --ok:#5CCB92; --okbg:#13301F; --pile:#172036; --miss:#6E7889; }
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);
   font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 #stage{position:absolute;inset:0}
-.abs{position:absolute}
-h1{position:absolute;left:40px;top:26px;font-size:34px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
-h1 .hl{background:linear-gradient(transparent 62%,var(--acc) 62%);padding:0 4px}
+h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
 h1 .h1sub{margin-left:18px;font-size:18px;font-weight:700;color:var(--mute);letter-spacing:0}
-@media (prefers-color-scheme: dark){h1 .hl{background:linear-gradient(transparent 88%,var(--acc) 88%);padding:0 0 6px}}
 svg.ic{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;flex:none}
 
-/* Columns */
-.col{position:absolute;top:92px;width:380px;height:250px;border-radius:16px;background:var(--card);
-  border:1.5px solid var(--line);box-shadow:var(--shadow)}
-.col.mid{border-color:var(--acc);border-width:2px}
-.hd{position:absolute;left:18px;top:14px;right:18px;display:flex;align-items:center;gap:10px;height:34px}
-.hd .nm{font-size:22px;font-weight:800;white-space:nowrap}
-.badge{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex:none;
-  background:var(--pile);color:var(--ink)}
-.badge.app{background:var(--acc);color:var(--accInk)}
-.sub{position:absolute;left:18px;top:52px;font-size:16px;font-weight:600;color:var(--mute);white-space:nowrap}
-.big{position:absolute;left:18px;top:80px;display:flex;align-items:baseline;gap:10px;white-space:nowrap}
-.big b{font-size:46px;font-weight:800;line-height:1}
-.big span{font-size:18px;font-weight:700;color:var(--mute)}
-.cap{position:absolute;left:18px;top:132px;font-size:16px;font-weight:600;color:var(--mute);white-space:nowrap}
-.miss{position:absolute;left:18px;top:180px;display:flex;align-items:center;gap:8px;font-size:20px;font-weight:800;
-  color:var(--bad);white-space:nowrap}
-.miss span{font-size:16px;font-weight:700;color:var(--mute)}
-.pnone{position:absolute;left:18px;top:204px;font-size:16px;font-weight:600;color:var(--mute);white-space:nowrap}
-#aiNote{position:absolute;left:860px;top:350px;width:380px;height:42px;border:2px dashed var(--mute);border-radius:10px;
-  display:flex;align-items:center;gap:10px;padding:0 12px;font-size:15px;font-weight:700;color:var(--mute);white-space:nowrap}
-#aiNote .ai{flex:none;font-size:12px;font-weight:800;letter-spacing:.06em;padding:2px 7px;border-radius:6px;
-  background:var(--pile);color:var(--ink)}
-#aiNote b{color:var(--ink)}
-
-
-/* Person column rows */
-.prow{position:absolute;left:18px;width:344px;height:40px;display:flex;align-items:center;gap:12px}
-.prow .ico{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none}
-.prow b{font-size:30px;font-weight:800;width:44px;text-align:right}
-.prow span{font-size:18px;font-weight:700}
-.prow small{font-size:16px;font-weight:600;color:var(--mute)}
-
-
-/* Step 4: degree-only postings */
-.band{position:absolute;font-size:18px;font-weight:800;white-space:nowrap;display:flex;align-items:center;gap:8px}
-.bin{position:absolute;top:440px;height:120px;border-radius:12px;border:2px dashed var(--line)}
-.bin.out{background:var(--pile)}
-.binh{position:absolute;top:412px;font-size:16px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;
-  white-space:nowrap;display:flex;align-items:center;gap:6px}
-.bcap{position:absolute;top:568px;font-size:16px;font-weight:700;white-space:nowrap}
-.chip{position:absolute;left:0;top:0;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;
-  justify-content:center}
-.chip.src{background:var(--card);border:2px solid var(--ink)}
-.chip.possible{background:var(--warn)}
-.chip.strong{background:var(--ok)}
-.chip.not{background:var(--chipnot)}
-.chip.none{background:transparent;border:2px dashed var(--chipnot)}
-.chip.gate{background:var(--bad);color:var(--card)}
-.pnote{position:absolute;left:450px;width:380px;text-align:center;font-size:16px;font-weight:700;white-space:nowrap}
-
-/* Step 5 */
-#take{position:absolute;left:40px;top:614px;width:1000px;padding:10px 16px;border-left:5px solid var(--acc);
-  background:var(--card);border-radius:0 10px 10px 0}
-#take b{display:block;font-size:20px;font-weight:800}
-#take span{display:block;font-size:17px;font-weight:600;color:var(--mute);margin-top:2px}
+.colh{position:absolute;top:110px;font-size:16px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--mute);white-space:nowrap}
+.row{position:absolute;left:40px;width:1200px;height:92px;border-top:1.5px solid var(--line)}
+.row .nm{position:absolute;left:0;top:18px;display:flex;align-items:center;gap:10px;font-size:24px;font-weight:800;white-space:nowrap}
+.row .sb{position:absolute;left:0;top:54px;font-size:16px;font-weight:600;color:var(--mute);white-space:nowrap}
+.tag{font-size:12px;font-weight:800;letter-spacing:.06em;padding:3px 7px;border-radius:6px;background:var(--pile);color:var(--ink)}
+.dot{position:absolute;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.dot.hit{background:var(--ok);color:var(--card)}
+.dot.truth{background:var(--acc);color:var(--accInk)}
+.dot.miss{border:2.5px dashed var(--miss)}
+.cnt{position:absolute;top:24px;font-size:30px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cnt small{font-size:18px;font-weight:700;color:var(--mute)}
+.share{position:absolute;left:1080px;top:24px;font-size:30px;font-weight:800;white-space:nowrap;color:var(--mute);
+  font-variant-numeric:tabular-nums}
+#take{position:absolute;left:40px;top:604px;width:1200px;border-top:1.5px solid var(--ink);padding-top:14px}
+#take b{display:block;font-size:26px;font-weight:800;letter-spacing:-.01em}
+#take span{display:block;font-size:18px;font-weight:600;color:var(--mute);margin-top:4px}
 </style>
 </head>
 <body>
 <div id="stage">
-  <h1>Do the scores <span class="hl">agree with a person</span>?<span class="h1sub">173 real postings, one job search</span></h1>
-
-  <!-- Left: the tracker's own formula -->
-  <div class="col" id="cTr" style="left:40px">
-    <div class="hd"><span class="badge"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16"/></svg></span><span class="nm">Tracker formula</span></div>
-    <div class="sub">0.6 × skill + 0.4 × interest</div>
-    <div class="big"><b id="trBig"></b><span>jobs they applied to</span></div>
-    <div class="cap">made its shortlist (Strong or Possible)</div>
-    <div class="miss" id="trMiss"></div>
-  </div>
-
-  <!-- Middle: the person -->
-  <div class="col mid" id="cHu" style="left:450px">
-    <div class="hd"><span class="badge"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.2-4.2 4.3-6 8-6s6.8 1.8 8 6"/></svg></span><span class="nm">The person</span></div>
-    <div class="sub">what they did, not a score</div>
-    <div class="prow" id="p0" style="top:92px"><span class="ico" style="background:var(--okbg);color:var(--ok)"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="2.4"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></span><b>4</b><span>applied</span></div>
-    <div class="prow" id="p1" style="top:146px"><span class="ico" style="background:var(--warnbg);color:var(--warn)"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="2.4"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><b>8</b><span>saved to apply</span></div>
-    <div class="pnone" id="huNone">No yes / no labels of their own</div>
-  </div>
-
-  <!-- Right: AutoCV -->
-  <div class="col" id="cAc" style="left:860px">
-    <div class="hd"><span class="badge app"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></span><span class="nm">AutoCV</span></div>
-    <div class="sub">gates, then a fit score · Dec 6 run</div>
-    <div class="big"><b id="acBig"></b><span>jobs they applied to</span></div>
-    <div class="cap">made its shortlist (Strong or Possible)</div>
-    <div class="miss" id="acMiss"></div>
-  </div>
-
-  <div id="aiNote"><span class="ai">AI LABELS</span><span><b>Strong right 2 of 2</b> · not the person’s</span></div>
-
-  <!-- Step 4 -->
-  <div class="band" id="srcHead" style="left:450px;top:408px;width:380px;justify-content:center">
-    <svg class="ic" width="22" height="22" viewBox="0 0 24 24" stroke-width="2.2"><path d="M2 9.5 12 5l10 4.5-10 4.5z"/><path d="M6.5 12v4.5c3 2.4 8 2.4 11 0V12"/><path d="M22 9.5V15"/></svg>14 need a master’s or PhD</div>
-  <div class="pnote" id="pn0" style="top:546px">The person applied to <b>0</b> of them</div>
-  <div class="pnote" id="pn1" style="top:570px;color:var(--mute)">Their own rule: apply anyway</div>
-
-  <div class="binh" id="hTrIn" style="left:40px;color:var(--ok)"></div>
-  <div class="binh" id="hTrOut" style="left:205px;color:var(--mute)"></div>
-  <div class="bin" id="bTrIn" style="left:40px;width:150px"></div>
-  <div class="bin out" id="bTrOut" style="left:205px;width:215px"></div>
-  <div class="bcap" id="capTr" style="left:40px;color:var(--warn)">No degree check; interest lifts 6</div>
-
-  <div class="binh" id="hAcIn" style="left:860px;color:var(--ok)"></div>
-  <div class="binh" id="hAcOut" style="left:1025px;color:var(--mute)"></div>
-  <div class="bin" id="bAcIn" style="left:860px;width:150px"></div>
-  <div class="bin out" id="bAcOut" style="left:1025px;width:215px"></div>
-  <div class="bcap" id="capAc" style="left:860px;color:var(--bad)"></div>
-
-  <div id="take"><b>AutoCV keeps 12 of 14 degree-only jobs out; the formula shows 6, all lifted by interest.</b>
-    <span>4 applications are too few to rank either scorer.</span></div>
+  <h1>Which method finds the jobs he picked?<span class="h1sub">158 real postings, one job search</span></h1>
+  <div class="colh" id="hA" style="left:330px">Applied</div>
+  <div class="colh" id="hS" style="left:610px">Saved to apply</div>
+  <div class="colh" id="hR" style="left:1080px">List size</div>
+  <div id="rows"></div>
+  <div id="take"><b>Claude caught 7 of 12; AutoCV, the pickiest, caught 4.</b>
+    <span>12 picks are too few to rank them.</span></div>
 </div>
 <script>
 // ---------------------------------------------------------------- EDIT HERE (real numbers only)
-// The 4 postings the person applied to that are in the AutoCV run, as each scorer classes them.
-const TR_APPLIED = {strong: 0, possible: 1, not: 3};
-const AC_APPLIED = {strong: 0, possible: 2, not: 2};
-// How picky each scorer is over the 158 postings the formula scores (a different question; speaker notes only):
-// tracker 3 Strong / 57 Possible / 98 Not; AutoCV 2 / 39 / 117.
-// The 14 degree-only postings, one entry per posting: [tracker class, AutoCV class].
-// tracker: possible | not | none (no score);  AutoCV: strong | possible | not | gate (a FAIL gate)
-const DEG = [
-  ["possible","not"],["possible","not"],
-  ["possible","not"],["possible","not"],["possible","not"],["possible","possible"],
-  ["not","gate"],["not","gate"],["not","gate"],
-  ["not","not"],["not","not"],
-  ["not","possible"],
-  ["none","gate"],["none","not"],
+// [name, sub, tag, applied shortlisted (of 4), saved shortlisted (of 8), shortlisted of the 158]
+const N_APPLIED = 4, N_SAVED = 8, BASE = 158;
+const ROWS = [
+  ["The person",      "what he picked",           "",   4, 8, null],
+  ["Tracker formula", "0.6 skill + 0.4 interest", "",   1, 5, 60],
+  ["AutoCV rules",    "gates, then a fit score",  "",   2, 2, 41],
+  ["Claude judge",    "Haiku reads each posting", "AI", 3, 4, 49],
 ];
 // ----------------------------------------------------------------
-// The AutoCV caption is counted from DEG, so it cannot drift from the chips.
-document.getElementById("capAc").textContent =
-  `${DEG.filter(d => d[1] === "gate").length} blocked by a gate, ${DEG.filter(d => d[1] === "not").length} by score`;
-
-const S1 = 1400, S2 = S1 + 1500, S3 = S2 + 1500, S4 = S3 + 3900, S5 = S4 + 900;
-window.DURATION_MS = S5;
-window.BEATS = [S1, S2, S3, S4, S5];
-
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const prog = (ms, a, d) => clamp((ms - a) / d);
-const lerp = (a, b, t) => a + (b - a) * t;
 const easeOut = t => 1 - Math.pow(1 - t, 3);
-const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const $ = id => document.getElementById(id);
-const stage = $("stage");
 
-// Each scorer card says one thing: how many of the 4 applications it put on the shortlist, and how many it missed.
-const APPLIED = TR_APPLIED.strong + TR_APPLIED.possible + TR_APPLIED.not;
-[["tr", TR_APPLIED], ["ac", AC_APPLIED]].forEach(([k, row]) => {
-  const shown = row.strong + row.possible, missed = APPLIED - shown;
-  $(k + "Big").textContent = `${shown} of ${APPLIED}`;
-  $(k + "Miss").innerHTML = `Missed ${missed} of ${APPLIED} <span>(${Math.round(100 * missed / APPLIED)}%)</span>`;
+const STEP = 1500, S = [1, 2, 3, 4].map(k => k * STEP), S5 = S[3] + 900;
+window.BEATS = [...S, S5];
+window.DURATION_MS = S5;
+
+const CHECK = '<svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+const AX = 330, SX = 610, GAP = 44, TOP0 = 140;
+const rows = ROWS.map(([nm, sb, tag, a, s, sh], i) => {
+  const el = document.createElement("div");
+  el.className = "row"; el.style.top = (TOP0 + i * 108) + "px";
+  const truth = i === 0;
+  el.innerHTML = `<div class="nm">${nm}${tag ? `<span class="tag">${tag}</span>` : ""}</div><div class="sb">${sb}</div>`;
+  const dots = [];
+  const put = (x0, n, hit) => { for (let k = 0; k < n; k++) {
+    const d = document.createElement("div");
+    d.className = "dot " + (k < hit ? (truth ? "truth" : "hit") : "miss");
+    if (k < hit) d.innerHTML = CHECK;
+    d.style.left = (x0 - 40 + k * GAP) + "px"; d.style.top = "29px";
+    el.appendChild(d); dots.push(d);
+  } };
+  put(AX, N_APPLIED, a); put(SX, N_SAVED, s);
+  const cnt = document.createElement("div");
+  cnt.className = "cnt"; cnt.style.left = (SX - 40 + N_SAVED * GAP + 8) + "px";
+  cnt.innerHTML = truth ? `12 <small>picks</small>` : `${a + s} <small>of 12</small>`;
+  el.appendChild(cnt);
+  let share = null;
+  if (sh != null) {
+    share = document.createElement("div"); share.className = "share"; share.style.left = (1080 - 40) + "px";
+    share.textContent = Math.round(100 * sh / BASE) + "%"; el.appendChild(share);
+  }
+  $("rows").appendChild(el);
+  return {el, dots, cnt, share, t0: truth ? 0 : S[i - 1]};
 });
 
-// Bin headers with counts, computed from DEG so the picture and the numbers cannot drift apart.
-const trIn = DEG.filter(d => d[0] === "possible").length, acIn = DEG.filter(d => d[1] === "strong" || d[1] === "possible").length;
-const EYE = '<svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="2.4"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-const SLASH = '<svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>';
-$("hTrIn").innerHTML = `${EYE}Shown ${trIn}`;
-$("hTrOut").innerHTML = `${SLASH}Kept out ${DEG.length - trIn}`;
-$("hAcIn").innerHTML = `${EYE}Shown ${acIn}`;
-$("hAcOut").innerHTML = `${SLASH}Kept out ${DEG.length - acIn}`;
-
-// Chips: 14 source chips in one row in the middle; each posting sends one copy to each scorer's bins.
-// Paths never cross: tracker copies drop to a lane below the row and travel left, AutoCV copies rise to a lane
-// above it and travel right. In a lane every copy moves at the same constant speed and they leave in order from
-// the outside in, so no copy ever catches up with or passes another; each then turns into its bin slot.
-const CH = 22, GAP = 4, SRC_Y = 478, LANE_TR = 514, LANE_AC = 444, V = 0.9, TURN = 160, STAG = 90;
-const srcX = i => 640 - (DEG.length * CH + (DEG.length - 1) * GAP) / 2 + i * (CH + GAP);
-const GATE_X = '<svg class="ic" width="12" height="12" viewBox="0 0 24 24" stroke-width="4"><path d="M18 6 6 18M6 6l12 12"/></svg>';
-// Slot k of n inside a bin, rows of as many as fit. Slots are handed out in arrival order, and a column's copies
-// arrive in departure order, so: tracker copies rise from below and fill top-down, AutoCV copies drop from above
-// and fill bottom-up. Either way a copy never passes through a slot that is already filled.
-function slotIn(binLeft, binW, top, k, n, bottomUp) {
-  const per = Math.floor((binW - 20 + GAP) / (CH + GAP)), rows = Math.ceil(n / per);
-  const r = Math.floor(k / per);
-  return {x: binLeft + 12 + (k % per) * (CH + GAP), y: top + (bottomUp ? rows - 1 - r : r) * (CH + GAP)};
-}
-const STAG_ORDER_TR = DEG.map((d, i) => i);            // leftmost source leaves first, to the left
-const STAG_ORDER_AC = DEG.map((d, i) => DEG.length - 1 - i);  // rightmost source leaves first, to the right
-const trInBin = i => DEG[i][0] === "possible", acInBin = i => DEG[i][1] === "strong" || DEG[i][1] === "possible";
-const rank = (order, test, i) => order.filter(j => test(j) === test(i)).indexOf(i);
-const chips = DEG.map((d, i) => {
-  const mk = cls => { const c = document.createElement("div"); c.className = "chip " + cls; stage.appendChild(c); return c; };
-  const src = mk("src"), tr = mk(d[0]), ac = mk(d[1]);
-  if (d[1] === "gate") ac.innerHTML = GATE_X;
-  const tIn = trInBin(i), aIn = acInBin(i);
-  const tK = rank(STAG_ORDER_TR, trInBin, i), aK = rank(STAG_ORDER_AC, acInBin, i);
-  const tDst = tIn ? slotIn(40, 150, 452, tK, trIn, false) : slotIn(205, 215, 452, tK, DEG.length - trIn, false);
-  const aDst = aIn ? slotIn(860, 150, 476, aK, acIn, true) : slotIn(1025, 215, 476, aK, DEG.length - acIn, true);
-  return {src, tr, ac, x: srcX(i), tDst, aDst, tLeave: STAG_ORDER_TR.indexOf(i) * STAG, aLeave: STAG_ORDER_AC.indexOf(i) * STAG};
-});
-// Where a copy is at time t after its departure: down/up to the lane, along it, then into its slot.
-function along(t, x0, y0, lane, d) {
-  const dist = Math.abs(d.x - x0), run = dist / V;
-  if (t <= TURN) return {x: x0, y: lerp(y0, lane, easeOut(t / TURN))};
-  if (t <= TURN + run) return {x: lerp(x0, d.x, (t - TURN) / run), y: lane};
-  return {x: d.x, y: lerp(lane, d.y, easeOut(clamp((t - TURN - run) / TURN)))};
-}
-const FLY0 = 700;   // ms into step 4 when the first copy leaves
-const flyEnd = Math.max(...chips.map(o => Math.max(o.tLeave + 2 * TURN + Math.abs(o.tDst.x - o.x) / V,
-                                                    o.aLeave + 2 * TURN + Math.abs(o.aDst.x - o.x) / V)));
-
-function fade(id, a, dy = 8) { const e = $(id); e.style.opacity = a; e.style.transform = `translateY(${lerp(dy, 0, a)}px)`; }
+function fade(el, a, dy = 8) { el.style.opacity = a; el.style.transform = `translateY(${(1 - a) * dy}px)`; }
 
 function renderAt(ms) {
-  // Step 0: the title alone.
-  // Step 1: all three column frames, so the slide never shows one card alone; the person's column fills first.
-  const frames = easeOut(prog(ms, 100, 450));
-  fade("cTr", frames); fade("cHu", frames); fade("cAc", frames);
-  fade("p0", easeOut(prog(ms, 400, 350)), 6);
-  fade("p1", easeOut(prog(ms, 520, 350)), 6);
-  fade("huNone", easeOut(prog(ms, 700, 350)), 6);
-
-  // Steps 2 and 3: one scorer column each, same layout: the count, what it means, then what it missed.
-  [["cTr", "trBig", "trMiss", S1], ["cAc", "acBig", "acMiss", S2]].forEach(([col, big, miss, t0]) => {
-    $(col).querySelector(".sub").style.opacity = easeOut(prog(ms, t0 + 50, 400));   // the frame is already there
-    const b = easeOut(prog(ms, t0 + 300, 500));
-    $(big).parentNode.style.opacity = b;
-    $(big).parentNode.style.transform = `translateY(${lerp(8, 0, b)}px)`;
-    $(big).parentNode.nextElementSibling.style.opacity = prog(ms, t0 + 350, 250);
-    fade(miss, easeOut(prog(ms, t0 + 700, 400)), 6);
-  });
-  fade("aiNote", easeOut(prog(ms, S2 + 1000, 400)), 6);
-
-  // Step 4: degree-only postings. Source chips drop in, then a copy flies to each scorer's bins.
-  const t4 = S3;
-  fade("srcHead", easeOut(prog(ms, t4 + 50, 400)));
-  const binsA = easeOut(prog(ms, t4 + 250, 400));
-  ["hTrIn", "hTrOut", "bTrIn", "bTrOut", "hAcIn", "hAcOut", "bAcIn", "bAcOut"].forEach(id => $(id).style.opacity = binsA);
-  chips.forEach((o, i) => {
-    const a = easeOut(prog(ms, t4 + 200 + i * 30, 300));
-    o.src.style.opacity = a * lerp(1, .45, prog(ms, t4 + FLY0 + flyEnd, 300));
-    o.src.style.transform = `translate(${o.x}px, ${SRC_Y + lerp(-10, 0, a)}px)`;
-    // A copy appears just below (tracker) or above (AutoCV) its source chip, never on top of it.
-    [[o.tr, o.tLeave, SRC_Y + CH + 3, LANE_TR, o.tDst], [o.ac, o.aLeave, SRC_Y - CH - 3, LANE_AC, o.aDst]]
-      .forEach(([c, leave, y0, lane, d]) => {
-      const t = ms - (t4 + FLY0 + leave);
-      c.style.opacity = t <= 0 ? 0 : clamp(t / 80);
-      const p = along(Math.max(0, t), o.x, y0, lane, d);
-      c.style.transform = `translate(${p.x}px, ${p.y}px)`;
+  const h = easeOut(prog(ms, 100, 400));
+  ["hA", "hS"].forEach(id => $(id).style.opacity = h);
+  $("hR").style.opacity = easeOut(prog(ms, S[0] + 100, 400));
+  rows.forEach(r => {
+    fade(r.el, easeOut(prog(ms, r.t0 + 100, 400)));
+    r.dots.forEach((d, k) => {
+      const a = easeOut(prog(ms, r.t0 + 300 + k * 60, 300));
+      d.style.opacity = a; d.style.transform = `scale(${0.6 + 0.4 * a})`;
     });
+    fade(r.cnt, easeOut(prog(ms, r.t0 + 1000, 300)), 6);
+    if (r.share) fade(r.share, easeOut(prog(ms, r.t0 + 1150, 300)), 6);
   });
-  const done = t4 + FLY0 + flyEnd;
-  const capA = easeOut(prog(ms, done + 100, 400));
-  fade("capTr", capA, 6); fade("capAc", capA, 6);
-  fade("pn0", easeOut(prog(ms, done + 250, 300)), 6);
-  fade("pn1", easeOut(prog(ms, done + 400, 300)), 6);
-
-  // Step 5: the takeaway.
-  const k = easeOut(prog(ms, S4 + 100, 500));
-  $("take").style.opacity = k;
-  $("take").style.transform = `translateX(${lerp(-14, 0, k)}px)`;
+  fade($("take"), easeOut(prog(ms, S[3] + 100, 500)));
 }
 window.renderAt = renderAt;
 renderAt(0);

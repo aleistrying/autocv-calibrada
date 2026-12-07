@@ -49,7 +49,7 @@ Options: `--port 8765`, `--api-port 8010`, `--no-build` (skip the frontend build
 ## During the talk
 
 The arrow keys move through the slides and each animation's steps. Every slide arrives showing only its
-title (step 0); the first → starts its animation, and ← at step 0 goes to the previous slide. On slide 5 (Live demo):
+title (step 0); the first → starts its animation, and ← at step 0 goes to the previous slide. On slide 4 (Live demo):
 
 | Key | Action |
 |---|---|

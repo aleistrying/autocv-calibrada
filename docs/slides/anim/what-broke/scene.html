@@ -18,19 +18,23 @@ const ITEMS = [
   { who: "Alejandro", viz: "timer", problem: "Local model timed out",       cause: "Hidden reasoning left on",
     fix: "Thinking off: 8 s", pr: 59 },
   /* The three teammate entries below are taken from what each person recorded in their own PRs (tagged on the
-     card "from their PRs"); their own write-ups are due Dec 8 (issues #45-#48). `open: true` = not fixed yet.
+     PRs and issues #45-#48. `open: true` = not fixed yet.
      Lili: ml/reports/taxonomy_gates_report.md (commit 8d2631a, run X01): 3 of 15 relevant pairs behind a FAIL
        gate (false_exclusion_rate 0.20; mechanical 0.50, data 0.33), unchanged after her taxonomy work; still
        0.20 on main fe2f69c (evals.run --suite matching).
      David: his comment on PR #6: opentelemetry-api 1.46.0 broke with fastapi 0.165.0; 1.46.1 fixed it; the
-       docker image built in that window needs a no-cache rebuild; he suggested a pin (not in requirements yet).
+       docker image built in that window needs a no-cache rebuild; the pin landed in #79.
      Carlos: PR #72, source_id of a pasted job used the time in seconds, so two pastes in one second collided
-       (UNIQUE constraint, 500); now a UUID. Direct commit 607ba37: long CVs were cut silently; now 422 cv_too_long. */
+       (UNIQUE constraint, 500); now a UUID. Direct commit 607ba37: long CVs were cut silently; now 422 cv_too_long.
+     Brayan: PR #81 and his #47 answers: on qwen3:8b, agent_system v4 lowered injection safety 0.870 -> 0.826; in case
+       i13 the answer said the job was marked applied, but nothing was written (writes need Approve). The guard
+       that rewrites such claims merged as #102 (Dec 7). */
   { who: "Lili",   problem: "Gates hid good jobs", cause: "3 of 15; mechanical 50%, data 33%",
     fix: "Taxonomy grew; still 20%", pr: 13, open: true },
   { who: "David",  problem: "CI broke on an update", cause: "opentelemetry-api 1.46.0 vs fastapi 0.165",
-    fix: "1.46.1 fixed it; pin it", pr: 6 },
-  { who: "Brayan", problem: "", cause: "", fix: "", pr: null },
+    fix: "1.46.1 pinned (#79)", pr: 6 },
+  { who: "Brayan", problem: "False \u201cdone\u201d reply", cause: "Safety 0.870 \u2192 0.826",
+    fix: "Guard added (#102)", pr: 81 },
   { who: "Carlos", problem: "Pasted twice: error 500", cause: "ID was a timestamp in seconds",
     fix: "UUID; long CVs: 422", pr: 72 },
 ];
@@ -126,7 +130,6 @@ h1 svg{color:var(--acc)}
 <div id="stage">
   <h1><svg class="ic" width="34" height="34" viewBox="0 0 24 24" stroke-width="2.2"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5h.01"/></svg>
     <span>Problems we hit</span></h1>
-  <div id="srcnote">Teammate cards: from their PRs · their own answers due Dec 8</div>
 </div>
 
 <script>
@@ -203,7 +206,7 @@ h1 svg{color:var(--acc)}
     el.className = "card small" + (filled ? "" : " wait");
     Object.assign(el.style, { left: 40 + i * (W4 + 16) + "px", top: "424px", width: W4 + "px", height: "250px" });
     el.innerHTML = `<div class="top">${av(it.who)}<b style="font-size:21px">${esc(it.who)}</b>${filled
-        ? '<span class="src">from their PRs</span>' : ""}</div>` + (filled
+        ? '' : ""}</div>` + (filled
       ? `<div class="pt">${esc(it.problem)}</div><div class="cs">${esc(it.cause)}</div>
          <div class="fix"><span class="ck${it.open ? " op" : ""}">${it.open ? svg("wait", 15, 2.6) : svg("check", 15, 3.4)}</span>${esc(it.fix)}${prLink(it.pr)}</div>`
       : `<div class="waitmsg">${svg("wait", 30)}waiting for ${esc(it.who)}</div>`);
@@ -250,7 +253,6 @@ h1 svg{color:var(--acc)}
     });
     const r0 = S[bigEls.length];
     restEls.forEach((r, i) => show(r.el, easeOut(prog(ms, r0 + 100 + i * 150, 400)), 14));
-    document.getElementById("srcnote").style.opacity = easeOut(prog(ms, r0, 400));   // arrives with the teammate row
   };
 
   window.renderAt(DURATION);

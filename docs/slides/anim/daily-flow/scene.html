@@ -7,7 +7,7 @@
   "The daily pipeline": the daily loop behind the "How it works" slide, built up one step per
   press. 15 job boards (Greenhouse and Lever, ingest/sources.yaml) -> ingest (normalize, dedupe, a posting
   is "gone" after 2 missed fetches, ingest/lifecycle.py) -> the LLM reads each posting into requirements
-  (prompts/job_extract.v3.md) -> your confirmed CV facts join -> the 9 hard gates of ml/gates.py, a score
+  (prompts/job_extract.v4.md) -> your CV facts (redacted by ai/redact.py, then confirmed by you) join -> the 9 hard gates of ml/gates.py, a score
   and 3 reasons -> the Radar feed in the app, as cards. The Slack digest, the eval suites in CI
   and deploy are on the "Under the hood" slide, so this one does not repeat them. Job titles and companies
   in the feed are invented.
@@ -72,8 +72,19 @@ h1 svg{color:var(--acc)}
 #json .ln{display:block;overflow:hidden}
 
 /* CV facts */
-.fact{display:flex;align-items:center;gap:10px;height:40px;border-radius:10px;border:1.5px solid var(--line);
-  padding:0 12px;font-size:20px;font-weight:700;margin-top:8px;white-space:nowrap}
+.fact{display:flex;align-items:center;gap:8px;height:30px;border-radius:9px;border:1.5px solid var(--line);
+  padding:0 8px;font-size:18px;font-weight:700;margin-top:5px;white-space:nowrap}
+.fact .ck{width:22px !important;height:22px !important}
+.fact.nosrc{border-style:dashed;color:var(--mute)}
+.fact.nosrc .ck{background:var(--warnbg) !important;color:var(--warn) !important;border-color:var(--warn) !important;font-size:14px;font-weight:800}
+/* Provenance: the same number on a fact and on the CV line it came from */
+.pv{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;
+  background:var(--acc);color:#1B2A41;font-size:13px;font-weight:800}
+.srcs{margin-top:7px;border-top:1px dashed var(--line);padding-top:4px}
+.src{display:flex;align-items:center;gap:6px;height:19px;margin-top:1px;border-radius:6px;font-size:13px;font-weight:600;
+  color:var(--mute);white-space:nowrap;overflow:hidden}
+.src span{overflow:hidden;text-overflow:ellipsis}
+.src .pv{width:17px;height:17px;font-size:11px}
 .fact .ck{margin-left:auto;width:26px;height:26px;border-radius:50%;background:var(--okbg);color:var(--ok);
   display:flex;align-items:center;justify-content:center;border:1.5px solid var(--ok)}
 
@@ -137,10 +148,19 @@ h1 svg{color:var(--acc)}
 .tile::after{top:10px;width:9px;opacity:.4}
 .tile .ov{position:absolute;inset:-1.5px;border-radius:4px;border:1.5px solid var(--bad);background:var(--badbg);opacity:0;
   display:flex;align-items:center;justify-content:center;color:var(--bad)}
+.cat .nt{display:none}
+.cat .tr{display:block;position:absolute;left:166px;top:5px;width:140px;height:9px;background:var(--line);border-radius:5px;overflow:hidden}
+.cat .tr i{display:block;height:100%;border-radius:5px}
+#tok{position:absolute;left:0;top:0;z-index:20;display:flex;align-items:center;gap:6px;height:32px;padding:0 12px 0 10px;border-radius:9px;
+  background:var(--card);border:2px solid var(--acc);box-shadow:var(--shadow);font-size:16px;font-weight:800;white-space:nowrap;pointer-events:none}
+#tok .d{width:10px;height:10px;border-radius:3px;background:var(--acc)}
+#tok.json{font-family:ui-monospace,Menlo,monospace;font-weight:700;background:var(--code)}
+.lit{box-shadow:0 0 0 3px var(--acc) !important}
 </style>
 </head>
 <body>
 <div id="stage">
+  <div id="tok"><span class="d"></span><span id="tokT"></span></div>
   <h1><svg class="ic" width="34" height="34" viewBox="0 0 24 24" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
     <span>The daily pipeline</span></h1>
 
@@ -169,7 +189,7 @@ h1 svg{color:var(--acc)}
       <circle id="ringArc" cx="23" cy="23" r="19" fill="none" stroke="var(--acc)" stroke-width="4" stroke-linecap="round"
         pathLength="100" stroke-dasharray="28 72" transform="rotate(-90 23 23)"/></svg>
     <div id="ringDone"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" stroke-width="3.2"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>
-    <div class="name">job_extract <span class="tag">v3</span></div>
+    <div class="name">job_extract <span class="tag">v4</span></div>
     <div class="sub" style="margin-top:12px">reads each posting</div>
     <div class="sub">into requirements</div>
   </div>
@@ -182,10 +202,18 @@ h1 svg{color:var(--acc)}
   <!-- Row 2: CV facts, match, outputs -->
   <div id="cv" class="box" style="left:40px;top:338px;width:224px;height:292px">
     <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Your CV facts</div>
-    <div class="sub" style="margin-top:2px">you confirmed</div>
-    <div class="fact" id="f0">SQL<span class="ck"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3.5"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
-    <div class="fact" id="f1">Python<span class="ck"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3.5"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
-    <div class="fact" id="f2">4 years<span class="ck"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3.5"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+    <div class="sub" style="margin-top:2px">redacted first</div>
+    <!-- Each confirmed fact and the CV line it came from share a number (data/fixtures/facts.jsonl evidence_quote,
+         data/fixtures/cv_ana.txt). Years of R has no line that states it, so it gets no number. -->
+    <div class="fact" id="f0"><b class="pv">1</b>SQL<span class="ck"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3.5"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+    <div class="fact" id="f1"><b class="pv">2</b>Python<span class="ck"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3.5"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+    <div class="fact" id="f2"><b class="pv">3</b>4 years<span class="ck"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3.5"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+    <div class="fact nosrc" id="f3">Years of R<span class="ck">?</span></div>
+    <div class="srcs">
+      <div class="src" id="c0"><b class="pv">1</b><span>“Wrote SQL queries…”</span></div>
+      <div class="src" id="c1"><b class="pv">2</b><span>“…Python and pandas”</span></div>
+      <div class="src" id="c2"><b class="pv">3</b><span>“…4 years of experience”</span></div>
+    </div>
   </div>
 
   <!-- Real output: the weighted scorer (ml/scorers.py WeightedScorer.breakdown) on the synthetic demo user Ana
@@ -245,6 +273,11 @@ h1 svg{color:var(--acc)}
   // 1 boards, 2 ingest, 3 LLM -> JSON, 4 CV facts join, 5 gates + score + reasons, 6 why 89 (breakdown),
   // 7 Radar feed (cards only; Slack and CI live on the "Under the hood" slide).
   const S = [0, 1900, 3700, 6000, 7700, 10100, 12300, 14700];
+  // The travelling job (the demo catalog's Insurance Data Analyst): [ms, x, y, the box it rests in].
+  // It rides in the gap between the two rows so it never covers a box's text.
+  const TOKP = [[600, 50, 300, "src"], [1900, 50, 300, "src"], [2500, 300, 300, "ing"], [3700, 300, 300, "ing"],
+    [4200, 610, 300, "llm"], [5200, 610, 300, "llm"], [5700, 880, 300, "json"], [6000, 880, 300, "json"],
+    [6700, 480, 300, "match"], [12300, 480, 300, "match"], [13600, 868, 530, "slack"], [14700, 868, 530, "slack"]];
   window.BEATS = S.slice(1);
   const DURATION = S[S.length - 1];
   window.DURATION_MS = DURATION;
@@ -328,6 +361,7 @@ h1 svg{color:var(--acc)}
     $("jobs").appendChild(el);
     return { el, sq: [...el.querySelectorAll(".sq i")], n: j.sq, col };
   });
+  const tok = $("tok"), tokT = $("tokT");
 
   // ---- postings that fly in (step 1) and the one the LLM reads (step 3) ---------------------------
   // Ten postings land in a row inside Ingest, tilted (raw). Step 2 straightens them (normalize), merges
@@ -404,10 +438,17 @@ h1 svg{color:var(--acc)}
     // 4. Your confirmed CV facts join the posting's requirements.
     show($("cv"), easeOut(prog(ms, S[3], 400)), 0);
     $("cv").style.transform = `translateX(${(1 - easeOut(prog(ms, S[3], 400))) * -24}px)`;
-    ["f0", "f1", "f2"].forEach((id, i) => {
+    ["f0", "f1", "f2", "f3"].forEach((id, i) => {
       const a = easeOut(prog(ms, S[3] + 250 + i * 200, 300));
       $(id).style.opacity = a;
       $(id).querySelector(".ck").style.transform = `scale(${easeOut(prog(ms, S[3] + 400 + i * 200, 250))})`;
+    });
+    // Each fact's number pops on the fact and on its CV line together; the line glows for a moment.
+    ["c0", "c1", "c2"].forEach((id, i) => {
+      const t = S[3] + 950 + i * 220, pop = easeOut(prog(ms, t, 260));
+      $(id).style.opacity = easeOut(prog(ms, t - 150, 250));
+      $(id).style.background = ms >= t && ms < t + 500 ? "var(--accbg)" : "";
+      [$("f" + i), $(id)].forEach(el => { el.querySelector(".pv").style.transform = `scale(${pop})`; });
     });
     show($("match"), easeOut(prog(ms, S[3] + 700, 400)));
     drawWire(W.jsonMat, easeInOut(prog(ms, S[3] + 900, 600)));
@@ -453,6 +494,21 @@ h1 svg{color:var(--acc)}
       });
     });
 
+    // One posting travels the whole pipeline, so the audience follows one job from a board to its feed card.
+    // The box it is in gets an accent ring; it turns into JSON in the LLM step and carries its fit once scored.
+    let tx = TOKP[0][1], ty = TOKP[0][2], box = null;
+    for (let i = 0; i < TOKP.length - 1; i++) {
+      const [t0, x0, y0, b0] = TOKP[i], [t1, x1, y1, b1] = TOKP[i + 1];
+      if (ms >= t0) { const e = easeInOut(prog(ms, t0, t1 - t0)); tx = x0 + (x1 - x0) * e; ty = y0 + (y1 - y0) * e;
+        box = e < 1 ? (x0 === x1 && y0 === y1 ? b0 : null) : b1; }
+    }
+    ["src", "ing", "llm", "json", "match"].forEach(id => $(id).classList.toggle("lit", id === box && ms < S[6]));
+    jobs[1].el.classList.toggle("lit", ms >= S[6] + 1400 && ms < S[7] - 200);
+    tok.style.opacity = Math.min(prog(ms, 400, 300), 1 - prog(ms, S[6] + 1300, 300));
+    tok.style.transform = `translate(${tx}px, ${ty}px)`;
+    const asJson = ms >= 5500 && ms < 6700;
+    tok.classList.toggle("json", asJson);
+    tokT.textContent = asJson ? "{ must_skills … }" : ms >= S[4] + 1700 && ms < S[6] ? `${JOBS[1].t} · 89` : JOBS[1].t;
   };
 
   // Opened directly (or with reduced motion), show the complete still.

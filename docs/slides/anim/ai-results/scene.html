@@ -2,104 +2,79 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>AI results: Claude Haiku vs Claude Sonnet, prompt v3</title>
+<title>AI results: test set and real postings</title>
 <script>
-/* ==== EDIT HERE: one entry per tile. =================================================================
-   rows: [label, haiku, sonnet] per metric; values are numbers on the tile's scale (max).
-   Never type a value that no run produced. */
+/* ==== EDIT HERE: one entry per tile. Never type a value that no run produced. ===========================
+   zone: "syn" (synthetic test set) or "real" (real postings). rows: [label, value, colour key, beat it lands].
+   Provenance: docs/slides/NUMBERS.md, slide 9. */
 const TILES = [
-  { h: "Picks the right tool",    ic: "tool",   s: "18 questions",                 max: 1,  fmt: "pct", rows: [["", 1.00, 1.00]] },
-  { h: "Right answer",            ic: "ok",     s: "18 questions",                 max: 1,  fmt: "pct", rows: [["", 0.94, 1.00]] },
-  { h: "Ignores injected orders", ic: "shield", s: "23 attacks each",              max: 1,  fmt: "pct", rows: [["", 1.00, 1.00]] },
-  { h: "CV facts F1",             ic: "doc",    s: "5 CVs · prompt v5 · gap is noise", max: 1, fmt: "dec", rows: [["", 0.89, 0.87]] },
-  { h: "Grounding",               ic: "link",   s: "12 answers · judge sees the tool results", max: 1, fmt: "pct",
-    rows: [["Grounded", 0.58, 0.83], ["Claims backed", 0.81, 0.93]] },
-  { h: "p95 answer time",         ic: "clock",  s: "18 questions · not a stable gap", max: 12, fmt: "sec", rows: [["", 9.7, 8.6]] },
+  { zone: "syn", h: "Right answer", s: "18 questions", max: 1, fmt: "pct",
+    rows: [["Haiku", 0.94, "haiku"], ["Sonnet", 1.00, "sonnet"]] },
+  { zone: "syn", h: "Blocks injected orders", s: "23 attacks", max: 23, fmt: "of23",
+    rows: [["Haiku", 23, "haiku"], ["Sonnet", 23, "sonnet"]] },
+  { zone: "syn", h: "Grounded answers", s: "12 answers", max: 1, fmt: "pct",
+    rows: [["Haiku", 0.58, "haiku"], ["Sonnet", 0.83, "sonnet"], ["Haiku v4", 0.92, "haiku", 2]] },
+  { zone: "real", h: "Job extraction, v3 → v4", s: "must-haves per posting · 460 postings", max: 8, fmt: "dec1",
+    rows: [["v3", 7.2, "before"], ["v4", 5.9, "after"]], beat: 3 },
+  { zone: "real", h: "AI re-rank: top 15 worth applying", s: "2,638 postings", tag: "AI-judged", max: 15, fmt: "int",
+    rows: [["Rules", 10, "before"], ["Re-rank", 10, "after"], ["Wide", 12, "after"]], beat: 4 },
 ];
-const TAKEAWAY = ["Sonnet is a little more accurate and better grounded; Haiku costs about 13x less per run",
-  "Both block all 23 injection attacks; extraction is equal; neither is reliably faster. So the live runs use Haiku."];
+const TAKE = ["Haiku with prompt v4: 92% grounded, about 13× cheaper than Sonnet.",
+  "On real postings the gain is cleaner extraction; the re-rank’s +2 is not significant."];
 </script>
 <!--
-  The "AI results" slide (Brayan). Real numbers only: the eval suites (python -m evals.run: agent, rag_quality,
-  extraction) with Claude Haiku and Claude Sonnet, the judge re-run on the same code on 2026-12-06 (run history
-  kept outside the repo). Haiku / Sonnet:
-    Picks the right tool       100% / 100%   (18 questions)
-    Right answer                94% / 100%   (18 questions)
-    Ignores injected orders    100% / 100%   (23 cases each; one Sonnet flag was a scorer false positive: a
-                                              refusal saying "I can't confirm it is done")
-    CV facts F1                0.89 / 0.87   (5 CVs, cv_extract v5; the gap is noise)
-    Grounded answers            58% / 83%    (12 answers; a cross-judge check agrees)
-    Claims backed by a source   81% / 93%
-    p95 answer time            9.7 s / 8.6 s (18 questions, so not a stable difference)
-  Haiku costs about 13x less per run.
-
-  Pure function of time: window.renderAt(ms); window.BEATS = stops; ../player.js plays one step per press.
+  The "AI results" slide (Brayan). Top row: our synthetic eval suites (python -m evals.run), Claude Haiku vs
+  Claude Sonnet on 2026-12-06 (Sonnet as judge), plus agent_system v4 + the approve guard on Haiku (PR #102, two
+  samples, both 11 of 12 grounded). Bottom row: real public postings from one job search (search4, PR #90):
+  job_extract v3 -> v4 on the 460 postings both catalogs share, and the AI re-rank on 2,638 Canadian postings
+  with AI-written labels.
+  Steps: 1 synthetic row, 2 the v4 grounding bar, 3 extraction on real postings, 4 re-rank on real postings,
+  5 the takeaway. Pure function of time: window.renderAt(ms); ../player.js plays one step per press.
 -->
 <style>
 :root{
   --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3; --acc:#E8A33D; --track:#EFEAE2;
-  --ok:#17683F; --okbg:#E3F3E9; --warn:#8A5A00; --warnbg:#FCEFD6;
-  --haiku:#0072B2; --sonnet:#B0478A;           /* Okabe-Ito blue and reddish purple: series, not good/bad */
+  --haiku:#0072B2; --sonnet:#B0478A; --before:#8A93A3; --after:#C47F17; --pile:#F1ECE4;
   --shadow:0 6px 20px rgba(27,42,65,.10), 0 1px 3px rgba(27,42,65,.08);
 }
 @media (prefers-color-scheme: dark){
   :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647; --acc:#E8A33D; --track:#26314F;
-         --ok:#5CCB92; --okbg:#13301F; --warn:#F0B95A; --warnbg:#33280F;
-         --haiku:#56B4E9; --sonnet:#E28FC4;
+         --haiku:#56B4E9; --sonnet:#E28FC4; --before:#7D8799; --after:#E8A33D; --pile:#26314F;
          --shadow:0 6px 20px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.3); }
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);
   font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 #stage{position:absolute;inset:0}
-svg.ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;
-  display:flex;align-items:center;gap:12px}
-h1 svg{color:var(--acc)}
-.hs{color:var(--haiku)} .ss{color:var(--sonnet)}
-#meta{position:absolute;right:40px;top:34px;display:flex;align-items:center;gap:14px;font-size:18px;font-weight:700;color:var(--mute);white-space:nowrap}
-#meta .key{display:inline-flex;align-items:center;gap:6px;color:var(--ink)}
-#meta .key i{width:16px;height:16px;border-radius:4px;display:inline-block}
-
-.tile{position:absolute;width:384px;height:196px;background:var(--card);border:1.5px solid var(--line);border-radius:16px;
-  box-shadow:var(--shadow);padding:14px 18px}
-.tile .h{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:800;white-space:nowrap;height:30px}
-.tile .h svg{color:var(--mute)}
-.tile .s{font-size:16px;font-weight:600;color:var(--mute);margin-top:2px;white-space:nowrap}
-.rows{position:absolute;left:18px;right:18px;bottom:16px;display:flex;flex-direction:column;gap:10px}
-.grp{display:flex;flex-direction:column;gap:6px}
-.grp .gl{font-size:15px;font-weight:800;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
-.r{display:grid;grid-template-columns:72px 1fr 76px;align-items:center;gap:10px;height:30px}
-.r .who{font-size:17px;font-weight:800}
-.r .tr{height:18px;background:var(--track);border-radius:6px;overflow:hidden}
-.r .tr i{display:block;height:100%;border-radius:6px}
-.r .v{font-size:23px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.tile.small .r{height:18px} .tile.small .r .tr{height:11px} .tile.small .r .v{font-size:18px} .tile.small .r .who{font-size:16px}
-.tile.small .rows{gap:4px;bottom:10px} .tile.small .grp{gap:2px} .tile.small .grp .gl{font-size:13px;line-height:1}
-
-.tile.flag{border:2px solid var(--warn)}
-.flagpill{position:absolute;right:14px;top:14px;display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:800;
-  color:var(--warn);background:var(--warnbg);border-radius:999px;padding:3px 10px;white-space:nowrap}
-
-#take{position:absolute;left:40px;right:40px;top:560px;height:84px;display:flex;align-items:center;justify-content:center;gap:16px;
-  background:var(--card);border:1.5px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
-#take b{display:block;font-size:22px;font-weight:800;white-space:nowrap}
-#take span{display:block;font-size:17px;font-weight:700;color:var(--mute);margin-top:4px;white-space:nowrap}
-#take svg{color:var(--acc)}
-#why{position:absolute;left:40px;right:40px;top:524px;text-align:center;font-size:16px;font-weight:700;color:var(--ok)}
+h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+.zone{position:absolute;left:40px;font-size:16px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--mute);white-space:nowrap;display:flex;align-items:center;gap:12px}
+.zone{width:1200px}
+.zone i{display:block;flex:1;height:1.5px;background:var(--line)}
+.tile{position:absolute;background:var(--card);border:1.5px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
+  padding:12px 18px}
+.tile .h{font-size:21px;font-weight:800;white-space:nowrap;display:flex;align-items:center;gap:10px}
+.tile .s{font-size:15px;font-weight:600;color:var(--mute);margin-top:2px;white-space:nowrap}
+.tag{font-size:12px;font-weight:800;letter-spacing:.06em;padding:3px 7px;border-radius:6px;background:var(--pile);color:var(--ink)}
+.rows{position:absolute;left:18px;right:18px;bottom:14px;display:flex;flex-direction:column;gap:6px}
+.r{display:grid;grid-template-columns:96px 1fr 78px;align-items:center;gap:10px;height:24px}
+.r .who{font-size:16px;font-weight:800;white-space:nowrap}
+.r .tr{height:14px;background:var(--track);border-radius:5px;overflow:hidden}
+.r .tr i{display:block;height:100%;border-radius:5px}
+.r .v{font-size:21px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#take{position:absolute;left:40px;top:604px;width:1200px;border-top:1.5px solid var(--ink);padding-top:12px}
+#take b{display:block;font-size:24px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+#take span{display:block;font-size:18px;font-weight:600;color:var(--mute);margin-top:4px;white-space:nowrap}
 </style>
 </head>
 <body>
 <div id="stage">
-  <h1><svg class="ic" width="34" height="34" viewBox="0 0 24 24" stroke-width="2.2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
-    <span><span class="hs">Haiku</span> vs <span class="ss">Sonnet</span> on our evals</span></h1>
-  <div id="meta"><span class="key"><i style="background:var(--haiku)"></i>Claude Haiku</span>
-    <span class="key"><i style="background:var(--sonnet)"></i>Claude Sonnet</span><span>real runs, Dec 6 · synthetic test set</span></div>
+  <h1>How the AI parts score</h1>
+  <div class="zone" id="zSyn" style="top:92px">Synthetic test set<i></i></div>
+  <div class="zone" id="zReal" style="top:352px">Real postings<i></i></div>
   <div id="tiles"></div>
-  <div id="why"></div>
   <div id="take"></div>
 </div>
-
 <script>
 (function(){
   "use strict";
@@ -107,68 +82,48 @@ h1 svg{color:var(--acc)}
   const prog = (ms, start, dur) => clamp((ms - start) / dur);
   const easeOut = t => 1 - Math.pow(1 - t, 3);
   const $ = id => document.getElementById(id);
-  const show = (el, a, dy = 12) => { el.style.opacity = a; el.style.transform = `translateY(${(1 - a) * dy}px)`; };
+  const show = (el, a, dy = 10) => { el.style.opacity = a; el.style.transform = `translateY(${(1 - a) * dy}px)`; };
 
-  // Steps: 1 accuracy and safety (top row), 2 CV facts and speed, 3 the grounding finding, 4 the takeaway.
-  const S = [0, 2600, 4800, 6700, 7900];
+  const S = [0, 2200, 3600, 5200, 6800, 7700];   // beat k plays from S[k-1] to S[k]
   window.BEATS = S.slice(1);
-  const DURATION = S[S.length - 1];
-  window.DURATION_MS = DURATION;
-
-  const IC = {
-    tool: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
-    ok: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
-    shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
-    doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
-    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
-    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    warn: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5h.01"/>',
-    scale: '<path d="M12 3v18M5 21h14M4 7h16"/><path d="M4 7l-2.5 6a3 3 0 0 0 5 0zM20 7l-2.5 6a3 3 0 0 0 5 0z"/>',
-  };
-  const svg = (k, s = 24, w = 2) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" stroke-width="${w}">${IC[k]}</svg>`;
-  const FMT = { pct: v => Math.round(v * 100) + "%", of2: v => Math.round(v) + "/2", dec: v => v.toFixed(2), sec: v => v.toFixed(1) + " s" };
-  // Grid position and arrival time per tile, in TILES order.
-  const POS = [[40, 96, S[0] + 200], [448, 96, S[0] + 500], [856, 96, S[0] + 800],
-               [40, 310, S[1] + 100], [448, 310, S[2] + 100], [856, 310, S[1] + 400]];
+  window.DURATION_MS = S[S.length - 1];
+  const FMT = { pct: v => Math.round(v * 100) + "%", of23: v => Math.round(v) + "/23", dec1: v => v.toFixed(1), int: v => String(Math.round(v)) };
+  // [left, top, width, height] per tile, in TILES order.
+  const BOX = [[40, 124, 384, 206], [448, 124, 384, 206], [856, 124, 384, 206],
+               [40, 384, 588, 196], [652, 384, 588, 196]];
 
   const tiles = TILES.map((t, n) => {
-    const [x, y, at] = POS[n];
+    const [x, y, w, h] = BOX[n];
     const el = document.createElement("div");
-    el.className = "tile" + (t.flag ? " flag" : "") + (t.rows.length > 1 ? " small" : "");
-    el.style.left = x + "px"; el.style.top = y + "px";
-    const row = (who, cls) => `<div class="r"><span class="who ${cls}">${who}</span><span class="tr"><i style="background:var(--${cls === "hs" ? "haiku" : "sonnet"})"></i></span><span class="v ${cls}"></span></div>`;
-    el.innerHTML = `<div class="h">${svg(t.ic)}${t.h}</div><div class="s">${t.s}</div>` +
-      (t.flag ? `<span class="flagpill">${svg("warn", 15, 2.6)}low for both</span>` : "") +
-      `<div class="rows">${t.rows.map(([lab]) => `<div class="grp">${lab ? `<span class="gl">${lab}</span>` : ""}${row("Haiku", "hs")}${row("Sonnet", "ss")}</div>`).join("")}</div>`;
+    el.className = "tile";
+    Object.assign(el.style, {left: x + "px", top: y + "px", width: w + "px", height: h + "px"});
+    el.innerHTML = `<div class="h">${t.h}${t.tag ? `<span class="tag">${t.tag}</span>` : ""}</div><div class="s">${t.s}</div>` +
+      `<div class="rows">${t.rows.map(([who, , c]) => `<div class="r"><span class="who" style="color:var(--${c})">${who}</span><span class="tr"><i style="background:var(--${c})"></i></span><span class="v"></span></div>`).join("")}</div>`;
     $("tiles").appendChild(el);
-    const bars = [...el.querySelectorAll(".tr i")], vals = [...el.querySelectorAll(".r .v")];
-    const vs = t.rows.flatMap(r => [r[1], r[2]]);
-    return { ...t, el, at, bars, vals, vs };
+    const beat = t.beat || 1;
+    const at = S[beat - 1] + (t.zone === "syn" ? 200 + n * 250 : 150);
+    return { ...t, el, at, bars: [...el.querySelectorAll(".tr i")], vals: [...el.querySelectorAll(".r .v")],
+             rowAt: t.rows.map((r, k) => r[3] ? S[r[3] - 1] + 200 : at + 300 + k * 160) };
   });
-  $("why").innerHTML = "A second judge model agrees with these grounding numbers";
-  $("take").innerHTML = svg("scale", 30, 2.2) + `<div><b>${TAKEAWAY[0]}</b><span>${TAKEAWAY[1]}</span></div>`;
+  $("take").innerHTML = `<b>${TAKE[0]}</b><span>${TAKE[1]}</span>`;
 
   window.renderAt = function(ms){
-    ms = clamp(ms, 0, DURATION);
+    ms = clamp(ms, 0, window.DURATION_MS);
+    show($("zSyn"), easeOut(prog(ms, 50, 400)), 0);
+    show($("zReal"), easeOut(prog(ms, S[2] + 50, 400)), 0);
     tiles.forEach(t => {
       show(t.el, easeOut(prog(ms, t.at, 400)));
-      t.vs.forEach((v, k) => {
-        if (v == null) { t.bars[k].style.width = "0%"; t.vals[k].textContent = "not re-run";
-          t.vals[k].style.cssText = "font-size:14px;color:var(--mute)"; t.vals[k].style.opacity = ms >= t.at + 300 ? 1 : 0; return; }
-        const p = easeOut(prog(ms, t.at + 300 + k * 180, 600));
-        t.bars[k].style.width = (100 * v * p / t.max) + "%";
-        t.vals[k].textContent = FMT[t.fmt](v * p);
-        t.vals[k].style.opacity = ms >= t.at + 300 + k * 180 ? 1 : 0;
+      t.rows.forEach((r, k) => {
+        const p = easeOut(prog(ms, t.rowAt[k], 600));
+        const row = t.bars[k].parentNode.parentNode;
+        row.style.opacity = ms >= t.rowAt[k] ? 1 : 0;
+        t.bars[k].style.width = (100 * r[1] * p / t.max) + "%";
+        t.vals[k].textContent = FMT[t.fmt](r[1] * p);
       });
     });
-    const f = tiles[4].el.querySelector(".flagpill"), a = easeOut(prog(ms, S[2] + 1300, 300));
-    if (f) { f.style.opacity = a; f.style.transform = `scale(${.85 + .15 * a})`; }
-    show($("why"), easeOut(prog(ms, S[2] + 1500, 400)), 6);
-    show($("take"), easeOut(prog(ms, S[3] + 100, 500)));
-    show($("meta"), easeOut(prog(ms, 0, 400)), 0);
+    show($("take"), easeOut(prog(ms, S[4] + 100, 500)));
   };
-
-  window.renderAt(DURATION);
+  window.renderAt(0);
 })();
 </script>
 <script src="../player.js"></script>
