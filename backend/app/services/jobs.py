@@ -184,7 +184,8 @@ def get_feed(session: Session, user: User, posted_within_days: int | None = None
     good.sort(key=key)
     # AI re-rank (beta, opt-in): only re-orders the shown jobs of the fit sort; the list itself does not change.
     # With RERANK_SCOPE="wide" (experimental) the judge also sees on-target weak jobs and may show some of them.
-    weak_rows = [x for x in candidates if x[1].fit_label == "weak"]
+    # FAIL rows are never extras, even when include_blocked=true shows them (rerank.wide_extras checks it too).
+    weak_rows = [x for x in candidates if x[1].fit_label == "weak" and x[1].eligibility != "FAIL"]
     weak_rows.sort(key=key)
     ranked = rerank.apply(session, user, prefs, good, weak_rows) if sort == "fit" else rerank.Reranked(good)
     apps = dict(session.execute(select(Application.posting_id, Application.status)
