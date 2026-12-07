@@ -2,27 +2,27 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Out of 173 jobs, which 49 are worth your time? 173 real postings filtered to 49</title>
+<title>Out of 173 jobs, which 44 are worth your time? 173 real postings filtered to 44</title>
 <!-- Slide 1 of the deck (hook + "we did" in one): step 1 asks the hook question with the team's names; step 2
      moves it out and the funnel starts at full size; then one funnel step per press. -->
 <script>
 /* Funnel numbers: the Dec 6 Claude Haiku run of docs/EXPERIMENTS.md (173 public postings one team member had
    collected, scored against that person's CV; 175 fetched, 2 duplicates), rescored on Dec 6 with main at
-   fe2f69c: the calibrated Strong of PR #70 plus the no-match fixes of PR #73 ("X or Y" must-haves, PL/SQL as
-   SQL, work-mode / right-to-work / province-remote gates). They are NOT the live boards, and "open" was never
-   checked for them, so the copy says "real postings". Blocked = eligibility FAIL: 26 (language 15, deadline
-   passed 10, experience 2, degree 1; some fail two). Not a fit = label weak, not blocked: 98.
-   3 Strong (2 pass every gate, 1 has an open "students only?" question) + 46 Possible = 49. The status gate
+   548e023: the calibrated Strong of PR #70, the no-match fixes of PR #73 and the direction fit of PR #75 (the
+   fit blends in the target titles; Strong is capped for off-target titles and senior levels). They are NOT the
+   live boards, and "open" was never checked for them, so the copy says "real postings". Blocked = eligibility
+   FAIL: 26 (language 15, deadline passed 10, experience 2, degree 1; some fail two). Not a fit = label weak, not
+   blocked: 103. 2 Strong (1 passes every gate, 1 has an open "students only?" question) + 42 Possible = 44. The status gate
    compares deadlines with "now", so a later rescore moves postings into Blocked; the slide says "scored Dec 6".
    blocked + weak + strong + possible must equal total. See docs/slides/NUMBERS.md. */
-const N = { total: 173, blocked: 26, weak: 98, strong: 3, possible: 46, placeholder: false };
+const N = { total: 173, blocked: 26, weak: 103, strong: 2, possible: 42, placeholder: false };
 
 /* The example cards are real postings from that run, with their real calibrated label and first reason
    (titles shortened only where they would not fit). Strong first, then possible. */
 const CARDS = [
   { title: "AI Intern, Supply Chain · Toronto",        reason: "1 of 1 must-have skill",  fit: "strong" },
-  { title: "Intern, Credit Risk · Toronto",            reason: "2 of 2 must-have skills", fit: "strong" },
   { title: "Forward Deployed Intern · Toronto",        reason: "Students only?",          fit: "strong", ask: true },
+  { title: "Intern, Credit Risk · Toronto",            reason: "2 of 2 must-have skills", fit: "possible" },
   { title: "Sr. Full Stack Engineer · Toronto",        reason: "Work permit?",            fit: "possible", ask: true },
   { title: "Data Scientist II · Toronto",              reason: "3 of 5 must-have skills", fit: "possible" },
 ];
@@ -149,7 +149,7 @@ svg.ic{flex:none}
       <span class="to" id="bigTo"></span></div>
     <div class="l2"><span>worth applying to</span></div>
     <div class="l3" id="bigStrong"></div>
-    <div class="l4">Of the 3 Strong, <b>2</b> pass every check; <b>1</b> waits on your answer.</div>
+    <div class="l4">Of the 2 Strong, <b>1</b> passes every check; <b>1</b> waits on your answer.</div>
   </div>
 
   <div id="more" class="abs"></div>
@@ -252,7 +252,7 @@ svg.ic{flex:none}
     return { el, bg: el.querySelector(".bgc"), txt: el.querySelector(".txt"), x: CX, y: CY + i * (CH + CG) };
   });
   const moreEl = document.getElementById("more");
-  // Real totals, so nobody has to subtract the examples: "49 in all · 3 Strong, 46 Possible".
+  // Real totals, so nobody has to subtract the examples: "44 in all · 2 Strong, 42 Possible".
   moreEl.innerHTML = `<b>${N.strong + N.possible} in all</b> · ${N.strong} Strong, ${N.possible} Possible`;
   moreEl.style.top = (CY + cardsUsed.length * (CH + CG) + 8) + "px";
   document.getElementById("bigFrom").textContent = N.total;

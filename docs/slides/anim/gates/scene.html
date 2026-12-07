@@ -6,7 +6,7 @@
 <!--
   Three postings from the synthetic demo catalog (data/fixtures/postings.jsonl plus the demo-only posting) pass
   through the nine hard gates of ml/gates.py (same order as evaluate_gates), with the real results for the
-  synthetic demo user Ana: one passes everything and scores 86 (Strong), one is UNKNOWN on a PMP licence and is
+  synthetic demo user Ana (main 548e023): one passes everything and scores 89 (Strong), one is UNKNOWN on a PMP licence (fit 95) and is
   still shown with its question (the same posting as in the demo), one FAILs location (Toronto) and is hidden
   without a score. Five steps (window.BEATS): setup, one step per job, legend.
   renderAt(ms) is a pure function of time: no transitions, timers or animation frames.
@@ -138,9 +138,9 @@ const P = "PASS";
 // Left to right, so the slots fill in reading order and no empty box sits between two filled ones.
 const JOBS = [
   {title: "Insurance Data Analyst", emp: "Bluewater Assurance · Remote", gates: [P,P,P,P,P,P,P,P,P], slot: 40,
-   chip: ["ok", "Strong"], why: "9 of 9 passed", fit: 86},
+   chip: ["ok", "Strong"], why: "9 of 9 passed", fit: 89},
   {title: "Data Analyst, Projects", emp: "Ottawa Example Projects", gates: [P,P,P,"UNKNOWN",P,P,P,P,P], slot: 450,
-   bubble: "PMP not on the CV", chip: ["warn", "Unknown"], why: "Hold a PMP?", fit: 93},
+   bubble: "PMP not on the CV", chip: ["warn", "Unknown"], why: "Hold a PMP?", fit: 95},
   {title: "BI Analyst", emp: "Harbourline Retail · Toronto", gates: ["FAIL",P,P,P,P,P,P,P,P], slot: 880,
    bubble: "Toronto: not your city", chip: ["bad", "Blocked"], why: "Outside your cities", fit: null},
 ];

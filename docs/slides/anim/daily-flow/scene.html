@@ -95,7 +95,7 @@ h1 svg{color:var(--acc)}
 .why{display:flex;align-items:center;gap:8px;font-size:20px;font-weight:600;height:34px;white-space:nowrap}
 .why svg{color:var(--ok)}
 /* One row per weighted category: name with a thin bar (points earned / weight), points, a 2-4 word why. */
-.cat{position:absolute;left:0;height:22px;width:316px;font-size:17px;white-space:nowrap;line-height:22px}
+.cat{position:absolute;left:0;height:19px;width:316px;font-size:16px;white-space:nowrap;line-height:19px}
 .cat .nm{position:absolute;left:0;top:0;font-weight:600;color:var(--mute)}
 .cat .tr{display:none}
 .cat .pt{position:absolute;left:106px;top:0;font-weight:800;font-variant-numeric:tabular-nums}
@@ -191,9 +191,11 @@ h1 svg{color:var(--acc)}
   <!-- Real output: the weighted scorer (ml/scorers.py WeightedScorer.breakdown) on the synthetic demo user Ana
        (data/fixtures/facts.jsonl) and fixture posting fx-023, "Insurance Data Analyst" at Bluewater Assurance
        (data/fixtures/postings.jsonl, remote, must-haves sql, excel, python; 2+ years; bachelor's; insurance).
-       Points per category, rounded: skills 37.2 -> 37/40; experience 14.1 -> 14/15 (4 years against 2, weighted by
-       skill coverage); location 15 (remote, a mode Ana accepts); education 10; domain 0/10 (insurance is not one of
-       Ana's fields); preferences 10 (title and pay both match). All six known, so the fit is the sum: 86.
+       Since PR #75 the fit is 0.8 x the six weighted categories + 0.2 x direction (ml/direction.py; Ana has target
+       titles and no focus answer, so skills lead at 0.8). Points out of 100, rounded: skills 29.7/32; experience
+       11.3/12 (4 years against 2, weighted by skill coverage); location 12/12 (remote, a mode Ana accepts);
+       education 8/8; domain 0/8 (insurance is not one of Ana's fields); preferences 8/8 (title and pay match);
+       direction 20/20 (title matches her target "Data Analyst"). Fit 89 (86.3 x 0.8 + 100 x 0.2).
        Recompute with docs/slides/NUMBERS.md's command. Live ranking is this weighted scorer (backend/app/config.py ACTIVE_SCORER=weighted);
        the Logistic Regression "learned" scorer (ml/score.py LearnedScorer, ml/train.py) is compared in the Lab. -->
   <div id="match" class="box" style="left:296px;top:338px;width:516px;height:292px">
@@ -240,7 +242,7 @@ h1 svg{color:var(--acc)}
   const $ = id => document.getElementById(id);
 
   // ---- steps (ms): each one is only motion; player.js waits at every BEATS stop --------------------
-  // 1 boards, 2 ingest, 3 LLM -> JSON, 4 CV facts join, 5 gates + score + reasons, 6 why 86 (breakdown),
+  // 1 boards, 2 ingest, 3 LLM -> JSON, 4 CV facts join, 5 gates + score + reasons, 6 why 89 (breakdown),
   // 7 Radar feed (cards only; Slack and CI live on the "Under the hood" slide).
   const S = [0, 1900, 3700, 6000, 7700, 10100, 12300, 14700];
   window.BEATS = S.slice(1);
@@ -294,21 +296,22 @@ h1 svg{color:var(--acc)}
     gatesEl.appendChild(g);
     gates.push({ f: g.querySelector(".f"), c: g.querySelector("svg") });
   }
-  // Why 86: the weighted scorer's six categories (ml/scorers.py WEIGHTS). Track length = weight, fill = points
-  // earned. Real values for Ana and fixture fx-023 (see the comment above the Match box); they add up to 86.
-  const CATS = [["skills", 40, 37, "3 of 3 must-haves"], ["experience", 15, 14, "4 years, asks 2"],
-                ["location", 15, 15, "remote, Canada"], ["education", 10, 10, "degree meets"],
-                ["domain", 10, 0, "insurance: new"], ["preferences", 10, 10, "title " + TICK + ", pay " + TICK]];
+  // Why 89: the six weighted categories (ml/scorers.py WEIGHTS) at 80% plus direction at 20% (ml/direction.py).
+  // Track length = weight, fill = points earned. Real values for Ana and fixture fx-023; they add up to 89.
+  const CATS = [["skills", 32, 30, "3 of 3 must-haves"], ["experience", 12, 11, "4 years, asks 2"],
+                ["location", 12, 12, "remote, Canada"], ["education", 8, 8, "degree meets"],
+                ["domain", 8, 0, "insurance: new"], ["preferences", 8, 8, "title " + TICK + ", pay " + TICK],
+                ["direction", 20, 20, "your target title"]];
   const cats = CATS.map(([nm, w, v, note], i) => {
     const el = document.createElement("div");
-    el.className = "cat"; el.style.top = i * 22 + "px";
+    el.className = "cat"; el.style.top = i * 19 + "px";
     const col = v >= w ? "var(--ok)" : "var(--warn)";
     el.innerHTML = `<span class="nm">${nm}</span><span class="tr"><i style="background:${col}"></i></span>
       <span class="pt" style="color:${col}">${v}<span>/${w}</span></span><span class="nt">${note}</span>`;
     $("cats").appendChild(el);
     return { el, fill: el.querySelector(".tr i"), frac: v / w };
   });
-  // Ana's real top results on the fixture catalog (weighted scorer): fit 100, 86 and 78; squares = fit / 20.
+  // Ana's real top results on the fixture catalog (main 548e023): fit 100, 89 and 72; squares = round(fit / 20).
   const JOBS = [
     { t: "Data Analyst", co: "Rideau Health", fit: "strong", sq: 5, pl: "Ottawa" },
     { t: "Insurance Data Analyst", co: "Bluewater", fit: "strong", sq: 4, pl: "Remote" },
@@ -418,14 +421,14 @@ h1 svg{color:var(--acc)}
       g.f.style.opacity = a; g.c.style.opacity = a; g.c.style.transform = `scale(${.6 + .4 * a})`;
     });
     const sc = easeOut(prog(ms, S[4] + 1100, 600));
-    $("scN").textContent = Math.round(86 * sc) + "%";
-    $("scB").style.width = (86 * sc) + "%";
+    $("scN").textContent = Math.round(89 * sc) + "%";
+    $("scB").style.width = (89 * sc) + "%";
     $("scL").style.opacity = easeOut(prog(ms, S[4] + 1600, 250));
     show($("canApply"), easeOut(prog(ms, S[4] + 1150, 250)), 0);
     show($("act"), easeOut(prog(ms, S[4] + 1100, 300)), 0);
     ["w0", "w1", "w2"].forEach((id, i) => show($(id), easeOut(prog(ms, S[4] + 1700 + i * 200, 300)), 8));
 
-    // 6. Why 86: the reasons give way to the six weighted categories; the gaps are what is missing.
+    // 6. Why 89: the reasons give way to the six weighted categories; the gaps are what is missing.
     const out = easeInOut(prog(ms, S[5], 300));
     $("reasons").style.opacity = 1 - out;
     $("reasons").style.transform = `translateY(${-10 * out}px)`;

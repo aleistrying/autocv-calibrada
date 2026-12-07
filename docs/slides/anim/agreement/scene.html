@@ -6,8 +6,8 @@
 <!--
   Three columns on the same 173 real postings: the job tracker's own formula, what the person actually
   did, and AutoCV. AutoCV is the same Claude Haiku run (2026-12-06) as the opening funnel, rescored with main at
-  fe2f69c (calibrated Strong of PR #70 plus the no-match fixes of PR #73), so its counts agree with slide 1
-  (3 Strong / 46 Possible over all 173; 3 / 43 / 112 over the 158 the tracker scores).
+  548e023 (#70 calibrated Strong, #73 no-match fixes, #75 direction fit), so its counts agree with slide 1
+  (2 Strong / 42 Possible over all 173; 2 / 39 / 117 over the 158 the tracker scores).
   Steps (window.BEATS):
     1 all three column frames; the person's column fills first: 4 applications and 8 saved to apply, and no
       person-made yes / possible / no labels; the one line under them is the AI-written reader labels' Strong
@@ -131,7 +131,7 @@ svg.ic{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;
     <div class="sub">what they did, not a score</div>
     <div class="prow" id="p0" style="top:92px"><span class="ico" style="background:var(--okbg);color:var(--ok)"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="2.4"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></span><b>4</b><span>applied</span></div>
     <div class="prow" id="p1" style="top:146px"><span class="ico" style="background:var(--warnbg);color:var(--warn)"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="2.4"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><b>8</b><span>saved to apply</span></div>
-    <div class="pend" id="huPend"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><b>AI-written reader labels:</b><br>Strong right 2 of 3 (was 3 of 8)</span></div>
+    <div class="pend" id="huPend"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><b>AI-written reader labels:</b><br>Strong right 2 of 2 (was 3 of 8)</span></div>
   </div>
 
   <!-- Right: AutoCV -->
@@ -172,7 +172,7 @@ const TR_APPLIED = {strong: 0, possible: 1, not: 3};
 const AC_APPLIED = {strong: 0, possible: 2, not: 2};
 // Class mix over the 158 postings the tracker formula scores with posting text.
 const TR_MIX = {strong: 3, possible: 57, not: 98};
-const AC_MIX = {strong: 3, possible: 43, not: 112};
+const AC_MIX = {strong: 2, possible: 39, not: 117};
 // The 14 degree-only postings, one entry per posting: [tracker class, AutoCV class].
 // tracker: possible | not | none (no score);  AutoCV: strong | possible | not | gate (a FAIL gate)
 const DEG = [

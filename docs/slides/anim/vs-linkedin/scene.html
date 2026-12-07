@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AutoCV against an AI agent on LinkedIn</title>
+<script>
+/* ==== EDIT HERE: real numbers only (docs/slides/NUMBERS.md, "Slide 12"). ====================================
+   One job seeker, one day (Dec 6). Each list's top 15 was labelled blind by an AI careful reader (Claude, the
+   team's rubric); yes / possible / no per list. The experiment's own write-up is kept outside the repo with
+   the run (search3 SUMMARY.md and ARM4.md).
+   ROWS, top to bottom, in the order the story reveals them:
+     LinkedIn + Claude judge: an AI agent searched LinkedIn (3 queries, 30 job pages) and a Claude Haiku judge
+       ranked them. 9 / 6 / 0, 9.9 min, USD 0.02.
+     AutoCV rules, as run: 15 company boards, 462 postings read with Claude Haiku, gates + weighted scorer.
+       2 / 8 / 5, 49 min (almost all fetching and reading), USD 0.54.
+     AutoCV catalog + Claude judge: the same 462 postings, only the ranker swapped for the LinkedIn arm's judge
+       (its 15 highest scores). 5 / 10 / 0, 107 s of judging, USD 0.25.
+     AutoCV rules after #75 with "Where I want to go": re-scored from the saved extractions with main 548e023.
+       0 / 10 / 5; the two ML internships are now #1 and #2; with aim_high on, 0 / 11 / 4. */
+const ROWS = [
+  { name: "LinkedIn + Claude judge", sub: "AI agent, 30 job pages read", yes: 9, pos: 6, no: 0,
+    time: "10 min", cost: "$0.02", tone: "ref" },
+  { name: "AutoCV rules, as run", sub: "462 postings from 15 boards", yes: 2, pos: 8, no: 5,
+    time: "49 min", cost: "$0.54", tone: "base" },
+  { name: "AutoCV + Claude judge", sub: "same 462, only the ranker swapped", yes: 5, pos: 10, no: 0,
+    time: "107 s", cost: "$0.25", tone: "swap" },
+  { name: "AutoCV rules after #75", sub: "with “Where I want to go”", yes: 0, pos: 10, no: 5,
+    time: "seconds", cost: "$0 extra", tone: "fix", note: "ML internships now #1 and #2 · aim high: 11 of 15" },
+];
+const NEXT = { h: "Next, Phase 2: optional LLM re-ranking",
+               p: "Rules still block; a judge re-orders the top 50 · about $0.03 a user a day" };
+</script>
+<!--
+  Steps (window.BEATS): 0 title; 1 the LinkedIn row; 2 AutoCV's rules as run; 3 the same catalog with only the
+  ranker swapped (a bracket joins the two rows that share the 462 postings); 4 the rules after #75; 5 the verdict and the next step.
+  Each row's 15 dots fill in rank order of label (yes, then possible, then no). Time and cost come in with the row.
+  Pure function of time: window.renderAt(ms); window.BEATS = stops; ../player.js plays one step per press.
+-->
+<style>
+:root{
+  --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3; --acc:#E8A33D;
+  --accbg:#FBEBD0; --ok:#17683F; --okbg:#E3F3E9; --okdot:#2E9461; --warn:#8A5A00; --warnbg:#FCEFD6; --posdot:#D9A23A;
+  --nodot:#C9BFAF; --bad:#B42318;
+  --shadow:0 6px 20px rgba(27,42,65,.10), 0 1px 3px rgba(27,42,65,.08);
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647; --acc:#E8A33D;
+         --accbg:#3A2E17; --ok:#5CCB92; --okbg:#13301F; --okdot:#3FAF7B; --warn:#F0B95A; --warnbg:#33280F; --posdot:#E0A84A;
+         --nodot:#4A5568; --bad:#F28B82;
+         --shadow:0 6px 20px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.3); }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#stage{position:absolute;inset:0}
+svg.ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;
+  display:flex;align-items:center;gap:12px}
+h1 .hl{background:linear-gradient(transparent 62%,var(--acc) 62%);padding:0 4px}
+@media (prefers-color-scheme: dark){h1 .hl{background:linear-gradient(transparent 88%,var(--acc) 88%);padding:0 0 6px}}
+h1 svg{color:var(--acc)}
+.sub1{position:absolute;left:44px;top:80px;font-size:18px;font-weight:600;color:var(--mute)}
+.hdr{position:absolute;top:116px;font-size:14px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.row{position:absolute;left:40px;width:1200px;height:84px;background:var(--card);border:1.5px solid var(--line);border-radius:16px;
+  box-shadow:var(--shadow)}
+.row.swap{border-color:var(--acc)}
+.row .nm{position:absolute;left:20px;top:14px;font-size:21px;font-weight:800;white-space:nowrap}
+.row .sb{position:absolute;left:20px;top:46px;font-size:16px;font-weight:600;color:var(--mute);white-space:nowrap}
+.dots{position:absolute;left:380px;top:28px;height:28px}
+.dot{position:absolute;top:0;width:22px;height:22px;border-radius:50%;border:2px solid var(--nodot)}
+.dot.yes{background:var(--okdot);border-color:var(--okdot)}
+.dot.pos{background:var(--posdot);border-color:var(--posdot)}
+.dot.no{background:transparent}
+.cnt{position:absolute;left:800px;top:14px;font-size:26px;font-weight:800;white-space:nowrap}
+.cnt span{font-size:16px;font-weight:700;color:var(--mute)}
+.cnt2{position:absolute;left:800px;top:50px;font-size:15px;font-weight:700;color:var(--ok);white-space:nowrap}
+.tm{position:absolute;left:1010px;top:14px;font-size:22px;font-weight:800;white-space:nowrap}
+.cs{position:absolute;left:1010px;top:46px;font-size:17px;font-weight:700;color:var(--mute);white-space:nowrap}
+.note{position:absolute;left:380px;top:58px;font-size:14px;font-weight:700;color:var(--warn);white-space:nowrap}
+#brk{position:absolute;left:12px;width:20px;border:3px solid var(--acc);border-right:none;border-radius:10px 0 0 10px}
+#legend{position:absolute;left:420px;top:112px;display:flex;gap:18px;font-size:15px;font-weight:700;color:var(--mute)}
+#legend i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;vertical-align:-2px;border:2px solid var(--nodot)}
+#verdict{position:absolute;left:40px;top:600px;width:1200px;height:92px;background:var(--card);border-left:5px solid var(--acc);
+  border-radius:12px;box-shadow:var(--shadow);padding:14px 24px;display:flex;align-items:center;gap:40px}
+#verdict b{font-size:22px;font-weight:800;display:block}
+#verdict .v1{flex:1}
+#verdict .v2{flex:1.25;border-left:1.5px solid var(--line);padding-left:28px}
+#verdict .v2 b{font-size:19px}
+#verdict span{display:block;font-size:16px;font-weight:600;color:var(--mute);margin-top:4px}
+#src{position:absolute;right:40px;top:84px;font-size:14px;font-weight:600;color:var(--mute)}
+</style>
+</head>
+<body>
+<div id="stage">
+  <h1><svg class="ic" width="34" height="34" viewBox="0 0 24 24" stroke-width="2.2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+    <span>AutoCV vs <span class="hl">an AI agent on LinkedIn</span></span></h1>
+  <div class="sub1">Worth applying to, in each top 15</div>
+  <div id="src">Blind AI careful-reader labels · one person, one day (Dec 6)</div>
+  <div id="legend"><span><i style="background:var(--okdot);border-color:var(--okdot)"></i>yes</span>
+    <span><i style="background:var(--posdot);border-color:var(--posdot)"></i>possible</span><span><i></i>no</span></div>
+  <div class="hdr" style="left:1050px">time · cost</div>
+  <div id="brk"></div>
+  <div id="verdict"><div class="v1"><b>Ranking was the bottleneck</b><span>Same postings, new ranker: 10 → 15 · #75 fixed part</span></div>
+    <div class="v2"><b id="nh"></b><span id="np"></span></div></div>
+</div>
+<script>
+(function(){
+  "use strict";
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const prog = (ms, a, d) => clamp((ms - a) / d);
+  const easeOut = t => 1 - Math.pow(1 - t, 3);
+  const $ = id => document.getElementById(id);
+  const stage = $("stage");
+  const show = (el, a, dy = 10) => { el.style.opacity = a; el.style.transform = `translateY(${(1 - a) * dy}px)`; };
+
+  const ROW0 = 146, ROWH = 84, GAP = 22, DOT = 26;
+  // Steps: one row per step (1-4), then the verdict (5).
+  const STEP = 1700;
+  const S = [0, STEP, 2 * STEP, 3 * STEP, 4 * STEP, 4 * STEP + 1100];
+  window.BEATS = S.slice(1);
+  const DURATION = S[S.length - 1];
+  window.DURATION_MS = DURATION;
+
+  const rows = ROWS.map((r, i) => {
+    const el = document.createElement("div");
+    el.className = "row " + r.tone;
+    el.style.top = ROW0 + i * (ROWH + GAP) + "px";
+    const kinds = [...Array(r.yes).fill("yes"), ...Array(r.pos).fill("pos"), ...Array(r.no).fill("no")];
+    el.innerHTML = `<div class="nm">${r.name}</div><div class="sb">${r.sub}</div>
+      <div class="dots">${kinds.map((k, j) => `<i class="dot ${k}" style="left:${j * DOT}px"></i>`).join("")}</div>
+      <div class="cnt">${r.yes + r.pos} <span>of 15 worth it</span></div>
+      <div class="cnt2">${r.yes} clear yes</div>
+      <div class="tm">${r.time}</div><div class="cs">${r.cost}</div>
+      ${r.note ? `<div class="note">${r.note}</div>` : ""}`;
+    stage.appendChild(el);
+    return { el, dots: [...el.querySelectorAll(".dot")], cnt: el.querySelector(".cnt"), cnt2: el.querySelector(".cnt2"),
+             tm: el.querySelector(".tm"), cs: el.querySelector(".cs"), note: el.querySelector(".note") };
+  });
+  // The bracket joins row 2 (rules) and row 3 (judge): same postings, only the ranker changed.
+  const y2 = ROW0 + (ROWH + GAP) + 14, y3 = ROW0 + 2 * (ROWH + GAP) + ROWH - 14;
+  Object.assign($("brk").style, { top: y2 + "px", height: (y3 - y2) + "px" });
+  $("nh").textContent = NEXT.h; $("np").textContent = NEXT.p;
+
+  window.renderAt = function(ms){
+    ms = clamp(ms, 0, DURATION);
+    const hdr = easeOut(prog(ms, 0, 300)) * (ms > 0 ? 1 : 0);
+    ["legend", "src"].forEach(id => $(id).style.opacity = hdr);
+    document.querySelector(".hdr").style.opacity = hdr;
+    rows.forEach((r, i) => {
+      const s0 = S[i];
+      const a = ms > s0 ? easeOut(prog(ms, s0, 350)) : 0;
+      show(r.el, a, 12);
+      r.dots.forEach((d, j) => {
+        const t = easeOut(prog(ms, s0 + 250 + j * 45, 220));
+        d.style.opacity = t; d.style.transform = `scale(${.4 + .6 * t})`;
+      });
+      const c = ms > s0 ? easeOut(prog(ms, s0 + 250 + 15 * 45, 300)) : 0;
+      [r.cnt, r.cnt2, r.tm, r.cs].forEach(e => e.style.opacity = c);
+      if (r.note) r.note.style.opacity = c;
+    });
+    const b = ms > S[2] ? easeOut(prog(ms, S[2] + 900, 400)) : 0;
+    $("brk").style.opacity = b;
+    show($("verdict"), ms > S[4] ? easeOut(prog(ms, S[4], 450)) : 0, 12);
+  };
+
+  window.renderAt(DURATION);
+})();
+</script>
+<script src="../player.js"></script>
+</body>
+</html>

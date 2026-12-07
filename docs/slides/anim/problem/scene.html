@@ -18,9 +18,9 @@ const MIN_PER_REJECT = 1.4;
 const ALL_LABEL = "about 6 h";
 // AutoCV's time for the same postings, measured on the Dec 6 run of 462 postings (49 min wall, about 6.3 s a
 // posting with Claude Haiku, run overnight in the background) and the scorer (under 1 s for all). The person
-// then reads only the 3 Strong, at 4.3 min each (the same reading model as the left side): about 13 min.
+// then reads only the 2 Strong (main 548e023), at 4.3 min each (the same reading model as the left side): about 9 min.
 const AUTO_DETAIL = "Read overnight: ~6 s a job · scored in under 1 s";
-const AUTO_LABEL = "AutoCV: 0 min waiting, about 13 min reading the 3 Strong";
+const AUTO_LABEL = "AutoCV: 0 min waiting, about 9 min reading the 2 Strong";
 // Read by hand, each rejected for its real reason (gate FAIL or a low fit score).
 const BOARD_ROWS = [
   { title: "Stagiaire, données",     why: "French required" },
@@ -29,15 +29,13 @@ const BOARD_ROWS = [
   { title: "Data & AI Engineer",               why: "Needs 8+ years" },
   { title: "Platform Developer",               why: "0 of 6 skills" },
 ];
-// The same postings through AutoCV's hard-requirement check, in arrival order, plus the run's 3 Strong. A
+// The same postings through AutoCV's hard-requirement check, in arrival order, plus the run's 2 Strong. A
 // passing job lands at the top of the feed and pushes earlier ones down, so the last one to pass ends on top.
 const FLOOD = [
   { title: "Forward Deployed Intern · Toronto", fit: "ok", label: "Strong",
     chips: [["ok", "Python"], ["ok", "Toronto"], ["ask", "Students only?"]] },
   { title: "Stagiaire, données",     why: "French required" },
   { title: "Full Stack Engineer",    why: "Deadline passed" },
-  { title: "Intern, Credit Risk · Toronto", fit: "ok", label: "Strong",
-    chips: [["ok", "Python"], ["ok", "SQL"], ["ok", "Bachelor's"]] },
   { title: "Software Developer",               why: "Master's or 7+ yrs" },
   { title: "Data & AI Engineer",               why: "Needs 8+ years" },
   { title: "Platform Developer",               why: "0 of 6 skills" },
