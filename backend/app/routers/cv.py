@@ -14,6 +14,6 @@ router = APIRouter(prefix="/v1/cv", tags=["cv"])
 async def redact_preview(file: UploadFile = File(...), user: User = Depends(current_user)) -> RedactPreviewOut:
     """PDF or DOCX, same checks and parser as POST /v1/profile/cv. Returns {text, counts}: the redacted text the
     model would get and how many names, emails, phones, links... were removed. Stores nothing, calls no model,
-    and logs nothing about the content."""
+    and logs nothing about the content (only the redaction counts)."""
     _data, _ext, text = await svc.read_cv_file(file)
     return svc.redact_preview(text)

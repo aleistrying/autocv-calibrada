@@ -144,7 +144,7 @@ The button follows the app's light or dark theme and spans the form column (Goog
 ## 5. Slack digest (optional)
 
 Create an Incoming Webhook in a Slack workspace you own and set `SLACK_WEBHOOK_URL`. Without it
-the digest is written to the API log. `SCHEDULER_ENABLED=true` runs ingest + digest at `INGEST_CRON` (UTC).
+nothing is posted and the API log only notes the digest's size (`slack.not_configured`). `SCHEDULER_ENABLED=true` runs ingest + digest at `INGEST_CRON` (UTC).
 
 ## 6. Test with your own postings (optional)
 
@@ -166,3 +166,9 @@ To see how AutoCV ranks jobs you are actually looking at, point it at a JSONL fi
 
 Only put public posting fields in this file (title, company, location, pay, description), never notes or
 personal data.
+
+## 7. Logs: when something goes wrong
+
+Errors in the app end with "(trace <id>)". Run `grep <id> var/logs/app.jsonl` to see every log line of that
+request: what it did, how long each step took and where it failed. `LOG_LEVEL`, `LOG_FORMAT` and `LOG_DIR` are
+in `.env`. Full guide, and what is never logged: [OBSERVABILITY.md](OBSERVABILITY.md).

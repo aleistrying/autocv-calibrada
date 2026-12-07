@@ -5,12 +5,14 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from backend.app import models  # noqa: F401 - registers every table on Base.metadata
+from backend.app import models, observability  # noqa: F401 - registers every table on Base.metadata
 from backend.app.config import get_settings
 from backend.app.db import Base
 
 config = context.config
-if config.config_file_name is not None:
+# Inside a process whose logging is already set up (the app, the tests), alembic.ini's logging config would
+# replace those handlers and disable every existing logger. Use it only for a plain `alembic` command.
+if config.config_file_name is not None and not observability.is_configured():
     fileConfig(config.config_file_name)
 config.set_main_option("sqlalchemy.url", get_settings().resolved_database_url.replace("%", "%%"))
 target_metadata = Base.metadata
