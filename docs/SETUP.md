@@ -133,16 +133,18 @@ browser gets an ID token; the API verifies it).
 1. https://console.cloud.google.com/ > create a project > "APIs & Services" > "OAuth consent screen":
    External, app name, your email; add yourself as a test user.
 2. "Credentials" > "Create credentials" > "OAuth client ID" > type **Web application**.
-3. "Authorized JavaScript origins": `http://localhost:5173` (no-Docker dev) and `http://localhost`
-   (Docker). Add the deployed origin later, e.g. `https://203-0-113-5.sslip.io`. No redirect URIs needed.
+3. "Authorized JavaScript origins": `http://localhost:5173` (no-Docker dev), `http://localhost`
+   (Docker) and `http://localhost:8765` (the slide-deck demo server). Add the deployed origin later, e.g. `https://203-0-113-5.sslip.io`. No redirect URIs needed.
 4. Copy the client ID (`...apps.googleusercontent.com`) into `.env` as `GOOGLE_CLIENT_ID=` and restart.
 
-"Error 400: origin_mismatch" means the page's exact origin (scheme + host + port) is not in step 3.
+"Error 400: origin_mismatch" means the page's exact origin (scheme + host + port) is not in step 3. A new origin can take a few minutes to start working after you save it.
+
+The button follows the app's light or dark theme and spans the form column (Google caps it at 400 px).
 
 ## 5. Slack digest (optional)
 
 Create an Incoming Webhook in a Slack workspace you own and set `SLACK_WEBHOOK_URL`. Without it
-the digest is written to the API log. `SCHEDULER_ENABLED=true` runs ingest + digest at `INGEST_CRON` (UTC).
+nothing is posted and the API log only notes the digest's size (`slack.not_configured`). `SCHEDULER_ENABLED=true` runs ingest + digest at `INGEST_CRON` (UTC).
 
 ## 6. Test with your own postings (optional)
 
@@ -164,3 +166,9 @@ To see how AutoCV ranks jobs you are actually looking at, point it at a JSONL fi
 
 Only put public posting fields in this file (title, company, location, pay, description), never notes or
 personal data.
+
+## 7. Logs: when something goes wrong
+
+Errors in the app end with "(trace <id>)". Run `grep <id> var/logs/app.jsonl` to see every log line of that
+request: what it did, how long each step took and where it failed. `LOG_LEVEL`, `LOG_FORMAT` and `LOG_DIR` are
+in `.env`. Full guide, and what is never logged: [OBSERVABILITY.md](OBSERVABILITY.md).

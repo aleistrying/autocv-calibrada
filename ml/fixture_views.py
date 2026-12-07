@@ -10,12 +10,24 @@ from ingest.contracts import Requirements
 from ml.contracts import FactView, PostingView, ProfileView
 
 FIXTURES = REPO_ROOT / "data" / "fixtures"
+LABEL_PROFILES = REPO_ROOT / "data" / "labels"  # the 50 synthetic profiles of the team's blind labels (#5)
 REFERENCE_NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)  # "now" for fixture-based evaluation
 
 
-def _jsonl(name: str) -> list[dict]:
-    with open(FIXTURES / name, encoding="utf-8") as f:
+def _jsonl(name: str, folder=FIXTURES) -> list[dict]:
+    with open(folder / name, encoding="utf-8") as f:
         return [json.loads(line) for line in f if line.strip()]
+
+
+def _profile_source(user_key: str) -> tuple:
+    """(folder, user id) of a profile: Ana and Ben (ids 1, 2) live in data/fixtures; the annotation profiles
+    (data_01, nursing_03, ...) in data/labels, with ids from 101 in file order so they never collide."""
+    if any(u["key"] == user_key for u in _jsonl("users.jsonl")):
+        return FIXTURES, 1 if user_key == "ana" else 2
+    keys = [u["key"] for u in _jsonl("users.jsonl", LABEL_PROFILES)]
+    if user_key not in keys:
+        raise KeyError(f"unknown profile {user_key!r}: not in data/fixtures/users.jsonl or data/labels/users.jsonl")
+    return LABEL_PROFILES, 101 + keys.index(user_key)
 
 
 @lru_cache
@@ -45,11 +57,12 @@ def source_id_to_view_id() -> dict[str, int]:
 
 
 def profile_view(user_key: str, today: date | None = None) -> ProfileView:
-    """Confirmed, unexpired facts + preferences for a fixture user ("ana" or "ben")."""
+    """Confirmed, unexpired facts + preferences for a fixture user ("ana", "ben") or an annotation profile."""
     today = today or date.today()
-    user = next(u for u in _jsonl("users.jsonl") if u["key"] == user_key)
+    folder, user_id = _profile_source(user_key)
+    user = next(u for u in _jsonl("users.jsonl", folder) if u["key"] == user_key)
     facts = []
-    for i, f in enumerate(_jsonl("facts.jsonl"), start=1):
+    for i, f in enumerate(_jsonl("facts.jsonl", folder), start=1):
         if f["user"] != user_key or not f["confirmed"]:
             continue
         valid_until = date.fromisoformat(f["valid_until"]) if f.get("valid_until") else None
@@ -58,4 +71,4 @@ def profile_view(user_key: str, today: date | None = None) -> ProfileView:
         facts.append(FactView(id=i, kind=f["kind"], value=f["value"], level=f["level"], years=f["years"],
                               evidence_quote=f["evidence_quote"], valid_until=valid_until,
                               embedding=list(embed_one(f["value"]))))
-    return ProfileView(user_id=1 if user_key == "ana" else 2, facts=facts, **user["preferences"])
+    return ProfileView(user_id=user_id, facts=facts, **user["preferences"])

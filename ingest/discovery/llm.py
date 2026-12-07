@@ -58,3 +58,25 @@ def fake(answers: dict[str, object] | None = None) -> Callable[[str], str]:
         return "{}"
 
     return ask
+
+
+def cached(ask: Callable[[str], str], path, model: str = "") -> Callable[[str], str]:
+    """`ask` with its answers kept in a JSON file (prompt hash -> reply), so two runs that are compared (headless
+    off and on) get the same employer proposals and the model is asked once. Empty replies are not kept."""
+    import hashlib
+    from pathlib import Path
+
+    path = Path(path)
+    store = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+    def run(prompt: str) -> str:
+        key = hashlib.sha256(f"{model}\n{prompt}".encode()).hexdigest()
+        if key not in store:
+            reply = ask(prompt)
+            if reply in ("", "{}"):
+                return reply
+            store[key] = reply
+            path.write_text(json.dumps(store, indent=1), encoding="utf-8")
+        return store[key]
+
+    return run
