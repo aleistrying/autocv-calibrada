@@ -100,6 +100,25 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
 
 ## Product/logic caveats already known
 
+- Check a job intake (feat/frontend-check-job-intake, 2026-12-06), limits by design:
+  - Images are refused: there is no offline OCR dependency (tesseract may exist on a laptop, but it is not a
+    project dependency). Scanned PDFs get "no text, paste the text instead".
+  - Links: only ports 80/443, at most 3 redirects, 8 s, 2 MiB. Pages built by JavaScript, sign-in walls and
+    LinkedIn (a later phase in AGENTS.md) get "Couldn't read that page. Paste the text instead." The login-wall
+    test is a heuristic (a short page that mentions signing in).
+  - The SSRF guard resolves the host and checks every address, but httpx resolves it again when it connects,
+    so a DNS-rebinding host could in theory answer differently the second time. Pinning the checked address
+    in the connection is the fix if the app is ever hosted for strangers (Phase 3).
+  - Title and company are guesses (JSON-LD, page title, "Title:"/"Company:" lines, "X at Y", the first
+    sentence cut before "in <place>"); the user fixes them under the result.
+  - Documents over 20,000 characters are cut, and the result says so.
+  - Checking exactly the same text twice within one second fails on the private posting's `source_id`
+    (`services/jobs.py`, issue #48, Carlos's fix pending); the page blocks resending an unchanged input,
+    which covers the common case (a double click).
+  - The fake offline extractor reads a line that starts with "Requirements:" as a heading and drops the rest
+    of that line, so a one-line posting like "... Requirements: Python, SQL and a bachelor degree. ..." gets
+    no degree requirement offline. A real model reads it. (`ai/fake_llm.py`, not changed here.)
+
 - With `agent_system.v1` (pin `PROMPT_PINS=agent_system=1`) the fake provider still misses q06 "What
   does the CAD Technician job pay?" and q18 "What do I need to study to be ready for mechanical
   engineering jobs?" (both go to `search_jobs`); v2 and v3 (the default) route both. Since the skill-gap

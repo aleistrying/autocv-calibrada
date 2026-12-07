@@ -48,7 +48,7 @@ flowchart TB
   DB --> G
   FEED --> FE
   FEED --> SLK["Slack daily digest"]
-  PASTE["Check a job: pasted text"] --> JX2{{"LLM: job_extract"}} --> G
+  PASTE["Check a job: text · Markdown · link · file<br/>(services/intake.py)"] --> JX2{{"LLM: job_extract"}} --> G
 
   subgraph AG["④ Assistant · one agent, max 4 steps"]
     direction LR
@@ -96,6 +96,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `routers/*.py` | thin HTTP layer: parse, call a service, return a schema |
 | | `services/jobs.py` | ProfileView/PostingView builders, match cache, feed, private analyses |
 | | `services/profile.py` | preferences, facts, CV upload -> text -> redaction -> extraction |
+| | `services/intake.py` | Check a job's smart input: text/Markdown/link/file -> posting text + guessed title and company; link fetch with the SSRF guard |
 | | `services/applications.py` | tracker with transition rules + event log |
 | | `services/demo_data.py` | Ana/Ben + fixture catalog seeding, sample CV rendering |
 | `ingest` | `contracts.py` | `RawPosting`, `SourceAdapter`, `Requirements`, `NormalizedPosting` |
@@ -147,6 +148,12 @@ unconfirmed facts. Only confirmed, unexpired facts reach matching.
 **Check a job** `POST /v1/analyze` → posting with `scope=private, owner_user_id=me` → `job_extract`
 → chunks for the owner's RAG → score in the context of the user's catalog. Private postings never
 appear in the feed or in anyone else's search: the scope filter is in the SQL query, before ranking.
+The page itself uses `POST /v1/analyze/source`: one input that takes pasted text or Markdown, a link or a
+file (PDF, DOCX, TXT, MD, HTML). `services/intake.py` reads it into plain text offline (pypdf,
+python-docx, the standard library's `html.parser`, JSON-LD JobPosting when a page has one), guesses the
+title and company, and hands it to the same `analyze_private`. A link is fetched only after the SSRF
+guard (public addresses only, every redirect re-checked, timeout and size cap); LinkedIn is refused.
+`PATCH /v1/analyze/{id}` lets the owner fix the guessed title or company, and rescores.
 
 **Assistant** `POST /v1/agent/ask` → `ai.agent.ask`: up to 4 steps of `agent_system` →
 `{"action":"tool"}` runs `ai.tools.run_tool(session, user, ...)` (user injected, `user_id`
