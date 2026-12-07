@@ -116,3 +116,25 @@ def test_fake_rule_is_registered_for_the_prompt():
     reply = json.loads(fake_llm.respond(build_request(
         PROMPT_NAME, {"profile": profile_summary(_profile()), "posting": posting_input(_posting())}, RerankVerdict)))
     assert set(reply) == {"score", "reason", "quote"}
+
+
+def test_wide_extras_keeps_on_target_weak_jobs_best_direction_first_and_respects_room():
+    from types import SimpleNamespace
+
+    from backend.app.services.rerank import wide_extras
+
+    def row(pid, title, fit):
+        p = SimpleNamespace(id=pid, title=title, company="Acme", description="x", city=None, province=None,
+                            country="CA", location_text=None, work_mode="unknown", salary_min=None, salary_max=None,
+                            salary_unit="unknown", salary_currency=None, published_at=None, deadline=None,
+                            status="active",
+                            requirements=None, content_hash=str(pid))
+        return p, SimpleNamespace(fit=fit)
+
+    profile = _profile().model_copy(update={"target_titles": ["Machine Learning Intern"]})
+    weak = [row(1, "Account Executive", 0.4), row(2, "Machine Learning Intern", 0.1), row(3, "ML Engineer Intern", 0.3)]
+    got = wide_extras(profile, weak, room=5, min_direction=0.5)
+    ids = [p.id for p, _ in got]
+    assert set(ids) == {2, 3}  # the two ML internships; the account executive is off target
+    assert len(wide_extras(profile, weak, room=1, min_direction=0.0)) == 1
+    assert wide_extras(profile.model_copy(update={"target_titles": []}), weak, room=5, min_direction=0.0) == []

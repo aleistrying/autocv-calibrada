@@ -35,6 +35,13 @@ class Settings(BaseSettings):
     LLM_RERANK_ENABLED: bool = False
     RERANK_TOP_N: int = 50  # the rules' top N shown jobs are judged and re-ordered; the rest keep the rules order
     RERANK_WORKERS: int = 6  # parallel judge calls on a real provider (the fake runs one at a time)
+    # "visible" judges only shown jobs. "wide" (experimental, search4) also judges rule-"weak" jobs whose direction
+    # fit (target title + level, ml/direction.py) is at least RERANK_WIDE_MIN_DIRECTION, up to RERANK_WIDE_CAP jobs in
+    # all; such a job is shown only when the judge scores it RERANK_WIDE_MIN_SCORE or more. Gates still hide FAIL.
+    RERANK_SCOPE: str = "visible"
+    RERANK_WIDE_CAP: int = 150
+    RERANK_WIDE_MIN_DIRECTION: float = 0.6
+    RERANK_WIDE_MIN_SCORE: int = 60
 
     LLM_PROVIDER: str = "fake"
     LLM_MODEL: str = ""
