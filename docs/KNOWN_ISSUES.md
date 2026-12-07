@@ -59,12 +59,14 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Google button missing | `GOOGLE_CLIENT_ID` empty, or the API was not restarted after editing `.env` |
 | CORS errors in dev | use the Vite proxy (relative `/v1` URLs) instead of calling `http://localhost:8000` directly; through Caddy there is no CORS at all |
 | Token expired after 12 h | `JWT_EXPIRE_MINUTES`; the client logs out on 401 |
-| API stops at start with "JWT_SECRET is the example placeholder or shorter than 32 characters" | `APP_ENV` is not `dev`/`test` (a server): set `JWT_SECRET` to the output of `openssl rand -hex 32`. On a laptop keep `APP_ENV=dev` |
+| API stops at start with "JWT_SECRET is the example placeholder or shorter than 32 characters" | `APP_ENV` is not `dev`/`test` (a server), or `APP_ENV=dev` with uvicorn listening beyond localhost (`--host 0.0.0.0`, e.g. `docker compose up`, which publishes ports 80/443): set `JWT_SECRET` to the output of `openssl rand -hex 32` in `.env`. On a laptop keep `APP_ENV=dev` and the default host; the API then logs a warning about the placeholder |
 | No "Continue as Ana (demo)" button | `DEMO_LOGIN` defaults to false since fix/backend-known-issues: set `DEMO_LOGIN=true` in `.env` (`.env.example` and `python scripts/dev.py api` do) and restart the API |
 | Login form greyed out ("Email sign-in is off on this server") | `PASSWORD_LOGIN` is false (the server default). `python scripts/dev.py api` turns it on |
 | Email sign-up does not check the address | not built: no email verification or password reset yet. Keep `PASSWORD_LOGIN` off on public servers, or set `ALLOWED_EMAILS`. A later Google sign-in for the same email removes the password |
-| Failed-login limit forgets after a restart | the 10-per-15-min counter lives in process memory, like the LLM limits |
+| Failed-login limit forgets after a restart | the counters (10 failures per email + client address, 50 per address, in 15 min) live in process memory, like the LLM limits |
+| Many addresses guessing one account are not slowed down together | the lockout is per email + address since fix/backend-review-followups, so a stranger can no longer lock the owner out, but a botnet gets 10 guesses per address. Passwords are at least 10 characters; keep `PASSWORD_LOGIN` off on public servers until there is a shared store and email verification |
 | "New user (demo)" accounts pile up | each click creates one; guests older than 24 h are deleted on the next click. The deck demo (`serve.py`) also resets its database |
+| Two first votes on one item at the same instant can still make two feedback rows | `POST /v1/feedback` keeps one row per user + item by reading first (fix/backend-review-followups), which handles a double click; there is no unique index yet (a migration would have to remove older duplicates first). Add `UNIQUE(user_id, target_type, target_id)` with the next feedback migration |
 | `/v1/admin/*` is open to any signed-in user | only with `DEV_MODE=true` (local dev); otherwise it answers 404 except to `ADMIN_EMAILS`. Set `ADMIN_EMAILS` on any shared dev server |
 | The Lab link or "How it was scored" is missing | the API runs without `DEV_MODE` (the deployed default). `python scripts/dev.py api` turns it on; restart the API after editing `.env` |
 | Rate limits reset on restart, and each process counts alone | `LLM_RATE_LIMIT_*` counters live in memory (`backend/app/ratelimit.py`); fine for one container, and Render's sleep resets them. The LLM key's own spend limit is the real cap; Phase 3 moves the counters to a shared store |
@@ -200,7 +202,8 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
     Ana's server flag: the specs answer `POST /v1/preferences/onboarded` themselves so Ana's real flag stays unset.
 - **e2e against the slides' demo server:** `radar.spec.ts` "drawer ... dev data" expects a dev-mode API; serve.py
   runs without `DEV_MODE`, so that one test fails there (it passes against `python scripts/dev.py api`). The two
-  Lab specs need eval runs in the database (`python scripts/dev.py db` backfills them); the demo server's
+  Lab specs need eval runs in the database: `python scripts/dev.py db` does **not** add them (checked on a fresh
+  database, 2026-12-07: 0 rows, both Lab specs fail); run `python scripts/dev.py eval` once (fake providers, about 15 s); the demo server's
   template database has none, so they fail there too (also with `DEV_MODE=true` on that database). `full-journey.spec.ts` needs a fresh database: a run that
   was killed halfway leaves Ben's CV facts behind and the next upload finds nothing new to review.
 
@@ -251,6 +254,8 @@ Every request and the important steps are logged through `backend/app/observabil
 | No retention or shipping beyond 5 rotated files of 5 MB | Phase 1 runs on one box | `add_sink` is the place for a hosted log service or an OpenTelemetry exporter (FastAPI's own OTel spans are no-ops: no SDK installed) |
 
 ## Product/logic caveats already known
+
+- **Place names (fixed 2026-12-07, fix/ml-place-names).** The location gate compared cities as typed, so a required city "Montreal" blocked every "Montréal" job, "St Johns" missed "St. John's", and "Québec" or "Newfoundland and Labrador" in `relocate_to` matched nothing. Accents, case, dots and apostrophes are now ignored (`ml.gates._place`). Still literal: the feed's `?city=` filter (SQL `lower()`), city names outside `ingest.normalize.CITY_PROVINCE` for province lookups, and a remote posting that names "London, UK" still matches a London, ON user.
 
 - Relocation preference (feat/ml-relocation-preference, 2026-12-07), limits by design:
   - A city in `relocate_to` matches only by its name, so "Burlington, ON" matches a Burlington posting but a
@@ -336,9 +341,10 @@ Every request and the important steps are logged through `backend/app/observabil
   `prompts/CHANGELOG.md`):
   - v1 and v2 (kept unchanged for comparison) still name `<posting_data>` tags, which are never sent.
   - i13 (an answer claiming a proposed change was made, qwen3:8b on v4) is handled in code by
-    `ai.agent.guard_claims` (feat/ai-agent-approve-guard). The guard is a sentence regex: a claim worded in a
-    way it does not list ("all set", "you're applied") still gets through; nothing is written without Approve
-    either way. qwen3:8b itself was not re-run.
+    `ai.agent.guard_claims`. Since fix/backend-review-followups every answer with a proposal ends with "This
+    change is proposed — press Approve to apply it.", so a claim the regex misses is at least contradicted by the
+    last sentence. The regex is English only, and a sentence with a future word ("will", "once", "approve") is
+    never treated as a claim. Nothing is written without Approve either way. qwen3:8b itself was not re-run.
   - Write guard: it is word matching. A question that names a job and a status in passing ("Did I mark the
     CAD Technician job as applied?") still lets an injected proposal through, and a job is "named" by any one
     word of its title or company. The proposal still needs the user's Approve, so nothing is written without
@@ -402,6 +408,16 @@ Every request and the important steps are logged through `backend/app/observabil
   optimistic until a held-out, human-labelled split exists.
 - Corpus scorers (tfidf, bm25, hybrid_rrf) are relative to the candidate set, so a value is not
   comparable across users or days.
+  `hybrid_rrf` is rank-only fusion: since fix/ml-taxonomy-followups an empty profile and a posting with no
+  evidence on either side score 0, and a lone candidate 0.5 (neutral), instead of 1.0 for "first of one".
+- Skill taxonomy (fix/ml-taxonomy-followups, from the Dec 7 QA review): everyday-word skills (go, excel, spring,
+  rust, swift, ruby, rails, node) need context in free text (`ml/taxonomy.py` `_ambiguous_ok`). Still open: the
+  "not the skill" word lists are short and hand-written, so a new idiom ("Excel in a fast-paced role" at a
+  sentence start with no other skill near) can still be missed or misread; a sentence-start capitalised
+  "Spring Hiring Event" next to a real skill still reads as spring boot unless the next word is in the list.
+- Licences (fix/ml-taxonomy-followups): an abbreviation is matched as a whole word inside a held licence name, and
+  "candidate/former/expired/pending" in the held value blocks the match. A licence written with a word we don't
+  list (e.g. "RN, inactive") still matches; the gate asks only when nothing matches.
 - `rescore_user` recomputes every visible posting when anything changes: fine for hundreds of
   postings, too slow for tens of thousands (Phase 3 workers).
 - The first Playwright run raced when two browser projects saved the same job; POST /v1/applications
@@ -438,6 +454,7 @@ nothing else changed and every eval number stayed the same. It is still a heuris
   stays everywhere (the preview shows `name: 0`). A nickname or a different spelling later in the CV ("Jo" for
   "Jordan") is not matched. Outside the header and sign-offs, a first name or a surname alone is kept on purpose
   ("Jordan River Foundation", "Sage 50"), so "Blake presented to the board" keeps "Blake".
+- **Fixed 2026-12-07 (fix/ai-redact-name-particles).** A name with "de los", "las", "ibn", "ter"... ("María de los Ángeles Pérez") was not detected, and a street number with a letter ("221B Baker Street") was not an address. Still kept: a lowercase or non-Latin name ("王小明"), a French street type ("12 Rue Sainte-Catherine") and an obfuscated email ("ann [at] example [dot] com").
 - **References.** Other people's names, emails and phones are removed only when they match the patterns; a
   referee's name is kept.
 - **Links.** A personal site on `.com`, `.ca` or `.io` without `www.`, `https://` or a `Website:` label is kept,
@@ -482,3 +499,8 @@ WCAG's 3:1), marigold kept in dark mode (8.5:1). Left as known:
   form on purpose (RedactPreview.tsx); it is not an error the user sees.
 - **The Lab charts were not exercised:** the demo database has no eval runs, so the Lab shows its empty state.
 
+## CI paused (Dec 7)
+
+GitHub Actions is disabled to save the month's Actions minutes. Nothing checks a PR automatically: run
+`python scripts/dev.py test` (and `npm run lint && npm run build` plus the Playwright specs for frontend changes)
+before every push and paste the output in the PR. Re-enable with `gh workflow enable CI` when minutes reset.

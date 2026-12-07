@@ -16,6 +16,7 @@ from backend.app.errors import AppError
 from backend.app.models import CVDocument, Fact, FactEmbedding, Match, Posting, User
 from backend.app.observability import log_event, timed
 from backend.app.schemas import (
+    MAX_EVIDENCE_QUOTE_CHARS,
     CVDocumentOut,
     CVUploadOut,
     FactCreate,
@@ -178,10 +179,10 @@ def extract_text(data: bytes, ext: str) -> tuple[str, int]:
     except Exception as e:  # noqa: BLE001 - python-docx raises several types for corrupt files
         raise AppError(422, "unreadable_file", "We couldn't read that DOCX file.") from e
     text = "\n".join(p.text for p in doc.paragraphs)
-    pages = max(1, len(text) // 3000)
-    if pages > s.MAX_UPLOAD_PAGES:
-        raise AppError(413, "too_many_pages", f"The CV is longer than {s.MAX_UPLOAD_PAGES} pages.")
-    return text, pages
+    # A DOCX has no pages, only an estimate (3,000 characters a page). Its length is judged by characters alone:
+    # read_cv_file refuses more than MAX_CV_CHARS with cv_too_long, the same answer as a long PDF gets
+    # (QA review 2026-12-07: a 60,000-character DOCX got "longer than 20 pages" instead).
+    return text, max(1, len(text) // 3000)
 
 
 async def read_cv_file(file: UploadFile) -> tuple[bytes, str, str]:
@@ -253,8 +254,10 @@ async def upload_cv(session: Session, user: User, file: UploadFile) -> CVUploadO
         drafts, redactions = extract_facts(text, session=session)
         log.update(document_id=doc.id, redaction_counts=redactions, facts_found_count=len(drafts))
         existing = {(f.kind, f.value.lower()) for f in session.scalars(select(Fact).where(Fact.user_id == user.id))}
-        new = [FactCreate(kind=d.kind, value=d.value, level=d.level, years=d.years, evidence_quote=d.evidence_quote)
-               for d in drafts if (d.kind, d.value.lower()) not in existing]
+        # The model's drafts meet the API's own limits: a blank value is skipped, a long quote is cut to the limit.
+        new = [FactCreate(kind=d.kind, value=d.value, level=d.level, years=d.years,
+                          evidence_quote=d.evidence_quote[:MAX_EVIDENCE_QUOTE_CHARS] if d.evidence_quote else None)
+               for d in drafts if d.value.strip() and (d.kind, d.value.lower()) not in existing]
         rows = create_facts(session, user, new, source="cv", confirmed=False)
         session.commit()
         log["facts_new_count"] = len(rows)

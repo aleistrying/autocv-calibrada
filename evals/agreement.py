@@ -81,9 +81,10 @@ def load_ratings(path: str | Path, only: list[str] | None = None
     Real tracking sheets mix ratings with notes, so: a column counts as a rating column when it holds at least one
     number (or when it is named in `only`); half points such as 4.5 are kept; a text cell inside a rating column is
     skipped like a blank one. A number outside 1..5 is still an error, because it means the wrong column or scale."""
-    with open(path, encoding="utf-8", newline="") as f:
+    with open(path, encoding="utf-8-sig", newline="") as f:  # -sig: a sheet saved by Excel starts with a BOM
         reader = csv.DictReader(f)
-        fields = reader.fieldnames or []
+        reader.fieldnames = [c.strip() for c in reader.fieldnames or []]
+        fields = reader.fieldnames
         if "posting_id" not in fields:
             raise ValueError("ratings CSV needs a posting_id column")
         rows = list(reader)
