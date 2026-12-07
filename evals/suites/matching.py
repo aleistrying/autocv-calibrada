@@ -3,13 +3,13 @@
 Metrics per scorer: precision@5, precision@10, nDCG@10 (strong=2, possible=1), MRR, PR-AUC.
 Variant "gates": false-exclusion rate (relevant pairs blocked by a FAIL gate), overall and per profession.
 Variant "feed_threshold": precision / recall / F1 of what the feed actually decides, with the active scorer's
-thresholds: "shown as strong" vs human "strong", and "shown at all" (strong or possible) vs human strong|possible.
+thresholds: "shown as strong" vs the label "strong", and "shown at all" (strong or possible) vs strong|possible.
 Each decision also gets accuracy, macro-F1 and the always-the-majority-class baseline, because the labels are
 skewed (most pairs are "not").
 Variant "feed_classes": the 3-class label the feed shows (strong / possible / not, where weak or a FAIL gate is
-"not") vs the human label: class distribution n_<class>, accuracy, macro-F1, per-class precision and recall,
-and the majority baseline.
-The "gates" variant also reports the gate decision (FAIL vs not) against "human said not" on every pair.
+"not") vs the rubric label (labels_sample.csv, synthetic): class distribution n_<class>, accuracy, macro-F1,
+per-class precision and recall, and the majority baseline.
+The "gates" variant also reports the gate decision (FAIL vs not) against "the label says not" on every pair.
 """
 
 from __future__ import annotations
@@ -108,7 +108,7 @@ def run(run_id: str, labels_path=LABELS) -> list:
                          "decisions of the weighted scorer at its thresholds, FAIL gates hidden"))
     runs.append(make_run("matching", "feed_classes", labels_path.name, h, n_pairs,
                          class_report(decisions["true_class"], decisions["pred_class"], labels=CLASSES), run_id,
-                         "label shown by the feed (weak or FAIL = not) vs the human label"))
+                         "label shown by the feed (weak or FAIL = not) vs the rubric label"))
     all_ex = [x for xs in excluded.values() for x in xs]
     gate_metrics = {"false_exclusion_rate": sum(all_ex) / len(all_ex) if all_ex else 0.0}
     gate_metrics |= {f"false_exclusion_{p}": sum(x) / len(x) for p, x in sorted(excluded.items())}

@@ -18,7 +18,7 @@ import type { Fact, FactPatch, Preferences } from "../api/types";
 import { Icon } from "../components/Icon";
 import { useToast } from "../components/toast";
 import { Button, Card, ErrorBox, Loading, PageTitle, Pill, SectionTitle, inputClass } from "../components/ui";
-import { FOCUS, MODES, money } from "./onboarding/choices";
+import { DEGREE, FOCUS, MODES, money } from "./onboarding/choices";
 import { KindPicker } from "./profile/KindPicker";
 import { KIND_META, KIND_ORDER, KindIcon, isKind, type FactKind } from "./profile/kinds";
 import { durationLabel, formatFactDate, isPast, parseDateInput, rangeLabel, yearsLabel, type DateRole } from "./profile/dates";
@@ -536,7 +536,7 @@ function AddFact() {
   );
 }
 
-/** Preferences as five short lines; "Edit preferences" opens the onboarding wizard on its summary. */
+/** Preferences as a few short lines; "Edit preferences" opens the onboarding wizard on its summary. */
 function PreferencesSummary({ prefs }: { prefs: Preferences }) {
   const navigate = useNavigate();
   const empty = prefs.target_titles.length === 0 && prefs.locations.length === 0;
@@ -549,6 +549,7 @@ function PreferencesSummary({ prefs }: { prefs: Preferences }) {
     ["Mode", `${modes.join(", ") || "Any"}${strict("work_mode")}`],
     ["Pay from", prefs.min_salary_cad ? `${money(prefs.min_salary_cad)} a year` : "Any pay"],
     ["Jobs a day", String(prefs.feed_cap)],
+    ["Degree above mine", DEGREE.find((d) => d.value === (prefs.degree_strictness ?? "strict"))!.label],
   ];
   return (
     <Card>

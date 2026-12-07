@@ -70,6 +70,7 @@ class PreferencesIn(BaseModel):
     posted_within_days: int = Field(default=30, ge=1, le=365)
     # The onboarding's "what should rank first?" choice. None (or left out) keeps the saved value.
     fit_focus: FitFocus | None = None
+    degree_strictness: Literal["strict", "aim_high"] = "strict"
 
 
 class PreferencesOut(PreferencesIn, ORM):

@@ -121,7 +121,8 @@ def test_isolation_facts_dates_and_preferences(client, ana, ben, seeded):
 
 
 def test_migration_0002_up_and_down(tmp_path: Path):
-    """alembic upgrade head adds the columns; downgrade -1 removes them; upgrade again works."""
+    """alembic upgrade head adds the columns; downgrading to 0002 drops only 0003's degree_strictness,
+    downgrading to 0001 removes 0002's columns; upgrade again works."""
     db = tmp_path / "mig.db"
     env = {**os.environ, "DATABASE_URL": f"sqlite:///{db}"}
     root = Path(__file__).resolve().parents[2]
@@ -139,11 +140,14 @@ def test_migration_0002_up_and_down(tmp_path: Path):
 
     alembic("upgrade", "head")
     assert {"start_date", "end_date"} <= columns("facts") and "fit_focus" in columns("preferences")
-    alembic("downgrade", "-1")
+    assert "degree_strictness" in columns("preferences")
+    alembic("downgrade", "0002")  # undo 0003 only
+    assert "degree_strictness" not in columns("preferences") and "fit_focus" in columns("preferences")
+    alembic("downgrade", "0001")
     assert not {"start_date", "end_date"} & columns("facts") and "fit_focus" not in columns("preferences")
     assert "valid_until" in columns("facts")  # the rest of the table survives the downgrade
     alembic("upgrade", "head")
-    assert "start_date" in columns("facts")
+    assert "start_date" in columns("facts") and "degree_strictness" in columns("preferences")
 
 
 def test_get_preferences_survives_the_first_load_race(seeded, monkeypatch):

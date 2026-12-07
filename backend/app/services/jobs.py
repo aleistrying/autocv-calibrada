@@ -15,7 +15,7 @@ from backend.app.models import Application, Fact, FactEmbedding, IngestRun, Matc
 from backend.app.schemas import FeedItem, FeedOut, PostingOut
 from ingest.contracts import Requirements
 from ml.contracts import FactView, MatchResult, PostingView, ProfileView
-from ml.score import active_scorer_name, load_learned, score_many
+from ml.score import LABEL_RULES_VERSION, active_scorer_name, load_learned, score_many
 
 SORTS = {"fit", "date", "salary"}
 
@@ -54,7 +54,8 @@ def profile_view(session: Session, user: User, today: date | None = None) -> Pro
     return ProfileView(user_id=user.id, facts=facts, target_titles=prefs.target_titles or [],
                        locations=prefs.locations or [], work_modes=prefs.work_modes or [],
                        min_salary_cad=prefs.min_salary_cad, education_level=prefs.education_level,
-                       hard_constraints=prefs.hard_constraints or [], posted_within_days=prefs.posted_within_days)
+                       hard_constraints=prefs.hard_constraints or [], posted_within_days=prefs.posted_within_days,
+                       degree_strictness=prefs.degree_strictness or "strict")
 
 
 def posting_view(p: Posting) -> PostingView:
@@ -69,7 +70,7 @@ def profile_hash(profile: ProfileView) -> str:
     """Changes whenever facts, preferences or the active scorer change (then matches are recomputed)."""
     data = profile.model_dump(mode="json", exclude={"facts": {"__all__": {"embedding"}}})
     learned = load_learned()
-    data["_scorer"] = [active_scorer_name(), learned["version"] if learned else None]
+    data["_scorer"] = [active_scorer_name(), learned["version"] if learned else None, LABEL_RULES_VERSION]
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 

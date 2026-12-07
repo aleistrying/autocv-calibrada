@@ -363,6 +363,11 @@ RECENT_GRAD = re.compile(r"\b(recent(ly)? grad(uate|uated)?s?|new grad(uate)?s?|
 REGULATED_TITLE = re.compile(r"\b(registered nurse|nurse practitioner|rn|lawyer|barrister|solicitor|attorney|"
                              r"p\.? ?eng|professional engineer|(intern|licensed|registered) architect)\b|"
                              r"^architect$", re.I)  # not "Solutions/Software Architect": those are IT titles
+# aim_high (a user preference): a master's asked of a bachelor's holder is shown lower instead of blocked, unless
+# the posting asks for research experience or publications, which only the user can answer (UNKNOWN).
+RESEARCH = re.compile(r"\b(research (experience|track record|background)|publications?|published|peer-reviewed|"
+                      r"first-author|thesis|research papers?)\b", re.I)
+STRETCH_REASON = "Asks for a master's; you have a bachelor's. Shown lower: you chose to see jobs above your degree."
 # A profile education line like "MSc, expected 2027" or "BSc (in progress)" means the user is studying for it.
 STUDENT_FACT = re.compile(r"\b(expected|in progress|ongoing|currently|candidate|present)\b", re.I)
 HELD_WORDS = {0: "no degree", 1: "a diploma", 2: "a bachelor's", 3: "a master's", 4: "a PhD"}
@@ -506,6 +511,13 @@ def gate_education(profile: ProfileView, posting: PostingView) -> Gate:
     if studying is not None and studying >= need:
         return result("UNKNOWN", f"Requires {degree}; you're working toward one. Ask if they'd consider you "
                                  "before you finish.")
+    # aim_high (rows M1-M6): only a master's over a completed bachelor's; a PhD, a diploma or a regulated title
+    # (handled above) are unchanged, and the alternatives above (years, equivalent experience) still come first.
+    if profile.degree_strictness == "aim_high" and need == 3 and done == 2:
+        if RESEARCH.search(f"{line}\n{posting.description or ''}"):
+            return result("UNKNOWN", "Asks for a master's and research experience or publications: needs your "
+                                     "answer.")
+        return result("PASS", STRETCH_REASON)
     if has_cert and need <= 3 and (done is None or done == need - 1):
         cert_words = "a graduate certificate" if cert else "a graduate certificate in progress"
         return result("UNKNOWN", f"Requires {degree}; you have {cert_words}, which some "
@@ -514,6 +526,11 @@ def gate_education(profile: ProfileView, posting: PostingView) -> Gate:
         return result("UNKNOWN", f"Asks for {degree}; we don't know your education yet.")
 
     return result("FAIL", f"Requires {degree}; you have {held}.")
+
+
+def is_degree_stretch(gates: list[Gate]) -> bool:
+    """The education gate passed only because the user chose aim_high (a master's job, a bachelor's held)."""
+    return any(g.name == "education" and g.status == "PASS" and g.reason == STRETCH_REASON for g in gates)
 
 
 def gate_licence(profile: ProfileView, posting: PostingView) -> Gate:

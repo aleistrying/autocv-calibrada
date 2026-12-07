@@ -50,6 +50,8 @@ class Preferences(Base):
     # The onboarding's "what should rank first?" choice: skills | mix | direction (docs/PLAN.md, #39).
     # Stored now; the matcher does not read it yet. Null means the default, "mix".
     fit_focus: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # "strict" (default): a required degree above yours blocks; "aim_high": shown lower instead (EDUCATION_RULES M)
+    degree_strictness: Mapped[str] = mapped_column(String(20), default="strict", server_default="strict")
     updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
 
 

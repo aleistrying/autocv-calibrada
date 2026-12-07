@@ -17,7 +17,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 
 from ai.embeddings import cosine, embed_one, l2_normalize
 from ml.contracts import Gate, PostingView, ProfileView
-from ml.gates import evaluate_gates, posted_days, required_years, user_years
+from ml.gates import evaluate_gates, is_degree_stretch, posted_days, required_years, user_years
 from ml.taxonomy import canonical_set, canonicalize
 
 WEIGHTS = {"skills": 40, "experience": 15, "location": 15, "education": 10, "domain": 10, "preferences": 10}
@@ -34,6 +34,7 @@ SOFT_SKILLS = frozenset({
     "communication", "teamwork", "collaboration", "problem solving", "leadership", "attention to detail",
     "analytical thinking", "critical thinking", "ownership", "adaptability", "time management",
 })
+STRETCH_EDUCATION = 0.5  # education credit for a degree_strictness="aim_high" stretch (half of a PASS)
 FRESHNESS_PENALTY = 0.05  # taken off the weighted fit when an open posting is older than the user's window
 _TOKEN = re.compile(r"[a-z0-9+#&./-]+")
 
@@ -99,12 +100,47 @@ def must_coverage(profile: ProfileView, posting: PostingView) -> float | None:
     """Level-weighted share of the hard must-have skills the user has (aliases resolved).
 
     None when the posting lists no must-haves, or only soft ones (we can't judge those from a CV).
+    A must-have written as a phrase ("evidence-based primary care", "inventory optimization") that the taxonomy
+    can't match counts when at least half of its content words appear in the user's skill, experience, domain or
+    licence facts (see phrase_weight). Exact matches never needed this; non-tech postings mostly use phrases.
     """
     must = hard_set(posting.requirements.must_skills)
     if not must:
         return None
     levels = skill_levels(profile)
-    return sum(levels.get(s, 0.0) for s in must) / len(must)
+    words = profile_words(profile)
+    return sum(levels[s] if s in levels else phrase_weight(s, words) for s in must) / len(must)
+
+
+# Words that say how much or what kind, not which skill: ignored when matching a must-have phrase.
+PHRASE_FILLER = frozenset({"and", "or", "the", "with", "for", "of", "to", "in", "on", "skills", "skill", "ability",
+                           "experience", "knowledge", "strong", "excellent", "proficiency", "proficient", "working",
+                           "basic", "advanced", "understanding"})
+_PHRASE_WORD = re.compile(r"[a-z0-9+#]+")
+
+
+def phrase_words(text: str) -> set[str]:
+    """Content words of a phrase: lowercase, 3+ characters, no filler (PHRASE_FILLER)."""
+    return {w for w in _PHRASE_WORD.findall(text.lower()) if len(w) > 2 and w not in PHRASE_FILLER}
+
+
+def profile_words(profile: ProfileView) -> dict[str, float]:
+    """Content word -> coverage weight, from skill (level-weighted), experience, domain and licence facts."""
+    out: dict[str, float] = {}
+    for f in profile.facts:
+        if f.kind in ("skill", "experience", "domain", "licence"):
+            weight = level_weight(f.level) if f.kind == "skill" else 1.0
+            for w in phrase_words(f.value):
+                out[w] = max(out.get(w, 0.0), weight)
+    return out
+
+
+def phrase_weight(skill: str, words: dict[str, float]) -> float:
+    """A must-have the taxonomy didn't match: its weakest matched word's weight when at least half of its content
+    words are in the user's facts, else 0. Measured on 510 non-tech postings (docs/EXPERIMENTS.md)."""
+    want = phrase_words(skill)
+    hits = [words[w] for w in want if w in words]
+    return min(hits) if want and len(hits) * 2 >= len(want) else 0.0
 
 
 def nice_coverage(profile: ProfileView, posting: PostingView) -> float | None:
@@ -371,6 +407,8 @@ class WeightedScorer:
             cats["location"] = (0.6 if in_city else 0.0) + (0.4 if mode_ok else 0.0)
 
         cats["education"] = {"PASS": 1.0, "FAIL": 0.0}.get(g.get("education", "UNKNOWN"))
+        if is_degree_stretch(gates):
+            cats["education"] = STRETCH_EDUCATION  # aim_high: a master's job with a bachelor's sits lower
 
         user_domains = {f.value.lower() for f in profile.facts_of("domain")}
         cats["domain"] = (len(user_domains & {d.lower() for d in req.domain}) / len(req.domain)

@@ -15,15 +15,15 @@ def pair(fit, cov, truth, elig="PASS", years_unknown=False, bad=None):
 
 def test_fit_label_skill_floor_override_defaults_to_skill_floor():
     th = DEFAULT_THRESHOLDS
-    assert fit_label(0.8, 0.6, th) == fit_label(0.8, 0.6, th, skill_floor=SKILL_FLOOR) == "strong"
-    assert fit_label(0.8, 0.6, th, skill_floor={"strong": 0.7, "possible": 0.25}) == "possible"
+    assert fit_label(0.8, 0.75, th) == fit_label(0.8, 0.75, th, skill_floor=SKILL_FLOOR) == "strong"
+    assert fit_label(0.8, 0.75, th, skill_floor={"strong": 0.8, "possible": 0.25}) == "possible"
 
 
 def test_shown_label_follows_threshold_floor_fail_and_years_cap():
     assert ts.shown_label(pair(0.75, 0.6, "strong"), 0.70, 0.50) == "strong"
     assert ts.shown_label(pair(0.75, 0.6, "strong"), 0.80, 0.50) == "possible"  # under the strong threshold
     assert ts.shown_label(pair(0.75, 0.6, "strong"), 0.70, 0.65) == "possible"  # under the skill floor
-    assert ts.shown_label(pair(0.75, None, "strong"), 0.70, 0.75) == "strong"  # no must-haves: no floor
+    assert ts.shown_label(pair(0.75, None, "strong"), 0.70, 0.75) == "possible"  # no skills listed: not strong
     assert ts.shown_label(pair(0.9, 1.0, "not", elig="FAIL"), 0.70, 0.50) == "not"  # a FAIL gate hides it
     assert ts.shown_label(pair(0.9, 1.0, "strong", years_unknown=True), 0.70, 0.50) == "possible"
     assert ts.shown_label(pair(0.3, 1.0, "not"), 0.70, 0.50) == "not"  # weak is shown as not
@@ -50,7 +50,7 @@ def test_default_point_on_fixtures_reproduces_the_matching_suite():
     row = ts.evaluate(pairs, DEFAULT_THRESHOLDS["strong"], SKILL_FLOOR["strong"])
     feed = next(r for r in matching.run("t") if r.variant == "feed_classes").metrics
     assert len(pairs) == 64
-    assert round(row["macro_f1"], 3) == feed["macro_f1"] and round(row["accuracy"], 3) == feed["accuracy"]
+    assert round(row["macro_f1"], 4) == feed["macro_f1"] and round(row["accuracy"], 4) == feed["accuracy"]
 
 
 def test_ratings_mode_on_a_seeded_db(seeded, session, tmp_path):

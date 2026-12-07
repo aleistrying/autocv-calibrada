@@ -25,9 +25,12 @@ export interface Preferences {
   education_level: Education | null; hard_constraints: string[]; feed_cap: number; posted_within_days: number;
   /** The onboarding's "what should rank first?" choice; null = the default, "mix". */
   fit_focus?: FitFocus | null;
+  /** Jobs that ask for a degree above the user's: "strict" hides them (blocked), "aim_high" shows them lower. */
+  degree_strictness?: DegreeStrictness;
   updated_at?: string | null;
 }
 export type FitFocus = "skills" | "mix" | "direction";
+export type DegreeStrictness = "strict" | "aim_high";
 /** GET /v1/preferences/suggest: a prefilled answer and a one-line "why" per onboarding step. */
 export interface SuggestOption { value: string; why: string }
 export interface ListSuggestion { value: string[]; why: string; options: SuggestOption[] }

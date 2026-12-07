@@ -62,6 +62,9 @@ def update_profile(session: Session, user: User, body: ProfilePut) -> ProfileOut
         values = body.preferences.model_dump()
         if values["fit_focus"] is None:  # left out by an older client: keep the saved choice
             values.pop("fit_focus")
+        # degree_strictness changes only when sent, so a form that doesn't show it can't reset "aim_high".
+        if "degree_strictness" not in body.preferences.model_fields_set:
+            values.pop("degree_strictness")
         for key, value in values.items():
             setattr(prefs, key, value)
     create_facts(session, user, body.new_facts, source="user", confirmed=True)

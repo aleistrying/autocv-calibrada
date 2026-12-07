@@ -1,6 +1,7 @@
-"""Judge agreement: Cohen's kappa between the LLM judge (judge_match prompt) and the human labels.
+"""Judge agreement: Cohen's kappa between the LLM judge (judge_match prompt) and the labels in labels_sample.csv
+(made by a rubric script, synthetic; the team's blind labels replace them when collected).
 
-Kappa already corrects for chance; the run also reports the class distribution of the human labels, macro-F1,
+Kappa already corrects for chance; the run also reports the class distribution of those labels, macro-F1,
 per-class precision / recall of the judge, and the always-"not" baseline, because most pairs are "not".
 """
 

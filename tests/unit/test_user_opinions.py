@@ -1,6 +1,8 @@
-"""The project owner's opinions about matching, written as regression tests on synthetic profiles and postings.
+"""Matching rules the project owner asked for, written as regression tests on synthetic profiles and postings.
 
-They come from comparing AutoCV's labels with one person's own ratings of real postings (evals/agreement.py).
+They came from comparing AutoCV's labels with the 1-5 scores of the owner's job tracker (evals/agreement.py).
+Those scores come from the tracker's own formula, not from a person's judgement; the rules below are the
+owner's, stated after reading that comparison.
 Cases already pinned in test_scoring_realism.py are not repeated here; each test below adds a new angle:
 
 (a) a posting that states 5+ years is never "strong" for an intern-level CV with no years;

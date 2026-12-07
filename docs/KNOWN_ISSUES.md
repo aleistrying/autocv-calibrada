@@ -82,18 +82,25 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
   (#47). Next: an `agent_system.v4` rule "cite every posting you mention".
 - **Judge model.** The default judge is still the generator. `JUDGE_MODEL=<model>` alone now grades with another
   model on the same provider; quote rag_quality numbers with the judge named (the variant shows it).
-- **Strong is too generous on skills.** With Haiku extraction on 158 postings one person rated, all 6 strong
-  labels were rated 2/5 or lower for skills (3 of them also for combined fit). Cause not settled: the skills
-  category weight, the 0.70 strong threshold, or the labels. Owner: Lili (#45). Sonnet gave 3 strong (2 rated ≤ 2).
-  `python scripts/dev.py sweep` (fix/ai-real-model-findings) relabels the team's fixtures over strong 0.65-0.85 x
-  skill floor 0.50-0.75, with fixture or Haiku re-extraction: the default's two wrong strongs are both 2-of-3
-  must-have jobs, and a 0.70 strong floor removes them under both extractions (macro-F1 0.703 -> 0.838 fixture,
-  0.749 -> 0.873 Haiku). Recommended in `docs/EXPERIMENTS.md`, not applied: 2 pairs on synthetic labels.
-- **Non-tech professions: no Strong without must-haves, and almost no same-profession match.** The cross-profession
-  eval (`python scripts/dev.py crossdomain --data DIR`, docs/EXPERIMENTS.md "Cross-profession eval") finds a 0.4%
-  false strong rate across professions but only 2.8% same-profession recall: real non-tech must-haves are phrases the
-  exact skill match never covers, and 12 of 13 cross strongs are postings with no must-have skill (no skill floor).
-  Owner: Lili (#45), with the threshold work on `feat/ml-strong-calibration`.
+- **Strong was too generous on skills (fixed in feat/ml-strong-calibration, measured, not proven on people).**
+  Cause: the fit averages only the sections it knows, so a posting that lists no hard skills (or only soft ones)
+  dropped the 40% skills weight and reached 0.90 on location, experience, degree and pay; the must-have floor was
+  skipped for it. That is the "Junior Data Analyst shown Strong to a mechanical engineer" walkthrough bug, and 4 of
+  the 8 strong labels on the 173-posting real run. Fix: strong needs skill evidence (must-haves, else
+  nice-to-haves, at 70% or more; no listed skills = possible at most). Strong on that run 8 -> 3. What is still open:
+  - Every label set we can measure on is script- or AI-made (rubric script, silver AI-labelled, cross-domain weak
+    labels; the tracker's 1-5 scores are its own formula). No person-made yes/possible/no labels exist yet, so
+    "fewer and truer" is measured against those, not against a person.
+  - The grid search ties: thresholds 0.65-0.80, section minimums and most weight sets give the same labels on these
+    sets, so they cannot choose among them. Kept the current numbers.
+  - A cross-domain job that happens to list one must-have the user holds (e.g. only "Excel") can still be strong; a
+    title-family cap was measured (it removes one more strong on the real run) but not applied.
+  - On the diverse cross-profession set (510 postings x 10 personas, qwen3:4b extraction) cross-group false strong
+    went 13 -> 1 of 3,458. Same-group recall went 2.8% -> 12.0% with phrase must-haves, which is still low:
+    AutoCV finds few matches for nurses, physicians, teachers and the other new groups. Phrase matching is word
+    overlap (no synonyms, no embeddings); `missing_skills` still lists a phrase the coverage counted as held.
+  - Stored matches are recomputed through `LABEL_RULES_VERSION` in the profile hash; a run DB scored before this
+    branch still shows the old labels until it is rescored.
 - **Real-model latency.** Agent p95 is about 7 s on Haiku and 10.6 s on Sonnet for the 18 questions (fake: 50 ms).
   The UI's loading state has to cover that; the response cache only helps on repeated questions.
 - **The prompt versions still matter on a real model:** Haiku's agent answer accuracy is 0.778 (v1), 0.833 (v2),

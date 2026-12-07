@@ -70,7 +70,7 @@ flowchart TB
 
   subgraph TR["⑤ Training and evaluation"]
     direction LR
-    LAB1["human labels<br/>profile × job pairs"] --> SPL["split by posting<br/>train / val / test"]
+    LAB1["rubric labels (synthetic)<br/>profile × job pairs"] --> SPL["split by posting<br/>train / val / test"]
     SPL --> TRN["pick thresholds on validation<br/>model zoo compares trained models"]
     TRN -.->|"Phase 2: per-user weights"| LR2
     EVS["eval suites: matching · retrieval · extraction<br/>agent · RAG faithfulness · judge agreement<br/>+ human agreement · model zoo"] --> JD{{"LLM-as-judge"}}
