@@ -377,7 +377,7 @@ only; cross-domain = 1,080 persona x unrelated-profession pairs that should neve
 | main (floor 0.50, no-skills jobs may be strong) | 0.703 | 0.928 | 2 | 8 / 25 / 140 |
 | strong skill floor 0.70 only | 0.838 | 0.928 | 0 | 7 / 26 / 140 |
 | skills must be listed (floor 0.50) only | 0.703 | 0.928 | 2 | 4 / 29 / 140 |
-| strong fit threshold 0.80 only | 0.838 | 0.866 (strong recall 0.9) | 0 | 3 / 30 / 140 |
+| strong fit threshold 0.80 only | 0.838 | 0.867 (strong recall 0.8) | 0 | 3 / 30 / 140 |
 | title-family cap (target title shares no word) only | 0.703 | - | - | 7 / 26 / 140 |
 | **skills listed + floor 0.70 (chosen)** | **0.838** | **0.928** | **0** | **3 / 30 / 140** |
 | chosen + title-family cap | 0.838 | - | - | 2 / 31 / 140 |
@@ -417,8 +417,8 @@ nothing for them either.
 the strong (0.50-0.80) and possible (0.25, 0.40) skill floors, whether a no-skills job may be strong, a minimum per
 section for strong (skills 0 / 0.50 / 0.75; experience, location, domain, preferences 0 / 0.50) and the section
 weights (steps of 5 summing to 100, 52 sets): 479,232 points, about three minutes. The sets: rubric script (64),
-silver (AI-labelled) (74 active pairs of the 92 "[AI draft]"/"[AI clear-case]" Pair Labeler rows; 4 untagged rows
-skipped), cross-domain weak labels (1,080) and same-profession pairs (160). Every point and its metrics go to a CSV
+silver (AI-labelled) (77 active-posting pairs of the 96 Pair Labeler rows over 47 personas: 92 tagged "[AI draft]"
+or "[AI clear-case]", 4 untagged, all treated as AI-labelled; the file stays outside the repo), cross-domain weak labels (1,080) and same-profession pairs (160). Every point and its metrics go to a CSV
 outside the repo (`~/autocv-local/evals/grid/`). The point is chosen on 4 of 5 posting folds (highest pooled
 labelled macro-F1 with cross-domain false strong <= 1%, ties to the point closest to the defaults) and scored on the
 fifth:
@@ -426,7 +426,7 @@ fifth:
 | Held-out, 5 folds by posting | labelled macro-F1 | rubric | silver | same-domain strong recall | cross-domain strong |
 |---|---:|---:|---:|---:|---:|
 | main | 0.807 | 0.703 | 0.928 | 1.000 | 2 / 1,080 |
-| this branch | 0.877 | 0.838 | 0.928 | 1.000 | 0 / 1,080 |
+| this branch | 0.878 | 0.838 | 0.928 | 1.000 | 0 / 1,080 |
 | re-chosen per fold | 0.857 | 0.798 | 0.928 | 1.000 | 0 / 1,080 |
 
 Four folds chose this branch's point; one chose other weights (40/10/15/10/10/15, possible 0.50) and lost 0.04
@@ -436,8 +436,8 @@ sets), and the Pareto front over (cross-domain false strong, same-domain recall,
 triple: these sets cannot choose among thresholds, section minimums or weights, so none of them changed.
 
 Lab: a multinomial logistic regression on `ml/features.py` (13 features), trained on the same folds over the
-rubric + silver pairs, scores 0.848 held-out labelled macro-F1 (rubric 0.876, silver 0.808, strong precision 0.83)
-against the rule's 0.877, and also calls 0 cross-domain pairs strong. It does not beat the rule; the live learned
+rubric + silver pairs, scores 0.819 held-out labelled macro-F1 (rubric 0.838, silver 0.793, strong precision 0.83)
+against the rule's 0.878, and also calls 0 cross-domain pairs strong. It does not beat the rule; the live learned
 ranker stays Phase 2.
 
 Degree preference (owner's decision, `docs/EDUCATION_RULES.md` rows M1-M7): with `degree_strictness="aim_high"`

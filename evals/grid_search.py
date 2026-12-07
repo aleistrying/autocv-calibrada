@@ -18,9 +18,10 @@ only re-weights and relabels, so the search runs on a laptop in minutes.
 The sets, and what each one can and cannot tell us:
 - rubric: data/labels/labels_sample.csv, 64 active pairs labelled by a SCRIPT that applies the rubric
   (labeller = synthetic-rubric). Macro-F1 on it is agreement with that script, not with a person.
-- silver (AI-labelled): Pair Labeler rows whose justification starts "[AI draft" or "[AI clear-case]", over the
-  50 synthetic personas in data/labels. An LLM drafted them; they are not human labels. Rows without that tag are
-  skipped (we can't say who wrote them). The CSV stays outside the repo; only counts are printed.
+- silver (AI-labelled): every Pair Labeler row, over the 50 synthetic personas in data/labels. Most justifications
+  start "[AI draft" or "[AI clear-case]" (an LLM drafted them); the few without a tag are counted separately but
+  kept, as the owner asked: the whole file is treated as AI-labelled, never as human labels. The CSV stays outside
+  the repo; only counts are printed.
 - cross-domain: every persona x every active posting whose profession is neither the persona's nor a related
   one (RELATED_PROFESSIONS in data/labels/generate_pairs.py). Weak labels: such a pair should never be strong.
   The false-strong rate on it is the main objective.
@@ -241,19 +242,19 @@ def persona_profiles() -> dict[str, ProfileView]:
 
 
 def silver_labels(path: str) -> tuple[dict[tuple[str, str], str], dict[str, int]]:
-    """(persona, posting source id) -> label for the AI-tagged Pair Labeler rows. Reads only the columns it needs:
-    user, posting_source_id, label, and the first characters of justification (the "[AI ...]" tag)."""
-    out, stats = {}, {"rows": 0, "ai_tagged": 0, "untagged_skipped": 0}
+    """(persona, posting source id) -> label for every Pair Labeler row (all silver). Reads only the columns it
+    needs: user, posting_source_id, label, and the first characters of justification (the "[AI ...]" tag, counted)."""
+    out, stats = {}, {"rows": 0, "ai_tagged": 0, "untagged": 0, "no_label": 0}
     with open(path, encoding="utf-8-sig") as f:
         for row in csv.DictReader(f):
             stats["rows"] += 1
-            if not (row.get("justification") or "").lstrip().startswith(("[AI draft", "[AI clear-case")):
-                stats["untagged_skipped"] += 1
-                continue
             label = (row.get("label") or "").strip().lower()
-            if label in CLASSES:
-                stats["ai_tagged"] += 1
-                out[(row["user"].strip(), row["posting_source_id"].strip())] = label
+            if label not in CLASSES:
+                stats["no_label"] += 1
+                continue
+            tagged = (row.get("justification") or "").lstrip().startswith(("[AI draft", "[AI clear-case"))
+            stats["ai_tagged" if tagged else "untagged"] += 1
+            out[(row["user"].strip(), row["posting_source_id"].strip())] = label
     return out, stats
 
 
@@ -318,7 +319,7 @@ def db_table(db_path: str) -> dict[str, np.ndarray]:
 
     engine = create_engine(f"sqlite:///{tmp}")
     if "degree_strictness" not in {c["name"] for c in inspect(engine).get_columns("preferences")}:
-        with engine.begin() as conn:  # a run made before migration 0002: add the column to the copy only
+        with engine.begin() as conn:  # a run made before migration 0003: add the column to the copy only
             conn.execute(text("ALTER TABLE preferences ADD COLUMN degree_strictness VARCHAR(20) "
                               "NOT NULL DEFAULT 'strict'"))
     t = Table()
@@ -413,7 +414,7 @@ def degree_what_if(a: dict[str, np.ndarray], p: dict, mask: np.ndarray) -> dict[
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--silver", help="Pair Labeler CSV; only its [AI draft]/[AI clear-case] rows are used")
+    ap.add_argument("--silver", help="Pair Labeler CSV (outside the repo): the silver (AI-labelled) set")
     ap.add_argument("--db", help="a real run's database: label counts for main, branch and the chosen point")
     ap.add_argument("--out", default=str(DEFAULT_OUT), help="folder for the CSV (outside the repo)")
     ap.add_argument("--quick", action="store_true", help="current weights only (for a fast check)")
