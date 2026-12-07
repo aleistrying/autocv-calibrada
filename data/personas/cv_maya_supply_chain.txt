@@ -1,0 +1,33 @@
+Maya Chen
+Supply Chain Analyst | Mississauga, ON
+maya.chen@example.com | (905) 555-0181 | 45 Example Crescent, Mississauga, ON L5B 0A1
+
+SUMMARY
+Supply chain analyst with 4 years of experience in demand planning, inventory optimization and
+carrier performance for a consumer goods distributor.
+
+EXPERIENCE
+Supply Chain Analyst, Example Home Goods Distribution (fictional), Mississauga - 2022 to present
+- Built the weekly demand forecast for 3,000 SKUs in SAP IBP and Excel, cutting forecast error by 12%.
+- Set safety stock and reorder points for two distribution centres; inventory turns rose from 6 to 8.
+- Tracked carrier on-time delivery and freight cost per unit; renegotiated two LTL lanes with procurement.
+- Wrote SQL queries against the WMS and built Power BI dashboards for the operations team.
+
+Inventory Coordinator, Example Grocery Wholesale (fictional), Brampton - 2021 to 2022
+- Ran cycle counts and reconciled inventory discrepancies in the warehouse management system.
+- Coordinated inbound purchase orders with suppliers and the receiving dock.
+
+EDUCATION
+Bachelor of Commerce in Supply Chain Management, Example University (fictional), 2021
+
+SKILLS
+Demand planning, inventory management, S&OP, SAP, Excel (advanced), SQL, Power BI, procurement,
+carrier management, logistics, warehouse management systems, data analysis
+
+CERTIFICATIONS
+APICS Certified Supply Chain Professional (CSCP), 2024
+
+LANGUAGES
+English (fluent), Mandarin (fluent)
+
+Canadian citizen.

@@ -10,6 +10,7 @@ job-board APIs with invented content. No real people, no real CVs, no real compa
 | `fixtures/cv_ana.txt`, `fixtures/cv_ben.txt` | CV text with fake contact details (555 numbers, example.com) to exercise redaction | synthetic |
 | `fixtures/agent_questions.yaml` | 18 assistant questions with expected tool/answer (4 per read tool, 2 update_application; 2 no-match, 2 injection) | synthetic |
 | `labels/labels_sample.csv` | 76 labelled pairs, see `labels/README.md` | synthetic |
+| `personas/cv_*.txt`, `personas/personas.yaml` | 10 synthetic personas in 8 professions (supply chain, physician, nurse, neuroscience, psychology, accounting, teaching, trades) for the cross-profession eval, `evals/crossdomain.py` | synthetic |
 | `taxonomy/skills.csv` | canonical skills, aliases, category | written for this project |
 | `../tests/fixtures/*_sample.json` | Greenhouse / Lever API responses (real shape, invented jobs) | synthetic |
 

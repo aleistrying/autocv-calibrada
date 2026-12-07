@@ -1,0 +1,75 @@
+# Public boards for the cross-profession dataset (ingest/diverse.py, scripts/fetch_diverse.py). NOT part of the
+# daily catalog (that is ingest/sources.yaml): these keep every location, mostly US, and only titles that fall in
+# one profession group. `cap` raises the per-board limit for a board that is a group's main source.
+#
+# Probed on 2026-12-06 with the public Greenhouse and Lever APIs (unique classified titles per group; boards change
+# daily). Ashby is not supported by ingest/ yet, so Ashby-only companies are left out.
+#   health / telehealth:  onemedical physician 104 nurse 68; bayada nurse 826; lyrahealth (lever) psychology 140
+#     physician 102 nurse 57; charliehealth psychology 51; twochairs psychology 12; galileo physician 11;
+#     headlandsresearch, science37, coherehealth, tia, ophelia, octave, swordhealth, includedhealth, everlywell
+#   research / biotech:   natera 24, calicolabs 10, arcinstitute 10, abcellera 7, twistbioscience 7,
+#     generatebiomedicines 6, recursionpharmaceuticals 5, veracyte 3, freenome 2, ginkgobioworks 2
+#   logistics:            flexport 20, uberfreight 22, shipmonk 17, ro (lever) 11, cargomatic 3, gomotive 2
+#   trades + supply:      spacex trades 341 supply 147; lucidmotors trades 98; relativity trades 56;
+#     redwoodmaterials 9; neuralink 8
+#   teaching:             achievementfirst 107 (the only sizeable public teaching board found)
+#   accounting:           carta 8, palantir (lever) 6, ripple, verve, gusto, brex, plus the boards above
+# Tried, no public board on that platform (404) or no open postings: greenhouse headway, lyrahealth, springhealth,
+#   cerebral, brightline, carbonhealth, ro, hims, cityblock, includedhealth, headspace, alma, growtherapy, rula,
+#   sondermind, talkiatry, tempus, grail, 10xgenomics, insitro, synchron, paradromics, alleninstitute, benchling,
+#   shipbob, flockfreight, transfix, loadsmart, stord, shippo, convoy, pilot, bench, outschool, varsitytutors,
+#   kipp, successacademies, uncommonschools, teachforamerica, anduril, sunrun, rivian, tesla, trustedhealth,
+#   incrediblehealth, nomadhealth, clipboardhealth; lever headway, springhealth, cerebral, alma, rula, carbonhealth,
+#   shipbob, flockfreight, outschool, kipp, anduril, mindbloom, wealthsimple, swordhealth.
+greenhouse:
+  # health, telehealth, mental health
+  - {token: onemedical, company: One Medical}
+  - {token: bayada, company: BAYADA Home Health Care}
+  - {token: charliehealth, company: Charlie Health}
+  - {token: twochairs, company: Two Chairs}
+  - {token: galileo, company: Galileo}
+  - {token: headlandsresearch, company: Headlands Research}
+  - {token: science37, company: Science 37}
+  - {token: coherehealth, company: Cohere Health}
+  - {token: tia, company: Tia}
+  - {token: ophelia, company: Ophelia}
+  - {token: octave, company: Octave}
+  - {token: swordhealth, company: Sword Health}
+  - {token: bicyclehealth, company: Bicycle Health}
+  # research institutes and biotech
+  - {token: natera, company: Natera}
+  - {token: calicolabs, company: Calico}
+  - {token: arcinstitute, company: Arc Institute}
+  - {token: abcellera, company: AbCellera}
+  - {token: twistbioscience, company: Twist Bioscience}
+  - {token: generatebiomedicines, company: Generate Biomedicines}
+  - {token: recursionpharmaceuticals, company: Recursion}
+  - {token: veracyte, company: Veracyte}
+  - {token: freenome, company: Freenome}
+  - {token: ginkgobioworks, company: Ginkgo Bioworks}
+  # logistics and freight
+  - {token: flexport, company: Flexport}
+  - {token: uberfreight, company: Uber Freight}
+  - {token: shipmonk, company: ShipMonk}
+  - {token: cargomatic, company: Cargomatic}
+  - {token: gomotive, company: Motive}
+  # manufacturing: skilled trades and supply chain
+  - {token: spacex, company: SpaceX}
+  - {token: lucidmotors, company: Lucid Motors}
+  - {token: relativity, company: Relativity Space}
+  - {token: redwoodmaterials, company: Redwood Materials}
+  - {token: neuralink, company: Neuralink}
+  # teaching
+  - {token: achievementfirst, company: Achievement First, cap: 60}
+  # accounting (also found on most boards above)
+  - {token: carta, company: Carta}
+  - {token: ripple, company: Ripple}
+  - {token: verve, company: Verve}
+  - {token: gusto, company: Gusto}
+  - {token: brex, company: Brex}
+lever:
+  - {company: lyrahealth, display_name: Lyra Health}
+  - {company: includedhealth, display_name: Included Health}
+  - {company: everlywell, display_name: Everlywell}
+  - {company: ro, display_name: Ro}
+  - {company: palantir, display_name: Palantir}
