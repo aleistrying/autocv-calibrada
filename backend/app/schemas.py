@@ -180,7 +180,14 @@ class PreferencesSuggestOut(BaseModel):
 class CVUploadOut(BaseModel):
     document: CVDocumentOut
     facts: list[FactOut]  # new, unconfirmed
-    redactions: dict[str, int]  # how many emails/phones/addresses were removed before the LLM
+    redactions: dict[str, int]  # how many names/emails/phones/links/... were removed before the LLM (ai/redact.py)
+
+
+class RedactPreviewOut(BaseModel):
+    """What the AI would see of a CV: the redacted text and how many items of each kind were removed."""
+
+    text: str
+    counts: dict[str, int]  # email, url, phone, address, postal_code, name, dob, id_number, handle
 
 
 # ---------- jobs ----------

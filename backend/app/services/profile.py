@@ -23,6 +23,7 @@ from backend.app.schemas import (
     PreferencesOut,
     ProfileOut,
     ProfilePut,
+    RedactPreviewOut,
     UserOut,
 )
 from backend.app.services.fact_dates import fill_missing
@@ -148,10 +149,9 @@ def extract_text(data: bytes, ext: str) -> tuple[str, int]:
     return text, pages
 
 
-async def upload_cv(session: Session, user: User, file: UploadFile) -> CVUploadOut:
-    """Validate (type, size, empty, pages), store, extract text, redact, extract facts (unconfirmed)."""
-    from ai.extract import extract_facts
-
+async def read_cv_file(file: UploadFile) -> tuple[bytes, str, str]:
+    """(data, ext, text) of an uploaded CV after every check: type, size, empty, magic bytes, pages, no text,
+    too long. Shared by the upload and the redact preview, so the preview shows exactly what the upload sends."""
     s = get_settings()
     ext = Path(file.filename or "").suffix.lower()
     if ext not in ALLOWED:
@@ -160,7 +160,7 @@ async def upload_cv(session: Session, user: User, file: UploadFile) -> CVUploadO
     if not data:
         raise AppError(400, "empty_file", "The file is empty.")
     if len(data) > s.MAX_CV_UPLOAD_BYTES:
-        raise AppError(413, "file_too_large", f"The limit is {s.MAX_CV_UPLOAD_BYTES // (1024 * 1024)} MB.")
+        raise AppError(413, "file_too_large", f"The limit is {s.MAX_CV_UPLOAD_BYTES // (1024 * 1024)} MiB.")
     magic_ok = data.startswith(b"%PDF") if ext == ".pdf" else data.startswith(b"PK")
     if not magic_ok:
         raise AppError(415, "unsupported_type", "The file content doesn't match its extension.")
@@ -174,6 +174,23 @@ async def upload_cv(session: Session, user: User, file: UploadFile) -> CVUploadO
         raise AppError(422, "cv_too_long",
                        f"This CV has {len(text)} characters; the most we can read is {MAX_CV_CHARS}. "
                        "Shorten it and upload it again.")
+    return data, ext, text
+
+
+def redact_preview(text: str) -> RedactPreviewOut:
+    """The CV text exactly as the model would get it. Stores nothing, calls no model, logs nothing."""
+    from ai.redact import redact
+
+    redacted, counts = redact(text)
+    return RedactPreviewOut(text=redacted, counts=counts)
+
+
+async def upload_cv(session: Session, user: User, file: UploadFile) -> CVUploadOut:
+    """Validate (type, size, empty, pages), store, extract text, redact, extract facts (unconfirmed)."""
+    from ai.extract import extract_facts
+
+    s = get_settings()
+    data, ext, text = await read_cv_file(file)
     sha = hashlib.sha256(data).hexdigest()
     folder = s.path(s.FILE_STORE_DIR) / str(user.id)
     folder.mkdir(parents=True, exist_ok=True)

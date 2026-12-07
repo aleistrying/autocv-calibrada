@@ -117,7 +117,7 @@ def test_upload_validation(client, ana):
     assert up("cv.pdf", mid, "application/pdf").json().get("code") != "file_too_large"
     big = b"%PDF-1.4\n" + b"0" * (20 * 1024 * 1024 + 10)
     r = up("cv.pdf", big, "application/pdf")
-    assert r.status_code == 413 and r.json()["code"] == "file_too_large" and "20 MB" in r.json()["message"]
+    assert r.status_code == 413 and r.json()["code"] == "file_too_large" and "20 MiB" in r.json()["message"]
 
 
 def test_upload_pdf_and_docx_extract_unconfirmed_redacted_facts(client, ana, seeded):

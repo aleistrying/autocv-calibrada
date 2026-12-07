@@ -1,5 +1,8 @@
 # Runtime dependencies (pinned). Install: pip install -r requirements-dev.txt
 fastapi==0.165.0
+# fastapi 0.165 imports opentelemetry-api (>=1.44, unpinned upstream). 1.46.0 breaks every request
+# (TypeError in get_logger, seen in CI on PR #6); 1.46.1 works. Pinned so CI and Docker get the same one.
+opentelemetry-api==1.46.1
 uvicorn[standard]==0.55.0
 pydantic==2.14.4
 pydantic-settings==2.16.3

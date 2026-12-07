@@ -34,6 +34,8 @@ services:
       # The container always talks to the compose db, whatever DATABASE_URL says for local runs.
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-calibrada}:${POSTGRES_PASSWORD:-calibrada}@db:5432/${POSTGRES_DB:-calibrada}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost}
+      # Demo sign-in is off unless .env turns it on (.env.example does, for a laptop; a server decides).
+      DEMO_LOGIN: ${DEMO_LOGIN:-false}
     depends_on:
       db:
         condition: service_healthy
