@@ -206,7 +206,7 @@ def test_gate_licence(required, held, expected):
         (None, "remote", None, "Remote", True, "UNKNOWN"),
         ("OTHER", "remote", None, "Remote (USA)", True, "FAIL"),
         ("CA", "remote", None, "Remote", True, "UNKNOWN"),
-        ("CA", "remote", None, "Remote - Ontario", True, "UNKNOWN"),
+        ("CA", "remote", None, "Remote - Ontario", True, "PASS"),  # the user's Ottawa is in Ontario
         ("CA", "remote", "Toronto", "Remote - Toronto", True, "UNKNOWN"),
         ("CA", "onsite", "Ottawa", "Ottawa, ON", True, "PASS"),
         ("CA", "onsite", "Toronto", "Toronto, ON", True, "FAIL"),
@@ -261,7 +261,7 @@ def test_gate_location(
         ([], "hybrid", False, "PASS"),
         (["remote"], "unknown", True, "UNKNOWN"),
         (["remote"], "unknown", False, "UNKNOWN"),
-        ([], "unknown", False, "UNKNOWN"),
+        ([], "unknown", False, "PASS"),  # no work-mode preference: any mode is fine
     ],
 )
 def test_gate_work_mode(preferred, mode, hard, expected):
