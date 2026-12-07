@@ -110,6 +110,13 @@ test("assistant: a failing call shows an error with retry; changes need Approve,
 
 test("lab: suites with plain titles, charts, LLM stats and ingest runs", async ({ page }) => {
   await signIn(page);
+  // The Lab is a header button next to Ask, never a nav item; wider screens show the Dev badge on it.
+  for (const nav of await page.getByRole("navigation", { name: "Main" }).all()) {
+    await expect(nav.getByRole("link", { name: "Lab" })).toHaveCount(0);
+  }
+  const lab = page.getByTestId("lab-open");
+  if ((page.viewportSize()?.width ?? 0) >= 640) await expect(lab.getByTestId("dev-badge")).toBeVisible();
+  else await expect(lab.getByTestId("dev-badge")).toBeHidden();
   await page.getByRole("link", { name: "Lab" }).click();
   // The Lab page is loaded on demand (charts).
   await expect(page.getByRole("heading", { name: "Lab", exact: true })).toBeVisible({ timeout: 20_000 });
