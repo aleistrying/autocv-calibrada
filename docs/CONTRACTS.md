@@ -65,11 +65,16 @@ JWT_SECRET=change-me-in-your-env
 DEMO_LOGIN=true                                     # shows "Continue as Ana / Ben (demo)"
 GOOGLE_CLIENT_ID=                                   # empty hides the Google button
 DEV_MODE=false                                      # developer view (Lab, scorer numbers, raw posting text); dev.py api/dev set true
+ALLOWED_EMAILS=                                     # Google invite list: emails and/or @domain; empty = anyone (2026-12-06)
+ADMIN_EMAILS=                                       # who may use /v1/admin; empty = every signed-in user (dev only)
+LLM_RATE_LIMIT_PER_HOUR=0                           # AI requests per user per rolling hour; 0 = off; 429 rate_limited
+LLM_RATE_LIMIT_GLOBAL_PER_DAY=0                     # AI requests from everyone per rolling 24 h; 0 = off
 
 LLM_PROVIDER=fake                                   # fake | ollama | openai_compat | cli
 LLM_MODEL=                                          # e.g. qwen3:8b, qwen3:0.6b, gpt-4o-mini, llama-3.1-8b-instant
 LLM_BASE_URL=                                       # ollama: http://localhost:11434 (a trailing /v1 is ignored); any OpenAI-compatible URL
 LLM_API_KEY=
+LLM_FAKE_WITHOUT_KEY=false                          # openai_compat + empty key -> fake provider (public test)
 LLM_CLI_COMMAND=                                    # cli mode, prompt on stdin, answer on stdout, e.g. "claude -p"
 LLM_TIMEOUT_S=60
 LLM_NUM_CTX=8192                                    # ollama context size (native /api/chat), #27

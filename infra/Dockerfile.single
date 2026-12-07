@@ -1,0 +1,39 @@
+# Single-container image for free hosts (one container, one port): the API also serves the React build.
+# Used by render.yaml. The EC2 deployment keeps using Dockerfile.api + Dockerfile.web behind Caddy.
+#   docker build -f infra/Dockerfile.single -t calibrada-single .
+#   docker run --rm -p 8000:8000 -e DATABASE_URL=sqlite:///./var/calibrada.db calibrada-single
+# No secrets here: everything comes from the host's environment variables at run time.
+FROM node:22-alpine AS web
+WORKDIR /web
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
+FROM python:3.12-slim
+# fake embeddings by default: the free tiers have 512 MB of RAM (fastembed needs more headroom).
+ARG EMBED_PROVIDER=fake
+ARG EMBED_MODEL=BAAI/bge-small-en-v1.5
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    FASTEMBED_CACHE_PATH=/opt/models APP_MODULE=infra.single_app:app WEB_DIST=/app/web
+
+RUN useradd --create-home --uid 10001 app
+WORKDIR /app
+COPY requirements.txt requirements-extras.txt ./
+RUN pip install -r requirements.txt \
+ && if [ "$EMBED_PROVIDER" = "fastembed" ]; then \
+      pip install -r requirements-extras.txt \
+      && python -c "from fastembed import TextEmbedding; TextEmbedding(model_name='${EMBED_MODEL}', cache_dir='/opt/models')"; \
+    fi \
+ && mkdir -p /opt/models && chown -R app /opt/models
+
+COPY --chown=app:app . .
+COPY --from=web --chown=app:app /web/dist /app/web
+RUN mkdir -p var evals/history && chown -R app:app var evals/history ml/artifacts ml/reports \
+ && chmod +x infra/api-entrypoint.sh
+
+USER app
+EXPOSE 8000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 \
+  CMD python -c "import os,urllib.request,sys; sys.exit(0 if urllib.request.urlopen(f'http://localhost:{os.environ.get(\"PORT\",\"8000\")}/health', timeout=4).status == 200 else 1)"
+ENTRYPOINT ["infra/api-entrypoint.sh"]

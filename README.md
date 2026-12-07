@@ -104,9 +104,16 @@ All optional; the defaults run offline. Details: [docs/SETUP.md](docs/SETUP.md).
 
 ## Deploy
 
-One small VM with Docker Compose, Caddy and automatic HTTPS via `sslip.io`. Step by step, with the
-budget alarm, the free options (AWS Free plan, Oracle Always Free ARM) and the Google origin step:
-[infra/deploy/README.md](infra/deploy/README.md).
+| Where | For | How | Cost |
+|---|---|---|---|
+| One EC2 t3.small (ca-central-1) | demo day, Dec 10 | `infra/deploy/demo_day.sh plan\|up\|status\|down\|destroy`, with pre-flight and shutdown checklists in [infra/deploy/README.md](infra/deploy/README.md) | about USD 1 for the day |
+| Render free web service + Neon free Postgres | a free public test, private behind Google sign-in | `render.yaml` + `infra/Dockerfile.single`; steps and the free-host comparison in [infra/deploy/FREE_PUBLIC_TEST.md](infra/deploy/FREE_PUBLIC_TEST.md) | USD 0, no card; sleeps after 15 idle minutes |
+| AWS, Phase 3 (planned, not built) | real users | ECS Fargate + ALB, RDS + pgvector, SQS workers, S3: [docs/CLOUD_PLAN.md](docs/CLOUD_PLAN.md) | about USD 100-135/month |
+
+The VM path is Docker Compose with Caddy and automatic HTTPS via `sslip.io`; the runbook also covers the budget
+alarm, the Google origin step and the Oracle Always Free ARM option. For a public deployment set
+`DEMO_LOGIN=false`, `ALLOWED_EMAILS`, `ADMIN_EMAILS` and the `LLM_RATE_LIMIT_*` limits (table in
+FREE_PUBLIC_TEST.md).
 
 ## How the parts connect
 
