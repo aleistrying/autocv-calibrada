@@ -81,6 +81,23 @@ python scripts/dev.py db          # migrations + demo users + fixture catalog
 python scripts/dev.py dev         # API :8000 + web :5173 -> open http://localhost:5173
 ```
 
+### Run the production stack locally
+
+The server runs PostgreSQL + pgvector and the scheduler; a laptop defaults to SQLite. To run the server's
+database stack on a laptop (needs Docker, no sudo):
+
+```bash
+python scripts/dev.py up-pg       # db container (pgvector/pgvector:pg16) -> wait for healthy -> migrate -> seed
+DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada SCHEDULER_ENABLED=true \
+  python scripts/dev.py api       # API on Postgres; /health shows "db": "postgresql", "scheduler": "running"
+TEST_DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada_test \
+  python scripts/dev.py test      # the whole suite on Postgres, as CI's backend-postgres job (own _test db)
+python scripts/dev.py down        # stop; the data stays in the pg_data volume
+```
+
+Inspect it: `docker exec -it calibrada-db-1 psql -U calibrada` (`\dt`, `\dx` for the pgvector version).
+`up-pg` works with any `.env`: it sets `DATABASE_URL` only for its own steps.
+
 Checks: `python scripts/dev.py test` (ruff + pytest) and `python scripts/dev.py eval`. Other commands:
 `doctor`, `logs`, `exp` (experiments), `zoo` (model comparison), `agree` (fit vs a 1-5 score column, e.g. a tracker's), `backfill`
 (old runs into MLflow), `train` (Phase 2 learned ranker). Everything runs offline with the `fake` LLM and
