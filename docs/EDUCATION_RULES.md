@@ -7,10 +7,11 @@ M1-M7), unless one of the exceptions below applies; anything we can't settle is
 UNKNOWN ("ask"), never a silent FAIL.
 
 The gate reads the posting line the extractor quoted for `education_min`. A line that names several degrees
-asks for the lowest of them. On the CV side, an education fact counts as "in progress" when it says
+asks for the lowest of them; dotted abbreviations count ("M.S. or Ph.D." asks for a master's, not a PhD). On the CV side, an education fact counts as "in progress" when it says
 expected / in progress / ongoing / currently / candidate / present, and as a graduate certificate when it names a
 graduate certificate, postgraduate certificate or diploma, or graduate diploma (whatever level the extractor gave
-it).
+it). Since fix/ml-no-match-causes, `ai/extract.py` also stores such a fact as "diploma" when the model wrote
+"master" or "phd", so the Profile never shows a master's the user doesn't hold.
 
 ## Matrix
 

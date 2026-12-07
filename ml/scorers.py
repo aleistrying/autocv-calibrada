@@ -18,7 +18,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from ai.embeddings import cosine, embed_one, l2_normalize
 from ml.contracts import Gate, PostingView, ProfileView
 from ml.gates import evaluate_gates, is_degree_stretch, posted_days, required_years, user_years
-from ml.taxonomy import canonical_set, canonicalize
+from ml.taxonomy import IMPLIES, canonical_set, canonicalize, with_implied
 
 WEIGHTS = {"skills": 40, "experience": 15, "location": 15, "education": 10, "domain": 10, "preferences": 10}
 RRF_K = 60
@@ -74,13 +74,15 @@ def hard_set(skills: list[str]) -> set[str]:
 
 
 def user_skills(profile: ProfileView) -> set[str]:
-    return canonical_set([f.value for f in profile.facts_of("skill") if (f.level is None or f.level >= 1)])
+    return with_implied(canonical_set([f.value for f in profile.facts_of("skill")
+                                       if (f.level is None or f.level >= 1)]))
 
 
 def held_skills(profile: ProfileView) -> set[str]:
     """Skills that are not gaps: listed at working level or above, or with no stated level (we can't tell).
     Basic (1) or none (0) still count as gaps, matching their lower weight in must_coverage."""
-    return canonical_set([f.value for f in profile.facts_of("skill") if f.level is None or f.level >= 2])
+    return with_implied(canonical_set([f.value for f in profile.facts_of("skill")
+                                       if f.level is None or f.level >= 2]))
 
 
 def level_weight(level: int | None) -> float:
@@ -92,7 +94,9 @@ def skill_levels(profile: ProfileView) -> dict[str, float]:
     out: dict[str, float] = {}
     for f in profile.facts_of("skill"):
         for name in canonical_set([f.value]):
-            out[name] = max(out.get(name, 0.0), level_weight(f.level))
+            for held in (name, IMPLIES.get(name)):  # the skill, and the broader one it shows
+                if held:
+                    out[held] = max(out.get(held, 0.0), level_weight(f.level))
     return out
 
 
@@ -104,12 +108,30 @@ def must_coverage(profile: ProfileView, posting: PostingView) -> float | None:
     can't match counts when at least half of its content words appear in the user's skill, experience, domain or
     licence facts (see phrase_weight). Exact matches never needed this; non-tech postings mostly use phrases.
     """
-    must = hard_set(posting.requirements.must_skills)
-    if not must:
-        return None
-    levels = skill_levels(profile)
-    words = profile_words(profile)
-    return sum(levels[s] if s in levels else phrase_weight(s, words) for s in must) / len(must)
+    weights = must_weights(profile, posting)
+    return sum(weights.values()) / len(weights) if weights else None
+
+
+# "Python or R", "Python or Kotlin": one must-have with alternatives, met by the best one the user holds.
+OR_SPLIT = re.compile(r"\s+or\s+", re.I)
+
+
+def must_weight(skill: str, levels: dict[str, float], words: dict[str, float]) -> float:
+    """Coverage weight of one canonical must-have: the user's level weight for it, the best alternative of an
+    "X or Y" must-have, else a phrase match on the user's words (phrase_weight)."""
+    if skill in levels:
+        return levels[skill]
+    parts = [canonicalize(p) for p in OR_SPLIT.split(skill) if p.strip()]
+    if len(parts) > 1:
+        return max(must_weight(p, levels, words) for p in parts)
+    return phrase_weight(skill, words)
+
+
+def must_weights(profile: ProfileView, posting: PostingView) -> dict[str, float]:
+    """Each hard must-have -> its coverage weight (0 = missing). The one place coverage, missing skills and
+    the "You have N of M" reason are read from, so they always agree."""
+    levels, words = skill_levels(profile), profile_words(profile)
+    return {s: must_weight(s, levels, words) for s in sorted(hard_set(posting.requirements.must_skills))}
 
 
 # Words that say how much or what kind, not which skill: ignored when matching a must-have phrase.

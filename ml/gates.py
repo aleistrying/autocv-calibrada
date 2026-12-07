@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 
+from ingest.normalize import CITY_PROVINCE, PROVINCES
 from ml.contracts import Gate, GateStatus, PostingView, ProfileView
 from ml.qualifications import education_rank, licences_match
 
@@ -43,6 +44,17 @@ NEGATIVE_WORK_AUTHORIZATION_FACTS = {
 }
 
 
+# Boilerplate that only asks for the right to work, no sponsorship, or to be based in Canada (English or French).
+# A user who says they are authorized to work in Canada meets it.
+GENERIC_RIGHT_TO_WORK = re.compile(r"right to work|eligib(le|ility) to work|authori[sz](ed|ation) to work|"
+                                   r"sponsorship|(based|reside|residing|located) in canada|"
+                                   r"canada[- ]based|bas[ée]e? au canada", re.I)
+# Not generic: citizenship, a US status, one province, or a clearance stay questions for the user.
+NOT_GENERIC = re.compile(r"citizen|u\.?s\.? (soil|person)|\bus soil|united states|clearance|permanent resident|"
+                         r"british columbia|alberta|ontario|quebec|qu[ée]bec|manitoba|saskatchewan|nova scotia",
+                         re.I)
+
+
 def _quote(posting: PostingView, field: str) -> str | None:
     return posting.requirements.evidence.get(field)
 
@@ -66,6 +78,20 @@ def _is_canada_wide_remote(posting: PostingView) -> bool:
         "remote, canada",
         "canada, remote",
     }
+
+
+def _remote_place_for_user(profile: ProfileView, posting: PostingView) -> str | None:
+    """A remote posting limited to some places ("Remote - Toronto", "Canada - Remote (ON, AB or BC Only)") that
+    names one of the user's cities or the province it is in: that place, else None."""
+    text = posting.location_text or ""
+    for wanted in profile.locations:
+        city = _city(wanted)
+        if city and re.search(rf"\b{re.escape(city)}\b", text, re.I):
+            return city.title()
+        code = CITY_PROVINCE.get(city)
+        if code and (re.search(rf"\b{code}\b", text) or re.search(rf"\b{PROVINCES[code]}\b", text, re.I)):
+            return PROVINCES[code].title()
+    return None
 
 
 def user_education_rank(profile: ProfileView) -> int | None:
@@ -227,6 +253,14 @@ def gate_location(profile: ProfileView, posting: PostingView) -> Gate:
                 reason="Remote in Canada, so it works from any city.",
                 posting_quote=quote,
             )
+        place = _remote_place_for_user(profile, posting)
+        if place:
+            return Gate(
+                name="location",
+                status="PASS",
+                reason=f"Remote, open to {place}.",
+                posting_quote=quote,
+            )
 
         return Gate(
             name="location",
@@ -282,7 +316,7 @@ def gate_work_mode(profile: ProfileView, posting: PostingView) -> Gate:
     mode = posting.work_mode
     quote = _quote(posting, "work_mode")
 
-    if mode == "unknown":
+    if mode == "unknown" and profile.work_modes:
         return Gate(
             name="work_mode",
             status="UNKNOWN",
@@ -290,7 +324,7 @@ def gate_work_mode(profile: ProfileView, posting: PostingView) -> Gate:
             posting_quote=quote,
         )
 
-    if not profile.work_modes:
+    if not profile.work_modes:  # any mode is fine, so a posting that doesn't say is no open question
         return Gate(
             name="work_mode",
             status="PASS",
@@ -327,8 +361,8 @@ def gate_work_mode(profile: ProfileView, posting: PostingView) -> Gate:
 
 # Degree words on a posting line or a CV line, as ranks (1 diploma .. 4 PhD).
 DEGREE_WORDS = [(4, r"\b(ph\.?\s?d|doctorate|doctoral)\b"),
-                (3, r"\b(master'?s?|m\.?sc|ms|mba|m\.?eng|m\.?a\.?sc)\b"),
-                (2, r"\b(bachelor'?s?|b\.?sc|b\.?eng|bs|b\.?a\.|b\.?comm?|undergraduate degree)\b"),
+                (3, r"\b(master'?s?|m\.?sc|ms|mba|m\.?eng|m\.?a\.?sc)\b|\bm\.s\."),  # "M.S." too
+                (2, r"\b(bachelor'?s?|b\.?sc|b\.?eng|bs|b\.?a\.|b\.?comm?|undergraduate degree)\b|\bb\.s\."),
                 (1, r"\bdiploma\b")]
 # An Ontario College Graduate Certificate (OQF level 9, entered after a diploma or a degree) or a postgraduate
 # diploma: more than the credential it builds on, not a master's on paper.
@@ -768,6 +802,12 @@ def gate_authorization(profile: ProfileView, posting: PostingView) -> Gate:
             "UNKNOWN",
             "Needs confirmation: are you authorized to work in Canada?",
         )
+
+    if GENERIC_RIGHT_TO_WORK.search(text) and not NOT_GENERIC.search(text):
+        if held & NEGATIVE_WORK_AUTHORIZATION_FACTS:
+            return result("FAIL", "Requires the right to work in Canada.")
+        if held & (CANADIAN_CITIZENSHIP_FACTS | CANADIAN_WORK_AUTHORIZATION_FACTS):
+            return result("PASS", "Asks for the right to work in Canada; you have it.")
 
     return result(
         "UNKNOWN",
