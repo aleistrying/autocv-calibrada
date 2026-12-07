@@ -82,3 +82,24 @@ def test_unknown_skills_can_still_be_possible():
     th = DEFAULT_THRESHOLDS
     assert fit_label(0.9, None, th) == "possible"
     assert fit_label(0.9, None, th, nice=0.8) == "strong"
+
+
+# ------------------------------------------------------------------ phrase-style must-haves (non-tech postings)
+def _nurse() -> ProfileView:
+    facts = [FactView(id=1, kind="skill", value="patient assessment", level=3),
+             FactView(id=2, kind="skill", value="medication administration", level=2),
+             FactView(id=3, kind="licence", value="Registered Nurse (Ontario)")]
+    return ProfileView(user_id=3, facts=facts)
+
+
+def test_a_phrase_must_have_counts_when_half_its_words_are_in_the_profile():
+    from ml.scorers import must_coverage
+
+    posting = _junior_data_analyst(["comprehensive patient assessment", "safe medication administration"])
+    assert must_coverage(_nurse(), posting) == pytest.approx((1.0 + 0.75) / 2)  # weakest matched word's level
+
+
+def test_a_phrase_from_another_field_does_not_count():
+    from ml.scorers import must_coverage
+
+    assert must_coverage(_nurse(), _junior_data_analyst(["sql", "dashboard reporting"])) == 0.0

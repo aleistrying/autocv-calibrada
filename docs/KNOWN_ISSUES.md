@@ -96,8 +96,9 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
   - A cross-domain job that happens to list one must-have the user holds (e.g. only "Excel") can still be strong; a
     title-family cap was measured (it removes one more strong on the real run) but not applied.
   - On the diverse cross-profession set (510 postings x 10 personas, qwen3:4b extraction) cross-group false strong
-    went 13 -> 1 of 3,458, but only 18 of 642 same-group pairs are shown at all (2.8%, before and after): AutoCV
-    finds very few matches for nurses, physicians, teachers and the other new groups. Not investigated here.
+    went 13 -> 1 of 3,458. Same-group recall went 2.8% -> 12.0% with phrase must-haves, which is still low:
+    AutoCV finds few matches for nurses, physicians, teachers and the other new groups. Phrase matching is word
+    overlap (no synonyms, no embeddings); `missing_skills` still lists a phrase the coverage counted as held.
   - Stored matches are recomputed through `LABEL_RULES_VERSION` in the profile hash; a run DB scored before this
     branch still shows the old labels until it is rescored.
 - **Real-model latency.** Agent p95 is about 7 s on Haiku and 10.6 s on Sonnet for the 18 questions (fake: 50 ms).

@@ -380,6 +380,7 @@ only; cross-domain = 1,080 persona x unrelated-profession pairs that should neve
 | strong fit threshold 0.80 only | 0.838 | 0.867 (strong recall 0.8) | 0 | 3 / 30 / 140 |
 | title-family cap (target title shares no word) only | 0.703 | - | - | 7 / 26 / 140 |
 | **skills listed + floor 0.70 (chosen)** | **0.838** | **0.928** | **0** | **3 / 30 / 140** |
+| chosen + phrase must-haves (this branch) | 0.838 | 0.928 | 0 | 3 / 34 / 136 |
 | chosen + title-family cap | 0.838 | - | - | 2 / 31 / 140 |
 
 The 0.80 threshold also ends at 3 strong on the real run, but they are the wrong 3: it keeps the no-skills jobs (fit
@@ -393,6 +394,9 @@ offline embedder, so it is left as a follow-up rather than shipped on one postin
 |---|---:|---:|---:|---:|
 | before (main) | 0.714 | 0.833 | 0.875 | 0.703 |
 | after | 1.000 | 1.000 | 0.906 | 0.838 |
+
+Ranking lines that moved (phrase must-haves): weighted PR-AUC 0.947 -> 0.964, skill_coverage PR-AUC 0.856 -> 0.880;
+nDCG@10, P@5, P@10 and MRR are unchanged.
 
 `python scripts/dev.py sweep` after: the same 30-point table as before (the fixture postings all list must-haves);
 the default mark moves to 0.70 / 0.70, which is the best row. `--extract` with local qwen3:4b (think off, no paid
@@ -413,15 +417,22 @@ weak labels: another group = must not be strong). Scorer label, main vs this bra
 | 5,100 pairs | cross-group false strong | same-group strong | same-group strong or possible | strong / possible / not |
 |---|---:|---:|---:|---|
 | main | 13 of 3,458 (0.38%) | 11 of 642 | 18 of 642 (2.8%) | 38 / 18 / 5,044 |
-| this branch | **1 of 3,458 (0.03%)** | 4 of 642 | 18 of 642 (2.8%) | 6 / 50 / 5,044 |
+| skills needed + floor 0.70 | **1 of 3,458 (0.03%)** | 4 of 642 | 18 of 642 (2.8%) | 6 / 50 / 5,044 |
+| + phrase must-haves (this branch) | **1 of 3,458 (0.03%)** | 25 of 642 | 77 of 642 (12.0%) | 36 / 111 / 4,953 |
 
-The change only moves strong to possible, so what is shown at all (strong or possible) is the same 18 same-group
-pairs; 7 same-group strongs become possible. The low same-group recall (2.8% either way) is a separate problem of
-these personas and extractions, not of the Strong rule (see `docs/KNOWN_ISSUES.md`).
+12 of main's 13 cross-group strongs came from 3 postings with no must-haves; the skills rule removes them.
+**Phrase must-haves** (second lever, `ml/scorers.py:phrase_weight`): non-tech postings write must-haves as phrases
+("evidence-based primary care", "inventory optimization") that the skill taxonomy never matches, so same-profession
+must-have coverage averaged 0.055 and almost nothing reached even "possible". A must-have the taxonomy doesn't
+match now counts when at least half of its content words appear in the user's skill, experience, domain or
+licence facts (at the weakest matched skill's level). Same-group recall 2.8% -> 12.0% with cross-group false
+strong still 1, and no change on the AI-domain sets (rubric 0.838, silver 0.928, cross-domain 0 of 1,080); the
+matching suite's PR-AUC goes up (weighted 0.947 -> 0.964, skill_coverage 0.856 -> 0.880). 12% is still low.
 
 People: the 2026-12-06 label audit found no person-made yes/possible/no labels; the person's own signals are 4
-applications and 8 bookings inside the 173-posting run. All 4 applications were already "not" before this change
-and the change only moves strong to possible, so none of them got worse. aim_high is off by default, so it changes
+applications and 8 bookings inside the 173-posting run. All 4 applications were already "not" before this change;
+the Strong rule only moves strong to possible and phrase matching only raises coverage, so none of them got
+worse. aim_high is off by default, so it changes
 nothing for them either.
 
 ### Grid search: every label setting, cross-validated (`python scripts/dev.py grid`)

@@ -535,5 +535,8 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
     (`ml.scorers.STRETCH_EDUCATION` = 0.5) and `cap_label` caps it at "possible"; UNKNOWN when the posting asks for
     research experience or publications. PhD, diploma-level gaps and regulated titles are unchanged
     (`docs/EDUCATION_RULES.md`, rows M1-M7). `ml.gates.is_degree_stretch(gates)` tells a stretch apart.
+  - `ml.scorers.must_coverage`: a must-have the taxonomy doesn't match counts when at least half of its content
+    words (`phrase_words`, filler like "skills"/"ability" dropped) are in the user's skill, experience, domain or
+    licence facts, at the weakest matched skill's level (`phrase_weight`). No signature change.
   - `evals/grid_search.py` (`python scripts/dev.py grid`): cross-validated search over thresholds, floors, section
     minimums and weights; writes a CSV outside the repo (`~/autocv-local/evals/grid/`); never changes defaults.
