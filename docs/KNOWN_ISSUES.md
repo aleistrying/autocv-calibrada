@@ -54,6 +54,8 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | CORS errors in dev | use the Vite proxy (relative `/v1` URLs) instead of calling `http://localhost:8000` directly; through Caddy there is no CORS at all |
 | Token expired after 12 h | `JWT_EXPIRE_MINUTES`; the client logs out on 401 |
 | `/v1/admin/*` is open to any signed-in user | set `ADMIN_EMAILS` on the server |
+| Rate limits reset on restart, and each process counts alone | `LLM_RATE_LIMIT_*` counters live in memory (`backend/app/ratelimit.py`); fine for one container, and Render's sleep resets them. The LLM key's own spend limit is the real cap; Phase 3 moves the counters to a shared store |
+| Pasting the same job text twice within one second returns 500 | `/v1/analyze` builds the private posting's `source_id` from the user, the text hash and the time in whole seconds, so the second insert hits the unique key (found 2026-12-06 while writing the rate-limit tests, not fixed): wait a second between identical pastes; fix: add a random suffix or reuse the existing private posting |
 
 ## Team workflow: merge-conflict hotspots
 

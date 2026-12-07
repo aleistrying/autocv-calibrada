@@ -21,11 +21,17 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: str = ""
     CORS_ORIGINS: str = "http://localhost:5173"
     ADMIN_EMAILS: str = ""  # comma-separated; empty = every signed-in user may use /v1/admin (dev only)
+    # Invite list for Google sign-in: comma-separated emails and/or "@domain" entries. Empty = any verified
+    # Google account. Checked at sign-in and on every request, so removing someone takes effect at once.
+    ALLOWED_EMAILS: str = ""
+    LLM_RATE_LIMIT_PER_HOUR: int = 0  # AI requests per user per rolling hour (analyze, CV upload, assistant); 0 = off
+    LLM_RATE_LIMIT_GLOBAL_PER_DAY: int = 0  # AI requests from everyone per rolling 24 h; 0 = off
 
     LLM_PROVIDER: str = "fake"
     LLM_MODEL: str = ""
     LLM_BASE_URL: str = ""
     LLM_API_KEY: str = ""
+    LLM_FAKE_WITHOUT_KEY: bool = False  # openai_compat with an empty LLM_API_KEY falls back to the fake provider
     LLM_CLI_COMMAND: str = ""
     LLM_TIMEOUT_S: int = 60
     LLM_RETRY_TIMEOUT_S: int = 0  # ingest's in-run retry of timed-out extractions; 0 = same as LLM_TIMEOUT_S
@@ -69,6 +75,14 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
+    def email_allowed(self, email: str) -> bool:
+        """True when ALLOWED_EMAILS is empty, lists this email, or lists its "@domain"."""
+        entries = {e.strip().lower() for e in self.ALLOWED_EMAILS.split(",") if e.strip()}
+        if not entries:
+            return True
+        email = email.strip().lower()
+        return email in entries or ("@" + email.rpartition("@")[2]) in entries
 
     @property
     def resolved_database_url(self) -> str:

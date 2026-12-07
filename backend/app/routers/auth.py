@@ -21,6 +21,7 @@ def auth_config() -> AuthConfigOut:
 @router.post("/auth/google", response_model=TokenOut)
 def google_login(body: GoogleLoginIn, session: Session = Depends(get_session)) -> TokenOut:
     info = auth.verify_google_id_token(body.id_token)
+    auth.check_invited(info["email"])
     user = auth.upsert_google_user(session, info)
     return TokenOut(access_token=auth.create_token(user), user=UserOut.model_validate(user))
 
