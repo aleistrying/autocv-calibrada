@@ -156,11 +156,11 @@ async def upload_cv(session: Session, user: User, file: UploadFile) -> CVUploadO
     ext = Path(file.filename or "").suffix.lower()
     if ext not in ALLOWED:
         raise AppError(415, "unsupported_type", "Upload a PDF or DOCX file.")
-    data = await file.read(s.MAX_UPLOAD_BYTES + 1)
+    data = await file.read(s.MAX_CV_UPLOAD_BYTES + 1)
     if not data:
         raise AppError(400, "empty_file", "The file is empty.")
-    if len(data) > s.MAX_UPLOAD_BYTES:
-        raise AppError(413, "file_too_large", f"The limit is {s.MAX_UPLOAD_BYTES // (1024 * 1024)} MiB.")
+    if len(data) > s.MAX_CV_UPLOAD_BYTES:
+        raise AppError(413, "file_too_large", f"The limit is {s.MAX_CV_UPLOAD_BYTES // (1024 * 1024)} MB.")
     magic_ok = data.startswith(b"%PDF") if ext == ".pdf" else data.startswith(b"PK")
     if not magic_ok:
         raise AppError(415, "unsupported_type", "The file content doesn't match its extension.")

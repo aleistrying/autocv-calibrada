@@ -17,11 +17,24 @@ async function noSideScroll(page: Page) {
 test("profile: wrong file type, add / edit / date / remove a fact, preferences summary, skill gaps", async ({ page }) => {
   await signIn(page);
   await page.goto("/profile");
-  await expect(page.getByRole("heading", { name: "Your facts" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your facts" })).toBeAttached(); // for screen readers only
+  // One title per level, the count once: the page subtitle has it, the section label does not.
+  await expect(page.getByText(/\d+ confirmed facts/)).toBeVisible();
+  await expect(page.locator("#confirmed-heading")).toHaveText(/^Confirmed\s*· most important first$/);
 
-  // A file that is not PDF or DOCX is refused before upload, in plain words.
-  await page.getByLabel("CV file").setInputFiles({ name: "cv.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  // The CV picker is a real button (keyboard reachable) with the file name next to it, not the browser's
+  // native input with its "No file chosen" text.
+  await expect(page.getByTestId("cv-filename")).toHaveText("or drop it here");
+  await expect(page.getByLabel("CV file")).toBeHidden();
+  const choose = page.getByTestId("cv-choose");
+  await choose.focus();
+  const chooser = page.waitForEvent("filechooser");
+  await page.keyboard.press("Enter");
+  // A file that is not PDF or DOCX is refused before upload, in plain words, and its name stays shown.
+  await (await chooser).setFiles({ name: "cv.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
   await expect(page.getByText("Please choose a PDF or DOCX file.")).toBeVisible();
+  await expect(page.getByTestId("cv-filename")).toHaveText("cv.txt");
+  await expect(choose).toHaveText(/Choose another/);
 
   // Facts are grouped by kind, kinds a job can require as a must first (backend/app/services/fact_order.py).
   const groups = await page.getByTestId("fact-group").evaluateAll((els) => els.map((e) => e.getAttribute("data-kind")));
@@ -87,6 +100,8 @@ test("applications: deadlines and only the allowed status moves", async ({ page 
   await page.getByTestId("job-card").first().click();
   const drawer = page.getByRole("dialog");
   const save = drawer.getByRole("button", { name: "Save", exact: true });
+  // Wait for the drawer to load first: isVisible() does not wait, so a slow load skipped the Save click.
+  await expect(save.or(drawer.getByText(/Tracked as/))).toBeVisible();
   if (await save.isVisible()) await save.click();
   await expect(drawer.getByText(/Tracked as/)).toBeVisible();
   await page.keyboard.press("Escape");

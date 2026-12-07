@@ -11,7 +11,7 @@
  * - Preferences are a summary; "Edit preferences" opens the onboarding wizard (/welcome?edit=1).
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type DragEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import type { Fact, FactPatch, Preferences } from "../api/types";
@@ -21,12 +21,20 @@ import { useToast } from "../components/toast";
 import { Button, Card, ErrorBox, Loading, PageTitle, Pill, SectionTitle, inputClass } from "../components/ui";
 import { DEGREE, FOCUS, MODES, money } from "./onboarding/choices";
 import { KindPicker } from "./profile/KindPicker";
-import { KIND_META, KIND_ORDER, KindIcon, isKind, type FactKind } from "./profile/kinds";
+import { RedactPreviewLink } from "./profile/RedactPreview";
+import { KIND_META, KIND_ORDER, KindIcon, KindTile, LevelChip, isKind, type FactKind } from "./profile/kinds";
 import { durationLabel, formatFactDate, isPast, parseDateInput, rangeLabel, yearsLabel, type DateRole } from "./profile/dates";
 
-const MAX_CV_BYTES = 10 * 1024 * 1024;
+const MAX_CV_BYTES = 20 * 1024 * 1024; // same as the backend (MAX_CV_UPLOAD_BYTES)
 const CV_EXTENSIONS = [".pdf", ".docx"];
 const PICKS_KEY = "autocv.skillPicks";
+/** Side-card heading tiles: a little colour so the column is not all grey (marigold marks Preferences, the
+ * settings the user owns). Icons are 4.5:1 or more on their tint in both themes. */
+const TILE = {
+  prefs: "bg-[color-mix(in_oklab,var(--acc)_22%,var(--card))] text-[var(--chart-3)]",
+  cv: "bg-[color-mix(in_oklab,var(--chart-6)_14%,var(--card))] text-[var(--chart-6)]",
+  gaps: "bg-[color-mix(in_oklab,var(--chart-5)_14%,var(--card))] text-[var(--chart-5)]",
+};
 
 export function Profile() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: api.profile });
@@ -82,15 +90,23 @@ function checkCv(file: File): string | null {
   const name = file.name.toLowerCase();
   if (!CV_EXTENSIONS.some((ext) => name.endsWith(ext))) return "Please choose a PDF or DOCX file.";
   if (file.size === 0) return "That file is empty.";
-  if (file.size > MAX_CV_BYTES) return "That file is larger than 10 MB.";
+  if (file.size > MAX_CV_BYTES) return "That file is larger than 20 MB.";
   return null;
 }
 
+/**
+ * A real button that opens the file chooser, the chosen file's name next to it, and a drop target around both.
+ * The native input stays (hidden) for the chooser and for keyboard-free tests, so the browser's own
+ * "No file chosen" text never shows.
+ */
 function CvUpload() {
   const invalidate = useInvalidateFacts();
   const [problem, setProblem] = useState<string | null>(null);
-  const [inputKey, setInputKey] = useState(0);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [lastFile, setLastFile] = useState<File | null>(null); // what "See what the AI sees" previews
+  const [dragging, setDragging] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const fileRef = useRef<HTMLInputElement>(null);
   const upload = useMutation({ mutationFn: api.uploadCv, onSuccess: invalidate });
 
   // Show the real elapsed time while the server reads the CV (no fake percentages).
@@ -101,32 +117,72 @@ function CvUpload() {
     return () => window.clearInterval(timer);
   }, [upload.isPending]);
 
-  const send = (file: File) => {
+  const send = (file: File | undefined) => {
+    if (!file) return;
     const reason = checkCv(file);
     setProblem(reason);
+    setChosen(file.name);
+    setLastFile(reason ? null : file);
     if (reason) upload.reset();
     else upload.mutate(file);
-    setInputKey((k) => k + 1); // lets the same file be chosen again
+  };
+
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    if (!upload.isPending) send(e.dataTransfer.files?.[0]);
   };
 
   return (
     <Card>
-      <SectionTitle icon="upload">Upload CV</SectionTitle>
-      <label className="flex flex-col gap-1 text-sm">
-        <span className="font-semibold">CV file</span>
+      <SectionTitle icon="upload" tile={TILE.cv}>Upload CV</SectionTitle>
+      <div
+        className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border-2 border-dashed p-3 transition-[background-color,border-color] duration-[var(--dur-1)] ${
+          dragging ? "border-solid border-acc bg-sunken" : "border-line-strong"
+        }`}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={onDrop}
+        data-testid="cv-drop"
+      >
+        <Button type="button" variant="secondary" onClick={() => fileRef.current?.click()} disabled={upload.isPending}
+          data-testid="cv-choose">
+          <Icon name="upload" size={18} />
+          {chosen ? "Choose another" : "Choose CV"}
+        </Button>
+        <span className="min-w-0 flex-1 truncate text-sm text-ink-muted" data-testid="cv-filename" title={chosen ?? undefined}>
+          {chosen ? (
+            <span className="inline-flex max-w-full items-center gap-1.5 font-semibold text-ink">
+              <Icon name="fileText" size={16} className="shrink-0" />
+              <span className="truncate">{chosen}</span>
+            </span>
+          ) : (
+            "or drop it here"
+          )}
+        </span>
         <input
-          key={inputKey}
+          ref={fileRef}
           type="file"
-          className="max-w-full text-sm file:mr-3 file:min-h-10 file:cursor-pointer file:rounded-lg file:border file:border-line file:bg-card file:px-4 file:font-semibold file:text-ink hover:file:bg-sunken"
+          hidden // opened by the button; display:none inputs still open the chooser on click()
+          aria-label="CV file"
           accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-          onChange={(e) => e.target.files?.[0] && send(e.target.files[0])}
+          onChange={(e) => {
+            send(e.target.files?.[0]);
+            e.target.value = ""; // lets the same file be chosen again
+          }}
           disabled={upload.isPending}
         />
-      </label>
-      <p className="mt-2 flex items-start gap-2 text-sm text-ink-muted">
-        <Icon name="shield" size={16} className="mt-0.5" />
-        PDF or DOCX, 10 MB. Contact details are removed before AI.
-      </p>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p className="flex items-start gap-2 text-sm text-ink-muted">
+          <Icon name="shield" size={16} className="mt-0.5" />
+          PDF or DOCX, up to 20 MB. Contact details are removed before AI.
+        </p>
+        <RedactPreviewLink file={lastFile} onChoose={setLastFile} />
+      </div>
       {upload.isPending && <Loading label={`Reading your CV… ${seconds} s`} />}
       {problem && (
         <p role="alert" className="mt-2 flex items-center gap-2 text-sm text-bad">
@@ -163,7 +219,9 @@ function FactsSection({ facts }: { facts: Fact[] }) {
   return (
     <Card className="flex flex-col gap-4">
       <div className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Your facts</h2>
+        {/* One title per level: the page title and its "N confirmed facts" already name this list, so the card's
+            own heading is for screen readers only. */}
+        <h2 className="sr-only">Your facts</h2>
         <AddFact />
       </div>
       {pending.length > 0 && (
@@ -186,7 +244,7 @@ function FactsSection({ facts }: { facts: Fact[] }) {
       <section aria-labelledby="confirmed-heading">
         <h3 id="confirmed-heading" className="mb-2 flex items-center gap-2 font-semibold">
           <Icon name="circleCheck" size={18} className="text-ok" />
-          Confirmed ({confirmed.length})
+          Confirmed
           <span className="text-sm font-normal text-ink-muted">· most important first</span>
         </h3>
         {confirmed.length === 0 ? (
@@ -231,7 +289,7 @@ function FactGroup({ title, kind, facts }: { title: string; kind: string; facts:
   return (
     <section aria-labelledby={id} className="mb-4 break-inside-avoid" data-testid="fact-group" data-kind={kind}>
       <h4 id={id} className="mb-1 flex items-center gap-2 text-[0.9375rem] font-semibold">
-        <KindIcon kind={kind} size={18} className="text-ink-muted" />
+        <KindTile kind={kind} />
         {title}
         <span className="font-normal text-ink-muted">{facts.length}</span>
       </h4>
@@ -244,7 +302,15 @@ function FactGroup({ title, kind, facts }: { title: string; kind: string; facts:
   );
 }
 
-/** The muted details after a fact's value: dates or years, level, and how many jobs ask for it. */
+/** The level word (Basic / Working / Advanced or Fluent) for a kind that has levels, shown as a LevelChip. */
+function factLevel(fact: Fact): { word: string; level: number } | null {
+  const meta = isKind(fact.kind) ? KIND_META[fact.kind] : null;
+  if (!meta?.levels || !fact.level) return null;
+  const level = Math.min(fact.level, 3);
+  return { word: meta.levels[level - 1], level };
+}
+
+/** The muted details after a fact's value: dates or years, and how many jobs ask for it (the level is a chip). */
 function factMeta(fact: Fact): string[] {
   const kind = isKind(fact.kind) ? fact.kind : null;
   const meta = kind ? KIND_META[kind] : null;
@@ -260,7 +326,6 @@ function factMeta(fact: Fact): string[] {
   } else if (meta?.years && fact.years != null) {
     out.push(yearsLabel(fact.years));
   }
-  if (meta?.levels && fact.level) out.push(meta.levels[Math.min(fact.level, 3) - 1]);
   if (meta?.dates === "licence" && fact.start_date) out.push(`Issued ${formatFactDate(fact.start_date, "start")}`);
   if (fact.valid_until && !isPast(fact.valid_until)) {
     out.push(`${meta?.dates === "licence" ? "Expires" : "Until"} ${formatFactDate(fact.valid_until, "valid")}`);
@@ -295,6 +360,7 @@ function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
   const expired = isPast(fact.valid_until);
   const busy = patch.isPending || remove.isPending;
   const meta = factMeta(fact);
+  const level = factLevel(fact);
   const quoteId = `quote-${fact.id}`;
   const quiet = "h-8 w-8 text-ink-muted hover:text-ink"; // quiet 32 px icon buttons (WCAG 2.5.8 needs 24)
 
@@ -315,6 +381,7 @@ function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
           )}
           <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className={`text-base font-semibold break-words ${expired ? "text-ink-muted line-through" : ""}`}>{fact.value}</span>
+            {level && <LevelChip word={level.word} level={level.level} />}
             {meta.length > 0 && (
               <span className="text-sm text-ink-muted">
                 {/* Each detail stays on one line; the line may break only at the separators. */}
@@ -553,9 +620,9 @@ function PreferencesSummary({ prefs }: { prefs: Preferences }) {
     ["Degree above mine", DEGREE.find((d) => d.value === (prefs.degree_strictness ?? "strict"))!.label],
   ];
   return (
-    <Card>
+    <Card className="border-t-4 border-t-acc" data-testid="prefs-card">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <SectionTitle icon="sliders">Preferences</SectionTitle>
+        <SectionTitle icon="sliders" tile={TILE.prefs}>Preferences</SectionTitle>
         {!empty && (
           <Button size="sm" onClick={() => navigate("/welcome?edit=1", { state: { from: "/profile" } })} data-testid="prefs-edit">
             <Icon name="pencil" size={16} />
@@ -609,7 +676,7 @@ function SkillGaps() {
 
   return (
     <Card>
-      <SectionTitle icon="briefcase">Skill gaps</SectionTitle>
+      <SectionTitle icon="briefcase" tile={TILE.gaps}>Skill gaps</SectionTitle>
       <p className="mb-2 text-sm text-ink-muted">From your saved jobs. Tick what to learn.</p>
       {gaps.isPending && <Loading label="Comparing with your saved jobs…" />}
       <ErrorBox error={gaps.error} onRetry={() => void gaps.refetch()} />
