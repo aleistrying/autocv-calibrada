@@ -11,6 +11,11 @@ async function signIn(page: Page) {
   await expect(page.getByRole("heading", { name: "Radar" })).toBeVisible();
 }
 
+/** The app's bearer token, for checking the server's state directly. */
+async function authHeader(page: Page) {
+  return { Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem("calibrada.token"))}` };
+}
+
 async function noSideScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 }
@@ -79,8 +84,26 @@ test("profile: wrong file type, add / edit / date / remove a fact, preferences s
   await row.getByRole("button", { name: "Save" }).click();
   await expect(row).toContainText("Mar 2019 – 2022 · 2 yrs 10 mos");
 
-  // Remove it again.
+  // Remove it: it disappears at once, and the toast's Undo brings it back (nothing reached the server yet).
   await page.getByRole("button", { name: `Remove ${value}` }).click();
+  await expect(page.getByText(value, { exact: true })).toHaveCount(0);
+  const undo = page.getByTestId("toast").filter({ hasText: `Removed “${value}”` }).getByTestId("toast-action");
+  await expect(undo).toHaveText("Undo");
+  await undo.click();
+  await expect(page.getByText(value, { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(value, { exact: true })).toBeVisible();
+
+  // Remove it for real: once the Undo toast is gone (6 s) the server removes it, and a reload agrees.
+  await page.getByRole("button", { name: `Remove ${value}` }).click();
+  await expect(page.getByText(value, { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("toast").filter({ hasText: `Removed “${value}”` })).toHaveCount(0, { timeout: 10_000 });
+  await expect
+    .poll(async () => (await (await page.request.get("/v1/profile", { headers: await authHeader(page) })).json()).facts
+      .some((f: { value: string }) => f.value === value), { timeout: 5_000 })
+    .toBe(false);
+  await page.reload();
+  await expect(page.getByTestId("fact-row").first()).toBeVisible();
   await expect(page.getByText(value, { exact: true })).toHaveCount(0);
 
   // Preferences are a short summary; editing opens the onboarding wizard (onboarding.spec.ts).
@@ -134,6 +157,13 @@ test("applications: deadlines and only the allowed status moves", async ({ page 
   due.setDate(due.getDate() + 5);
   const ymd = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, "0")}-${String(due.getDate()).padStart(2, "0")}`;
   const card = page.getByTestId(testId);
+  // Collapsed by default: status and deadline show, notes and your own deadline open with "Details".
+  await expect(card.getByLabel(/Your deadline for/)).toHaveCount(0);
+  await expect(card.getByRole("combobox")).toBeVisible();
+  const toggle = card.getByTestId("application-toggle");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
   const deadlineInput = card.getByLabel(/Your deadline for/);
   // Another project may have set this same date on the shared demo DB; then there is nothing to save.
   if ((await deadlineInput.inputValue()) !== ymd) {
@@ -141,6 +171,10 @@ test("applications: deadlines and only the allowed status moves", async ({ page 
     await card.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByTestId("toast").filter({ hasText: "Changes saved" })).toBeVisible();
   }
+  await expect(card.getByText("Closes in 5 days", { exact: false })).toBeVisible();
+  // Collapsing keeps the deadline in view and hides the form again.
+  await toggle.click();
+  await expect(card.getByLabel(/Your deadline for/)).toHaveCount(0);
   await expect(card.getByText("Closes in 5 days", { exact: false })).toBeVisible();
   const deadlines = page.locator("section", { has: page.getByRole("heading", { name: "Coming deadlines" }) });
   await expect(deadlines.getByText("Closes in 5 days", { exact: false }).first()).toBeVisible();

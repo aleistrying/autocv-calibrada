@@ -183,9 +183,13 @@ function ApplicationRow({ app }: { app: Application }) {
       ...(dateChanged ? { deadline: new Date(`${date}T23:59:00`).toISOString() } : {}),
     });
   const lastMove = app.events.at(-1);
+  // Collapsed by default: title, company, deadline, last move and the status menu. Notes and your own
+  // deadline open with "Details", so a long list reads as a list.
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = `app-details-${app.id}`;
 
   return (
-    <li data-testid={`application-${app.id}`}>
+    <li data-testid={`application-${app.id}`} data-open={expanded || undefined}>
       <Card className="flex flex-col gap-2">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
@@ -218,27 +222,42 @@ function ApplicationRow({ app }: { app: Application }) {
             </select>
           </label>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <label className="flex flex-1 flex-col gap-1 text-sm">
-            <span>Notes</span>
-            <textarea className={inputClass} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span>Your deadline</span>
-            <input
-              type="date"
-              className={inputClass}
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              aria-label={`Your deadline for ${app.posting.title}`}
-            />
-          </label>
-        </div>
-        <div>
-          <Button onClick={saveChanges} disabled={(notes === app.notes && !dateChanged) || patch.isPending}>
-            Save changes
-          </Button>
-        </div>
+        <button
+          type="button"
+          className="inline-flex min-h-8 items-center gap-1 self-start rounded px-1 text-sm font-medium text-ink-muted hover:bg-sunken hover:text-ink"
+          aria-expanded={expanded}
+          aria-controls={detailsId}
+          onClick={() => setExpanded((o) => !o)}
+          data-testid="application-toggle"
+        >
+          <Icon name="chevronRight" size={16} className={`transition-transform duration-[var(--dur-2)] ${expanded ? "rotate-90" : ""}`} />
+          {expanded ? "Hide details" : app.notes ? "Details · has notes" : "Details"}
+        </button>
+        {expanded && (
+          <div id={detailsId} className="anim-rise flex flex-col gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <label className="flex flex-1 flex-col gap-1 text-sm">
+                <span>Notes</span>
+                <textarea className={inputClass} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                <span>Your deadline</span>
+                <input
+                  type="date"
+                  className={inputClass}
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  aria-label={`Your deadline for ${app.posting.title}`}
+                />
+              </label>
+            </div>
+            <div>
+              <Button onClick={saveChanges} disabled={(notes === app.notes && !dateChanged) || patch.isPending}>
+                Save changes
+              </Button>
+            </div>
+          </div>
+        )}
         <ErrorBox error={patch.error} />
       </Card>
     </li>

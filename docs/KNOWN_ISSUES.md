@@ -498,8 +498,8 @@ nothing else changed and every eval number stayed the same. It is still a heuris
     blocked, not weak and not yet tracked). There is no snooze or "not today": saving or marking a job applied is
     what moves it down and refills the three. A real snooze needs an API field and is a later change.
   - In Newest and Salary order there is no Today's 3 (there is no "best" there); the list stays plain cards.
-  - `scripts/contrast_audit.py` and the contrast table in `docs/UI_PRINCIPLES.md` still list the pre-dark-mode
-    navy palette; the current values and ratios are in `frontend/src/design/tokens.ts` and `src/index.css`.
+  - (fix/frontend-review-leftovers) Removing a fact reaches the server only after its 6 s "Undo" toast. Closing the
+    tab in those seconds keeps the fact (the safe direction); leaving the Profile for another page does not.
   - Many hand-made boxes outside the shared `Card` (About, Profile tiles, menus) keep `rounded-xl`; the shared
     Card, the job cards and the status tags moved to the flatter, squarer Field notes shapes.
 
@@ -513,9 +513,10 @@ Approve still on. Fact dates the server refuses (422 `invalid_dates`) now show n
 editor still open, and a licence that expires before it was issued is caught before saving. The keyboard focus
 ring has its own token (`--focus`): #9a5a00 in light mode (5.1:1 on the paper; marigold was 2.0:1, under
 WCAG's 3:1), marigold kept in dark mode (8.5:1). Left as known:
-- **Radar filters and sort are not kept on reload.** They live in component state, not in the URL.
 - **Thumbs up/down in the job drawer are not shown again** after a reload: the vote is stored, but the drawer does
-  not read it back.
+  not read it back. The API has no way to read a vote yet (`POST /v1/feedback` only writes, and stores one row per
+  click); fix/frontend-review-leftovers left this for the backend change that makes feedback one vote per user
+  and item, after which the drawer can read it.
 - **Fact values are lower case** ("sql", "gd&t", "english") as the matcher normalises them; the CV quote under
   each fact shows the original spelling.
 - **The drawer repeats reasons:** "Why it fits" and the Requirements list say the same sentence for location
