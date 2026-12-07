@@ -67,7 +67,7 @@ function Shell() {
       </a>
       <header className="sticky top-0 z-20 border-b border-line bg-card">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4">
-          <span className="mr-3">
+          <span className="mr-1 sm:mr-3">
             <Logo />
           </span>
           <nav aria-label="Main" className="hidden items-center gap-1 sm:flex">
@@ -89,7 +89,8 @@ function Shell() {
               </NavLink>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-2">
+          {/* Tighter gaps on phones: with the tour button the header must still fit a 360 px screen. */}
+          <div className="ml-auto flex items-center gap-1 sm:gap-2">
             <NavLink
               to="/lab"
               aria-label="Lab"
