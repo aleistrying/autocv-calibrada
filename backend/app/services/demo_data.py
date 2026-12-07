@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.config import REPO_ROOT
 from backend.app.models import Fact, Posting, Preferences, User
+from backend.app.services.fact_dates import fill_missing
 from backend.app.services.profile import embed_fact
 
 FIXTURES = REPO_ROOT / "data" / "fixtures"
@@ -31,9 +32,11 @@ def ensure_demo_user(session: Session, key: str) -> User:
     session.flush()
     session.add(Preferences(user_id=user.id, **spec["preferences"]))
     for f in (f for f in _jsonl("facts.jsonl") if f["user"] == key):
+        fields = {"evidence_quote": f["evidence_quote"],
+                  "valid_until": date.fromisoformat(f["valid_until"]) if f.get("valid_until") else None}
+        fields = fill_missing(fields, f["kind"])  # dates the quote states, e.g. Ana's graduation year
         fact = Fact(user_id=user.id, kind=f["kind"], value=f["value"], level=f["level"], years=f["years"],
-                    evidence_quote=f["evidence_quote"], source=f["source"], confirmed=f["confirmed"],
-                    valid_until=date.fromisoformat(f["valid_until"]) if f.get("valid_until") else None)
+                    source=f["source"], confirmed=f["confirmed"], **fields)
         session.add(fact)
         session.flush()
         embed_fact(session, fact)

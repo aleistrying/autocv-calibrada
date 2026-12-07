@@ -1,0 +1,174 @@
+"""Fact dates, the fact order, the preferences suggest endpoint, migration 0002, and tenant isolation."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from sqlalchemy import create_engine, inspect, select
+
+from backend.app.models import Fact, Preferences, User
+
+
+def _facts(client, headers):
+    return client.get("/v1/profile", headers=headers).json()["facts"]
+
+
+def test_profile_facts_come_sorted_by_the_rule_with_match_uses(client, ana):
+    facts = _facts(client, ana)
+    kinds = [f["kind"] for f in facts]
+    # Groups in the documented order (services/fact_order.py), every kind in one block.
+    order = ["experience", "education", "licence", "authorization", "language", "skill", "domain"]
+    assert kinds == sorted(kinds, key=order.index)
+    skills = [f for f in facts if f["kind"] == "skill"]
+    assert skills[0]["match_uses"] >= skills[-1]["match_uses"]
+    assert any(f["match_uses"] > 0 for f in skills)  # Ana's jobs ask for SQL, Power BI ...
+    # The expired licence is still listed (with its date), the graduation year came from the quote.
+    edu = next(f for f in facts if f["kind"] == "education")
+    assert edu["end_date"] == "2021-01-01" and edu["start_date"] is None
+
+
+def test_fact_dates_from_the_quote_and_editable(client, ana):
+    new = {"kind": "experience", "value": "Junior analyst", "evidence_quote": "Junior analyst, Example Co, 2018 - 2020"}
+    client.put("/v1/profile", headers=ana, json={"new_facts": [new]})
+    fact = next(f for f in _facts(client, ana) if f["value"] == "Junior analyst")
+    assert (fact["start_date"], fact["end_date"]) == ("2018-01-01", "2020-01-01")
+    r = client.patch(f"/v1/profile/facts/{fact['id']}", headers=ana,
+                     json={"start_date": "2018-03-01", "end_date": None})
+    assert r.status_code == 200 and r.json()["start_date"] == "2018-03-01" and r.json()["end_date"] is None
+
+
+def test_fit_focus_is_kept_when_an_older_client_leaves_it_out(client, ana):
+    base = client.get("/v1/profile", headers=ana).json()["preferences"]
+    body = {k: v for k, v in base.items() if k != "updated_at"}
+    r = client.put("/v1/profile", headers=ana, json={"preferences": {**body, "fit_focus": "direction"}})
+    assert r.status_code == 200
+    body.pop("fit_focus")
+    client.put("/v1/profile", headers=ana, json={"preferences": {**body, "feed_cap": 5}})
+    prefs = client.get("/v1/profile", headers=ana).json()["preferences"]
+    assert prefs["fit_focus"] == "direction" and prefs["feed_cap"] == 5
+    bad = client.put("/v1/profile", headers=ana, json={"preferences": {**body, "fit_focus": "weights"}})
+    assert bad.status_code == 422
+
+
+def test_suggest_keeps_saved_preferences_and_explains_each(client, ana):
+    s = client.get("/v1/preferences/suggest", headers=ana).json()
+    assert s["target_titles"]["value"] == ["Data Analyst", "Business Intelligence Analyst"]
+    assert s["locations"]["value"] == ["Ottawa, ON"]
+    assert s["fit_focus"]["value"] == "mix"
+    assert s["min_salary_cad"]["value"] == 65000 and "Median pay" in s["min_salary_cad"]["why"]
+    assert len(s["min_salary_cad"]["options"]) == 3
+    assert s["feed_cap"]["value"] == 10
+    for key in ("target_titles", "fit_focus", "locations", "work_modes", "hard_constraints", "min_salary_cad",
+                "feed_cap"):
+        assert s[key]["why"], key  # every suggestion carries its one-line why
+    assert client.get("/v1/preferences/suggest").status_code == 401
+
+
+def test_suggest_for_a_new_user_comes_from_facts_and_the_catalog(client, seeded):
+    from backend.app.auth import create_token
+
+    user = User(email="new.person@example.com", display_name="New", auth_provider="google", is_demo=False)
+    seeded.add(user)
+    seeded.flush()
+    for kind, value in [("skill", "sql"), ("skill", "power bi"), ("skill", "excel"), ("skill", "python"),
+                        ("experience", "Reporting analyst")]:
+        seeded.add(Fact(user_id=user.id, kind=kind, value=value, source="user", confirmed=True))
+    seeded.commit()
+    headers = {"Authorization": f"Bearer {create_token(user)}"}
+    s = client.get("/v1/preferences/suggest", headers=headers).json()
+    chips = [o["value"] for o in s["target_titles"]["options"]]
+    assert chips[0] == "Reporting Analyst"  # the CV title first
+    assert "Data Analyst" in chips  # then the catalog jobs that use these skills
+    assert s["target_titles"]["value"] == chips[:2]
+    assert s["locations"]["value"] == ["Ottawa, ON"]  # most of those jobs are in Ottawa
+    assert s["work_modes"]["value"] == ["onsite", "hybrid", "remote"]
+    # Median of the "Reporting Analyst"/"Data Analyst" jobs in Ottawa, rounded down to 5,000.
+    assert s["min_salary_cad"]["value"] % 5000 == 0 and s["min_salary_cad"]["value"] >= 60000
+    # Deterministic: the same inputs give the same answer.
+    assert client.get("/v1/preferences/suggest", headers=headers).json() == s
+
+
+def test_suggest_with_no_facts_says_so_instead_of_guessing(client, seeded):
+    from backend.app.auth import create_token
+
+    user = User(email="empty@example.com", display_name="Empty", auth_provider="google", is_demo=False)
+    seeded.add(user)
+    seeded.commit()
+    s = client.get("/v1/preferences/suggest", headers={"Authorization": f"Bearer {create_token(user)}"}).json()
+    assert s["target_titles"]["value"] == [] and s["target_titles"]["why"] == "Add the job titles you want."
+    assert s["locations"]["value"] == [] and s["min_salary_cad"]["value"] is None
+
+
+def test_isolation_facts_dates_and_preferences(client, ana, ben, seeded):
+    ana_fact = _facts(client, ana)[0]
+    # Ben can't read, date or delete Ana's fact: 404, never 403, so ids don't leak.
+    assert client.patch(f"/v1/profile/facts/{ana_fact['id']}", headers=ben,
+                        json={"start_date": "2001-01-01"}).status_code == 404
+    assert client.delete(f"/v1/profile/facts/{ana_fact['id']}", headers=ben).status_code == 404
+    assert all(f["id"] != ana_fact["id"] for f in _facts(client, ben))
+    # Ana's preferences and suggestions never come from Ben's.
+    ben_titles = client.get("/v1/preferences/suggest", headers=ben).json()["target_titles"]["value"]
+    assert "Mechanical Engineer" in ben_titles and "Data Analyst" not in ben_titles
+    base = client.get("/v1/profile", headers=ana).json()["preferences"]
+    body = {k: v for k, v in base.items() if k != "updated_at"}
+    client.put("/v1/profile", headers=ana, json={"preferences": {**body, "fit_focus": "skills", "feed_cap": 3}})
+    ben_prefs = client.get("/v1/profile", headers=ben).json()["preferences"]
+    assert ben_prefs["fit_focus"] is None and ben_prefs["feed_cap"] == 10
+    ben_id = seeded.scalar(select(User.id).where(User.email == "ben.demo@example.com"))
+    seeded.expire_all()
+    assert seeded.get(Preferences, ben_id).fit_focus is None
+
+
+def test_migration_0002_up_and_down(tmp_path: Path):
+    """alembic upgrade head adds the columns; downgrade -1 removes them; upgrade again works."""
+    db = tmp_path / "mig.db"
+    env = {**os.environ, "DATABASE_URL": f"sqlite:///{db}"}
+    root = Path(__file__).resolve().parents[2]
+
+    def alembic(*args):
+        subprocess.run([sys.executable, "-m", "alembic", "-c", "backend/alembic.ini", *args], cwd=root, env=env,
+                       check=True, capture_output=True)
+
+    def columns(table):
+        engine = create_engine(f"sqlite:///{db}")
+        try:
+            return {c["name"] for c in inspect(engine).get_columns(table)}
+        finally:
+            engine.dispose()
+
+    alembic("upgrade", "head")
+    assert {"start_date", "end_date"} <= columns("facts") and "fit_focus" in columns("preferences")
+    alembic("downgrade", "-1")
+    assert not {"start_date", "end_date"} & columns("facts") and "fit_focus" not in columns("preferences")
+    assert "valid_until" in columns("facts")  # the rest of the table survives the downgrade
+    alembic("upgrade", "head")
+    assert "start_date" in columns("facts")
+
+
+def test_get_preferences_survives_the_first_load_race(seeded, monkeypatch):
+    """Two first requests for a new user both try to create the empty preferences row; the second one
+    must read the row the first one made instead of failing (seen as a 500 on a new user's first load)."""
+    from backend.app.db import SessionLocal
+    from backend.app.services.jobs import get_preferences
+
+    user = User(email="race@example.com", display_name="Race", auth_provider="google", is_demo=False)
+    seeded.add(user)
+    seeded.commit()
+    other = SessionLocal()
+    try:
+        other.add(Preferences(user_id=user.id, target_titles=[], locations=[], work_modes=[], hard_constraints=[],
+                              feed_cap=7))
+        other.commit()  # the "other request" wins the race
+    finally:
+        other.close()
+    real_get = seeded.get
+    calls = {"n": 0}
+
+    def stale_get(model, ident, **kw):  # the first look happened before the other request committed
+        calls["n"] += 1
+        return None if calls["n"] == 1 and model is Preferences else real_get(model, ident, **kw)
+
+    monkeypatch.setattr(seeded, "get", stale_get)
+    prefs = get_preferences(seeded, user)
+    assert prefs.feed_cap == 7

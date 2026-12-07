@@ -12,6 +12,8 @@ import { expect, test, type APIRequestContext, type Page, type TestInfo } from "
 import path from "node:path";
 
 const CV = path.join(__dirname, "fixtures", "cv_ben_synthetic.docx");
+/** One fact's Confirm button ("Confirm solidworks"), not the "Confirm all N" button above the list. */
+const ONE_CONFIRM = /^Confirm (?!all \d)/;
 
 async function noSideScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
@@ -79,15 +81,15 @@ async function journey(page: Page, info: TestInfo, added: string[]) {
   await noSideScroll(page);
   // The "Add a fact" box and each Confirm button must be readable, not squeezed or clipped on a phone.
   const width = page.viewportSize()?.width ?? 0;
-  for (const box of [page.getByLabel("Add a fact"), pending.getByRole("button", { name: /^Confirm / }).first()]) {
+  for (const box of [page.getByLabel("Add a fact"), pending.getByRole("button", { name: ONE_CONFIRM }).first()]) {
     const b = (await box.boundingBox())!;
     expect(b.width).toBeGreaterThan(80);
     expect(b.x + b.width).toBeLessThanOrEqual(width);
   }
 
   // 2. Confirm what the CV says (one fact at a time), and remember what we added to undo it at the end.
-  while ((await pending.count()) > 0 && (await pending.getByRole("button", { name: /^Confirm / }).count()) > 0) {
-    const button = pending.getByRole("button", { name: /^Confirm / }).first();
+  while ((await pending.count()) > 0 && (await pending.getByRole("button", { name: ONE_CONFIRM }).count()) > 0) {
+    const button = pending.getByRole("button", { name: ONE_CONFIRM }).first();
     const label = (await button.getAttribute("aria-label")) ?? "";
     added.push(label.replace(/^Confirm /, ""));
     await button.click();

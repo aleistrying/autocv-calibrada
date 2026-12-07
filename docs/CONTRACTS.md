@@ -106,9 +106,9 @@ user. Timestamps are UTC.
 | Table | Columns |
 |---|---|
 | users | id, email unique, display_name, auth_provider (google/demo), google_sub null, is_demo, created_at |
-| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, updated_at |
+| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, fit_focus str null (skills/mix/direction; null = mix), updated_at |
 | cv_documents | id, user_id, filename, mime, sha256, size_bytes, stored_path, text_chars, uploaded_at |
-| facts | id, user_id, kind (skill/education/experience/domain/language/authorization/licence), value, level int null (0-3), years float null, evidence_quote, source (cv/user/application), confirmed bool, valid_until date null, created_at, updated_at |
+| facts | id, user_id, kind (skill/education/experience/domain/language/authorization/licence), value, level int null (0-3), years float null, evidence_quote, source (cv/user/application), confirmed bool, valid_until date null, start_date date null, end_date date null, created_at, updated_at |
 | postings | id, scope (public/private), owner_user_id null, source, source_id, url, title, company, location_text, city, province, country, work_mode (onsite/hybrid/remote/unknown), salary_min, salary_max, salary_currency, salary_unit (hour/year/unknown), description, requirements JSON (§4 `Requirements`) null, quality JSON null, published_at, deadline, first_seen, last_seen, misses int, status (active/gone), content_hash; UNIQUE(source, source_id) |
 | posting_chunks | id, posting_id, idx, text, embedding Vector384 |
 | fact_embeddings | fact_id PK, user_id, embedding Vector384 |
@@ -263,9 +263,10 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | POST | /v1/auth/google | Carlos | `{id_token}` → verify audience → upsert user → `{access_token, user}` |
 | POST | /v1/auth/demo | Carlos | `{user: "ana" or "ben"}`, only when `DEMO_LOGIN=true` |
 | GET | /v1/me | Carlos | |
-| GET / PUT | /v1/profile | Carlos | preferences + facts |
+| GET / PUT | /v1/profile | Carlos | preferences + facts (facts in the "fact order" below, each with `match_uses`) |
 | POST | /v1/profile/cv | Carlos → Alejandro `extract_facts` | multipart PDF/DOCX ≤ 10 MiB, ≤ 20 pages → unconfirmed facts |
-| PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit, remove |
+| PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit (value, dates, years), remove |
+| GET | /v1/preferences/suggest | Alejandro | prefilled onboarding answers, each `{value, why[, options]}` (read-only) |
 | GET | /v1/jobs/feed | Carlos → Lili `score` | posted_within_days, city, work_mode, education, sort=fit/date/salary, include_blocked=false; capped and never padded with weak jobs; returns `{items, checked_count, last_checked_at}` |
 | GET | /v1/jobs/{id} | Carlos | posting + `MatchResult` |
 | POST | /v1/analyze | Carlos → Alejandro extract → Lili score | `{text}` ≤ 20,000 chars; stored with scope=private |
@@ -418,6 +419,31 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `explain_match`, `search_postings` and `skill_gaps`, 2 for `update_application`; 2 no-match and
   2 injection questions are tagged inside those groups. The agent suite also reports `acc_<tool>`
   (right first tool and right answer) for each expected tool.
+- **Fact dates and the onboarding** (feat/frontend-profile-onboarding, additive; migration `0002`):
+  - `facts.start_date` / `facts.end_date` (nullable): a job's or degree's span, a licence's issue date (start).
+    A start with no end means ongoing. A date on 1 January means "that year"; a month is stored as its 1st.
+    `FactCreate`, `FactPatch` and `FactOut` carry both. When a fact is created (CV upload, typed by the user,
+    demo seed) the empty date fields are filled from its evidence quote by
+    `backend/app/services/fact_dates.py` (ranges such as "Jun 2021 - Present", "since 2021", a single year
+    on an education line = graduation, "expires Jun 2027" = `valid_until` on the last day of that month);
+    dates the caller gives always win. The CV prompt is unchanged.
+  - `FactOut.match_uses`: how many of the user's scored, active jobs ask for the fact (skill in must/nice
+    skills, language, licence, domain; education/experience/authorization when the job states one).
+  - **Fact order** (`backend/app/services/fact_order.py`, returned by `GET /v1/profile`): groups in a fixed
+    order, kinds a job can require as a must first (experience, education, licence, authorization, language),
+    then skill, domain. Inside a group: more `match_uses` first; current before expired; more years (stated
+    years, else the start-end span); more recent (end date, ongoing = today); higher level; then A-Z.
+  - `preferences.fit_focus` (nullable; `PreferencesIn.fit_focus`): the onboarding's skills / mix / direction
+    choice (docs/PLAN.md, #39). Stored only: the matcher does not read it yet. A PUT that leaves it out (or
+    sends null) keeps the saved value.
+  - `GET /v1/preferences/suggest` returns `PreferencesSuggestOut`: `target_titles`, `locations`,
+    `work_modes`, `hard_constraints` (`{value: [str], why, options: [{value, why}]}`), `fit_focus`
+    (`{value, why}`), `min_salary_cad` and `feed_cap` (`{value: int|null, why, options: [int]}`). Saved
+    preferences always win; otherwise titles come from past-role facts and the titles of public, active
+    postings that ask for at least two of the user's confirmed skills; the city is the most common city of
+    those postings; pay is the median yearly pay (hourly x 2000) of postings whose title contains every
+    word of a target title, in the user's cities first, rounded down to 5,000, with options 10,000 below
+    and above. Deterministic, no LLM. Saving still goes through `PUT /v1/profile`.
 - **DOCX page limit** is approximated (3,000 characters per page); PDFs use the real page count.
 
 ## 9. Evaluation additions (feat/evals-grounding-experiments)

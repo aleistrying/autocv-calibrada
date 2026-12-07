@@ -16,6 +16,8 @@ async function signInAsNewUser(page: Page) {
   };
   await page.route("**/v1/auth/demo", (route) => asRealUser(route, true));
   await page.route("**/v1/me", (route) => asRealUser(route, false));
+  // A new real user with facts first gets the preferences onboarding (onboarding.spec.ts); mark it done here.
+  await page.addInitScript(() => localStorage.setItem("autocv.onboardingSeen.990001", "1"));
   await page.goto("/login");
   await page.getByTestId("login-ana").click();
   await expect(page.getByRole("heading", { name: "Radar" })).toBeVisible();

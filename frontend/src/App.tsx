@@ -10,6 +10,8 @@ import { ErrorBox, Loading } from "./components/ui";
 import { Applications } from "./pages/Applications";
 import { CheckJob } from "./pages/CheckJob";
 import { Login } from "./pages/Login";
+import { Onboarding } from "./pages/onboarding/Onboarding";
+import { OnboardingGate } from "./pages/onboarding/OnboardingGate";
 import { Profile } from "./pages/Profile";
 import { Radar } from "./pages/Radar";
 
@@ -33,10 +35,21 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      {/* Preferences onboarding: full screen, outside the nav (pages/onboarding/Onboarding.tsx). */}
+      <Route
+        path="/welcome"
+        element={
+          <RequireAuth>
+            <Onboarding />
+          </RequireAuth>
+        }
+      />
       <Route
         element={
           <RequireAuth>
-            <Layout />
+            <OnboardingGate>
+              <Layout />
+            </OnboardingGate>
           </RequireAuth>
         }
       >

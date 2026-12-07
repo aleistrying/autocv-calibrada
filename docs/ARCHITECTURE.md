@@ -35,9 +35,11 @@ flowchart TB
   subgraph PRO["② Profile"]
     direction LR
     CVU["CV upload"] --> RED["redact PII"] --> CX{{"LLM: cv_extract"}} --> OK1[/"✋ user confirms facts"/]
+    OK1 --> ONB[/"preferences onboarding<br/>prefilled: /v1/preferences/suggest"/]
   end
   FE --> CVU
   OK1 --> DB
+  ONB --> DB
 
   subgraph MAT["③ Matching · the core"]
     direction LR
@@ -96,6 +98,8 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `routers/*.py` | thin HTTP layer: parse, call a service, return a schema |
 | | `services/jobs.py` | ProfileView/PostingView builders, match cache, feed, private analyses |
 | | `services/profile.py` | preferences, facts, CV upload -> text -> redaction -> extraction |
+| | `services/fact_dates.py`, `services/fact_order.py` | fact dates read from the evidence quote; the Profile's fact order |
+| | `services/preferences_suggest.py` | prefilled onboarding answers from saved prefs, facts and the catalog |
 | | `services/applications.py` | tracker with transition rules + event log |
 | | `services/demo_data.py` | Ana/Ben + fixture catalog seeding, sample CV rendering |
 | `ingest` | `contracts.py` | `RawPosting`, `SourceAdapter`, `Requirements`, `NormalizedPosting` |
@@ -118,6 +122,8 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `agreement.py`, `model_zoo.py` | fit vs a person's own ratings (`dev.py agree`); weighted vs trained models (`dev.py zoo`) |
 | | `tracking.py`, `mlflow_backfill.py` | MLflow logging for every eval command; import old `runs.jsonl` (`dev.py backfill`) |
 | `frontend/src` | `api/`, `design/tokens.ts`, `components/`, `pages/` | typed client, tokens, UI |
+| | `pages/onboarding/` | first-run preferences wizard (/welcome) and the gate that opens it once for real users |
+| | `pages/profile/` | fact kinds and icons, date parsing/formatting, the custom kind picker |
 | `infra` | `docker-compose.yml`, `Dockerfile.*`, `Caddyfile*`, `deploy/` | containers, proxy, runbook |
 
 ## Request flows
