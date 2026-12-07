@@ -7,6 +7,10 @@
 /* ==== EDIT HERE: the copy of the slide. Job titles are illustrative, not real postings. ================== */
 const TITLE = 'Job boards show everything. <span class="hl">You filter by hand.</span>';
 const BOARD = { name: "A job board", total: 50, meta: "results · newest first" };
+/* Reading time, measured not guessed: the 173 real postings of the Dec 6 run have a median of 939 words
+   (mean 1,019), and adults read English non-fiction silently at about 238 words a minute (Brysbaert 2019,
+   meta-analysis of 190 studies). 939 / 238 = about 4 minutes per posting; 50 postings = about 3 h 20 min. */
+const MIN_PER_POSTING = 4;
 // The job board list, newest first. Each row is read by hand and rejected for its reason.
 const BOARD_ROWS = [
   { title: "Senior Mechanical Engineer", why: "Needs P.Eng" },
@@ -78,9 +82,10 @@ h1 .hl{background:linear-gradient(transparent 62%,var(--acc) 62%);padding:0 4px}
   gap:6px;font-size:17px;font-weight:700;background:var(--badbg);color:var(--bad);border:1.5px solid var(--bad);white-space:nowrap}
 #eye{position:absolute;left:66px;width:34px;height:34px;border-radius:50%;background:var(--acc);color:#1B2A41;
   display:flex;align-items:center;justify-content:center}
-#counter{position:absolute;left:68px;top:624px;display:flex;align-items:center;gap:10px;font-size:19px;font-weight:700;
+#counter{position:absolute;left:68px;top:590px;display:flex;flex-wrap:wrap;width:520px;row-gap:6px;align-items:center;gap:10px;font-size:19px;font-weight:700;
   color:var(--mute);white-space:nowrap}
 #counter b{color:var(--ink)} #counter .zero{color:var(--bad)}
+#counter .all{flex-basis:100%;width:max-content;max-width:max-content;padding:2px 10px;border-radius:999px;background:var(--badbg);color:var(--bad)}
 
 /* AutoCV side */
 #cap{position:absolute;left:672px;top:146px;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;
@@ -234,7 +239,8 @@ function renderAt(ms) {
 
   // Counter: rows read so far, fits found so far (none).
   const read = BOARD_ROWS.reduce((c, _, k) => c + (ms >= SCAN0 + k * READ + 220 ? 1 : 0), 0);
-  counter.innerHTML = `${CLOCK}<span>Read by hand: <b>${read} of ${BOARD.total}</b></span><span>·</span><span>Fits: <b class="zero">0</b></span>`;
+  counter.innerHTML = `${CLOCK}<span>Read by hand: <b>${read} of ${BOARD.total}</b></span><span>·</span><span><b>${read * MIN_PER_POSTING} min</b></span><span>·</span><span>Fits: <b class="zero">0</b></span>`
+    + (read === BOARD_ROWS.length ? `<span class="all">All ${BOARD.total}: about ${Math.floor(BOARD.total * MIN_PER_POSTING / 60)} h ${BOARD.total * MIN_PER_POSTING % 60} min</span>` : "");
   counter.style.opacity = easeOut(prog(ms, SCAN0 - 200, 300)) * dimL;
 
   // ---------- Step 2: the same flood through the hard-requirement check ----------
