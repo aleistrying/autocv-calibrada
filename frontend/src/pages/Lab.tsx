@@ -1,5 +1,5 @@
 /**
- * Lab, the developer console (dev mode only: the route, the nav item and the endpoints all depend on DEV_MODE).
+ * Lab, the developer console (dev mode only: the route, the header button and the endpoints all depend on DEV_MODE).
  * It is styled as a tool, not a product page: a dashed "Dev" frame, monospace numbers, no marigold button.
  * Contents: evaluation metrics over time, one line chart per suite+metric with one line per
  * variant; the latest run of each variant; LLM call stats; ingest runs with a "Run ingest now" button.
