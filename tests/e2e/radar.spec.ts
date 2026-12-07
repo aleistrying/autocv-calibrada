@@ -11,7 +11,16 @@ test("cards open the drawer, empty filters can be cleared, nothing overflows", a
   await signIn(page);
   const cards = page.getByTestId("job-card");
   await expect(cards.first().getByTestId("fit-label")).toBeVisible();
+  // The fit is read first: "Strong fit" / "Possible fit" in words, and the card's edge in the same colour.
+  await expect(cards.first().getByTestId("fit-label")).toHaveText(/^(Strong|Possible|Weak) fit$/);
+  const fit = await cards.first().getAttribute("data-fit");
+  expect(["strong", "possible", "weak"]).toContain(fit);
+  expect(await cards.first().evaluate((el) => getComputedStyle(el).borderLeftWidth)).toBe("4px");
   await expect(cards.first().getByTestId("reason-chip").first()).toBeVisible();
+  // Every reason carries the matcher's kind (Reason.kind), so the mark never comes from guessing the words.
+  for (const kind of await cards.getByTestId("reason-chip").evaluateAll((els) => els.map((e) => e.getAttribute("data-kind")))) {
+    expect(["ok", "lower", "open", "blocked"]).toContain(kind);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
   // A click anywhere on the card opens the drawer.
@@ -198,7 +207,7 @@ test("at 1366x768 the first cards and the assistant's Approve need no scrolling"
   await inView("reason-chip");
 
   await page.getByTestId("ask-open").click();
-  await page.getByTestId("assistant-input").fill("Save the Rideau Health Data Analyst job");
+  await page.getByTestId("assistant-input").fill("Mark the Rideau Health Data Analyst job as interview");
   await page.getByTestId("assistant-send").click();
   await expect(page.getByTestId("approve-button")).toBeVisible();
   await inView("approve-button");
