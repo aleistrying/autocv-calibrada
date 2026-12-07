@@ -171,7 +171,11 @@ def test_migration_0002_up_and_down(tmp_path: Path):
     alembic("downgrade", "0006")  # undo 0007_tour_seen only
     assert "tour_seen_at" not in columns("preferences") and "onboarded_at" in columns("preferences")
     alembic("upgrade", "head")
-    assert "tour_seen_at" in columns("preferences")
+    assert {"tour_seen_at", "open_to_relocate", "relocate_to"} <= columns("preferences")
+    alembic("downgrade", "0007_tour_seen")  # undo 0008_relocation only
+    assert not {"open_to_relocate", "relocate_to"} & columns("preferences") and "tour_seen_at" in columns("preferences")
+    alembic("upgrade", "head")
+    assert {"open_to_relocate", "relocate_to"} <= columns("preferences")
 
 
 def test_get_preferences_survives_the_first_load_race(seeded, monkeypatch):

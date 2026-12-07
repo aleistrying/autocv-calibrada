@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 import uuid
 from datetime import UTC, date, datetime, timedelta
 
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.errors import AppError
 from backend.app.models import Application, Fact, FactEmbedding, IngestRun, Match, Posting, Preferences, User
+from backend.app.observability import log_event, timed
 from backend.app.schemas import FeedItem, FeedOut, PostingOut
 from backend.app.services import rerank
 from backend.app.services.fact_dates import dates_from_quote
@@ -65,7 +67,8 @@ def profile_view(session: Session, user: User, today: date | None = None) -> Pro
                        locations=prefs.locations or [], work_modes=prefs.work_modes or [],
                        min_salary_cad=prefs.min_salary_cad, education_level=prefs.education_level,
                        hard_constraints=prefs.hard_constraints or [], posted_within_days=prefs.posted_within_days,
-                       degree_strictness=prefs.degree_strictness or "strict", fit_focus=prefs.fit_focus)
+                       degree_strictness=prefs.degree_strictness or "strict", fit_focus=prefs.fit_focus,
+                       open_to_relocate=bool(prefs.open_to_relocate), relocate_to=prefs.relocate_to or [])
 
 
 def posting_view(p: Posting) -> PostingView:
@@ -111,6 +114,7 @@ def rescore_user(session: Session, user: User, force: bool = False) -> int:
         any(p.id not in existing for p in postings)
     if not stale:
         return 0
+    start = time.perf_counter()
     results = score_many(profile, [posting_view(p) for p in postings])
     now = datetime.now(UTC)
     for r in results:
@@ -126,6 +130,8 @@ def rescore_user(session: Session, user: User, force: bool = False) -> int:
     if gone_ids:
         session.execute(delete(Match).where(Match.user_id == user.id, Match.posting_id.in_(gone_ids)))
     session.flush()
+    log_event("score.rescore", duration_ms=(time.perf_counter() - start) * 1000, scored_user_id=user.id,
+              postings_count=len(results), removed_count=len(gone_ids), forced=force)
     return len(results)
 
 
@@ -152,9 +158,22 @@ def score_one(session: Session, user: User, posting: Posting, context: list[Post
 def get_feed(session: Session, user: User, posted_within_days: int | None = None, city: str | None = None,
              work_mode: str | None = None, education: str | None = None, sort: str = "fit",
              include_blocked: bool = False, limit: int | None = None) -> FeedOut:
-    """Capped feed of strong/possible jobs. Never padded with weak jobs; FAIL hidden unless include_blocked."""
+    """Capped feed of strong/possible jobs. Never padded with weak jobs; FAIL hidden unless include_blocked.
+
+    Logged as feed.load: filters used (not their values), counts at each step, rank mode, time."""
     if sort not in SORTS:
         raise AppError(422, "validation_error", f"sort must be one of {sorted(SORTS)}")
+    filters = [n for n, v in (("posted_within_days", posted_within_days), ("city", city), ("work_mode", work_mode),
+                              ("education", education)) if v]
+    with timed("feed.load", sort=sort, filters=filters, include_blocked=include_blocked) as log:
+        out = _feed(session, user, posted_within_days, city, work_mode, education, sort, include_blocked, limit)
+        log.update(checked_count=out.checked_count, shown_count=len(out.items), hidden_blocked=out.hidden_blocked,
+                   hidden_weak=out.hidden_weak, rank_mode=out.rank_mode, scorer=out.active_scorer)
+    return out
+
+
+def _feed(session: Session, user: User, posted_within_days: int | None, city: str | None, work_mode: str | None,
+          education: str | None, sort: str, include_blocked: bool, limit: int | None) -> FeedOut:
     rescore_user(session, user)
     session.commit()
     prefs = get_preferences(session, user)
@@ -200,7 +219,17 @@ def get_feed(session: Session, user: User, posted_within_days: int | None = None
 # ------------------------------------------------------------------ private analysis ("Check a job")
 def analyze_private(session: Session, user: User, text: str, title: str | None,
                     company: str | None) -> tuple[Posting, MatchResult]:
-    """Store a pasted job as scope=private (owner only), extract, index for the owner's RAG, score."""
+    """Store a pasted job as scope=private (owner only), extract, index for the owner's RAG, score.
+
+    Logged as analyze.private: sizes, the new posting's id, the fit label, time. Never the text."""
+    with timed("analyze.private", text_chars=len(text), title_given=bool(title), company_given=bool(company)) as log:
+        posting, result = _analyze_private(session, user, text, title, company)
+        log.update(posting_id=posting.id, fit_label=result.fit_label, eligibility=result.eligibility)
+    return posting, result
+
+
+def _analyze_private(session: Session, user: User, text: str, title: str | None,
+                     company: str | None) -> tuple[Posting, MatchResult]:
     from ai.extract import extract_requirements
     from ai.rag import index_posting
     from ingest.normalize import content_hash, parse_location, parse_salary, parse_work_mode

@@ -64,7 +64,9 @@ Paste this, replacing `<you>`:
 ## 5. Everyone's shared chores
 - **Your presentation issue, due Tue Dec 8:** Lili #45, David #46, Brayan #47, Carlos #48. At least 2 merged
   PRs of your own, a short write-up, and the hardest-problem answers. The contributions slide is checked
-  against the Git history. Brayan's remaining work is listed in `docs/briefs/brayan-pending.md`.
+  against the Git history. Brayan's remaining work is listed in `docs/briefs/brayan-pending.md`, Lili's in `docs/briefs/lili-pending.md`, Carlos's in `docs/briefs/carlos-pending.md`.
+  against the Git history. Brayan's remaining work is listed in `docs/briefs/brayan-pending.md`, David's in
+  `docs/briefs/david-pending.md`.
 - **Labels:** 40 job/profile pairs each, using the sheet and 1-page rubric in `data/labels/`. Label **blind**:
   don't look at any score. Not done yet; the matching numbers on real labels wait for them.
 - Your README section, your slide (12-13 slides in total) and speaking part, your `AI_USE.md` line.

@@ -14,6 +14,7 @@ from ai.embeddings import get_embedder
 from backend.app.config import get_settings
 from backend.app.errors import AppError
 from backend.app.models import CVDocument, Fact, FactEmbedding, Match, Posting, User
+from backend.app.observability import log_event, timed
 from backend.app.schemas import (
     CVDocumentOut,
     CVUploadOut,
@@ -58,6 +59,7 @@ def get_profile(session: Session, user: User) -> ProfileOut:
 
 
 def update_profile(session: Session, user: User, body: ProfilePut) -> ProfileOut:
+    changed: list[str] = []
     if body.preferences is not None:
         prefs = get_preferences(session, user)
         values = body.preferences.model_dump()
@@ -68,10 +70,16 @@ def update_profile(session: Session, user: User, body: ProfilePut) -> ProfileOut
             values.pop("degree_strictness")
         if "rank_mode" not in body.preferences.model_fields_set:  # same rule: the wizard never resets it
             values.pop("rank_mode")
+        for key in ("open_to_relocate", "relocate_to"):  # an older client that doesn't send them keeps them
+            if key not in body.preferences.model_fields_set:
+                values.pop(key)
+        changed = sorted(k for k, v in values.items() if getattr(prefs, k) != v)
         for key, value in values.items():
             setattr(prefs, key, value)
     create_facts(session, user, body.new_facts, source="user", confirmed=True)
     session.commit()
+    # Which preferences changed (names only, never the values) and how many facts were added.
+    log_event("profile.update", changed_fields=changed, new_facts_count=len(body.new_facts))
     return get_profile(session, user)
 
 
@@ -90,19 +98,37 @@ def _own_fact(session: Session, user: User, fact_id: int) -> Fact:
     return fact
 
 
+def _check_fact_dates(start, end, valid_until) -> None:
+    """Dates must make sense: an end or an expiry cannot come before the start (checked on the saved + new values)."""
+    if start and end and end < start:
+        log_event("fact.invalid_dates", level="warning", fields=["start_date", "end_date"])  # names, never dates
+        raise AppError(422, "invalid_dates", "The end date is before the start date.")
+    if start and valid_until and valid_until < start:
+        log_event("fact.invalid_dates", level="warning", fields=["start_date", "valid_until"])
+        raise AppError(422, "invalid_dates", "The expiry date is before the start date.")
+
+
 def patch_fact(session: Session, user: User, fact_id: int, body: FactPatch) -> FactOut:
     fact = _own_fact(session, user, fact_id)
-    for key, value in body.model_dump(exclude_unset=True).items():
+    changes = body.model_dump(exclude_unset=True)
+    _check_fact_dates(changes.get("start_date", fact.start_date), changes.get("end_date", fact.end_date),
+                      changes.get("valid_until", fact.valid_until))
+    for key, value in changes.items():
         setattr(fact, key, value)
     session.flush()
     embed_fact(session, fact)
     session.commit()
+    log_event("fact.update", fact_id=fact.id, fact_kind=fact.kind, changed_fields=sorted(changes),
+              confirmed=fact.confirmed)
     return FactOut.model_validate(fact)
 
 
 def delete_fact(session: Session, user: User, fact_id: int) -> None:
-    session.delete(_own_fact(session, user, fact_id))
+    fact = _own_fact(session, user, fact_id)
+    kind = fact.kind
+    session.delete(fact)
     session.commit()
+    log_event("fact.delete", fact_id=fact_id, fact_kind=kind)
 
 
 def create_facts(session: Session, user: User, facts: list[FactCreate], source: str = "user",
@@ -152,11 +178,21 @@ def extract_text(data: bytes, ext: str) -> tuple[str, int]:
 async def read_cv_file(file: UploadFile) -> tuple[bytes, str, str]:
     """(data, ext, text) of an uploaded CV after every check: type, size, empty, magic bytes, pages, no text,
     too long. Shared by the upload and the redact preview, so the preview shows exactly what the upload sends."""
-    s = get_settings()
+    # Logged: type, size, pages, characters, or the refusal code. Never the file name (it often holds the
+    # person's name) and never the text.
     ext = Path(file.filename or "").suffix.lower()
+    with timed("cv.read", file_type=ext.lstrip(".") or "none") as log:
+        data, text, pages = await _read_cv_file(file, ext, log)
+        log.update(size_bytes=len(data), pages=pages, text_chars=len(text))
+    return data, ext, text
+
+
+async def _read_cv_file(file: UploadFile, ext: str, log: dict) -> tuple[bytes, str, int]:
+    s = get_settings()
     if ext not in ALLOWED:
         raise AppError(415, "unsupported_type", "Upload a PDF or DOCX file.")
     data = await file.read(s.MAX_CV_UPLOAD_BYTES + 1)
+    log["size_bytes"] = len(data)
     if not data:
         raise AppError(400, "empty_file", "The file is empty.")
     if len(data) > s.MAX_CV_UPLOAD_BYTES:
@@ -164,7 +200,8 @@ async def read_cv_file(file: UploadFile) -> tuple[bytes, str, str]:
     magic_ok = data.startswith(b"%PDF") if ext == ".pdf" else data.startswith(b"PK")
     if not magic_ok:
         raise AppError(415, "unsupported_type", "The file content doesn't match its extension.")
-    text, _pages = extract_text(data, ext)
+    text, pages = extract_text(data, ext)
+    log.update(pages=pages, text_chars=len(text))
     if not text.strip():
         raise AppError(422, "no_text", "We found no text. Is it a scanned image? Try a text-based PDF or DOCX.")
     # The model reads at most MAX_CV_CHARS. Refuse a longer CV instead of cutting it without telling the user.
@@ -174,37 +211,43 @@ async def read_cv_file(file: UploadFile) -> tuple[bytes, str, str]:
         raise AppError(422, "cv_too_long",
                        f"This CV has {len(text)} characters; the most we can read is {MAX_CV_CHARS}. "
                        "Shorten it and upload it again.")
-    return data, ext, text
+    return data, text, pages
 
 
 def redact_preview(text: str) -> RedactPreviewOut:
-    """The CV text exactly as the model would get it. Stores nothing, calls no model, logs nothing."""
+    """The CV text exactly as the model would get it. Stores nothing, calls no model, logs only the counts."""
     from ai.redact import redact
 
     redacted, counts = redact(text)
+    log_event("cv.redact_preview", redaction_counts=counts)  # counts per category only
     return RedactPreviewOut(text=redacted, counts=counts)
 
 
 async def upload_cv(session: Session, user: User, file: UploadFile) -> CVUploadOut:
-    """Validate (type, size, empty, pages), store, extract text, redact, extract facts (unconfirmed)."""
+    """Validate (type, size, empty, pages), store, extract text, redact, extract facts (unconfirmed).
+
+    Logged as cv.upload: size, type, characters, redaction counts per category, facts found and new, time."""
     from ai.extract import extract_facts
 
     s = get_settings()
     data, ext, text = await read_cv_file(file)
-    sha = hashlib.sha256(data).hexdigest()
-    folder = s.path(s.FILE_STORE_DIR) / str(user.id)
-    folder.mkdir(parents=True, exist_ok=True)
-    stored = folder / f"{sha}{ext}"
-    stored.write_bytes(data)
-    doc = CVDocument(user_id=user.id, filename=Path(file.filename or "cv").name[:255], mime=ALLOWED[ext], sha256=sha,
-                     size_bytes=len(data), stored_path=str(stored), text_chars=len(text))
-    session.add(doc)
-    session.flush()
-    drafts, redactions = extract_facts(text, session=session)
-    existing = {(f.kind, f.value.lower()) for f in session.scalars(select(Fact).where(Fact.user_id == user.id))}
-    new = [FactCreate(kind=d.kind, value=d.value, level=d.level, years=d.years, evidence_quote=d.evidence_quote)
-           for d in drafts if (d.kind, d.value.lower()) not in existing]
-    rows = create_facts(session, user, new, source="cv", confirmed=False)
-    session.commit()
+    with timed("cv.upload", file_type=ext.lstrip("."), size_bytes=len(data), text_chars=len(text)) as log:
+        sha = hashlib.sha256(data).hexdigest()
+        folder = s.path(s.FILE_STORE_DIR) / str(user.id)
+        folder.mkdir(parents=True, exist_ok=True)
+        stored = folder / f"{sha}{ext}"
+        stored.write_bytes(data)
+        doc = CVDocument(user_id=user.id, filename=Path(file.filename or "cv").name[:255], mime=ALLOWED[ext],
+                         sha256=sha, size_bytes=len(data), stored_path=str(stored), text_chars=len(text))
+        session.add(doc)
+        session.flush()
+        drafts, redactions = extract_facts(text, session=session)
+        log.update(document_id=doc.id, redaction_counts=redactions, facts_found_count=len(drafts))
+        existing = {(f.kind, f.value.lower()) for f in session.scalars(select(Fact).where(Fact.user_id == user.id))}
+        new = [FactCreate(kind=d.kind, value=d.value, level=d.level, years=d.years, evidence_quote=d.evidence_quote)
+               for d in drafts if (d.kind, d.value.lower()) not in existing]
+        rows = create_facts(session, user, new, source="cv", confirmed=False)
+        session.commit()
+        log["facts_new_count"] = len(rows)
     return CVUploadOut(document=CVDocumentOut.model_validate(doc), facts=[FactOut.model_validate(f) for f in rows],
                        redactions=redactions)

@@ -157,7 +157,8 @@ def ratings_pairs(email: str, ratings_path: str, column: str) -> list[Pair]:
         if user is None:
             raise ValueError("no user with that email in this database")
         rated = {sid: r[column] for sid, r in ratings.items() if r.get(column) is not None}
-        postings = session.scalars(select(Posting).where(Posting.source_id.in_(list(rated)))).all()
+        postings = session.scalars(select(Posting).where(Posting.scope == "public",  # pasted jobs never tune thresholds
+                                                    Posting.source_id.in_(list(rated)))).all()
         seen: dict[str, PostingView] = {}
         for p in postings:
             seen.setdefault(p.source_id, posting_view(p))  # first posting wins on a clash, as in agreement
