@@ -8,7 +8,7 @@ from ingest.contracts import Requirements
 from ml.contracts import FactView, PostingView, ProfileView
 from ml.fixture_views import REFERENCE_NOW, fixture_postings, posting_views, profile_view
 from ml.gates import eligibility, evaluate_gates
-from ml.score import score_many
+from ml.score import gate_reason_kind, score_many
 from ml.scorers import BASE_SCORER_NAMES
 
 
@@ -91,3 +91,37 @@ def test_cross_profession_ana_gets_no_nursing_job():
     shown = _professions("ana", {"strong", "possible"})
     assert "nursing" not in shown
     assert "data" in _professions("ana", {"strong"})
+
+
+def test_every_reason_carries_its_kind():
+    """The matcher sets Reason.kind, so the UI never guesses ok/lower/open/blocked from the words."""
+    for user in ("ana", "ben"):
+        for r in score_many(profile_view(user), posting_views(), REFERENCE_NOW):
+            for reason in r.reasons:
+                assert reason.kind in ("ok", "lower", "open", "blocked"), reason
+                failed = {g.reason for g in r.gates if g.status == "FAIL"}
+                if reason.text in failed:
+                    assert reason.kind == "blocked"
+
+
+def test_soft_preference_misses_are_lower_and_hard_misses_blocked():
+    soft = ProfileView(user_id=1, facts=[FactView(id=1, kind="skill", value="sql")], locations=["Toronto, ON"],
+                       work_modes=["hybrid"])
+    posting = _posting(city="Windsor", work_mode="onsite", requirements=Requirements(must_skills=["sql"]))
+    kinds = {r.text: r.kind for r in score_many(soft, [posting], REFERENCE_NOW)[0].reasons}
+    assert kinds["In Windsor, outside your preferred cities."] == "lower"
+    mode = _gate(evaluate_gates(soft, posting, REFERENCE_NOW), "work_mode")
+    assert mode.reason == "Onsite; you prefer hybrid." and gate_reason_kind(mode) == "lower"
+    hard = soft.model_copy(update={"hard_constraints": ["location", "work_mode"]})
+    hard_kinds = {r.text: r.kind for r in score_many(hard, [posting], REFERENCE_NOW)[0].reasons}
+    assert hard_kinds["In Windsor; outside your required cities."] == "blocked"
+    assert hard_kinds["Onsite; you prefer hybrid."] == "blocked"
+
+
+def test_unknown_reason_is_open_and_skills_reason_is_ok():
+    profile = ProfileView(user_id=1, facts=[FactView(id=1, kind="skill", value="sql")], locations=["Ottawa, ON"],
+                          work_modes=["hybrid"])
+    posting = _posting(requirements=Requirements(must_skills=["sql"], licences_required=["CPA"]))
+    reasons = score_many(profile, [posting], REFERENCE_NOW)[0].reasons
+    assert reasons[0].text.startswith("You have 1 of 1") and reasons[0].kind == "ok"
+    assert any(r.text.startswith("Needs your answer") and r.kind == "open" for r in reasons)

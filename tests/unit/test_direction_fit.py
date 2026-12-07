@@ -126,7 +126,7 @@ def test_an_off_target_title_ranks_below_the_same_job_on_target_with_every_skill
     sales, analyst = score_many(p, [posting("Account Executive", 1), posting("Data Analyst", 2)], now=NOW,
                                 active="weighted")
     assert sales.fit_label == "possible" and analyst.fit_label == "strong"
-    assert any("Not like your target titles" in r.text for r in sales.reasons)
+    assert any("Not like your target titles" in r.text and r.kind == "lower" for r in sales.reasons)
 
 
 def test_explanations_name_the_direction_part():
