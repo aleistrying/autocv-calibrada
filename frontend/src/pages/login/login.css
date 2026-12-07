@@ -1,0 +1,10 @@
+/*
+ * Login motion. A failed sign-in shakes its error box once (3 small cycles, 300 ms) so the eye finds it; the
+ * text says what to fix. The global prefers-reduced-motion rule in index.css cuts this to 1 ms.
+ */
+@keyframes login-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+.login-shake { animation: login-shake 300ms var(--ease-out); }
