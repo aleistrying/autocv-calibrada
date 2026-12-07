@@ -1,5 +1,9 @@
 # David — frontend and UX
 
+> **Start with `docs/briefs/david-pending.md`.** It is the short, current to-do list (as of Dec 7): what is due
+> on Tue Dec 8, what is already built and by whom, and how to prove each item. This page is the original Phase 1
+> brief, written before most of the frontend was built; keep it for the design rules and your area.
+
 Read `docs/briefs/00-everyone.md` first.
 
 **You own:** `frontend/` (pages, components, design tokens in `src/design/tokens.ts`, API client) and
@@ -44,9 +48,7 @@ Regenerate API types whenever the backend changes: `npm run gen:api` (API runnin
 
 ## Due Tue Dec 8: your part of the final presentation
 
-Your GitHub issue lists it: at least 2 merged PRs of your own from `feat/<area>-<thing>` branches, a short
-write-up of what you built, and answers to the hardest-problem questions. The contributions slide is checked
-against the Git history, so only merged work counts. Issue: **#46**.
+Moved to `docs/briefs/david-pending.md` (section 1). Issue: **#46**.
 
 ## Lab additions
 Show the new `rag_quality` metrics (groundedness, faithfulness, unsupported claim rate) and the retrieval

@@ -56,11 +56,27 @@ flowchart LR
 | CV facts | `services/profile.py` → `ai/redact.py` → `cv_extract` | on upload; only confirmed facts reach matching |
 | Gates + scoring | `ml/gates.py`, `ml/score.py` | after each ingest (rescore) and when the profile changes |
 | Feed + digest | `services/jobs.py`, `ingest/alerts/slack.py` | feed on request; digest after each daily run, new matches only |
-| Eval loop | `evals/run.py`, `evals/suites/` | on demand, and in CI on every PR |
+| Eval loop | `evals/run.py`, `evals/suites/` | on demand, locally before every push (GitHub Actions is paused; `.github/workflows/ci.yml` is kept for later) |
 
 Full component diagram (frontend, API, database, assistant, training):
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#component-diagram). Interactive version:
 [`docs/diagram/index.html`](docs/diagram/index.html) (open in a browser, works offline).
+
+## Screens
+
+The demo account (Ana, synthetic) on a laptop. Every picture also exists at 360 px wide
+(`docs/screenshots/*-mobile-360.png`). Refresh them all with
+`cd frontend && SHOTS=1 npx playwright test screens.spec full-journey.spec` (API running, see Quick start).
+
+| Radar: only jobs that fit, three reasons each | Why it fits: requirements with the posting's own words |
+|---|---|
+| ![Radar](docs/screenshots/radar-desktop.png) | ![Job drawer](docs/screenshots/radar-drawer-desktop.png) |
+| **Check a job: paste any posting, private to you** | **Profile: facts from your CV, each one confirmed by you** |
+| ![Check a job](docs/screenshots/check-job-desktop.png) | ![Profile](docs/screenshots/profile-desktop.png) |
+| **Assistant: the tool it used, why, and its sources** | **A change waits for Approve** |
+| ![Assistant](docs/screenshots/assistant-desktop.png) | ![Approve](docs/screenshots/assistant-approve-desktop.png) |
+| **Applications: status and deadlines** | **Lab (developer mode): every eval over time** |
+| ![Applications](docs/screenshots/applications-desktop.png) | ![Lab](docs/screenshots/lab-desktop.png) |
 
 ## Quick start
 
@@ -148,6 +164,7 @@ FREE_PUBLIC_TEST.md).
 | Infra | `infra/` | Caddy -> web + api, Postgres | `infra/docker-compose.yml` |
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Expected problems: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+Something failed? Errors show "(trace <id>)": `grep <id> var/logs/app.jsonl` ([docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)).
 
 ## Data model
 

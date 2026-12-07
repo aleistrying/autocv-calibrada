@@ -8,7 +8,7 @@ import pytest
 import yaml
 from sqlalchemy import select
 
-from ai.agent import FALLBACK_FROM_VERSION, _observation, ask, write_requested
+from ai.agent import FALLBACK_FROM_VERSION, PROPOSED_TEXT, _observation, ask, write_requested
 from ai.contracts import MAX_AGENT_STEPS, NO_MATCH_TEXT
 from ai.prompts import load as load_prompt
 from ai.tools import run_tool
@@ -99,7 +99,7 @@ def test_v3_step_exhaustion_after_a_proposal_keeps_the_proposal_text(seeded):
     calls = [tool("update_application", {"posting_query": "Data Analyst, Public Health", "status": "applied"})] * 5
     answer = ask(seeded, user(seeded, "ana"), "Please mark the Data Analyst, Public Health job as applied",
                  provider=ScriptedModel(calls))
-    assert answer.proposed_action is not None and answer.answer.endswith("Approve it to make the change.")
+    assert answer.proposed_action is not None and answer.answer.endswith(PROPOSED_TEXT)
 
 
 def test_the_fallback_starts_at_v3():

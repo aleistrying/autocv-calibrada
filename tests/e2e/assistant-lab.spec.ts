@@ -111,6 +111,27 @@ test("assistant: a failing call shows an error with retry; changes need Approve,
   await expect(sheet.getByRole("region", { name: "Proposed action" })).toHaveCount(0);
 });
 
+test("assistant: approving a suggestion whose run is gone says it expired and disables Approve", async ({ page }) => {
+  await signIn(page);
+  await openAssistant(page);
+  const sheet = page.getByRole("dialog");
+  await page.route("**/v1/agent/ask", (route) => route.fulfill({ json: PROPOSAL }));
+  // The run no longer exists (e.g. the demo database was reset after the answer was shown).
+  await page.route("**/v1/agent/approve", (route) =>
+    route.fulfill({ status: 404, json: { code: "not_found", message: "Assistant answer not found.", trace_id: "gone1" } }),
+  );
+  await sheet.getByLabel("Your question").fill("Please mark the Data Analyst job as applied");
+  await sheet.getByTestId("assistant-send").click();
+  const action = sheet.getByRole("region", { name: "Proposed action" });
+  await action.getByTestId("approve-button").click();
+  await expect(action.getByTestId("action-expired")).toHaveText("This suggestion has expired. Ask again.");
+  await expect(action.getByTestId("approve-button")).toBeDisabled();
+  await expect(action.getByText("Assistant answer not found.")).toHaveCount(0); // never the raw API message
+  // Cancel still dismisses the card.
+  await action.getByRole("button", { name: "Cancel" }).click();
+  await expect(sheet.getByRole("region", { name: "Proposed action" })).toHaveCount(0);
+});
+
 test("lab: suites with plain titles, charts, LLM stats and ingest runs", async ({ page }) => {
   await signIn(page);
   // The Lab is a header button next to Ask, never a nav item; wider screens show the Dev badge on it.
