@@ -18,14 +18,15 @@ from ingest.discovery import ats, search
 from ingest.discovery.pages import LLM
 
 COMPANIES_PROMPT = """List up to {n} real employers that hire a "{role}" in or near {area}, Canada.
-Think of every kind of employer, not only tech companies: hospitals and clinics, universities and colleges,
-school boards, research institutes, government (federal, provincial, municipal) and agencies, non-profits,
-private practices and firms, banks and insurers, retailers, manufacturers, consulting firms.
+First decide which kinds of employers really hire this role (for a software role: tech companies and startups,
+banks, retailers; for a nurse: hospitals, clinics, home care, long-term care; for a psychometrist: private
+psychology practices, hospitals, rehabilitation clinics, school boards; for a policy analyst: federal departments,
+provincial ministries, agencies, associations). Then name employers of those kinds.
 Prefer employers based in or with a large office in {area}. Mix large, mid-sized and small employers (not only
 the best-known names). Only name organisations you are confident exist.
 Answer with JSON only:
 {{"companies": [{{"name": "<employer name>", "website": "<their main domain, e.g. example.ca, or empty>",
-"type": "<hospital | clinic | university | school board | government | non-profit | firm | company | other>"}}]}}
+"type": "<what kind of employer it is>"}}]}}
 """
 
 

@@ -19,9 +19,19 @@ OLLAMA_URL = "http://localhost:11434/api/chat"
 def ollama(model: str = DEFAULT_MODEL, url: str = OLLAMA_URL, timeout_s: float = 180.0,
            calls: list | None = None) -> Callable[[str], str]:
     """A function that sends one user message and returns the reply text (JSON mode, temperature 0).
-    `calls`, when given, receives one {"seconds", "prompt_chars", "reply_chars"} entry per call."""
+    `calls`, when given, receives one {"seconds", "prompt_chars", "reply_chars"} entry per call. A timeout or an
+    Ollama error gives "{}" (recorded with its error type), so a busy model never stops a run."""
 
     def ask(prompt: str) -> str:
+        try:
+            return _ask(prompt)
+        except (httpx.HTTPError, ValueError) as e:  # a busy or stopped Ollama: no answer, the run goes on
+            if calls is not None:
+                calls.append({"seconds": 0.0, "prompt_chars": len(prompt), "reply_chars": 0,
+                              "error": type(e).__name__})
+            return "{}"
+
+    def _ask(prompt: str) -> str:
         body = {"model": model, "stream": False, "format": "json", "keep_alive": "10m",
                 "options": {"temperature": 0, "num_ctx": 4096},
                 "messages": [{"role": "user", "content": prompt}]}

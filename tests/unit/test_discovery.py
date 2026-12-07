@@ -338,7 +338,7 @@ def test_a_redirect_to_plain_http_is_asked_for_over_https():
 
 MICRODATA_PAGE = """<html><body><div itemscope itemtype="http://schema.org/JobPosting">
 <h1 itemprop="title">Data Analyst, Advancement</h1><meta itemprop="datePosted" content="2026-12-02">
-<span itemprop="hiringOrganization">University of Toronto</span>
+<span itemprop="hiringOrganization">University of Toronto https://www.utoronto.ca</span>
 <div itemprop="jobLocation" itemscope itemtype="http://schema.org/Place"><div itemprop="address" itemscope
  itemtype="http://schema.org/PostalAddress"><meta itemprop="addressLocality" content="Toronto">
 <meta itemprop="addressRegion" content="ON"><meta itemprop="addressCountry" content="CA"></div></div>
@@ -371,3 +371,18 @@ def test_a_guessed_domain_that_lands_elsewhere_is_not_the_employer():
     assert companies.same_site("td.com", "https://www.td.com/ca/en", "TD Bank")
     assert companies.same_site("uhn.ca", "https://www.uhn.ca/", "University Health Network")
     assert not companies.same_site("rbccorp.com", "https://vantagemedtech.com/careers/", "RBC")
+
+
+def test_an_unreachable_model_answers_nothing_instead_of_stopping_the_run():
+    calls = []
+    ask = llm.ollama(url="http://127.0.0.1:9/api/chat", timeout_s=1, calls=calls)  # port 9: nothing listens
+    assert ask("hello") == "{}"
+    assert calls[0]["error"] and calls[0]["reply_chars"] == 0
+    assert companies.from_llm(ask, "nurse", "Ottawa") == []
+
+
+def test_a_closed_job_page_is_not_a_posting_and_the_model_is_not_asked():
+    page = pages.parse("https://careers.example/job/1", "<title>Staff Accountant</title><p>Staff Accountant</p>"
+                                                        "<p>The Job is no longer available.</p>")
+    verdict = pages.classify_page(page, lambda _p: (_ for _ in ()).throw(AssertionError("model asked")))
+    assert verdict["kind"] == "neither" and verdict["method"] == "closed_notice"

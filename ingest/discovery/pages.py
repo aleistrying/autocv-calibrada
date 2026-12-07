@@ -91,7 +91,7 @@ class _Parser(HTMLParser):
 
 _VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
 _MICRO_PROPS = {"title", "description", "datePosted", "validThrough", "addressLocality", "addressRegion",
-                "addressCountry", "hiringOrganization", "employmentType", "url"}
+                "addressCountry", "hiringOrganization", "employmentType", "url", "jobLocationType"}
 
 
 class _Microdata(HTMLParser):
@@ -153,9 +153,11 @@ def _microdata_postings(html_text: str) -> list[dict]:
         if not m.get("title"):
             continue
         address = {k: m[k] for k in ("addressLocality", "addressRegion", "addressCountry") if m.get(k)}
+        # the organisation's element often holds its name AND its web address as text: keep the name
+        org = re.split(r"https?://", m.get("hiringOrganization") or "")[0].strip()
         out.append({"@type": "JobPosting", "title": m["title"], "description": m.get("description", ""),
                     "datePosted": m.get("datePosted"), "validThrough": m.get("validThrough"),
-                    "hiringOrganization": {"name": m.get("hiringOrganization") or ""},
+                    "hiringOrganization": {"name": org}, "jobLocationType": m.get("jobLocationType"),
                     "jobLocation": {"address": address} if address else None, "url": m.get("url"),
                     "_from": "microdata"})
     return out
@@ -330,13 +332,18 @@ CLASSIFY_PROMPT = """You read one web page and say what it is. Answer with JSON 
 "location": "<city, province or empty>"}}
 - "posting": the page is ONE specific open job (a job title, duties or qualifications, how to apply).
 - "listing": the page lists SEVERAL jobs or is a job search / careers index.
-- "neither": anything else (an article, salary data, a course, a company home page, a login page).
+- "neither": anything else (an article, salary data, a course, a company home page, a login page), and a job page
+  that says the job is no longer available, closed or expired.
 
 Page title: {title}
 Page URL: {url}
 Page text (start):
 {text}
 """
+
+
+_CLOSED = re.compile(r"(job|position|posting|vacancy) (is|has) (no longer available|expired|been filled|closed)|"
+                     r"no longer accepting applications|this (job|posting) (is|has) (closed|expired)", re.I)
 
 
 def _parse_json_object(text: str) -> dict:
@@ -357,6 +364,8 @@ def classify_page(page: ParsedPage, llm: LLM | None) -> dict:
         return {"kind": "posting", "method": "jsonld", "postings": found}
     if len(found) > 1:
         return {"kind": "listing", "method": "jsonld", "postings": found}
+    if _CLOSED.search(page.text):  # an expired job page often keeps its title; the notice can sit past the excerpt
+        return {"kind": "neither", "method": "closed_notice", "postings": []}
     if llm is None:
         kind = "listing" if len(job_links(page)) >= 3 else "neither"
         return {"kind": kind, "method": "heuristic", "postings": []}

@@ -4,6 +4,7 @@
     python -m ingest.discovery.run --only nursing-rn-ottawa # one query
     python -m ingest.discovery.run --no-llm                 # no model: catalog + search proposals, heuristics
     python -m ingest.discovery.run --no-search              # no web search: model + catalog proposals only
+    python -m ingest.discovery.run --clicks-only            # only the search-and-click path
 
 Output (default ~/autocv-local/experiments/discovery/<UTC stamp>/), one folder per query:
     companies.jsonl   every proposed employer: sources, slugs tried, careers page, ATS found, postings read
@@ -285,7 +286,8 @@ def cached_searcher(web: Web, cache_path: Path | None):
     return run
 
 
-def run_query(q: Query, web: Web, llm, cat: catalog.Catalog, lim: Limits, out_dir: Path, searcher=None) -> dict:
+def run_query(q: Query, web: Web, llm, cat: catalog.Catalog, lim: Limits, out_dir: Path, searcher=None,
+              companies_step: bool = True) -> dict:
     searcher = searcher or cached_searcher(web, None)
     t0, before = time.monotonic(), Counter(web.requests)
     results: list[search.Result] = []
@@ -294,9 +296,10 @@ def run_query(q: Query, web: Web, llm, cat: catalog.Catalog, lim: Limits, out_di
             for r in searcher(template.format(role=q.role, city=city), 10):
                 if r.url not in {x.url for x in results}:
                     results.append(r)
-    from_llm = companies.from_llm(llm, q.role, " / ".join(q.cities), lim.llm_companies) if llm else []
-    from_search = companies.from_search(results)
-    from_catalog = catalog.proposals(cat, q.title_re, q.cities)
+    from_llm = companies.from_llm(llm, q.role, " / ".join(q.cities), lim.llm_companies) \
+        if llm and companies_step else []
+    from_search = companies.from_search(results) if companies_step else []
+    from_catalog = catalog.proposals(cat, q.title_re, q.cities) if companies_step else []
     merged = companies.merge(from_llm, from_search, from_catalog)
     found = Found()
     examined = []
@@ -375,6 +378,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--model", default=llm_mod.DEFAULT_MODEL, help="Ollama model for proposals and classification")
     ap.add_argument("--no-llm", action="store_true", help="no model: catalog and search proposals only")
     ap.add_argument("--no-search", action="store_true", help="no web search (and so no click path)")
+    ap.add_argument("--clicks-only", action="store_true", help="only the search-and-click path (no employers)")
+    ap.add_argument("--search-interval", type=float, default=20.0, help="seconds between two search queries")
     ap.add_argument("--raw-dir", type=Path, action="append", default=[],
                     help="archived catalog payloads (<kind>_<slug>.json.gz) to read offline; repeatable")
     ap.add_argument("--max-companies", type=int, default=Limits.max_companies)
@@ -390,15 +395,25 @@ def main(argv: list[str] | None = None) -> None:
     log.info("catalog: %d boards, %d companies, %d archived postings", len(cat.boards), len(cat.companies),
              len(cat.postings))
     web, lim = Web(), Limits(max_companies=args.max_companies)
+    web.host_intervals[search.ENGINE_HOST] = args.search_interval
     searcher = cached_searcher(web, args.out.expanduser() / "search_cache.json")
     if args.no_search:  # an ablation: model + catalog proposals only, no click path
         searcher = lambda _query, _limit: []  # noqa: E731
+    queries = [q for q in DEFAULT_QUERIES if not args.only or q.id in args.only]
+    pre: dict[str, tuple[float, int]] = {}  # query id -> (seconds, requests) of its role searches
+    for q in queries if not args.no_search else []:  # role searches first, while the engine still answers
+        t0, n0 = time.monotonic(), web.total
+        for city in q.cities:
+            for template in SEARCH_TEMPLATES:
+                searcher(template.format(role=q.role, city=city), 10)
+        pre[q.id] = (time.monotonic() - t0, web.total - n0)
     reports = []
-    for q in DEFAULT_QUERIES:
-        if args.only and q.id not in args.only:
-            continue
+    for q in queries:
         calls_before = len(llm_calls)
-        report = run_query(q, web, llm, cat, lim, out_dir, searcher)
+        report = run_query(q, web, llm, cat, lim, out_dir, searcher, companies_step=not args.clicks_only)
+        seconds, requests = pre.get(q.id, (0.0, 0))  # its role searches, made before the query started
+        report["seconds"] = round(report["seconds"] + seconds, 1)
+        report["requests"] += requests
         report["llm_calls"] = len(llm_calls) - calls_before
         report["llm_seconds"] = round(sum(c["seconds"] for c in llm_calls[calls_before:]), 1)
         (out_dir / q.id / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
