@@ -65,11 +65,16 @@ JWT_SECRET=change-me-in-your-env
 DEMO_LOGIN=true                                     # shows "Continue as Ana / Ben (demo)"
 GOOGLE_CLIENT_ID=                                   # empty hides the Google button
 DEV_MODE=false                                      # developer view (Lab, scorer numbers, raw posting text); dev.py api/dev set true
+ALLOWED_EMAILS=                                     # Google invite list: emails and/or @domain; empty = anyone (2026-12-06)
+ADMIN_EMAILS=                                       # who may use /v1/admin; empty = every signed-in user (dev only)
+LLM_RATE_LIMIT_PER_HOUR=0                           # AI requests per user per rolling hour; 0 = off; 429 rate_limited
+LLM_RATE_LIMIT_GLOBAL_PER_DAY=0                     # AI requests from everyone per rolling 24 h; 0 = off
 
 LLM_PROVIDER=fake                                   # fake | ollama | openai_compat | cli
 LLM_MODEL=                                          # e.g. qwen3:8b, qwen3:0.6b, gpt-4o-mini, llama-3.1-8b-instant
 LLM_BASE_URL=                                       # ollama: http://localhost:11434 (a trailing /v1 is ignored); any OpenAI-compatible URL
 LLM_API_KEY=
+LLM_FAKE_WITHOUT_KEY=false                          # openai_compat + empty key -> fake provider (public test)
 LLM_CLI_COMMAND=                                    # cli mode, prompt on stdin, answer on stdout, e.g. "claude -p"
 LLM_TIMEOUT_S=60
 LLM_NUM_CTX=8192                                    # ollama context size (native /api/chat), #27
@@ -270,8 +275,8 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | GET | /v1/jobs/feed | Carlos → Lili `score` | posted_within_days, city, work_mode, education, sort=fit/date/salary, include_blocked=false; capped and never padded with weak jobs; returns `{items, checked_count, last_checked_at}` |
 | GET | /v1/jobs/{id} | Carlos | posting + `MatchOut` (a `MatchResult`; debug fields and `posting.description` only with `DEV_MODE`, see §8 "Dev mode") |
 | POST | /v1/analyze | Carlos → Alejandro extract → Lili score | `{text}` ≤ 20,000 chars; stored with scope=private |
-| POST | /v1/analyze/source | Carlos (intake added 2026-12-06) | multipart, exactly one of `text` (pasted text or Markdown; a lone link counts as `url`), `url` (http/https) or `file` (PDF, DOCX, TXT, MD, HTML ≤ 10 MiB; images refused) → `services/intake.py` turns it into posting text, guesses title/company, cuts it at 20,000 chars → same private path as `/v1/analyze` → `AnalyzeSourceOut` (`AnalyzeOut` + `source_kind`, `truncated`, `chars`). Errors: `no_input`, `too_many_inputs`, `too_little_text`, `empty_file`, `file_too_large`, `unsupported_type`, `image_not_supported`, `unreadable_file`, `no_text`, `too_many_pages`, `bad_url`, `url_not_allowed`, `url_unreadable`, `page_too_large` |
-| PATCH | /v1/analyze/{id} | Carlos (2026-12-06) | `AnalyzeLabelsIn {title?, company?}` (1-300 chars each): fix the guessed labels of your own private posting; rescored; `AnalyzeOut`. Anything else is 404 |
+| POST | /v1/analyze/source | Carlos (intake added 2026-12-06) | multipart, exactly one of `text` (pasted text or Markdown; a lone link counts as `url`), `url` (http/https) or `file` (PDF, DOCX, TXT, MD, HTML ≤ 10 MiB; images refused) → `services/intake.py` turns it into posting text, guesses title/company, cuts it at 20,000 chars → same private path as `/v1/analyze`, under the same `LLM_RATE_LIMIT_*` limits (429 `rate_limited`) → `AnalyzeSourceOut` (`AnalyzeOut` + `source_kind`, `truncated`, `chars`). Errors: `no_input`, `too_many_inputs`, `too_little_text`, `empty_file`, `file_too_large`, `unsupported_type`, `image_not_supported`, `unreadable_file`, `no_text`, `too_many_pages`, `bad_url`, `url_not_allowed`, `url_unreadable`, `page_too_large` |
+| PATCH | /v1/analyze/{id} | Carlos (2026-12-06) | `AnalyzeLabelsIn {title?, company?}` (1-300 chars each): fix the guessed labels of your own private posting; rescored without the LLM, so not rate-limited; `AnalyzeOut`. Anything else is 404 |
 | GET | /v1/skills/gaps | Lili | `posting_ids=`; skill, job_count, required/nice, job ids |
 | GET / POST | /v1/applications | Carlos | POST is idempotent per (user, posting) |
 | GET | /v1/applications/{id} | Carlos | added Day 0 |

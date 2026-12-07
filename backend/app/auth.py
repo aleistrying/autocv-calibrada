@@ -38,6 +38,11 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     user = session.get(User, int(payload["sub"]))
     if user is None:
         raise AppError(401, "unauthorized", "Unknown user.")
+    s = get_settings()
+    if user.is_demo and not s.DEMO_LOGIN:
+        raise AppError(401, "unauthorized", "Demo login is turned off. Sign in with Google.")
+    if not user.is_demo and not s.email_allowed(user.email):  # 401 so the web app signs them out
+        raise AppError(401, "not_invited", "This account is not on the invite list yet.")
     return user
 
 
@@ -56,6 +61,12 @@ def verify_google_id_token(token: str) -> dict:
     if not info.get("email_verified", False):
         raise AppError(401, "email_not_verified", "Your Google email is not verified.")
     return info
+
+
+def check_invited(email: str) -> None:
+    """ALLOWED_EMAILS gate for Google sign-in (empty list = everyone)."""
+    if not get_settings().email_allowed(email):
+        raise AppError(403, "not_invited", "This account is not on the invite list yet.")
 
 
 def upsert_google_user(session: Session, info: dict) -> User:

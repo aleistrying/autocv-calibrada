@@ -5,6 +5,7 @@ from backend.app.auth import current_user
 from backend.app.config import get_settings
 from backend.app.db import get_session
 from backend.app.models import User
+from backend.app.ratelimit import llm_quota
 from backend.app.schemas import AnalyzeIn, AnalyzeLabelsIn, AnalyzeOut, AnalyzeSourceOut, PostingDetailOut
 from backend.app.services.intake import Fetcher, get_fetcher, intake, relabel_private
 from backend.app.services.jobs import analyze_private
@@ -13,7 +14,7 @@ router = APIRouter(prefix="/v1", tags=["analyze"])
 
 
 @router.post("/analyze", response_model=AnalyzeOut, status_code=201)
-def analyze(body: AnalyzeIn, user: User = Depends(current_user), session: Session = Depends(get_session)):
+def analyze(body: AnalyzeIn, user: User = Depends(llm_quota), session: Session = Depends(get_session)):
     """Private score for a pasted job description. Stored with scope=private: only this user can see it."""
     posting, match = analyze_private(session, user, body.text, body.title, body.company)
     return AnalyzeOut(posting=PostingDetailOut.model_validate(posting), match=match)
@@ -24,7 +25,8 @@ async def analyze_source(
     text: str | None = Form(default=None),
     url: str | None = Form(default=None),
     file: UploadFile | None = File(default=None),
-    user: User = Depends(current_user),
+    # Same per-user and global LLM limits as POST /v1/analyze: every check runs job_extract.
+    user: User = Depends(llm_quota),
     session: Session = Depends(get_session),
     fetcher: Fetcher = Depends(get_fetcher),
 ):
@@ -50,6 +52,9 @@ async def analyze_source(
 @router.patch("/analyze/{posting_id}", response_model=AnalyzeOut)
 def relabel(posting_id: int, body: AnalyzeLabelsIn, user: User = Depends(current_user),
             session: Session = Depends(get_session)):
-    """Correct the title/company of one of your own checked jobs; the job is rescored."""
+    """Correct the title/company of one of your own checked jobs; the job is rescored.
+
+    Not under the LLM limits on purpose: rescoring runs the gates and scorers only (ml/, embeddings), with
+    no LLM call, so fixing a title must not use up the user's AI requests."""
     posting, match = relabel_private(session, user, posting_id, body.title, body.company)
     return AnalyzeOut(posting=PostingDetailOut.model_validate(posting), match=match)

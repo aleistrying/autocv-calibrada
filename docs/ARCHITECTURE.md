@@ -2,7 +2,8 @@
 
 One Python process (FastAPI) holds all domain code; the React app talks to it over `/v1`. The
 same code runs on a laptop (SQLite, fake providers) and on the server (PostgreSQL + pgvector,
-real providers) — only `.env` changes.
+real providers) — only `.env` changes. Free hosts that give one container run `infra/single_app.py`, where the
+API also serves the React build (no Caddy). The Phase 3 AWS target is in [CLOUD_PLAN.md](CLOUD_PLAN.md).
 
 ```
 browser ──> Caddy ──> web (static React build)

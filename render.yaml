@@ -1,0 +1,61 @@
+# Render Blueprint for the free public test (infra/deploy/FREE_PUBLIC_TEST.md).
+# One free web service: the API also serves the React build (infra/Dockerfile.single). The database is a
+# Neon free Postgres with pgvector (Render's own free Postgres is deleted 30 days after creation).
+# Values marked sync: false are typed in the Render dashboard on the first deploy; nothing secret is here.
+services:
+  - type: web
+    name: autocv-calibrada
+    runtime: docker
+    plan: free
+    region: ohio                      # next to Neon's aws-us-east-2 (Ohio); no Canadian region on Render
+    branch: main
+    dockerfilePath: ./infra/Dockerfile.single
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: false                 # deploy by hand from the dashboard; a push to main does not redeploy
+    envVars:
+      - key: APP_ENV
+        value: prod
+      - key: DEV_MODE                 # users never get the Lab or scoring internals; ADMIN_EMAILS still see the Lab
+        value: "false"
+      - key: DATABASE_URL             # Neon string with the scheme changed to postgresql+psycopg://
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      # Private until logins: Google only, invite list, no demo users.
+      - key: DEMO_LOGIN
+        value: "false"
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: ALLOWED_EMAILS           # comma-separated emails and/or @domain; empty = any Google account
+        sync: false
+      - key: ADMIN_EMAILS             # your email: with DEV_MODE=false only these accounts see the Lab and can start an ingest
+        sync: false
+      - key: CORS_ORIGINS             # same origin as the API, so only needed for local tools
+        value: https://autocv-calibrada.onrender.com
+      # LLM: cheap model, capped key; empty key = deterministic fake provider instead of errors.
+      - key: LLM_PROVIDER
+        value: openai_compat
+      - key: LLM_BASE_URL
+        sync: false
+      - key: LLM_MODEL
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_FAKE_WITHOUT_KEY
+        value: "true"
+      - key: LLM_RATE_LIMIT_PER_HOUR
+        value: "20"
+      - key: LLM_RATE_LIMIT_GLOBAL_PER_DAY
+        value: "300"
+      # 512 MB RAM: fake embeddings, no scheduler (the service sleeps after 15 idle minutes anyway).
+      - key: EMBED_PROVIDER
+        value: fake
+      - key: SCHEDULER_ENABLED
+        value: "false"
+      - key: INGEST_LIVE
+        value: "false"
+      - key: SEED_ON_START
+        value: "true"
+      - key: MLFLOW_DISABLE
+        value: "true"

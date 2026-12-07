@@ -125,3 +125,48 @@ def test_relabel_is_owner_only_and_rescores(client, ana, ben, fake_fetch):
 def test_old_json_endpoint_still_works(client, ana):
     r = client.post("/v1/analyze", headers=ana, json={"text": TEXT, "title": "Junior Data Analyst"})
     assert r.status_code == 201 and r.json()["posting"]["scope"] == "private"
+
+
+# ------------------------------------------------------------------ LLM usage limits (#64)
+@pytest.fixture
+def limits(monkeypatch):
+    """Set LLM_RATE_LIMIT_* for one test; the settings cache and the counters are reset around it."""
+    from backend.app import ratelimit
+    from backend.app.config import get_settings
+
+    def apply(**values):
+        for k, v in values.items():
+            monkeypatch.setenv(k, str(v))
+        get_settings.cache_clear()
+    ratelimit.reset()
+    yield apply
+    monkeypatch.undo()
+    get_settings.cache_clear()
+    ratelimit.reset()
+
+
+def test_source_route_shares_the_llm_limits(client, fake_fetch, limits):
+    from tests.conftest import login
+
+    limits(LLM_RATE_LIMIT_PER_HOUR=2)
+    ana, ben = login(client, "ana"), login(client, "ben")
+    first = post(client, ana, text=TEXT + " Limit 1.")
+    assert first.status_code == 201
+    # One budget per user across the AI routes: the JSON analyze counts toward the same hour.
+    assert client.post("/v1/analyze", headers=ana, json={"text": TEXT + " Limit 2."}).status_code == 201
+    r = post(client, ana, text=TEXT + " Limit 3.")
+    assert r.status_code == 429 and r.json()["code"] == "rate_limited"
+    assert post(client, ana, url="https://jobs.example.com/42").status_code == 429  # links too
+    assert post(client, ben, text=TEXT + " Limit 4.").status_code == 201  # per user
+    # Fixing a title rescores without the LLM, so it stays available after the AI budget is used up.
+    pid = first.json()["posting"]["id"]
+    assert client.patch(f"/v1/analyze/{pid}", headers=ana, json={"title": "Junior Data Analyst"}).status_code == 200
+
+
+def test_source_route_counts_toward_the_global_day(client, fake_fetch, limits):
+    from tests.conftest import login
+
+    limits(LLM_RATE_LIMIT_GLOBAL_PER_DAY=1)
+    ana, ben = login(client, "ana"), login(client, "ben")
+    assert post(client, ana, text=TEXT + " Global 1.").status_code == 201
+    assert post(client, ben, text=TEXT + " Global 2.").status_code == 429
