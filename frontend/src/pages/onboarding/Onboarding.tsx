@@ -281,6 +281,7 @@ function Wizard({
         answers={answers}
         suggest={suggest}
         editing={editing}
+        guessed={guessed}
         onChange={(s) => {
           setReturnToSummary(true);
           go(s, "back");
@@ -724,12 +725,15 @@ function Summary({
   answers,
   suggest,
   editing,
+  guessed,
   onChange,
 }: {
   refEl: RefObject<HTMLHeadingElement | null>;
   answers: Answers;
   suggest: PreferencesSuggest;
   editing: boolean;
+  /** True after "Guess for me": the rows are our guesses, each with the reason. After "I'll choose" they are the user's answers. */
+  guessed: boolean;
   onChange: (s: Step) => void;
 }) {
   const modes = MODES.filter((m) => answers.modes.includes(m.value)).map((m) => m.label);
@@ -759,8 +763,8 @@ function Summary({
     <>
       <Question
         refEl={refEl}
-        title={editing ? "Your preferences" : "Here's our guess"}
-        hint={editing ? "Change any line, then save." : "Built from your CV and the jobs we found. Change any line."}
+        title={editing ? "Your preferences" : guessed ? "Here's our guess" : "Check your answers"}
+        hint={guessed && !editing ? "Built from your CV and the jobs we found. Change any line." : "Change any line, then save."}
       />
       <ul className="flex flex-col divide-y divide-line rounded-2xl border border-line bg-card" data-testid="onboarding-summary">
         {rows.map((r) => (
@@ -778,7 +782,8 @@ function Summary({
                     {r.extra}
                   </p>
                 )}
-                {!editing && (
+                {/* The reasons explain a guess; they would be stale next to answers the user picked (e.g. another pay). */}
+                {guessed && !editing && (
                   <p className={`mt-0.5 flex items-center gap-1 text-sm ${r.ask ? "font-medium text-warn" : "text-ink-muted"}`}>
                     <Icon name={r.ask ? "help" : "sparkles"} size={14} />
                     {r.why}

@@ -7,7 +7,7 @@
  */
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { api } from "../api/client";
 import type { AppStatus } from "../api/types";
 import { formatDate, formatSalary, placeLine } from "../format";
@@ -33,7 +33,14 @@ export function useJobDrawer() {
 
 export function JobDrawerProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<{ id: number; focus?: string } | null>(null);
-  const open = (id: number, opts?: OpenOptions) => setState({ id, focus: opts?.focus });
+  // The drawer has no Dialog.Trigger (cards, chips and assistant sources open it), so Radix has nowhere to put
+  // the focus back on close and drops it on <body>. Keep what opened it and return there, so a keyboard user
+  // stays on the same card in the list.
+  const opener = useRef<HTMLElement | null>(null);
+  const open = (id: number, opts?: OpenOptions) => {
+    if (state === null) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setState({ id, focus: opts?.focus });
+  };
   return (
     <DrawerContext.Provider value={{ open }}>
       {children}
@@ -43,6 +50,13 @@ export function JobDrawerProvider({ children }: { children: ReactNode }) {
           <Dialog.Content
             className="anim-panel fixed right-0 top-0 z-50 h-full w-full max-w-xl overflow-y-auto border-l border-line bg-bg shadow-xl"
             aria-describedby={undefined}
+            onCloseAutoFocus={(e) => {
+              const el = opener.current;
+              if (el?.isConnected) {
+                e.preventDefault();
+                el.focus();
+              }
+            }}
             data-testid="job-drawer"
           >
             {state !== null && <JobDetailBody key={state.id} id={state.id} focus={state.focus} />}

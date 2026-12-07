@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import logging
 from datetime import UTC, datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from backend.app.config import get_settings
-
-log = logging.getLogger("calibrada.scheduler")
+from backend.app.observability import log_context, log_event, timed
 
 
 def run_daily(session, sources=None, now: datetime | None = None) -> dict:
@@ -23,16 +21,19 @@ def run_daily(session, sources=None, now: datetime | None = None) -> dict:
     from ingest.pipeline import run_ingest
 
     started = now or datetime.now(UTC)
-    runs = run_ingest(session, sources, now)
-    log.info("daily ingest finished: %s", [(r.source, r.status, r.counts) for r in runs])
-    return {"runs": runs, "alert": send_failure_alert(runs), "digests": send_daily_digests(session, since=started)}
+    with timed("scheduler.daily_ingest") as log:
+        runs = run_ingest(session, sources, now)
+        log.update(sources_count=len(runs), failed_sources=[r.source for r in runs if r.status == "failed"])
+        out = {"runs": runs, "alert": send_failure_alert(runs), "digests": send_daily_digests(session, since=started)}
+        log["digests_count"] = len(out["digests"])
+    return out
 
 
 def daily_job() -> None:
-    """The scheduled job: one run_daily in its own session."""
+    """The scheduled job: one run_daily in its own session, under its own trace id (job=daily_ingest)."""
     from backend.app.db import session_scope
 
-    with session_scope() as session:
+    with log_context(job="daily_ingest"), session_scope() as session:
         run_daily(session)
 
 
@@ -44,5 +45,5 @@ def start_scheduler() -> BackgroundScheduler | None:
     scheduler.add_job(daily_job, CronTrigger.from_crontab(s.INGEST_CRON, timezone="UTC"), id="daily_ingest",
                       max_instances=1, coalesce=True)
     scheduler.start()
-    log.info("scheduler started with cron %r", s.INGEST_CRON)
+    log_event("scheduler.start", cron=s.INGEST_CRON)
     return scheduler
