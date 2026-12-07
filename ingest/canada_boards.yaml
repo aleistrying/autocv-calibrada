@@ -1,0 +1,122 @@
+# More public boards with Canadian postings, for the daily catalog. The boards in ingest/sources.yaml stay there;
+# this list adds to them. It joins the daily run only when sources.yaml sets `canada_boards.enabled: true` (each
+# new posting is then sent to the LLM for requirement extraction, which costs money). Measure it first, with no
+# database and no LLM:  python scripts/fetch_canada.py
+#
+# Probed on 2026-12-06 with plain HTTP at 1 request/second per API (about 420 company names on Greenhouse, Lever,
+# Ashby and SmartRecruiters). Numbers are Canadian postings / all postings on the board, by the same Canada filter
+# as ingest/sources/; boards change daily. Every API here is public, needs no key, and is offered by the ATS for
+# companies' own career pages: Greenhouse Job Board API, Lever Postings API, Ashby Job Posting API,
+# SmartRecruiters Posting API.
+#
+# Kept: about 5 or more Canadian postings, or a Canadian employer in a profession the catalog lacks.
+# Left out:
+#   few Canadian postings in a large payload: ashby openai 8/883, snowflake 8/399, perplexity 4/143, nerdwallet
+#     3/28; greenhouse anthropic 8/666, doordashusa 1/402, flexport 1/214, roblox 2/259, uberfreight 2/75, alpaca
+#     2/73, applovin 3/39, coursera 3/33, hootsuite 2/17, lattice 1/4, borealisai 1/1, coconutsoftware 1/1; lever
+#     wattpad 1/17, mistplay 2/7, crowdriff 2/2, pelmorex 3/4; smartrecruiters LinkedIn3 3, Sutherland 4,
+#     Continental 1.
+#   Workable (apply.workable.com widget API): only borrowell 5/5 and nuvei 7/65 Canadian among ~70 names, and it
+#     answered 429 (too many requests) to the next 150 even at 1 request/second, so no adapter was written.
+#   Not found on Greenhouse, Lever or Ashby (404 or no open postings): shopify, clio, ada, coveo, unity, kinaxis,
+#     dapperlabs, ecobee, freshbooks, tophat, vidyard, arcticwolf, touchbistro, dialogue, ssense, nulogy, vena,
+#     applyboard, auvik, certn, coinsquare, elasticpath, galvanize, mogo, q4inc, symend, thescore, zafin, zymeworks,
+#     stemcell, deepgenomics, benchsci, pocketpills, fleetcomplete, article, frankandoak, aritzia, canadagoose,
+#     nesto, ratehub, relic, xanadu, dwave, sanctuary, clearpathrobotics, attabotics, avidbots, carboncure, svante,
+#     prodigy, properly, ritual, tealbook, wave, skipthedishes, canadiantire, dentalcorp, bayshore, medavie,
+#     ballardpower, autotrader, metrolinx, roots, aldo, simons, reitmans.
+#   SmartRecruiters names with no Canadian postings: Sodexo, Experian, Accor (the hotels are AccorHotel), Aramark,
+#     Colliers, Securitas, DeliveryHero, KeywordsStudios, TransPerfect, Appen. Most large Canadian employers tried
+#     (banks, telecoms, grocers, airlines, utilities, hospitals) are on Workday or their own sites, not on these APIs.
+greenhouse:
+  # Canadian tech and fintech
+  - {token: questrade, company: Questrade}              # 69/74
+  - {token: stackadapt, company: StackAdapt}            # 43/78
+  - {token: tenstorrent, company: Tenstorrent}          # 52/140
+  - {token: d2l, company: D2L}                          # 16/26
+  - {token: later, company: Later}                      # 18/30
+  - {token: flipp, company: Flipp}                      # 9/10
+  - {token: appdirect, company: AppDirect}              # 23/38
+  - {token: alayacare, company: AlayaCare}              # 20/28, home-care software
+  - {token: leagueinc, company: League}                 # 11/13
+  - {token: workleap, company: Workleap}                # 9/9
+  - {token: tribalscale, company: TribalScale}          # 8/15
+  - {token: shakepay, company: Shakepay}                # 6/6
+  - {token: mobsquad, company: MobSquad}                # 5/5
+  - {token: poka, company: Poka}                        # 5/9
+  - {token: clutch, company: Clutch}                    # 79/79, used-car retail: inspection, reconditioning, logistics
+  # retail, food, insurance, games and research with Canadian sites
+  - {token: hellofresh, company: HelloFresh}            # 78/358, fulfilment centres
+  - {token: lasenza, company: La Senza}                 # 30/51, retail stores
+  - {token: lush, company: Lush}                        # 11/93, retail and manufacturing
+  - {token: mejuri, company: Mejuri}                    # 28/179, retail
+  - {token: coalition, company: Coalition}              # 11/42, insurance
+  - {token: epicgames, company: Epic Games}             # 24/119
+  - {token: abcellera, company: AbCellera}              # 29/35, biotech
+  - {token: aspectbiosystems, company: Aspect Biosystems}  # 6/8, biotech
+  # US companies with Canadian offices or Canada-wide remote roles
+  - {token: stripe, company: Stripe}                    # 68/751
+  - {token: gitlab, company: GitLab}                    # 45/229, mostly "Remote, Canada or US"
+  - {token: tailscale, company: Tailscale}              # 41/90
+  - {token: elastic, company: Elastic}                  # 29/366
+  - {token: asana, company: Asana}                      # 25/111
+  - {token: toast, company: Toast}                      # 12/292
+  - {token: coinbase, company: Coinbase}                # 9/259
+  - {token: reddit, company: Reddit}                    # 7/171
+  - {token: pagerduty, company: PagerDuty}              # 7/51
+  - {token: fivetran, company: Fivetran}                # 6/183
+  - {token: gusto, company: Gusto}                      # 6/84
+  - {token: scaleai, company: Scale AI}                 # 6/160
+  - {token: twilio, company: Twilio}                    # 5/103
+lever:
+  - {company: eqbank, display_name: EQ Bank}                   # 66/66, banking
+  - {company: pointclickcare, display_name: PointClickCare}    # 49/82, long-term-care software
+  - {company: waabi, display_name: Waabi}                      # 47/73
+  - {company: kabam, display_name: Kabam}                      # 29/32
+  - {company: kepler, display_name: Kepler Communications}     # 15/15, space hardware
+  - {company: magnetforensics, display_name: Magnet Forensics} # 14/33
+  - {company: bhvr, display_name: Behaviour Interactive}       # 12/12
+  - {company: knix, display_name: Knix}                        # 12/13
+  - {company: achievers, display_name: Achievers}              # 11/13
+  - {company: getmaple, display_name: Maple}                   # 11/11, virtual care
+  - {company: waveapps, display_name: Wave}                    # 10/10
+  - {company: fullscript, display_name: Fullscript}            # 9/14
+  - {company: versapay, display_name: Versapay}                # 9/18
+  - {company: policyme, display_name: PolicyMe}                # 8/9, insurance
+  - {company: plooto, display_name: Plooto}                    # 6/6
+  - {company: zensurance, display_name: Zensurance}            # 6/6, insurance
+ashby:
+  - {org: lightspeedhq, company: Lightspeed}          # 74/129
+  - {org: cohere, company: Cohere}                    # 69/112
+  - {org: neofinancial, company: Neo Financial}       # 57/57
+  - {org: 1password, company: 1Password}              # 45/72
+  - {org: jobber, company: Jobber}                    # 33/39
+  - {org: ramp, company: Ramp}                        # 31/185
+  - {org: wealthsimple, company: Wealthsimple}        # 30/31
+  - {org: benevity, company: Benevity}                # 23/24
+  - {org: hopper, company: Hopper}                    # 19/36
+  - {org: float, company: Float}                      # 17/17
+  - {org: trulioo, company: Trulioo}                  # 16/20
+  - {org: jane, company: Jane}                        # 14/15, clinic software
+  - {org: procurify, company: Procurify}              # 10/10
+  - {org: webflow, company: Webflow}                  # 9/31
+  - {org: koho, company: KOHO}                        # 8/8
+  - {org: loopio, company: Loopio}                    # 8/10
+  - {org: miovision, company: Miovision}              # 8/12
+  - {org: indigo, company: Indigo}                    # 5/20, retail
+  - {org: klue, company: Klue}                        # 5/7
+  - {org: xenon, company: Xenon Pharmaceuticals}      # 4/36, pharma research
+  - {org: clearco, company: Clearco}                  # 4/4
+  - {org: rewind, company: Rewind}                    # 4/4
+  - {org: noibu, company: Noibu}                      # 4/4
+  - {org: thinkific, company: Thinkific}              # 3/3
+# SmartRecruiters: the list has no description, so each Canadian posting costs one more request (1 per second).
+smartrecruiters:
+  - {company: AccorHotel, display_name: Accor}        # 259 in Canada: Fairmont and other hotels, hospitality
+  - {company: SGS, display_name: SGS}                 # 163: testing, inspection, laboratory technicians
+  - {company: Ubisoft2, display_name: Ubisoft}        # 92: game studios in Quebec and Ontario
+  - {company: Eurofins, display_name: Eurofins}       # 64: laboratories
+  - {company: AbbVie, display_name: AbbVie}           # 25: pharma
+  - {company: Expeditors, display_name: Expeditors}   # 11: freight and customs brokerage
+  - {company: BoschGroup, display_name: Bosch}        # 8: engineering and manufacturing
+  - {company: Gameloft, display_name: Gameloft}       # 8: game studios

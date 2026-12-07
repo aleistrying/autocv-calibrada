@@ -7,7 +7,7 @@ the provider's own retry, validation errors, bad data) are never retried. Counts
 retry_failed; errors = postings not stored.
 
     python -m ingest.pipeline                       # all enabled sources in ingest/sources.yaml
-    python -m ingest.pipeline --check greenhouse:faire
+    python -m ingest.pipeline --check greenhouse:faire   # also lever:, ashby:, smartrecruiters:
     python -m ingest.pipeline --replay 2026-12-06   # rebuild from saved payloads, no network
 """
 
@@ -18,6 +18,7 @@ import json
 import logging
 import re
 import subprocess
+from collections.abc import Callable
 from datetime import UTC, date, datetime, time
 from pathlib import Path
 
@@ -33,10 +34,12 @@ from ingest.dedupe import upsert_posting
 from ingest.lifecycle import apply_misses
 from ingest.normalize import normalize
 from ingest.sources import archive
+from ingest.sources.ashby import AshbySource
 from ingest.sources.fixture import FixtureSource
 from ingest.sources.greenhouse import GreenhouseSource
 from ingest.sources.lever import LeverSource
 from ingest.sources.local_file import LocalFileSource
+from ingest.sources.smartrecruiters import SmartRecruitersSource
 
 log = logging.getLogger("calibrada.ingest")
 SOURCES_YAML = REPO_ROOT / "ingest" / "sources.yaml"
@@ -64,14 +67,15 @@ def load_sources(path: Path = SOURCES_YAML, live: bool | None = None, replay_day
     sources: list[SourceAdapter] = []
     if (cfg.get("fixture") or {}).get("enabled", True):
         sources.append(FixtureSource())
-    gh = cfg.get("greenhouse") or {}
-    if boards_on and gh.get("enabled"):
-        sources += [GreenhouseSource(b["token"], b.get("company"), **io(f"greenhouse:{b['token']}"))
-                    for b in gh.get("boards", [])]
-    lv = cfg.get("lever") or {}
-    if boards_on and lv.get("enabled"):
-        sources += [LeverSource(c["company"], c.get("display_name"), **io(f"lever:{c['company']}"))
-                    for c in lv.get("companies", [])]
+    if boards_on:
+        sources += board_adapters(cfg, io)
+        # The wider Canadian board list joins the daily catalog only when sources.yaml turns it on: every new
+        # posting it brings is sent to the LLM for extraction, which costs money.
+        extra = cfg.get("canada_boards") or {}
+        if extra.get("enabled") and extra.get("path"):
+            names = {s.name for s in sources}
+            more = yaml.safe_load((REPO_ROOT / extra["path"]).read_text(encoding="utf-8")) or {}
+            sources += [a for a in board_adapters(more, io) if a.name not in names]
     # Local file: on when sources.yaml enables it with a path, or when LOCAL_POSTINGS_JSONL is set (the override).
     local = cfg.get("local_file") or {}
     local_path = get_settings().LOCAL_POSTINGS_JSONL or (local.get("path") if local.get("enabled") else "")
@@ -80,12 +84,42 @@ def load_sources(path: Path = SOURCES_YAML, live: bool | None = None, replay_day
     return sources
 
 
+def board_adapters(cfg: dict, io: Callable[[str], dict]) -> list[SourceAdapter]:
+    """Greenhouse, Lever, Ashby and SmartRecruiters adapters from a board config.
+
+    Two shapes are read: sources.yaml's `{enabled: true, boards: [...]}` (lever: `companies`), used only when
+    enabled, and a plain list per platform as in canada_boards.yaml and diverse_boards.yaml. `io(name)` gives the
+    adapter's get_json / on_payload (live and archived, or replayed).
+    """
+    def entries(kind: str, key: str) -> list[dict]:
+        sec = cfg.get(kind) or []
+        if isinstance(sec, list):
+            return sec
+        return sec.get(key, []) if sec.get("enabled") else []
+
+    out: list[SourceAdapter] = []
+    out += [GreenhouseSource(b["token"], b.get("company"), **io(f"greenhouse:{b['token']}"))
+            for b in entries("greenhouse", "boards")]
+    out += [LeverSource(c["company"], c.get("display_name"), **io(f"lever:{c['company']}"))
+            for c in entries("lever", "companies")]
+    out += [AshbySource(b["org"], b.get("company"), **io(f"ashby:{b['org']}"))
+            for b in entries("ashby", "boards")]
+    out += [SmartRecruitersSource(c["company"], c.get("display_name"), max_postings=c.get("max_postings"),
+                                  **io(f"smartrecruiters:{c['company']}"))
+            for c in entries("smartrecruiters", "companies")]
+    return out
+
+
 def _prefix(adapter) -> tuple[str, str]:
     """(posting.source, source_id prefix) owned by this adapter, for the lifecycle step."""
     if adapter.name.startswith("greenhouse:"):
         return "greenhouse", adapter.token + ":"
     if adapter.name.startswith("lever:"):
         return "lever", adapter.company + ":"
+    if adapter.name.startswith("ashby:"):
+        return "ashby", adapter.org + ":"
+    if adapter.name.startswith("smartrecruiters:"):
+        return "smartrecruiters", adapter.company + ":"
     return adapter.name, ""
 
 
@@ -236,7 +270,8 @@ def run_ingest(session: Session, sources: list[SourceAdapter] | None = None, now
 
 def check(spec: str) -> dict:
     kind, _, token = spec.partition(":")
-    adapter = GreenhouseSource(token) if kind == "greenhouse" else LeverSource(token)
+    adapter = {"greenhouse": GreenhouseSource, "lever": LeverSource, "ashby": AshbySource,
+               "smartrecruiters": SmartRecruitersSource}[kind](token)
     health = adapter.health()
     if health.get("ok"):
         jobs = list(adapter.fetch())
@@ -249,7 +284,8 @@ def main() -> None:
     from backend.app.db import session_scope
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--check", help="greenhouse:<token> or lever:<company>; prints health, writes nothing")
+    ap.add_argument("--check", help="greenhouse:<token>, lever:<company>, ashby:<org> or "
+                                    "smartrecruiters:<company>; prints health, writes nothing")
     ap.add_argument("--live", action="store_true", help="fetch the public boards even if INGEST_LIVE=false")
     ap.add_argument("--replay", type=date.fromisoformat, metavar="YYYY-MM-DD",
                     help="rebuild from the payloads saved under var/raw/<day>/ instead of fetching")
