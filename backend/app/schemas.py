@@ -5,8 +5,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.app.config import get_settings
 from ingest.contracts import Requirements
-from ml.contracts import MatchResult
+from ml.contracts import Explanation, MatchResult, ScorerOutput
 
 FactKind = Literal["skill", "education", "experience", "domain", "language", "authorization", "licence"]
 WorkMode = Literal["onsite", "hybrid", "remote", "unknown"]
@@ -31,6 +32,7 @@ class HealthOut(BaseModel):
 class AuthConfigOut(BaseModel):
     google_client_id: str
     demo_login: bool
+    dev_mode: bool = False  # DEV_MODE: the frontend shows the Lab and the developer panels only when true
 
 
 class GoogleLoginIn(BaseModel):
@@ -152,14 +154,45 @@ class PostingOut(ORM):
     last_seen: datetime
 
 
+# ---------- dev mode: what only developers get ----------
+# Scoring internals a user cannot act on: the raw fit number, the per-scorer table and the contribution lines.
+# They stay in the match cache and in the agent's tools; only the HTTP response leaves them out.
+MATCH_DEBUG_FIELDS = ("fit", "active_scorer", "scorers", "coverage", "explanations", "scorer_version")
+
+
+def _users_view(_value: object) -> bool:
+    """exclude_if hook: True (= leave the field out of the JSON) unless DEV_MODE is on. Read per response."""
+    return not get_settings().DEV_MODE
+
+
+def _dev_only(default=None):
+    return Field(default=default, exclude_if=_users_view)
+
+
+class MatchOut(MatchResult):
+    """A MatchResult as the API sends it. Without DEV_MODE the MATCH_DEBUG_FIELDS are left out of the JSON
+    (not just hidden in the UI), so a user's browser never receives them. They are optional here so the
+    OpenAPI schema says they may be absent. from_attributes lets the services pass a plain MatchResult."""
+
+    model_config = ConfigDict(from_attributes=True)
+    fit: float | None = _dev_only()
+    active_scorer: str | None = _dev_only()
+    scorers: list[ScorerOutput] | None = _dev_only()
+    coverage: float | None = _dev_only()
+    explanations: list[Explanation] | None = _dev_only()
+    scorer_version: str | None = _dev_only()
+
+
 class PostingDetailOut(PostingOut):
-    description: str
+    """`description` (the raw posting text) is sent only with DEV_MODE; users follow `url` to the employer."""
+
+    description: str | None = _dev_only()
     requirements: Requirements | None
 
 
 class FeedItem(BaseModel):
     posting: PostingOut
-    match: MatchResult
+    match: MatchOut
     application_status: AppStatus | None = None
 
 
@@ -174,7 +207,7 @@ class FeedOut(BaseModel):
 
 class JobDetailOut(BaseModel):
     posting: PostingDetailOut
-    match: MatchResult | None
+    match: MatchOut | None
     application: "ApplicationOut | None" = None
 
 
@@ -186,7 +219,7 @@ class AnalyzeIn(BaseModel):
 
 class AnalyzeOut(BaseModel):
     posting: PostingDetailOut
-    match: MatchResult
+    match: MatchOut
 
 
 class AnalyzeSourceOut(AnalyzeOut):

@@ -1,5 +1,5 @@
 /** Small display helpers shared by pages. */
-import type { Posting } from "./api/types";
+import type { Gate, Posting, Reason } from "./api/types";
 
 export function formatSalary(
   p: Pick<Posting, "salary_min" | "salary_max" | "salary_unit" | "salary_currency">,
@@ -21,6 +21,30 @@ export function formatSalary(
  * the unknown's question mark instead of a green check, which read as "you meet it".
  */
 export const isOpenQuestion = (text: string) => text.startsWith("Needs your answer");
+
+/**
+ * What a reason really says. The matcher lists up to two requirements that did not pass among the three
+ * reasons, so a reason can be a FAILED requirement ("In Toronto; outside your required cities."). It must
+ * never get the green check: it is the blocker. A reason is "blocked" when its text is a FAIL gate's reason
+ * (the matcher may cut long reasons to 90 characters with "…"), "open" when it is an open question.
+ */
+export type ReasonKind = "blocked" | "open" | "ok";
+
+export function reasonKind(text: string, gates: Gate[]): ReasonKind {
+  const cut = text.endsWith("…") ? text.slice(0, -1) : null;
+  const failed = gates.some((g) => g.status === "FAIL" && (g.reason === text || (cut !== null && g.reason.startsWith(cut))));
+  if (failed) return "blocked";
+  return isOpenQuestion(text) ? "open" : "ok";
+}
+
+/** The first three reasons with their kind, blockers first (why a job is blocked is read before why it fits). */
+export function rankedReasons(reasons: Reason[], gates: Gate[]): { reason: Reason; kind: ReasonKind }[] {
+  const order: Record<ReasonKind, number> = { blocked: 0, open: 1, ok: 2 };
+  return reasons
+    .slice(0, 3)
+    .map((reason) => ({ reason, kind: reasonKind(reason.text, gates) }))
+    .sort((a, b) => order[a.kind] - order[b.kind]);
+}
 
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return "—";

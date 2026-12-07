@@ -15,7 +15,7 @@ router = APIRouter(prefix="/v1", tags=["auth"])
 @router.get("/auth/config", response_model=AuthConfigOut)
 def auth_config() -> AuthConfigOut:
     s = get_settings()
-    return AuthConfigOut(google_client_id=s.GOOGLE_CLIENT_ID, demo_login=s.DEMO_LOGIN)
+    return AuthConfigOut(google_client_id=s.GOOGLE_CLIENT_ID, demo_login=s.DEMO_LOGIN, dev_mode=s.DEV_MODE)
 
 
 @router.post("/auth/google", response_model=TokenOut)

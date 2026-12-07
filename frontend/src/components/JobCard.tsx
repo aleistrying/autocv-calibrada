@@ -5,20 +5,16 @@
  */
 import type { FeedItem } from "../api/types";
 import { gateName } from "../design/tokens";
-import { formatDate, formatSalary, isOpenQuestion, placeLine } from "../format";
+import { formatDate, formatSalary, placeLine, rankedReasons } from "../format";
 import { Icon } from "./Icon";
 import { useJobDrawer } from "./JobDrawer";
-import { EligibilityChip, FitBadge } from "./StatusBadges";
+import { MatchBadges } from "./StatusBadges";
 import { Pill } from "./ui";
 
 export function JobCard({ item }: { item: FeedItem }) {
   const { open } = useJobDrawer();
   const { posting, match } = item;
   const unknown = match.gates.filter((g) => g.status === "UNKNOWN");
-  // A blocked job shows only "Blocked" and why. A fit label next to it ("Strong" + "Blocked") read as a
-  // contradiction in usability testing, and its fit reasons don't matter while a hard requirement fails.
-  const blocked = match.eligibility === "FAIL";
-  const failed = match.gates.filter((g) => g.status === "FAIL");
   const salary = formatSalary(posting);
   return (
     <li
@@ -27,9 +23,8 @@ export function JobCard({ item }: { item: FeedItem }) {
       data-posting-id={posting.id}
     >
       <div className="flex flex-wrap items-center gap-2">
-        {!blocked && <FitBadge label={match.fit_label} />}
-        {/* Eligible is the normal case on the Radar, so only the exceptions get a chip. */}
-        {match.eligibility !== "PASS" && <EligibilityChip status={match.eligibility} />}
+        {/* Eligible is the normal case on the Radar, so only the exceptions get a chip; Blocked hides the fit badge. */}
+        <MatchBadges match={match} />
         {item.application_status && (
           <Pill tone="neutral" icon="bookmark" className="capitalize" testId="tracked-status">
             {item.application_status}
@@ -70,27 +65,16 @@ export function JobCard({ item }: { item: FeedItem }) {
           )}
         </p>
       </div>
-      {blocked && failed.length > 0 && (
-        <ul className="flex flex-col gap-1.5 text-[0.9375rem]" aria-label="Why it is blocked">
-          {failed.map((g) => (
-            <li key={g.name} className="flex items-start gap-2" data-testid="blocked-reason">
-              <Icon name="ban" size={16} className="mt-0.5 text-bad" />
-              <span>{g.reason}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {!blocked && match.reasons.length > 0 && (
+      {match.reasons.length > 0 && (
         <ul className="flex flex-col gap-1.5 text-[0.9375rem]" aria-label="Why it fits">
-          {match.reasons.slice(0, 3).map((r, i) => (
-            <li key={i} className="flex items-start gap-2" data-testid="reason-chip">
-              {/* An open question listed as a reason gets the unknown's question mark (see isOpenQuestion). */}
-              {isOpenQuestion(r.text) ? (
-                <Icon name="help" size={16} className="mt-0.5 text-warn" />
-              ) : (
-                <Icon name="check" size={16} className="mt-0.5 text-ok" />
-              )}
-              <span>{r.text}</span>
+          {/* A failed requirement listed as a reason is the blocker: red ✕, first. An open question gets the
+              unknown's question mark. Only what really fits gets the green check (see reasonKind). */}
+          {rankedReasons(match.reasons, match.gates).map(({ reason: r, kind }, i) => (
+            <li key={i} className="flex items-start gap-2" data-testid="reason-chip" data-kind={kind}>
+              {kind === "blocked" && <Icon name="x" size={16} className="mt-0.5 text-bad" />}
+              {kind === "open" && <Icon name="help" size={16} className="mt-0.5 text-warn" />}
+              {kind === "ok" && <Icon name="check" size={16} className="mt-0.5 text-ok" />}
+              <span className={kind === "blocked" ? "font-medium text-bad" : ""}>{r.text}</span>
             </li>
           ))}
         </ul>

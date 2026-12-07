@@ -130,7 +130,7 @@ def test_application_transitions_are_validated(client, ana, seeded):
     assert feedback.status_code == 201
 
 
-def test_admin_and_lab_endpoints(client, ana):
+def test_admin_and_lab_endpoints(client, ana, dev_mode):
     started = client.post("/v1/admin/ingest/run", headers=ana)
     assert started.status_code == 202
     runs = client.get("/v1/admin/runs", headers=ana).json()

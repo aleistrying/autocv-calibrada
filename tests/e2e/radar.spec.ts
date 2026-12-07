@@ -17,7 +17,7 @@ test("cards open the drawer, empty filters can be cleared, nothing overflows", a
   // A click anywhere on the card opens the drawer.
   await cards.first().click();
   const drawer = page.getByRole("dialog");
-  await expect(drawer.getByText("This is fit, not a hiring probability.")).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Requirements" })).toBeVisible();
   await drawer.getByRole("button", { name: "Thumbs up" }).click();
   await expect(drawer.getByRole("button", { name: "Thumbs up" })).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
@@ -25,10 +25,108 @@ test("cards open the drawer, empty filters can be cleared, nothing overflows", a
   // On-site in a city with no jobs gives the empty state (the filters sit behind one click).
   await page.getByTestId("filters-toggle").click();
   await page.getByLabel("City").fill("Nowhereville");
-  await page.getByLabel("Work mode").selectOption("onsite");
+  await page.getByRole("radiogroup", { name: "Work mode" }).getByRole("radio", { name: "On-site" }).click();
+  await page.keyboard.press("Escape");
   await expect(page.getByText(/No strong matches today\. We checked \d+ jobs\./)).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(cards.first()).toBeVisible();
+});
+
+test("filters: a choice applies at once, stays as a chip, and the chip removes it", async ({ page }) => {
+  await signIn(page);
+  const chips = page.getByTestId("active-filter");
+  await expect(chips).toHaveCount(0);
+  // No native <select> is left on the Radar (they render as OS widgets in dark mode).
+  await expect(page.locator("main select")).toHaveCount(0);
+
+  await page.getByTestId("filters-toggle").click();
+  const panel = page.getByRole("dialog", { name: "Filters" });
+  await panel.getByRole("radiogroup", { name: "Work mode" }).getByRole("radio", { name: "Remote" }).click();
+  await expect(panel.getByRole("radio", { name: "Remote" })).toHaveAttribute("aria-checked", "true");
+  // Keyboard: the arrow keys move the selection inside a group, like native radios.
+  await panel.getByRole("radiogroup", { name: "Posted within" }).getByRole("radio", { name: "Default" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(panel.getByRole("radio", { name: "7 days" })).toHaveAttribute("aria-checked", "true");
+  // Escape closes the popover and gives focus back to the button; the applied filters stay as chips.
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(page.getByTestId("filters-toggle")).toBeFocused();
+  await expect(page.getByTestId("filters-toggle")).toContainText("2");
+  await expect(chips).toHaveText(["Remote", "Last 7 days"]);
+  for (const card of await page.getByTestId("job-card").all()) await expect(card).toContainText("remote");
+
+  // Removing a chip removes that filter only; "Clear all" removes the rest.
+  await page.getByRole("button", { name: "Remove filter: Remote" }).click();
+  await expect(chips).toHaveText(["Last 7 days"]);
+  await page.getByTestId("filters-clear-all").click();
+  await expect(page.getByTestId("active-filters")).toBeHidden();
+  await expect(page.getByTestId("filters-toggle")).not.toContainText(/\d/);
+
+  // A city typed and closed right away (inside the 300 ms pause) is still applied.
+  await page.getByTestId("filters-toggle").click();
+  await panel.getByLabel("City").pressSequentially("Ottawa");
+  await panel.getByRole("button", { name: "Done" }).click();
+  await expect(chips).toHaveText(["Ottawa"]);
+  await page.getByRole("button", { name: "Remove filter: Ottawa" }).click();
+  await expect(page.getByTestId("active-filters")).toBeHidden();
+});
+
+test("sort is a segmented control that works with the arrow keys", async ({ page }) => {
+  await signIn(page);
+  const sort = page.getByRole("radiogroup", { name: "Sort by" });
+  await expect(sort.getByRole("radio", { name: "Best fit" })).toHaveAttribute("aria-checked", "true");
+  const feed = page.waitForRequest((r) => r.url().includes("/v1/jobs/feed") && r.url().includes("sort=date"));
+  await sort.getByRole("radio", { name: "Best fit" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await feed;
+  await expect(sort.getByRole("radio", { name: "Newest" })).toHaveAttribute("aria-checked", "true");
+  await expect(sort.getByRole("radio", { name: "Newest" })).toBeFocused();
+  await sort.getByRole("radio", { name: "Salary" }).click();
+  await expect(sort.getByRole("radio", { name: "Salary" })).toHaveAttribute("aria-checked", "true");
+});
+
+test("drawer: requirement icons, no fit disclaimer, employer link; dev data only when the API sends it", async ({ page }) => {
+  await signIn(page);
+  await page.getByTestId("job-card").first().click();
+  const drawer = page.getByTestId("job-drawer");
+  await expect(drawer.getByTestId("gate-row").first()).toBeVisible();
+  // Every requirement row has its own icon tile and a status word.
+  for (const row of await drawer.getByTestId("gate-row").all()) {
+    await expect(row.locator("svg").first()).toBeVisible();
+    await expect(row).toContainText(/Pass|Unknown|Fail/);
+  }
+  await expect(drawer.getByText("This is fit, not a hiring probability.")).toHaveCount(0);
+  await expect(drawer.getByRole("link", { name: /Original posting/ })).toBeVisible();
+  // The e2e API runs in dev mode (scripts/dev.py api): the developer panels are there, marked "Dev".
+  await expect(drawer.getByTestId("dev-scoring")).toContainText("Dev");
+  await drawer.getByText("How it was scored").click();
+  await expect(drawer.getByRole("table", { name: "All scorer values for comparison" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Without dev mode the API leaves those fields out (backend tests prove it); the drawer then has no Dev panel.
+  await page.route(/\/v1\/jobs\/\d+$/, async (route) => {
+    const response = await route.fetch();
+    const job = await response.json();
+    delete job.posting.description;
+    for (const k of ["fit", "active_scorer", "scorers", "coverage", "explanations", "scorer_version"]) delete job.match[k];
+    await route.fulfill({ response, json: job });
+  });
+  await page.getByTestId("job-card").nth(1).click();
+  await expect(drawer.getByTestId("gate-row").first()).toBeVisible();
+  await expect(drawer.getByTestId("dev-badge")).toHaveCount(0);
+  await expect(drawer.getByText("How it was scored")).toHaveCount(0);
+  await expect(drawer.getByText("Full posting")).toHaveCount(0);
+});
+
+test("without dev mode the Lab is not in the navigation and its route sends you to the Radar", async ({ page }) => {
+  await page.route("**/v1/auth/config", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), dev_mode: false } });
+  });
+  await signIn(page);
+  await expect(page.getByRole("link", { name: "Lab" })).toHaveCount(0);
+  await page.goto("/lab");
+  await expect(page.getByRole("heading", { name: "Radar" })).toBeVisible();
 });
 
 test("a failing feed shows an error with retry", async ({ page }) => {
@@ -103,4 +201,36 @@ test("at 1366x768 the first cards and the assistant's Approve need no scrolling"
   await expect(page.getByTestId("approve-button")).toBeVisible();
   await inView("approve-button");
   await page.getByTestId("cancel-action").click();
+});
+
+test("a blocked job shows Blocked only, and its failed requirement as the blocker, never as a fit reason", async ({ page }) => {
+  await signIn(page);
+  // Ana's demo data has one blocked job (Toronto, outside her required cities): show blocked jobs.
+  await page.getByTestId("filters-toggle").click();
+  await page.getByRole("switch", { name: "Show blocked" }).click();
+  await page.keyboard.press("Escape");
+  const card = page
+    .getByTestId("job-card")
+    .filter({ has: page.getByTestId("eligibility").filter({ hasText: "Blocked" }) })
+    .first();
+  await expect(card).toBeVisible();
+  // No green/amber fit badge beside Blocked.
+  await expect(card.getByTestId("fit-label")).toHaveCount(0);
+  // The failed requirement comes first, as the blocker (red ✕), never with a green check.
+  const first = card.getByTestId("reason-chip").first();
+  await expect(first).toHaveAttribute("data-kind", "blocked");
+  await expect(first).toContainText("outside your required cities");
+  await expect(card.locator('[data-testid="reason-chip"][data-kind="ok"]').filter({ hasText: "outside your required" })).toHaveCount(0);
+
+  // Same rule in the drawer; the fit it would have is muted text only.
+  await card.click();
+  const drawer = page.getByTestId("job-drawer");
+  await expect(drawer.getByTestId("eligibility")).toHaveText("Blocked");
+  await expect(drawer.getByTestId("fit-label")).toHaveCount(0);
+  await expect(drawer.getByTestId("fit-if-unblocked")).toHaveText(/^Would be (Strong|Possible) if unblocked\.$/);
+  await expect(drawer.getByRole("heading", { name: "What we found" })).toBeVisible();
+  const reason = drawer.getByTestId("reason-chip").first();
+  await expect(reason).toHaveAttribute("data-kind", "blocked");
+  await expect(reason).toContainText("Blocks this job");
+  await expect(drawer.getByTestId("gate-row").first()).toHaveAttribute("data-status", "FAIL");
 });
