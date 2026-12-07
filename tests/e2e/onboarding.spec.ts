@@ -90,7 +90,8 @@ test("guess for me: one summary screen, change a line, save, and the Radar follo
     await expect(page.getByRole("heading", { name: "Radar" })).toBeVisible();
     await expect(page.getByTestId("toast").filter({ hasText: "Preferences saved" })).toBeVisible();
     await expect(page.getByTestId("job-card").first()).toBeVisible();
-    expect(await page.getByTestId("job-card").count()).toBeLessThanOrEqual(5);
+    // The Radar keeps the previous list on screen while the new one loads, so wait for the refetch.
+    await expect.poll(() => page.getByTestId("job-card").count()).toBeLessThanOrEqual(5);
   } finally {
     await restore(request, before);
   }
