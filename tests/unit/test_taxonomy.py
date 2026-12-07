@@ -151,3 +151,59 @@ def test_alias_collision_raises_error(tmp_path, monkeypatch):
     finally:
         taxonomy._load.cache_clear()
         taxonomy._patterns.cache_clear()
+
+# QA review (Dec 7): everyday words were read as skills, and common skills were missing.
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("You excel at building relationships.", []),
+        ("You excel at SQL reporting.", ["sql"]),
+        ("Be the go-to person for the team.", []),
+        ("Go-to person for Python questions.", ["python"]),
+        ("Join us for the spring season.", []),
+        ("Spring season hiring, Python required.", ["python"]),
+        ("A node of the network.", []),
+        ("Go above and beyond.", []),
+        # The skill, said with context: capitalised mid-sentence, a cue word, or another skill nearby.
+        ("Strong Excel skills", ["excel"]),
+        ("Excel and SQL required.", ["excel", "sql"]),
+        ("Experience with Java and Spring.", ["java", "spring boot"]),
+        ("Go programming experience.", ["go"]),
+        ("experience with go programming", ["go"]),
+        ("Hands-on Node.js experience", ["node.js"]),
+    ],
+)
+def test_ambiguous_skills_need_context(text, expected):
+    assert find_skills(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("ML engineer", ["machine learning"]),
+        ("Node developer", ["node.js"]),
+        ("SAS and SPSS", ["sas", "spss"]),
+        ("Scala, Agile, Jira", ["scala", "agile", "jira"]),
+        ("Experience with Rails", ["ruby on rails"]),
+        ("Ruby on Rails", ["ruby on rails"]),
+    ],
+)
+def test_skills_added_after_the_qa_review(text, expected):
+    assert find_skills(text) == expected
+
+
+@pytest.mark.parametrize(
+    "skill, expected",
+    [("ML", "machine learning"), ("machine learning", "machine learning"), ("Node", "node.js"),
+     ("node.js", "node.js"), ("NodeJS", "node.js"), ("Rails", "ruby on rails")],
+)
+def test_one_canonical_form_on_the_cv_and_the_posting_side(skill, expected):
+    """A CV fact goes through canonicalize, a posting line through find_skills: both give the same name."""
+    assert canonicalize(skill) == expected
+    assert find_skills(f"Experience with {skill}.") == [expected]
+
+
+@pytest.mark.parametrize("item", ["Excel (advanced)", "Excel", "- Go", "Node (basic)."])
+def test_a_list_item_that_is_only_an_ambiguous_skill_counts(item):
+    """A comma-separated skills list is split into items before reading levels (ai/fake_llm.py)."""
+    assert len(find_skills(item)) == 1

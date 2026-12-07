@@ -14,7 +14,7 @@ from datetime import UTC, date, datetime
 
 from ingest.normalize import CITY_PROVINCE, PROVINCES
 from ml.contracts import Gate, GateStatus, PostingView, ProfileView
-from ml.qualifications import education_rank, licences_match
+from ml.qualifications import education_rank, licences_match, normalize_language
 
 EDU_WORDS = {"diploma": "a college diploma", "bachelor": "a bachelor's degree", "master": "a master's degree",
              "phd": "a PhD"}
@@ -722,8 +722,9 @@ def gate_licence(profile: ProfileView, posting: PostingView) -> Gate:
 
 def gate_language(profile: ProfileView, posting: PostingView) -> Gate:
     """Evaluate required languages without assuming proficiency."""
+    # normalize_language: "Français" on a CV meets "French" on a posting (and accents don't matter).
     required = [
-        lang.strip().lower()
+        normalize_language(lang)
         for lang in posting.requirements.languages_required
         if lang.strip()
     ]
@@ -741,7 +742,7 @@ def gate_language(profile: ProfileView, posting: PostingView) -> Gate:
     levels: dict[str, int | None] = {}
 
     for fact in profile.facts_of("language"):
-        language = fact.value.strip().lower()
+        language = normalize_language(fact.value)
 
         if not language:
             continue
