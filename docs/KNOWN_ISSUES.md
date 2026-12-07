@@ -234,6 +234,20 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 | The model invents or misremembers domains | qwen2.5:7b gave `rbccorp.com` for RBC (it redirected to an unrelated company) and domains that do not resolve | a domain that does not resolve falls back to a "<name> careers" search; one that lands on an unrelated host (`companies.same_site`) is dropped |
 | The model proposes mostly the best-known institutions | asked for employers of a role, a 7B model lists universities, hospitals, the big banks and the Big Four, which are exactly the sites above | the prompt asks for mid-sized and small employers too; search proposals (when search works) and the catalog add smaller employers |
 
+## "Needs your answer" (fix/frontend-unknowns-answer-flow, 2026-12-07)
+
+Measured on the replayed public catalog (2,046 active postings, fake LLM and embeddings) with four synthetic
+CVs: about half the jobs carry at least one unknown, and most of those are questions about the posting, not the user.
+
+| Problem | Why | Avoid / fix |
+|---|---|---|
+| An answer takes 8-20 s on a 2,000-posting catalog before the drawer shows the result | the PUT rescores every job of the user (`score_many` over the whole catalog: TF-IDF fit and posting embeddings on the fly) | the drawer says "Saving and updating your matches…" until it is done, and it is paid once (before: 8 s on every drawer open and again on the feed). Making `score_many` incremental or storing posting vectors is the real fix |
+| Most unknowns are about the posting: work mode not stated (425 jobs), remote place restrictions (393), no city (150), an equal-opportunity paragraph read as a work-permit rule (138) | the posting doesn't say, or the extractor took boilerplate | the drawer says only the employer can answer these and offers no Profile link; the chips still show on the card |
+| With the fake LLM, "licences" are whole sentences (export-control and licensing boilerplate) and the CV's "Advanced proficiency in english" gives no language fact, so 52 jobs ask the English level | the fake extractor takes any line with "licence/license" and has no language pattern for that wording | a real model extracts short names; the question still answers in one click |
+| A driver's licence class is not compared | every ordinary driver's licence answers every other (`ml.qualifications.is_drivers_licence`) | commercial classes (1-4, AZ, DZ) are matched only word for word; refine if a job needs a class the user lacks |
+| The security-clearance question can't be answered | `gate_authorization` keeps any clearance line UNKNOWN whatever the facts | shown as an employer question |
+| Authorization answers rely on exact phrases | `gate_authorization` compares normalised sentences ("authorized to work in canada") | the drawer's four buttons save those phrases; a free-text work-permit fact typed in Profile ("PR", "open work permit") is not recognised |
+
 ## Product/logic caveats already known
 
 - Relocation preference (feat/ml-relocation-preference, 2026-12-07), limits by design:
