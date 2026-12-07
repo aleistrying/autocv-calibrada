@@ -2,6 +2,9 @@
 
 Read `docs/briefs/00-everyone.md` first.
 
+**What is still pending (Dec 7), with acceptance criteria, eval commands and the loop your agents run:**
+`docs/briefs/brayan-pending.md`. Read it before starting work.
+
 **You own:**
 - **The AI assistant:** `ai/agent.py`, `ai/tools.py`, `ai/rag.py` (RAG for the assistant),
   `prompts/agent_system.*`, `prompts/rag_answer.*`, `backend/app/routers/agent.py`, the assistant's safety
