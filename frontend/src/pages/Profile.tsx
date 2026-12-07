@@ -12,9 +12,9 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState, type DragEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../api/client";
-import type { Fact, FactPatch, Preferences } from "../api/types";
+import type { Fact, FactCreate, FactPatch, Preferences } from "../api/types";
 import { Icon } from "../components/Icon";
 import { RankModeToggle } from "../components/RankMode";
 import { useToast } from "../components/toast";
@@ -25,6 +25,7 @@ import { RedactPreviewLink } from "./profile/RedactPreview";
 import { countLabel } from "./profile/redactLabels";
 import { KIND_META, KIND_ORDER, KindIcon, KindTile, LevelChip, isKind, type FactKind } from "./profile/kinds";
 import { durationLabel, formatFactDate, isPast, parseDateInput, rangeLabel, yearsLabel, type DateRole } from "./profile/dates";
+import { UNDO_MS, scheduleRemoval, undoRemoval, useHiddenFacts } from "./profile/pendingRemoval";
 
 const MAX_CV_BYTES = 20 * 1024 * 1024; // same as the backend (MAX_CV_UPLOAD_BYTES)
 const CV_EXTENSIONS = [".pdf", ".docx"];
@@ -39,7 +40,9 @@ const TILE = {
 
 export function Profile() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: api.profile });
-  const facts = profile.data?.facts ?? [];
+  // A fact being removed is hidden for the few seconds its "Undo" toast is up (pendingRemoval.ts).
+  const hidden = useHiddenFacts();
+  const facts = (profile.data?.facts ?? []).filter((f) => !hidden.has(f.id));
   const confirmed = facts.filter((f) => f.confirmed).length;
   return (
     <>
@@ -63,7 +66,7 @@ export function Profile() {
             <PreferencesSummary prefs={profile.data.preferences} />
           </div>
           <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1">
-            <FactsSection facts={profile.data.facts} />
+            <FactsSection facts={facts} />
           </div>
           <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-2">
             <CvUpload />
@@ -78,12 +81,14 @@ export function Profile() {
 /** Refresh everything that depends on the user's facts. */
 function useInvalidateFacts() {
   const qc = useQueryClient();
-  return () => {
-    qc.invalidateQueries({ queryKey: ["profile"] });
-    qc.invalidateQueries({ queryKey: ["feed"] });
-    qc.invalidateQueries({ queryKey: ["skill-gaps"] });
-    qc.invalidateQueries({ queryKey: ["preferences-suggest"] });
-  };
+  // Resolves once the profile (and the rest) have been fetched again, for callers that wait for the new list.
+  return () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ["profile"] }),
+      qc.invalidateQueries({ queryKey: ["feed"] }),
+      qc.invalidateQueries({ queryKey: ["skill-gaps"] }),
+      qc.invalidateQueries({ queryKey: ["preferences-suggest"] }),
+    ]);
 }
 
 /** Plain-words reason a file cannot be uploaded, or null when it looks fine. */
@@ -234,7 +239,7 @@ function FactsSection({ facts }: { facts: Fact[] }) {
         <section aria-labelledby="pending-heading" className="rounded-xl bg-warn-bg p-3" data-testid="pending-facts">
           <h3 id="pending-heading" className="mb-1 flex items-center gap-2 font-semibold text-warn">
             <Icon name="help" size={18} />
-            Needs your answer ({pending.length})
+            To confirm from your CV ({pending.length})
           </h3>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-ink-muted">Check the quote, then confirm.</p>
@@ -356,16 +361,19 @@ function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
       invalidate();
     },
   });
-  const remove = useMutation({
-    mutationFn: () => api.deleteFact(fact.id),
-    onSuccess: () => {
-      toast(`Removed “${fact.value}”`);
-      invalidate();
-    },
-  });
+  // Removal waits UNDO_MS behind an "Undo" toast before it reaches the server (pendingRemoval.ts).
+  const remove = () => {
+    scheduleRemoval(fact.id, () =>
+      api.deleteFact(fact.id).then(invalidate, (e: unknown) => {
+        toast(`Could not remove “${fact.value}”. Try again.`);
+        throw e;
+      }),
+    );
+    toast(`Removed “${fact.value}”`, { action: { label: "Undo", onClick: () => undoRemoval(fact.id) }, ms: UNDO_MS });
+  };
   const datesProblem = patch.error instanceof ApiError && patch.error.code === "invalid_dates" ? patch.error.message : null;
   const expired = isPast(fact.valid_until);
-  const busy = patch.isPending || remove.isPending;
+  const busy = patch.isPending;
   const meta = factMeta(fact);
   const level = factLevel(fact);
   const quoteId = `quote-${fact.id}`;
@@ -447,7 +455,7 @@ function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
               variant="ghost"
               size="icon"
               className={`${quiet} hover:bg-bad-bg hover:text-bad`}
-              onClick={() => remove.mutate()}
+              onClick={remove}
               disabled={busy}
               aria-label={`Remove ${fact.value}`}
               title="Remove"
@@ -479,7 +487,7 @@ function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
         />
       )}
       {/* Dates the server refused (422 invalid_dates) show inside the editor, next to the date fields. */}
-      <ErrorBox error={datesProblem ? remove.error : (patch.error ?? remove.error)} />
+      <ErrorBox error={datesProblem ? null : patch.error} />
     </li>
   );
 }
@@ -506,6 +514,7 @@ function FactEditor({
   const [end, setEnd] = useState(formatFactDate(fact.end_date, "end"));
   const [valid, setValid] = useState(formatFactDate(fact.valid_until, "valid"));
   const [years, setYears] = useState(fact.years?.toString() ?? "");
+  const [level, setLevel] = useState<number | null>(fact.level ?? null);
   const [problem, setProblem] = useState<string | null>(null);
 
   const submit = () => {
@@ -529,6 +538,7 @@ function FactEditor({
       body.valid_until = v;
     }
     if (meta?.years) body.years = years.trim() === "" ? null : Math.max(0, Number(years));
+    if (meta?.levels) body.level = level;
     setProblem(null);
     onSave(body);
   };
@@ -556,6 +566,7 @@ function FactEditor({
         aria-label={`New value for ${fact.value}`}
         autoFocus
       />
+      {meta?.levels && <LevelPicker words={meta.levels} value={level} onChange={setLevel} />}
       {(shape !== "none" || meta?.years) && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {(shape === "span" || shape === "licence") &&
@@ -588,42 +599,92 @@ function FactEditor({
   );
 }
 
+/**
+ * Add a fact by hand. A link like /profile?add=language&value=French (the job drawer's "Edit in Profile") opens
+ * it on that kind with the value filled in, scrolled into view and focused. Kinds with levels (language, skill)
+ * get a level choice: a job that asks "what is your French level?" needs one.
+ */
 function AddFact() {
   const invalidate = useInvalidateFacts();
   const toast = useToast();
-  const [kind, setKind] = useState<FactKind>("skill");
-  const [value, setValue] = useState("");
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("add");
+  const [kind, setKind] = useState<FactKind>(asked && isKind(asked) ? asked : "skill");
+  const [value, setValue] = useState(asked ? (params.get("value") ?? "") : "");
+  const [level, setLevel] = useState<number | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const levels = KIND_META[kind].levels;
+
+  useEffect(() => {
+    if (!asked) return;
+    formRef.current?.scrollIntoView({ block: "center" });
+    inputRef.current?.focus();
+    inputRef.current?.select();
+    // Done with the link: a reload or "back" should not open it again.
+    setParams((p) => {
+      p.delete("add");
+      p.delete("value");
+      return p;
+    }, { replace: true });
+  }, [asked, setParams]);
+
   const add = useMutation({
-    mutationFn: (fact: { kind: string; value: string }) => api.updateProfile({ new_facts: [fact] }),
+    mutationFn: (fact: FactCreate) => api.updateProfile({ new_facts: [fact] }),
     onSuccess: (_, fact) => {
       toast(`Added “${fact.value}”`);
       setValue("");
+      setLevel(null);
       invalidate();
     },
   });
   return (
     <form
+      ref={formRef}
       className="flex flex-wrap items-center gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (value.trim()) add.mutate({ kind, value: value.trim() });
+        if (value.trim()) add.mutate({ kind, value: value.trim(), ...(levels && level ? { level } : {}) });
       }}
       data-testid="add-fact"
+      data-kind={kind}
     >
       <KindPicker value={kind} onChange={setKind} />
       <input
+        ref={inputRef}
         className={`${inputClass} min-w-0 flex-1 basis-28`}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         aria-label="Add a fact"
         placeholder={`Add a ${KIND_META[kind].one.toLowerCase()}`}
+        data-testid="add-fact-value"
       />
+      {levels && <LevelPicker words={levels} value={level} onChange={setLevel} />}
       <Button type="submit" disabled={!value.trim() || add.isPending}>
         <Icon name="plus" size={16} />
         Add
       </Button>
       <ErrorBox error={add.error} />
     </form>
+  );
+}
+
+/** Three small toggle buttons for a level (1-3); pressing the chosen one again clears it. */
+function LevelPicker({ words, value, onChange }: { words: string[]; value: number | null; onChange: (l: number | null) => void }) {
+  return (
+    <div role="group" aria-label="Level" className="inline-flex overflow-hidden rounded-lg border border-line" data-testid="level-picker">
+      {words.map((w, i) => (
+        <button
+          key={w}
+          type="button"
+          aria-pressed={value === i + 1}
+          onClick={() => onChange(value === i + 1 ? null : i + 1)}
+          className="min-h-10 bg-card px-3 text-sm font-medium text-ink hover:bg-sunken aria-pressed:bg-ink aria-pressed:text-bg"
+        >
+          {w}
+        </button>
+      ))}
+    </div>
   );
 }
 

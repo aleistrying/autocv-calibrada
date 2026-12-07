@@ -264,6 +264,34 @@ def _licence_parts(value: str) -> list[str]:
     return [value, *(p for p in re.split(r"[(),;/|]", value) if p.strip())]
 
 
+# Driver's licences are written many ways ("Valid G2 driver's licence with a clean abstract", "Minimum Class 5
+# License", "driver’s license (valid in Ontario)"). Any ordinary one answers any other: the class is not checked
+# (a G2 and a full G, or Ontario's G and a Class 5 elsewhere, are treated as the same answer). Commercial classes
+# (Class 1-4, AZ, DZ) are a different licence and are matched only word for word.
+_DRIVER = re.compile(r"driv(?:er|ing)\s*['’]?\s*s?\s*['’]?\s*licen[cs]e"
+                     r"|\bclass\s*[5-7]\s*licen[cs]e|\bG[12]?\s+licen[cs]e", re.I)
+_COMMERCIAL = re.compile(r"\bclass\s*[1-4]\b|\b[adz]z\b", re.I)
+_DRIVER_CLASS = re.compile(r"\b(G2|G1|G|class\s*[5-7])\b", re.I)
+
+
+def is_drivers_licence(value: str | None) -> bool:
+    """True for an ordinary (non-commercial) driver's licence, however the posting or the user words it."""
+    return bool(value and _DRIVER.search(value) and not _COMMERCIAL.search(value))
+
+
+def licence_label(value: str) -> str:
+    """The short name to ask about and to save: "G2 driver's licence" for any wording of a driver's licence
+    (its class when one is named), else the requirement as written."""
+    if not is_drivers_licence(value):
+        return value.strip()
+    cls = _DRIVER_CLASS.search(value)
+    if not cls:
+        return "driver's licence"
+    name = cls.group(1)
+    name = name.upper() if len(name) <= 2 else "Class " + name.split()[-1][-1]
+    return f"{name} driver's licence"
+
+
 def licences_match(required: str, held: str) -> bool:
     """Check whether a held qualification satisfies a required one.
 
@@ -282,6 +310,11 @@ def licences_match(required: str, held: str) -> bool:
 
     if NOT_HELD.search(held) and not NOT_HELD.search(required):
         return False
+
+    # A driver's licence answers any other wording of one and nothing else (a held "G2 driver's licence" must not
+    # meet the gas technician "G2" through the single-word rule below).
+    if is_drivers_licence(required) or is_drivers_licence(held):
+        return is_drivers_licence(required) and is_drivers_licence(held)
 
     required_canonical = normalize_licence(required)
     if required_canonical is not None and any(normalize_licence(p) == required_canonical
