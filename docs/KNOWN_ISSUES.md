@@ -207,6 +207,18 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 | Quota counts one request per feed load, not per call | a feed load makes up to `RERANK_TOP_N` calls | set `LLM_RATE_LIMIT_GLOBAL_PER_DAY` with that in mind; when it is used up the feed falls back to the rules order with a note |
 | Worker threads log `llm_calls` with their own short sessions | the request's session can't be shared across threads | on SQLite a busy moment can drop a log row (warning only; the feature is unaffected); the fake provider runs single-threaded |
 
+## Company discovery (experiment, CLI only; feat/ingest-company-discovery, 2026-12-07)
+
+| Problem | Why | Avoid / fix |
+|---|---|---|
+| The free web search stops after a handful of queries | DuckDuckGo's HTML page answered 202 with its bot-check ("anomaly") page after about 5 queries in 2 minutes, and was still blocked more than an hour later; Mojeek, Brave, Bing and Startpage disallow `/search` in robots.txt | discovery stops searching for the run on the first bot check (never tries to get past it), searches at most once every 6 s and caches every answer (`search_cache.json`), so a re-run repeats no query. A nightly job needs a search API with terms that allow it (a paid key, so out of scope here) or no search at all |
+| SmartRecruiters' API can't be probed | `api.smartrecruiters.com/robots.txt` disallows everything for `*` (it allows only LinkedInBot) | discovery obeys it: SmartRecruiters is never probed. The daily catalog's adapter (`ingest/sources/smartrecruiters.py`) does not read robots.txt; whether a documented public API is covered by robots.txt is a question for the team |
+| Workday career sites give nothing | `*.myworkdayjobs.com` answered 429 to a plain request (robots.txt included) and builds its pages with JavaScript | the host is blocked for the run on the first 429; Workday is only counted as "detected". Banks, hospitals and universities use it a lot, which is most of the gap below |
+| Large public employers' sites are not readable | hospitals, school boards, cities and governments run their own systems, Taleo, Workday or njoyn; some answer 403 to a non-browser (e.g. a city site) or fail TLS (unreachable robots.txt = disallow all, RFC 9309) | counted as "careers page found" or "ATS detected" with no postings. Only JSON-LD / microdata is read; there is no browser automation (a later phase in AGENTS.md) |
+| A guessed slug can be another company's board | "universityoftoronto" on Greenhouse is an unrelated company's intern board | a board found by guessing is kept only when its Canadian postings name the employer (`ats.board_is_theirs`); the rejection is recorded in `companies.jsonl` |
+| The model invents or misremembers domains | qwen2.5:7b gave `rbccorp.com` for RBC (it redirected to an unrelated company) and domains that do not resolve | a domain that does not resolve falls back to a "<name> careers" search; one that lands on an unrelated host (`companies.same_site`) is dropped |
+| The model proposes mostly the best-known institutions | asked for employers of a role, a 7B model lists universities, hospitals, the big banks and the Big Four, which are exactly the sites above | the prompt asks for mid-sized and small employers too; search proposals (when search works) and the catalog add smaller employers |
+
 ## Product/logic caveats already known
 
 - Wider Canadian catalog (feat/ingest-canada-boards, measured 2026-12-07 with `scripts/fetch_canada.py`):

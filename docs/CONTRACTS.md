@@ -583,6 +583,22 @@ No iframe: job sites forbid framing and it would add risk.
   Radar cards: `data-fit` (strong / possible / weak / blocked) on `job-card`, a 4 px left edge in that colour and
   the fit as "Strong fit" (`fit-label`, `data-fit`). Profile: `kind-tile`, `level-chip` (`data-level`).
 
+### Company discovery experiment (feat/ingest-company-discovery, 2026-12-07, additive, CLI only)
+
+No shared contract changed. `ingest/discovery/` produces ordinary `RawPosting`s that go through
+`ingest.normalize.normalize`:
+
+| Found through | `RawPosting.source` | `source_id` |
+|---|---|---|
+| a Greenhouse / Lever / Ashby / SmartRecruiters board (the existing adapters) | `greenhouse` ... (unchanged) | unchanged (`<slug>:<id>`) |
+| schema.org JobPosting JSON-LD on a careers or result page | `discovery` | `jsonld:<sha256(url\|title)[:20]>` |
+| a result page the local model called a posting (no JSON-LD) | `discovery` | `page:<sha256(url\|title)[:20]>`; the page text is the description |
+
+`matched.local.jsonl` (written per query, outside the repo) is in the `LOCAL_POSTINGS_JSONL` shape
+(`ingest/sources/local_file.py`), with `source_id` = `discovery:<source>:<source_id>`, so the matches can be
+loaded and ranked by the normal pipeline without new code. Nothing is written to the database and no app setting
+was added: the app never imports the package.
+
 ## 9. Evaluation additions (feat/evals-grounding-experiments)
 
 - New suite `rag_quality` and `ai.judge.judge_faithfulness(question, answer, sources) -> JudgeFaithfulness`
