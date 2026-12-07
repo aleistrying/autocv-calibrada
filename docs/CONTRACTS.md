@@ -65,7 +65,8 @@ JWT_SECRET=change-me-in-your-env
 DEMO_LOGIN=true                                     # shows "Continue as Ana / Ben (demo)"
 GOOGLE_CLIENT_ID=                                   # empty hides the Google button
 DEV_MODE=false                                      # developer view (Lab, scorer numbers, raw posting text); dev.py api/dev set true
-ALLOWED_EMAILS=                                     # Google invite list: emails and/or @domain; empty = anyone (2026-12-06)
+ALLOWED_EMAILS=                                     # invite list (Google and password): emails and/or @domain; empty = anyone
+PASSWORD_LOGIN=false                                # email + password sign-in (/v1/auth/register, /login); dev.py api/dev set true
 ADMIN_EMAILS=                                       # who may use /v1/admin; empty = every signed-in user (dev only)
 LLM_RATE_LIMIT_PER_HOUR=0                           # AI requests per user per rolling hour; 0 = off; 429 rate_limited
 LLM_RATE_LIMIT_GLOBAL_PER_DAY=0                     # AI requests from everyone per rolling 24 h; 0 = off
@@ -114,7 +115,7 @@ user. Timestamps are UTC.
 
 | Table | Columns |
 |---|---|
-| users | id, email unique, display_name, auth_provider (google/demo), google_sub null, is_demo, created_at |
+| users | id, email unique, display_name, auth_provider (google/password/demo/guest), google_sub null, password_hash null (scrypt, never sent), is_demo, created_at |
 | preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, fit_focus str null (skills/mix/direction; null = skills since feat/ml-direction-fit), degree_strictness str="strict" ("strict" \| "aim_high"; migration 0003), rank_mode str="rules" ("rules" \| "ai"; migration 0004_rank_mode), onboarded_at datetime null (onboarding finished or skipped; migration 0005), updated_at |
 | cv_documents | id, user_id, filename, mime, sha256, size_bytes, stored_path, text_chars, uploaded_at |
 | facts | id, user_id, kind (skill/education/experience/domain/language/authorization/licence), value, level int null (0-3), years float null, evidence_quote, source (cv/user/application), confirmed bool, valid_until date null, start_date date null, end_date date null, created_at, updated_at |
@@ -269,9 +270,11 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | Method | Path | Logic owner | Notes |
 |---|---|---|---|
 | GET | /health | Carlos | db, embedder, llm provider, scheduler status |
-| GET | /v1/auth/config | Carlos | `{google_client_id, demo_login, dev_mode, rerank_enabled}` for the login page; `dev_mode` = `DEV_MODE` (the app shows the Lab and the Dev panels only when true); `rerank_enabled` = `LLM_RERANK_ENABLED` (the Profile's AI re-rank choice is selectable only when true) |
+| GET | /v1/auth/config | Carlos | `{google_client_id, demo_login, dev_mode, rerank_enabled, password_login}` for the login page; `password_login` = `PASSWORD_LOGIN` (the email form works; off = shown greyed out with the reason); `dev_mode` = `DEV_MODE` (the app shows the Lab and the Dev panels only when true); `rerank_enabled` = `LLM_RERANK_ENABLED` (the Profile's AI re-rank choice is selectable only when true) |
 | POST | /v1/auth/google | Carlos | `{id_token}` → verify audience → upsert user → `{access_token, user}` |
-| POST | /v1/auth/demo | Carlos | `{user: "ana" or "ben"}`, only when `DEMO_LOGIN=true` |
+| POST | /v1/auth/demo | Carlos | `{user: "ana", "ben" or "new"}`, only when `DEMO_LOGIN=true`; `"new"` creates a fresh guest (`auth_provider="guest"`, `is_demo`, `guest-<hex>.demo@example.com`, no facts or preferences) each call and deletes guests older than 24 h |
+| POST | /v1/auth/register | Carlos (feat/frontend-login-about) | `PasswordRegisterIn {email, password (10-128), display_name?}` → 201 `TokenOut`; only when `PASSWORD_LOGIN=true` (else 403 `password_disabled`); `ALLOWED_EMAILS` applies (403 `not_invited`); 409 `email_taken` |
+| POST | /v1/auth/login | Carlos (feat/frontend-login-about) | `PasswordLoginIn {email, password}` → `TokenOut`; one answer for a wrong password or an unknown email (401 `invalid_credentials`); 10 failures per email in 15 min → 429 `too_many_attempts`; 403 `password_disabled` when off |
 | GET | /v1/me | Carlos | |
 | GET / PUT | /v1/profile | Carlos | preferences + facts (facts in the "fact order" below, each with `match_uses`) |
 | POST | /v1/profile/cv | Carlos → Alejandro `extract_facts` | multipart PDF/DOCX ≤ 10 MiB, ≤ 20 pages → unconfirmed facts |
@@ -466,6 +469,20 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
     word of a target title, in the user's cities first, rounded down to 5,000, with options 10,000 below
     and above. Deterministic, no LLM. Saving still goes through `PUT /v1/profile`.
 - **DOCX page limit** is approximated (3,000 characters per page); PDFs use the real page count.
+
+### Email + password sign-in, guest demo users, About page (feat/frontend-login-about, 2026-12-07, additive)
+- `PASSWORD_LOGIN` (default false) turns on `POST /v1/auth/register` and `POST /v1/auth/login`. Passwords are
+  hashed with stdlib scrypt (`auth.hash_password`, `scrypt$n$r$p$salt$hash`); unknown emails are checked against a
+  dummy hash so both failures take the same time. Turning the switch off signs password accounts out on their
+  next request (401), like `DEMO_LOGIN` does for demo accounts.
+- Nobody verifies the address at registration, so a Google sign-in for the same email clears the password and
+  makes the account `google` (stops account pre-hijacking). Email verification and password reset are not built.
+- `current_user` refuses a token issued more than 1 s before its user's `created_at`: SQLite reuses the ids of
+  deleted rows, so an old guest's token must not open the next account with that id.
+- Migration `0006` adds `users.password_hash` (nullable).
+- Frontend: `/login` is two columns (product preview | sign-in form + "Try the demo"), `/about` is public, and the
+  header's "?" is a help menu (`help-menu`: `tour-open`, `about-open`). Seeded demo users (Ana, Ben) still skip
+  the onboarding and the tour; guests get them (`isSeededDemo` in `auth.tsx`).
 
 ### Check-a-job intake (feat/frontend-check-job-intake, 2026-12-06, additive)
 
