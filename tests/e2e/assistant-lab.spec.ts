@@ -58,7 +58,7 @@ test("assistant: tools with why, sources open the job, feedback, and a no-match 
   const source = sheet.getByTestId("source-chip").filter({ hasText: /Analyst/ }).first();
   const title = ((await source.textContent()) ?? "").trim();
   await source.click();
-  await expect(page.getByRole("dialog").getByText("This is fit, not a hiring probability.")).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Requirements" })).toBeVisible();
   expect(title.length).toBeGreaterThan(0);
   await page.keyboard.press("Escape");
 
