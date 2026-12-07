@@ -252,6 +252,8 @@ Every request and the important steps are logged through `backend/app/observabil
 
 ## Product/logic caveats already known
 
+- **Place names (fixed 2026-12-07, fix/ml-place-names).** The location gate compared cities as typed, so a required city "Montreal" blocked every "Montréal" job, "St Johns" missed "St. John's", and "Québec" or "Newfoundland and Labrador" in `relocate_to` matched nothing. Accents, case, dots and apostrophes are now ignored (`ml.gates._place`). Still literal: the feed's `?city=` filter (SQL `lower()`), city names outside `ingest.normalize.CITY_PROVINCE` for province lookups, and a remote posting that names "London, UK" still matches a London, ON user.
+
 - Relocation preference (feat/ml-relocation-preference, 2026-12-07), limits by design:
   - A city in `relocate_to` matches only by its name, so "Burlington, ON" matches a Burlington posting but a
     province entry ("ON") matches only postings whose province is known or whose city is in the 35-city
