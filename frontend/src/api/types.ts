@@ -100,6 +100,12 @@ export interface Application {
 }
 export interface JobDetail { posting: PostingDetail; match: MatchResult | null; application: Application | null }
 export interface AnalyzeOut { posting: PostingDetail; match: MatchResult }
+/** How POST /v1/analyze/source read the input (Check a job's smart input). */
+export type SourceKind = "text" | "markdown" | "url" | "pdf" | "docx" | "txt" | "md" | "html";
+export interface AnalyzeSourceOut extends AnalyzeOut { source_kind: SourceKind; truncated: boolean; chars: number }
+/** Exactly one of these goes to POST /v1/analyze/source. */
+export type AnalyzeSourceIn = { text: string } | { url: string } | { file: File };
+export interface AnalyzeLabelsIn { title?: string; company?: string }
 export interface SkillGapItem { skill: string; job_count: number; required_count: number; nice_count: number; posting_ids: number[] }
 export interface SkillGaps { items: SkillGapItem[]; posting_ids: number[] }
 

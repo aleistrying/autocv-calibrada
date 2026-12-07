@@ -267,6 +267,21 @@ class AnalyzeOut(BaseModel):
     match: MatchOut
 
 
+class AnalyzeSourceOut(AnalyzeOut):
+    """POST /v1/analyze/source: the same private result plus how the input was read (additive)."""
+
+    source_kind: str  # text | markdown | url | pdf | docx | txt | md | html
+    truncated: bool = False  # the document was longer than 20,000 characters and was cut
+    chars: int  # characters of posting text that were scored
+
+
+class AnalyzeLabelsIn(BaseModel):
+    """PATCH /v1/analyze/{posting_id}: fix the title/company the intake guessed. Omit a field to keep it."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    company: str | None = Field(default=None, min_length=1, max_length=300)
+
+
 class SkillGapItem(BaseModel):
     skill: str
     job_count: int

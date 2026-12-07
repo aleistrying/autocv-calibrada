@@ -28,7 +28,7 @@ Status words used below: **Done (#PR)** = merged into `main`; **Open** = still P
 | Daily automation | scheduled ingest + rescore + Slack digest of new strong matches; "Run now" button | idempotent: running twice adds no duplicates | Done: 15 live boards #10, normalization #11, daily job + alert #12, Block Kit digest #35. **Open:** the Slack webhook is not created (Alejandro); the scheduler is off by default |
 | Lab (internal) | charts of evaluation metrics over time per scorer / prompt / model; LLM call stats; ingest runs | every eval run is recorded and visible | Done: CI eval job #14, #15; X19 cache tracing #37; MLflow logging for every eval command #44. **Open (David):** rag_quality and retrieval charts (`docs/briefs/david.md`) |
 | Skill gaps (lite) | "skills missing across the jobs you saved" with checkboxes to pick the ones you care about | gaps cite which jobs they came from | Done: skeleton + UI #9 |
-| **Cloud deployment** | a public HTTPS link the professor and classmates can open on demo day, running the same Docker images we run locally | `docker compose up -d` on one EC2 instance; stays up through Dec 10 | **Open (Alejandro):** runbook and images ready (`infra/deploy/README.md`); no instance launched yet, because it needs the lead's AWS account |
+| **Cloud deployment** | a public HTTPS link the professor and classmates can open on demo day, running the same Docker images we run locally | `docker compose up -d` on one EC2 instance; stays up through Dec 10 | **Open (Alejandro):** runbook, images and `infra/deploy/demo_day.sh` ready (its `plan` dry-run passes); no instance launched yet. Free public test (Render + Neon) and the Phase 3 AWS plan (`docs/CLOUD_PLAN.md`) written, not deployed |
 
 Built in Phase 1 beyond the table above (all Done):
 - Human agreement eval: AutoCV's fit against a person's own 1-5 ratings, `python scripts/dev.py agree` (#36),
@@ -225,7 +225,7 @@ reference.
 ### Phase 3 — Always on (cloud)
 Same code, different adapters: Docker images on EC2/ECS, managed Postgres, S3 for raw CVs, a
 queue with workers for ingest and browser runs, per-user schedules, budgets and usage limits, hosted
-for a few real users.
+for a few real users. Target architecture and cost: [CLOUD_PLAN.md](CLOUD_PLAN.md).
 
 **Profiles for other people (#28).** One account manages several people, for a career counsellor, a family member or a
 co-op office. Each profile has its own CV, facts, preferences and consent; a profile switcher picks the active one.
