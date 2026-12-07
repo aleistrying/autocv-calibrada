@@ -95,7 +95,7 @@ erDiagram
         datetime deadline
         datetime first_seen
         datetime last_seen
-        int misses "2 missed fetches = gone"
+        int misses "successful fetches that missed it, on different days; 2 = gone"
         string status "active | gone"
         string content_hash
     }
@@ -159,9 +159,46 @@ erDiagram
         string model
         int latency_ms
     }
+    llm_calls {
+        int id PK
+        string purpose "indexed"
+        string prompt_name
+        string prompt_version
+        string provider
+        string model
+        int input_tokens "nullable"
+        int output_tokens "nullable"
+        int latency_ms
+        bool ok
+        string error "nullable, 300 chars, never prompt text"
+        bool cache_hit
+        datetime created_at
+    }
+    ingest_runs {
+        int id PK
+        string source
+        datetime started_at
+        datetime finished_at "nullable"
+        string status "running | ok | failed"
+        json counts
+        text error "nullable"
+    }
+    eval_runs {
+        int id PK
+        string run_id "indexed"
+        string suite "indexed"
+        string variant
+        string dataset
+        string dataset_hash
+        string git_sha "nullable"
+        datetime created_at
+        int n
+        json metrics
+        text notes
+    }
 ```
 
-Operational tables with no foreign keys, not drawn above: `llm_calls` (one row per model call: purpose, prompt
+Operational tables with no foreign keys (drawn above as standalone entities): `llm_calls` (one row per model call: purpose, prompt
 version, model, tokens, latency, error, cache hit; never the prompt text), `ingest_runs` (one row per source
 fetch: status, counts, error) and `eval_runs` (one row per eval suite variant, mirrored from
 `evals/history/runs.jsonl`). Every user-owned table cascades on user delete.
@@ -180,6 +217,7 @@ fetch: status, counts, error) and `eval_runs` (one row per eval suite variant, m
 - **Matches are a cache, not the truth.** One row per (user, posting), keyed by `profile_hash`: a hash of the
   confirmed facts, the preferences and the active scorer. Change any of them and the next feed load rescores.
 - **Postings have a lifecycle.** `(source, source_id)` is unique, so a re-fetch updates instead of duplicating;
-  two missed fetches in a row (`misses`) mark a posting `gone`, and a failed fetch is not a miss.
+  a posting missing from two successful fetches on different days (`misses`, `MISSES_BEFORE_GONE` in
+  `ingest/contracts.py`) is marked `gone`. Seeing it again does not reset the count, and a failed fetch is not a miss.
 - **Applications are a small state machine.** `services/applications.py:TRANSITIONS` lists the allowed moves;
   any other returns 409 `invalid_transition`, and every move writes an `application_events` row.
