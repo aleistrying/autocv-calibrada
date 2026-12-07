@@ -25,6 +25,7 @@ from ai.prompts import load as load_prompt
 from backend.app.config import get_settings
 from backend.app.errors import AppError
 from backend.app.models import Posting, Preferences, RerankCache, User
+from backend.app.observability import in_context, log_event
 from backend.app.ratelimit import check_llm_quota
 from backend.app.schemas import AiRerankOut
 
@@ -83,14 +84,20 @@ def apply(session: Session, user: User, prefs: Preferences, rows: list, weak: li
         RerankCache.prompt_version == version, RerankCache.model == provider.model,
         RerankCache.content_hash.in_([p.content_hash for p, _ in head])))}
     todo = [p for p, _ in head if p.content_hash not in cached]
+    cache_hits = len(head) - len(todo)
     note = None
     if todo:
         try:
             check_llm_quota(user)  # one feed load with new judgments = one AI request (LLM_RATE_LIMIT_*)
         except AppError:
             todo, note = [], LIMIT_REACHED
-    if todo:
-        cached |= _judge_and_store(session, user, todo, summary, phash, version, provider)
+    judged = _judge_and_store(session, user, todo, summary, phash, version, provider) if todo else {}
+    cached |= judged
+    # Counts only: which jobs, the scores and the reasons stay in rerank_cache.
+    log_event("rerank.apply", scope=s.RERANK_SCOPE, head_count=len(head), extras_count=len(extras),
+              cache_hits=cache_hits, judged_count=len(judged),
+              failed_count=sum(1 for c in judged.values() if c.score is None),
+              limit_reached=note == LIMIT_REACHED, prompt_version=version, model=provider.model)
 
     scores, ai = {}, {}
     for p, _ in head:
@@ -118,7 +125,8 @@ def _judge_and_store(session: Session, user: User, postings: list[Posting], summ
     views = [posting_view(p) for p in postings]
     workers = 1 if provider.name == "fake" else max(1, min(get_settings().RERANK_WORKERS, len(views)))
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        verdicts = list(pool.map(lambda v: judge_mod.judge(summary, v, provider=provider), views))
+        # in_context: the judge's llm.call lines carry this request's trace id.
+        verdicts = list(pool.map(in_context(lambda v: judge_mod.judge(summary, v, provider=provider)), views))
     out: dict[str, RerankCache] = {}
     for p, v in zip(postings, verdicts, strict=True):
         if p.content_hash in out:  # two postings with the same text: one judgment

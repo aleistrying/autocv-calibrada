@@ -19,6 +19,7 @@ from backend.app.config import get_settings
 from backend.app.db import get_session
 from backend.app.errors import AppError
 from backend.app.models import User
+from backend.app.observability import bind
 
 bearer = HTTPBearer(auto_error=False)
 ALGORITHM = "HS256"
@@ -59,6 +60,7 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
         raise AppError(401, "unauthorized", "Email sign-in is turned off on this server.")
     if not user.is_demo and not s.email_allowed(user.email):  # 401 so the web app signs them out
         raise AppError(401, "not_invited", "This account is not on the invite list yet.")
+    bind(user_id=user.id)  # every log line of this request names the user by id (never by email)
     return user
 
 

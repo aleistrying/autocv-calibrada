@@ -32,6 +32,7 @@ from ai.prompts import load as load_prompt
 from ai.tools import run_tool, tools_prompt
 from backend.app.errors import AppError
 from backend.app.models import AgentRun, Posting, User
+from backend.app.observability import log_event, timed
 
 WRITE_INTENT = re.compile(r"\b(mark|set|move|change|update|save|track|withdraw|applied|apply)\b", re.I)
 # The words that name each status in a question; a proposal is kept only if the question names its status.
@@ -51,6 +52,8 @@ CLAIM = re.compile(
     r"(marked|updated|changed|set|moved|saved|recorded|applied)\b"
     r"|^\W*(marked|updated|changed)\b", re.I)
 PROPOSED_TEXT = "This change is proposed — press Approve to apply it."
+# A question about the current state ("Did I mark ...?", "Is the CAD job applied?") asks for a fact, not a change.
+STATE_QUESTION = re.compile(r"^\W*(did|do|does|have|has|had|is|was|are|were|am)\b", re.I)
 FALLBACK_FROM_VERSION = 3  # first agent_system version whose runs answer from the sources when steps run out
 
 
@@ -74,18 +77,31 @@ def _observation(tool: str, data: dict) -> str:
     return f'<tool_result tool="{name}">{payload}</tool_result>'
 
 
+def _not_proposed(data: dict) -> dict:
+    """What the model sees when a proposal is dropped: no proposal, the job's current status, and why."""
+    current = data.get("current_status")
+    state = f"is marked as {current}" if current else "is not in your applications"
+    return {"proposed_action": None, "posting_id": data.get("posting_id"), "current_status": current,
+            "not_proposed": f"{data.get('job', 'This job')} {state}. Nothing was proposed: the question "
+                            "does not ask for a change."}
+
+
 def write_requested(session: Session, question: str, action: dict) -> bool:
     """True only when the question asks for THIS change: a write verb, the proposed status and the job.
 
     The job counts as named when the question has a word of its title or company, or its id ("#12",
-    "job 12"). "Which jobs should I apply to?" names no job, so a proposal on it is dropped. Anything
-    that passes is still only a proposal: nothing is written until the user clicks Approve.
+    "job 12"). "Which jobs should I apply to?" names no job, so a proposal on it is dropped. A question
+    about the current state ("Did I mark the CAD Technician job as applied?") asks for a fact, so it is
+    dropped too. Anything that passes is still only a proposal: nothing is written until the user clicks
+    Approve.
     """
     from ai.tools import names_posting
 
     args = action.get("args") or {}
     status_words = STATUS_INTENT.get(args.get("status", ""))
     posting = session.get(Posting, args.get("posting_id") or 0)
+    if STATE_QUESTION.search(question):
+        return False
     return bool(WRITE_INTENT.search(question) and status_words and status_words.search(question)
                 and posting is not None and names_posting(question, posting))
 
@@ -156,6 +172,7 @@ def ask(session: Session, user: User, question: str, provider=None) -> AgentAnsw
                 proposed = result.proposed_action
             else:
                 steps.append({"blocked": "write proposed without a user request"})
+                result.data = _not_proposed(result.data)
         observations.append(_observation(step.tool, result.data))
 
     answer_text = (final.answer if final else "").strip()
@@ -186,11 +203,49 @@ def ask(session: Session, user: User, question: str, provider=None) -> AgentAnsw
         answer.proposed_action = {**answer.proposed_action, "run_id": run.id}
     run.answer = {**answer.model_dump(mode="json"), "executed": False}
     session.commit()
+    _log_run(run, steps, tools_used, answer, len(question))
     return answer
 
 
+def _log_run(run: AgentRun, steps: list[dict], tools_used: list[ToolCall], answer: AgentAnswer,
+             question_chars: int) -> None:
+    """agent.ask: tool names, the proposed action's type, the guards that fired, errors by type. Never the
+    question, the tool arguments or the answer (they hold the user's words and posting text)."""
+    action = answer.proposed_action or {}
+    guards = [g for st in steps for g in ("blocked", "stopped", "fallback") if g in st]
+    guards += ["unknown_tool" for st in steps if st.get("error") == "unknown tool"]
+    guards += ["claim_guard" for st in steps if "guard" in st]  # guard_claims replaced a "change is made" claim
+    log_event("agent.ask", level="warning" if any("error" in st and st.get("error") != "unknown tool"
+                                                  for st in steps) else "info",
+              duration_ms=run.latency_ms, run_id=run.id, prompt_version=run.prompt_version, provider=run.provider,
+              model=run.model, question_chars=question_chars, steps_count=len(steps),
+              tool_names=[t.tool for t in tools_used], sources_count=len(answer.sources),
+              proposed_action_type=_action_type(action) if action else None,
+              guards_fired=guards, step_errors=[_error_kind(st["error"]) for st in steps if "error" in st],
+              no_match=answer.no_match, confidence=answer.confidence)
+
+
+def _action_type(action: dict) -> str:
+    """'update_application:applied': the kind of write and its target status, nothing the user wrote."""
+    return f"{action.get('type', '?')}:{(action.get('args') or {}).get('status', '?')}"
+
+
+def _error_kind(error: str) -> str:
+    """A step error as a short kind: 'provider failed: X' keeps X, an LLMError keeps its provider prefix."""
+    if error.startswith("provider failed: "):
+        return error
+    return error.split(":", 1)[0][:60]
+
+
 def approve(session: Session, user: User, run_id: int):
-    """Execute the proposed action stored on one of the user's agent runs (once)."""
+    """Execute the proposed action stored on one of the user's agent runs (once). Logged as agent.approve."""
+    with timed("agent.approve", run_id=run_id) as log:
+        action, app = _approve(session, user, run_id)
+        log.update(action_type=_action_type(action), posting_id=action["args"]["posting_id"])
+    return action, app
+
+
+def _approve(session: Session, user: User, run_id: int):
     from backend.app.schemas import ApplicationCreate
     from backend.app.services.applications import create_or_update
 
