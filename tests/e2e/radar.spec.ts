@@ -189,7 +189,7 @@ test("an unknown requirement shows a chip that opens its question", async ({ pag
   // The chip opens the drawer on the question; "No" saves nothing.
   await card.getByTestId("unknown-chip").click();
   const question = page.getByRole("dialog").getByTestId("unknown-question");
-  await expect(question).toContainText("Do you hold PMP?");
+  await expect(question).toContainText("Do you hold a PMP?");
   await expect(question.getByTestId("unknown-answer-yes")).toBeVisible();
   await question.getByTestId("unknown-answer-no").click();
   await expect(question.getByTestId("unknown-answer-result")).toContainText("nothing saved");

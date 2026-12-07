@@ -12,9 +12,9 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState, type DragEvent } from "react";
-import { useNavigate } from "react-router-dom";
-import { api } from "../api/client";
-import type { Fact, FactPatch, Preferences } from "../api/types";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { api, ApiError } from "../api/client";
+import type { Fact, FactCreate, FactPatch, Preferences } from "../api/types";
 import { Icon } from "../components/Icon";
 import { RankModeToggle } from "../components/RankMode";
 import { useToast } from "../components/toast";
@@ -228,7 +228,7 @@ function FactsSection({ facts }: { facts: Fact[] }) {
         <section aria-labelledby="pending-heading" className="rounded-xl bg-warn-bg p-3" data-testid="pending-facts">
           <h3 id="pending-heading" className="mb-1 flex items-center gap-2 font-semibold text-warn">
             <Icon name="help" size={18} />
-            Needs your answer ({pending.length})
+            To confirm from your CV ({pending.length})
           </h3>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-ink-muted">Check the quote, then confirm.</p>
@@ -459,8 +459,11 @@ function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
         ) : (
           <p className="text-sm text-ink-muted">{fact.source === "user" ? "Added by you" : "No quote from your CV"}</p>
         ))}
-      {editing && <FactEditor fact={fact} busy={busy} onCancel={() => setEditing(false)} onSave={(body) => patch.mutate(body)} />}
-      <ErrorBox error={patch.error ?? remove.error} />
+      {editing && (
+        <FactEditor fact={fact} busy={busy} onCancel={() => setEditing(false)} onSave={(body) => patch.mutate(body)}
+          serverProblem={datesProblem(patch.error)} />
+      )}
+      <ErrorBox error={datesProblem(patch.error) ? remove.error : (patch.error ?? remove.error)} />
     </li>
   );
 }
@@ -471,11 +474,14 @@ function FactEditor({
   busy,
   onCancel,
   onSave,
+  serverProblem,
 }: {
   fact: Fact;
   busy: boolean;
   onCancel: () => void;
   onSave: (body: FactPatch) => void;
+  /** The server's 422 invalid_dates message, shown in the form like the checks made here. */
+  serverProblem?: string | null;
 }) {
   const meta = isKind(fact.kind) ? KIND_META[fact.kind] : null;
   const shape = meta?.dates ?? "none";
@@ -484,6 +490,7 @@ function FactEditor({
   const [end, setEnd] = useState(formatFactDate(fact.end_date, "end"));
   const [valid, setValid] = useState(formatFactDate(fact.valid_until, "valid"));
   const [years, setYears] = useState(fact.years?.toString() ?? "");
+  const [level, setLevel] = useState<number | null>(fact.level ?? null);
   const [problem, setProblem] = useState<string | null>(null);
 
   const submit = () => {
@@ -503,9 +510,11 @@ function FactEditor({
     if (shape === "licence" || shape === "valid") {
       const v = read(valid, "valid");
       if (v === undefined) return setProblem("Use a year like 2027 or a month like Sep 2027.");
+      if (v && body.start_date && v < body.start_date) return setProblem("The expiry is before the issue date.");
       body.valid_until = v;
     }
     if (meta?.years) body.years = years.trim() === "" ? null : Math.max(0, Number(years));
+    if (meta?.levels) body.level = level;
     setProblem(null);
     onSave(body);
   };
@@ -533,6 +542,7 @@ function FactEditor({
         aria-label={`New value for ${fact.value}`}
         autoFocus
       />
+      {meta?.levels && <LevelPicker words={meta.levels} value={level} onChange={setLevel} />}
       {(shape !== "none" || meta?.years) && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {(shape === "span" || shape === "licence") &&
@@ -547,10 +557,10 @@ function FactEditor({
           )}
         </div>
       )}
-      {problem && (
-        <p role="alert" className="flex items-center gap-2 text-sm text-bad">
+      {(problem ?? serverProblem) && (
+        <p role="alert" className="flex items-center gap-2 text-sm text-bad" data-testid="fact-edit-problem">
           <Icon name="alert" size={16} />
-          {problem}
+          {problem ?? serverProblem}
         </p>
       )}
       <div className="flex gap-2">
@@ -565,42 +575,92 @@ function FactEditor({
   );
 }
 
+/**
+ * Add a fact by hand. A link like /profile?add=language&value=French (the job drawer's "Edit in Profile") opens
+ * it on that kind with the value filled in, scrolled into view and focused. Kinds with levels (language, skill)
+ * get a level choice: a job that asks "what is your French level?" needs one.
+ */
 function AddFact() {
   const invalidate = useInvalidateFacts();
   const toast = useToast();
-  const [kind, setKind] = useState<FactKind>("skill");
-  const [value, setValue] = useState("");
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("add");
+  const [kind, setKind] = useState<FactKind>(asked && isKind(asked) ? asked : "skill");
+  const [value, setValue] = useState(asked ? (params.get("value") ?? "") : "");
+  const [level, setLevel] = useState<number | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const levels = KIND_META[kind].levels;
+
+  useEffect(() => {
+    if (!asked) return;
+    formRef.current?.scrollIntoView({ block: "center" });
+    inputRef.current?.focus();
+    inputRef.current?.select();
+    // Done with the link: a reload or "back" should not open it again.
+    setParams((p) => {
+      p.delete("add");
+      p.delete("value");
+      return p;
+    }, { replace: true });
+  }, [asked, setParams]);
+
   const add = useMutation({
-    mutationFn: (fact: { kind: string; value: string }) => api.updateProfile({ new_facts: [fact] }),
+    mutationFn: (fact: FactCreate) => api.updateProfile({ new_facts: [fact] }),
     onSuccess: (_, fact) => {
       toast(`Added “${fact.value}”`);
       setValue("");
+      setLevel(null);
       invalidate();
     },
   });
   return (
     <form
+      ref={formRef}
       className="flex flex-wrap items-center gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (value.trim()) add.mutate({ kind, value: value.trim() });
+        if (value.trim()) add.mutate({ kind, value: value.trim(), ...(levels && level ? { level } : {}) });
       }}
       data-testid="add-fact"
+      data-kind={kind}
     >
       <KindPicker value={kind} onChange={setKind} />
       <input
+        ref={inputRef}
         className={`${inputClass} min-w-0 flex-1 basis-28`}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         aria-label="Add a fact"
         placeholder={`Add a ${KIND_META[kind].one.toLowerCase()}`}
+        data-testid="add-fact-value"
       />
+      {levels && <LevelPicker words={levels} value={level} onChange={setLevel} />}
       <Button type="submit" disabled={!value.trim() || add.isPending}>
         <Icon name="plus" size={16} />
         Add
       </Button>
       <ErrorBox error={add.error} />
     </form>
+  );
+}
+
+/** Three small toggle buttons for a level (1-3); pressing the chosen one again clears it. */
+function LevelPicker({ words, value, onChange }: { words: string[]; value: number | null; onChange: (l: number | null) => void }) {
+  return (
+    <div role="group" aria-label="Level" className="inline-flex overflow-hidden rounded-lg border border-line" data-testid="level-picker">
+      {words.map((w, i) => (
+        <button
+          key={w}
+          type="button"
+          aria-pressed={value === i + 1}
+          onClick={() => onChange(value === i + 1 ? null : i + 1)}
+          className="min-h-10 bg-card px-3 text-sm font-medium text-ink hover:bg-sunken aria-pressed:bg-ink aria-pressed:text-bg"
+        >
+          {w}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -718,4 +778,9 @@ function SkillGaps() {
       )}
     </Card>
   );
+}
+
+/** The message of a 422 invalid_dates from the server (a date before the start), else null. */
+function datesProblem(error: unknown): string | null {
+  return error instanceof ApiError && error.code === "invalid_dates" ? error.message : null;
 }
