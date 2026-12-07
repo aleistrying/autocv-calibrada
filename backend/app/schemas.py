@@ -1,7 +1,7 @@
 """Pydantic v2 request/response schemas for the HTTP API (docs/CONTRACTS.md §5). Owner: Carlos."""
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -90,6 +90,10 @@ class PreferencesIn(BaseModel):
     degree_strictness: Literal["strict", "aim_high"] = "strict"
     # "rules" (default) or "ai" (beta re-rank). Changes only when sent, like degree_strictness.
     rank_mode: Literal["rules", "ai"] = "rules"
+    # Relocation: True with relocate_to empty = "anywhere in Canada" (shown lower); relocate_to = "only to" these
+    # places ("Calgary, AB", "AB" or "Alberta", "Canada"). Both change only when sent, like degree_strictness.
+    open_to_relocate: bool = False
+    relocate_to: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(default=[], max_length=20)
 
 
 class PreferencesOut(PreferencesIn, ORM):

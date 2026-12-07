@@ -68,6 +68,9 @@ def update_profile(session: Session, user: User, body: ProfilePut) -> ProfileOut
             values.pop("degree_strictness")
         if "rank_mode" not in body.preferences.model_fields_set:  # same rule: the wizard never resets it
             values.pop("rank_mode")
+        for key in ("open_to_relocate", "relocate_to"):  # an older client that doesn't send them keeps them
+            if key not in body.preferences.model_fields_set:
+                values.pop(key)
         for key, value in values.items():
             setattr(prefs, key, value)
     create_facts(session, user, body.new_facts, source="user", confirmed=True)

@@ -54,7 +54,7 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 
 | Problem | Avoid / fix |
 |---|---|
-| Google "origin_mismatch" | add the exact origin (`http://localhost:5173`, `http://localhost`, `https://<ip>.sslip.io`) to the OAuth client |
+| Google "origin_mismatch" | add the exact origin (`http://localhost:5173`, `http://localhost`, `http://localhost:8765` for the deck demo, `https://<ip>.sslip.io`) to the OAuth client |
 | Google button missing | `GOOGLE_CLIENT_ID` empty, or the API was not restarted after editing `.env` |
 | CORS errors in dev | use the Vite proxy (relative `/v1` URLs) instead of calling `http://localhost:8000` directly; through Caddy there is no CORS at all |
 | Token expired after 12 h | `JWT_EXPIRE_MINUTES`; the client logs out on 401 |
@@ -233,6 +233,18 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 | The model proposes mostly the best-known institutions | asked for employers of a role, a 7B model lists universities, hospitals, the big banks and the Big Four, which are exactly the sites above | the prompt asks for mid-sized and small employers too; search proposals (when search works) and the catalog add smaller employers |
 
 ## Product/logic caveats already known
+
+- Relocation preference (feat/ml-relocation-preference, 2026-12-07), limits by design:
+  - A city in `relocate_to` matches only by its name, so "Burlington, ON" matches a Burlington posting but a
+    province entry ("ON") matches only postings whose province is known or whose city is in the 35-city
+    `CITY_PROVINCE` table; a Canadian posting with neither stays UNKNOWN under "Only to…".
+  - Remote jobs ignore relocation: a remote job limited to another province stays UNKNOWN, as before.
+  - "Anywhere in Canada" passes postings with no city too (Canada only), shown lower; it never gives in-city
+    credit, so those jobs rank under jobs in the user's own cities with the same skills.
+  - The AI re-rank judge's profile summary (`ai/rerank.py`) does not include relocation yet, so the beta "ai" order
+    may still rank a job lower for being in another city; gates and labels are unaffected.
+  - No suggestions for `relocate_to` (it is typed); the onboarding's "Guess for me" keeps the saved answer ("No"
+    for a new user).
 
 - Wider Canadian catalog (feat/ingest-canada-boards, measured 2026-12-07 with `scripts/fetch_canada.py`):
   - 578 of the 2,702 unique postings have no province (mostly "Remote - Canada" or "Canada"), and 931 have no
