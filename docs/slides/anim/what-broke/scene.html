@@ -17,10 +17,22 @@ const ITEMS = [
     fix: "Caught, shipped 0.22", pr: 30 },
   { who: "Alejandro", viz: "timer", problem: "Local model timed out",       cause: "Hidden reasoning left on",
     fix: "Thinking off: 8 s", pr: 59 },
-  { who: "Lili",   problem: "", cause: "", fix: "", pr: null },
-  { who: "David",  problem: "", cause: "", fix: "", pr: null },
+  /* The three teammate entries below are taken from what each person recorded in their own PRs (tagged on the
+     card "from their PRs"); their own write-ups are due Dec 8 (issues #45-#48). `open: true` = not fixed yet.
+     Lili: ml/reports/taxonomy_gates_report.md (commit 8d2631a, run X01): 3 of 15 relevant pairs behind a FAIL
+       gate (false_exclusion_rate 0.20; mechanical 0.50, data 0.33), unchanged after her taxonomy work; still
+       0.20 on main fe2f69c (evals.run --suite matching).
+     David: his comment on PR #6: opentelemetry-api 1.46.0 broke with fastapi 0.165.0; 1.46.1 fixed it; the
+       docker image built in that window needs a no-cache rebuild; he suggested a pin (not in requirements yet).
+     Carlos: PR #72, source_id of a pasted job used the time in seconds, so two pastes in one second collided
+       (UNIQUE constraint, 500); now a UUID. Direct commit 607ba37: long CVs were cut silently; now 422 cv_too_long. */
+  { who: "Lili",   problem: "Gates hid good jobs", cause: "3 of 15; mechanical 50%, data 33%",
+    fix: "Taxonomy grew; still 20%", pr: 13, open: true },
+  { who: "David",  problem: "CI broke on an update", cause: "opentelemetry-api 1.46.0 vs fastapi 0.165",
+    fix: "1.46.1 fixed it; pin it", pr: 6 },
   { who: "Brayan", problem: "", cause: "", fix: "", pr: null },
-  { who: "Carlos", problem: "", cause: "", fix: "", pr: null },
+  { who: "Carlos", problem: "Pasted twice: error 500", cause: "ID was a timestamp in seconds",
+    fix: "UUID; long CVs: 422", pr: 72 },
 ];
 /* Initials, ring colour and photo per person (same as the Team slide). A missing photo shows the initials. */
 const PEOPLE = { Alejandro: ["AP", "#E8A33D", "../../media/team/alejandro.jpg"], Lili: ["LP", "#2E9461", ""],
@@ -89,6 +101,11 @@ h1 svg{color:var(--acc)}
 /* Bottom-row cards: smaller type, the fix sits under the cause */
 .small .pt{font-size:20px;margin-top:10px}
 .small .fix{font-size:17px;white-space:normal}
+.src{margin-left:auto;font-size:13px;font-weight:700;color:var(--mute);white-space:nowrap;border:1px dashed var(--line);
+  border-radius:999px;padding:2px 8px}
+#srcnote{position:absolute;right:40px;top:40px;font-size:16px;font-weight:700;color:var(--mute);border:1.5px dashed var(--line);
+  border-radius:999px;padding:4px 14px}
+.fix .ck.op{background:var(--warnbg,#FCEFD6);color:var(--warn,#8A5A00)}
 .waitmsg{position:absolute;left:18px;right:18px;top:78px;bottom:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:8px;color:var(--mute);font-size:19px;font-weight:700;text-align:center}
 
@@ -109,6 +126,7 @@ h1 svg{color:var(--acc)}
 <div id="stage">
   <h1><svg class="ic" width="34" height="34" viewBox="0 0 24 24" stroke-width="2.2"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5h.01"/></svg>
     <span>Problems we hit</span></h1>
+  <div id="srcnote">Teammate cards: from their PRs · their own answers due Dec 8</div>
 </div>
 
 <script>
@@ -184,9 +202,10 @@ h1 svg{color:var(--acc)}
     const filled = !!it.problem;
     el.className = "card small" + (filled ? "" : " wait");
     Object.assign(el.style, { left: 40 + i * (W4 + 16) + "px", top: "424px", width: W4 + "px", height: "250px" });
-    el.innerHTML = `<div class="top">${av(it.who)}<b style="font-size:21px">${esc(it.who)}</b></div>` + (filled
+    el.innerHTML = `<div class="top">${av(it.who)}<b style="font-size:21px">${esc(it.who)}</b>${filled
+        ? '<span class="src">from their PRs</span>' : ""}</div>` + (filled
       ? `<div class="pt">${esc(it.problem)}</div><div class="cs">${esc(it.cause)}</div>
-         <div class="fix"><span class="ck">${svg("check", 15, 3.4)}</span>${esc(it.fix)}${prLink(it.pr)}</div>`
+         <div class="fix"><span class="ck${it.open ? " op" : ""}">${it.open ? svg("wait", 15, 2.6) : svg("check", 15, 3.4)}</span>${esc(it.fix)}${prLink(it.pr)}</div>`
       : `<div class="waitmsg">${svg("wait", 30)}waiting for ${esc(it.who)}</div>`);
     stage.appendChild(el);
     return { el };
@@ -231,6 +250,7 @@ h1 svg{color:var(--acc)}
     });
     const r0 = S[bigEls.length];
     restEls.forEach((r, i) => show(r.el, easeOut(prog(ms, r0 + 100 + i * 150, 400)), 14));
+    document.getElementById("srcnote").style.opacity = easeOut(prog(ms, r0, 400));   // arrives with the teammate row
   };
 
   window.renderAt(DURATION);

@@ -88,6 +88,15 @@ facts F1 0.89 / 0.87 (5 CVs, cv_extract v5); p95 9.7 s / 8.6 s; grounded 58% / 8
 | Prompts cut at 4,096 tokens; native API with 8k context | PR #27 |
 | Spearman 0.222 with the tracker, caught and shipped | PR #30; `docs/EXPERIMENTS.md` (first measurement, 158 joined postings) |
 | Thinking off: about 8 s a posting | PR #59 |
+| Lili: gates hid 3 of 15 good pairs (0.20; mechanical 0.50, data 0.33), unchanged after her taxonomy work | `ml/reports/taxonomy_gates_report.md` and `evals/history/runs.jsonl` (commit 8d2631a, run X01); re-measured 0.20 on main fe2f69c with `python -m evals.run --suite matching` |
+| David: opentelemetry-api 1.46.0 vs fastapi 0.165.0, fixed by 1.46.1 | his comment on PR #6; the pin he suggested is not in `requirements.txt` yet |
+| Carlos: a 500 on two pastes in one second; long CVs refused with 422 | PR #72 body (UNIQUE constraint on source_id built from the time in seconds); direct commit 607ba37 |
+
+## Slide 13 (team)
+
+The PR chips come from `gh pr list --state merged --author <login>` for each member: Alejandro 52, Lili 2,
+David 7, Carlos 2 (plus direct commit 607ba37), Brayan 0. Each card shows 3 PRs and a "+N more PRs" chip; the
+notes list every PR.
 
 ## Slide 12 (hardest problem)
 

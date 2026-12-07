@@ -192,6 +192,7 @@ svg.ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:rou
 .mate .built .pr a{display:inline-flex;align-items:center;gap:3px;font-size:14px;font-weight:800;color:var(--ok);background:var(--okbg);
   border-radius:999px;padding:1px 7px;text-decoration:none;white-space:nowrap;flex:none}
 .mate .built .pr a:hover,.mate .built .pr a:focus-visible{outline:2px solid var(--ok);outline-offset:1px}
+.mate .built .more{display:block;text-align:center;font-size:15px;font-weight:700;color:var(--mute);border:1px dashed var(--line);border-radius:10px;padding:2px 8px;white-space:normal}
 .mate .built .tbd,.mate .coming{border:2px dashed var(--warn);color:var(--warn);border-radius:999px}
 .mate .prs{margin-top:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 .mate .prs a{display:inline-flex;align-items:center;gap:4px;font-size:16px;font-weight:800;color:var(--ok);background:var(--okbg);
@@ -465,7 +466,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="1">Prompts cut at <b>4,096</b> tokens: Ollama’s /v1 ignored the context size. Fix: <b>8k</b> context (#27).</li>
       <li data-beat="2">Our scoring fix made ranking worse: Spearman <b>0.21 → 0.05</b>. Caught; shipped <b>0.22</b> (#30).</li>
       <li data-beat="3">Local model timed out: hidden reasoning was on (<b>240 s</b>). Thinking off: <b>8 s</b> (#59).</li>
-      <li data-beat="4">Bottom row: each teammate’s own problem and fix.</li>
+      <li data-beat="4">Bottom row, from what each teammate recorded in their PRs; their own answers are due Dec 8. Lili (#13): the gates hid <b>3 of 15</b> good matches (20%; mechanical 50%, data 33%); her bigger taxonomy left it at 20%, still open. David (#6): CI broke when opentelemetry-api 1.46.0 clashed with fastapi 0.165; 1.46.1 fixed it, and he asked us to pin it and rebuild that window’s Docker image. Carlos (#72): pasting the same job twice in one second gave a 500, because the ID was a timestamp in seconds; now a UUID. In a direct commit (607ba37), long CVs are refused with 422 instead of being cut. Brayan: nothing merged yet.</li>
     </ol>
     <p class="ask">Median posting about 1.6k tokens, p90 2.5k, plus a 1.5k prompt; the fix is the native /api/chat with num_ctx 8192 and a warning when a prompt fills it. The bad scoring fix counted a skill with no stated level as half, which tied perfect matches with unknown ones. Ollama ignores the /no_think text; only the think field on /api/chat turns Qwen3’s reasoning off. With it off, qwen3:4b takes about 8 s per real posting.</p>
   </aside>
@@ -495,15 +496,17 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   <div class="foot"><a class="lnk" href="https://github.com/aleistrying/autocv-calibrada" target="_blank" rel="noopener">github.com/aleistrying/autocv-calibrada</a><span></span></div>
   <script>
   /* ==== EDIT HERE: the Team slide is drawn from this one array. =========================================
-     prs: merged PRs as [number, short title of 5 words or fewer, from `gh pr view N --json title`]. The title is
-     the meaning (the repo is private, so most viewers cannot open the link); the number links for members.
+     prs: merged PRs as [number, short title of 5 words or fewer, from `gh pr view N --json title`], most important
+     first. The title is the meaning (the repo is private, so most viewers cannot open the link); the number links
+     for members. The card shows the first 3 and a "+N more" chip; merged: the person's merged-PR count from
+     `gh pr list --state merged --author <login>` (defaults to prs.length). The full lists are in the notes.
      built: 2-3 short items (2-3 words each), shown only while prs is empty, next to a dashed "PRs coming".
      linkedin: a URL from the person's public GitHub profile or one they gave the team.
      photo: a square image in media/team/ that fills the circle; "" (or an image that fails) shows the initials. */
   const TEAM = [
     { name: "Alejandro", ini: "AP", hue: "#E8A33D", role: "Lead · data, evals", icon: "lead",
       built: ["Live job boards", "Evals in CI", "Extraction prompts"],
-      prs: [[10, "Live job boards"], [14, "Every eval suite in CI"], [24, "Extraction prompts, null if unknown"]],
+      prs: [[10, "Live job boards"], [70, "Strong needs proof"], [73, "Radar fixes"]], merged: 52,
       linkedin: "https://www.linkedin.com/in/alejandro-parparcen-grillet", photo: "media/team/alejandro.jpg" },
     { name: "Lili", ini: "LP", hue: "#2E9461", role: "Matching + ML", icon: "ml",
       built: ["Skill taxonomy", "Eligibility gates", "Annotation set (rubric)"],
@@ -511,12 +514,13 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       linkedin: "https://www.linkedin.com/in/lili-perez-clavijo", photo: "" },
     { name: "David", ini: "DA", hue: "#3B7DD8", role: "Frontend + UX", icon: "ui",
       built: ["Radar cards", "CV upload, review", "Check a job"],
-      prs: [[7, "Richer radar cards"], [9, "CV upload, fact review"], [8, "Check a job result card"], [60, "Usability check guide"]],
+      prs: [[51, "Assistant approve flow"], [58, "Journey, phone tests"], [9, "CV upload, fact review"],
+            [7, "Richer radar cards"], [8, "Check a job result card"], [6, "Toasts, retry, mobile nav"], [60, "Usability check guide"]],
       linkedin: "https://www.linkedin.com/in/ddavidestebann", photo: "media/team/david.jpg" },
     { name: "Brayan", ini: "BR", hue: "#8A63D2", role: "Assistant + evals", icon: "chat",
       built: [], prs: [], linkedin: "https://www.linkedin.com/in/brayan-roncancio/", photo: "media/team/brayan.jpg" },
     { name: "Carlos", ini: "CG", hue: "#C0563A", role: "Backend + data", icon: "db",
-      built: ["Auth tests", "Safe re-paste"], prs: [[66, "Auth and tenant tests"], [72, "Repeat paste, no 500"]], linkedin: "https://www.linkedin.com/in/ingepsicomaster/", photo: "media/team/carlos.jpg" },
+      built: ["Auth tests", "Safe re-paste"], prs: [[66, "Auth and tenant tests"], [72, "Repeat paste fix"]], linkedin: "https://www.linkedin.com/in/ingepsicomaster/", photo: "media/team/carlos.jpg" },
   ];
   (function () {
     const REPO = "https://github.com/aleistrying/autocv-calibrada/pull/";
@@ -540,7 +544,8 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
         <b class="nm">${p.name}</b>
         <span class="role">${svg(p.icon, 18)}${p.role}</span>
         <div class="built">${p.prs.length
-          ? p.prs.map(([n, t]) => `<span class="pr">${t}<a href="${REPO}${n}" target="_blank" rel="noopener" aria-label="PR ${n}: ${t}">#${n}${svg("ext", 12, 2.6)}</a></span>`).join("")
+          ? p.prs.slice(0, 3).map(([n, t]) => `<span class="pr">${t}<a href="${REPO}${n}" target="_blank" rel="noopener" aria-label="PR ${n}: ${t}">#${n}${svg("ext", 12, 2.6)}</a></span>`).join("")
+            + ((p.merged || p.prs.length) > 3 ? `<span class="more">+${(p.merged || p.prs.length) - 3} more PRs</span>` : "")
           : (p.built.length ? p.built.map(b => `<span>${b}</span>`).join("") : '<span class="tbd">added Mon/Tue</span>')}</div>
         ${p.prs.length ? "" : `<div class="prs"><span class="coming">${svg("wait", 15, 2.4)}PRs coming</span></div>`}
       </div>`).join("");
@@ -553,7 +558,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="1">The ask: help us grade it. Label 30 jobs yes / possible / no; those become our first person-made labels.</li>
       <li data-beat="1">Then: questions?</li>
     </ol>
-    <p class="ask">Alejandro #10 (live job boards), #14 (every eval suite in CI), #24 (extraction prompts and their eval); Lili #13 (taxonomy and eligibility gates), #5 (synthetic profiles and the annotation set, rubric-generated); David #7 (Radar cards), #9 (CV upload and fact review), #8 (Check a job), #60 (usability check guide and results template, docs/USABILITY.md); Carlos #66 (auth tests: 10 tests for expired, forged and unknown tokens, the 12 h session expiry, Google audience and unverified email, DEMO_LOGIN off, and user B unable to touch user A’s facts), #72 (pasting the same job again no longer returns a 500). Carlos’s open points, from the PR: “DEMO_LOGIN defaults to true”, production should set it to false; “JWT_SECRET has a placeholder default”, it should be refused outside development. Pending, due Dec 8: each member’s remaining PRs, write-up and hardest problem (#45 Lili, #46 David, #47 Brayan, #48 Carlos) and the what-broke notes (#62). Until those land, nobody’s hardest problem is stated for them. Brayan adds his PRs in the TEAM array (built + prs), never with a claim the history doesn’t show. Some of Brayan’s planned AI items were taken over by the lead; each PR body says which. LinkedIn links come from public GitHub profiles or were given to the team. The repo is private, so each PR chip carries its short title. Every AI-assisted change has a row in AI_USE.md.</p>
+    <p class="ask">Chips come from <code>gh pr list --state merged --author …</code>; each card shows 3 and “+N more”. Alejandro: 52 merged PRs; on the card #10 (live job boards), #70 (Strong needs skill proof), #73 (fixes for an empty Radar); others include #14 (every eval suite in CI) and #24 (extraction prompts and their eval). Lili #13 (taxonomy and eligibility gates), #5 (synthetic profiles and the annotation set, rubric-generated). David, 7 merged: #51 (assistant retry, feedback and approve flow), #58 (full-journey e2e and 360 px smoke test; Profile fixed on phones), #9 (CV upload and fact review), #7 (Radar cards), #8 (Check a job), #6 (toasts, retry states, mobile nav), #60 (usability check guide and results template, docs/USABILITY.md). Carlos #66 (auth tests: 10 tests for expired, forged and unknown tokens, the 12 h session expiry, Google audience and unverified email, DEMO_LOGIN off, and user B unable to touch user A’s facts), #72 (pasting the same job again no longer returns a 500), plus one direct commit to main, not a PR: 607ba37, CVs longer than the model can read are refused with 422 cv_too_long instead of being cut, with upload-limit tests. Carlos’s open points, from the PR: “DEMO_LOGIN defaults to true”, production should set it to false; “JWT_SECRET has a placeholder default”, it should be refused outside development. Pending, due Dec 8: each member’s remaining PRs, write-up and hardest problem (#45 Lili, #46 David, #47 Brayan, #48 Carlos) and the what-broke notes (#62). Until those land, nobody’s hardest problem is stated for them. Brayan adds his PRs in the TEAM array (built + prs), never with a claim the history doesn’t show. Some of Brayan’s planned AI items were taken over by the lead; each PR body says which. LinkedIn links come from public GitHub profiles or were given to the team. The repo is private, so each PR chip carries its short title. Every AI-assisted change has a row in AI_USE.md.</p>
   </aside>
 </section>
 
