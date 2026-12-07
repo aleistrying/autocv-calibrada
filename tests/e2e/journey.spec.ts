@@ -18,7 +18,7 @@ test("Ana logs in, saves a job, sees it tracked, and asks the assistant", async 
   // Open the first card's drawer and save it (or it is already tracked from an earlier run).
   await cards.first().click();
   const drawer = page.getByRole("dialog");
-  await expect(drawer.getByText("This is fit, not a hiring probability.")).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Requirements" })).toBeVisible();
   const title = (await drawer.getByRole("heading").first().textContent())?.trim() ?? "";
   const save = drawer.getByRole("button", { name: "Save", exact: true });
   if (await save.isVisible()) await save.click();

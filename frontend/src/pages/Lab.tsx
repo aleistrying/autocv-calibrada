@@ -1,5 +1,7 @@
 /**
- * Lab (internal): evaluation metrics over time, one line chart per suite+metric with one line per
+ * Lab, the developer console (dev mode only: the route, the nav item and the endpoints all depend on DEV_MODE).
+ * It is styled as a tool, not a product page: a dashed "Dev" frame, monospace numbers, no marigold button.
+ * Contents: evaluation metrics over time, one line chart per suite+metric with one line per
  * variant; the latest run of each variant; LLM call stats; ingest runs with a "Run ingest now" button.
  * Data comes from eval_runs (written by `python scripts/dev.py eval`), llm_calls and ingest_runs.
  */
@@ -8,7 +10,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../api/client";
 import type { EvalRun } from "../api/types";
-import { Button, Card, ErrorBox, Loading, PageTitle } from "../components/ui";
+import { DevBadge } from "../components/DevMode";
+import { Button, Card, ErrorBox, Loading } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { chartColors } from "../design/tokens";
 import { formatDateTime } from "../format";
@@ -74,7 +77,15 @@ export function Lab() {
   const bySuite = groupBy(runs.data ?? [], (r) => r.suite);
   return (
     <>
-      <PageTitle title="Lab" subtitle="Internal: eval metrics over time." />
+      {/* Console header: the dashed frame and the Dev badge say "developer data", same as the drawer's DevPanels. */}
+      <div className="mb-4 rounded-xl border border-dashed border-line-strong bg-sunken px-4 py-3" data-testid="dev-console">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="text-[1.625rem] font-bold leading-tight tracking-tight">Lab</h1>
+          <DevBadge />
+          <p className="w-full font-mono text-sm text-ink-muted sm:ml-auto sm:w-auto">DEV_MODE=true · not shown to users</p>
+        </div>
+        <p className="mt-1 text-sm text-ink-muted">Developer console: evals, LLM calls, ingest runs.</p>
+      </div>
       {runs.isPending && <Loading label="Loading evaluation runs…" />}
       <ErrorBox error={runs.error} onRetry={() => void runs.refetch()} />
       <div className="flex flex-col gap-6">
@@ -104,7 +115,7 @@ function SuiteSection({ suite, runs }: { suite: string; runs: EvalRun[] }) {
     <Card>
       <h2 className="mb-2 text-lg font-semibold">{SUITE_NAMES[suite] ?? suite.replace("_", " ")}</h2>
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <table className="w-full text-left text-sm tabular-nums">
           <caption className="mb-1 text-left text-sm font-semibold">Latest run per variant</caption>
           <thead>
             <tr className="border-b border-line">
@@ -128,7 +139,7 @@ function SuiteSection({ suite, runs }: { suite: string; runs: EvalRun[] }) {
                     {r.metrics[m] !== undefined ? r.metrics[m].toFixed(3) : "—"}
                   </td>
                 ))}
-                <td className="py-1">{formatDateTime(r.created_at)}</td>
+                <td className="whitespace-nowrap py-1">{formatDateTime(r.created_at)}</td>
               </tr>
             ))}
           </tbody>
@@ -206,7 +217,7 @@ function LlmStats() {
             {Math.round(stats.data.p95_ms)} ms
           </p>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full text-left text-sm tabular-nums">
               <caption className="sr-only">LLM calls by purpose and prompt version</caption>
               <thead>
                 <tr className="border-b border-line">
@@ -257,7 +268,8 @@ function IngestRuns() {
     <Card>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Ingest runs</h2>
-        <Button variant="primary" onClick={() => start.mutate()} disabled={start.isPending}>
+        <Button onClick={() => start.mutate()} disabled={start.isPending}>
+          <Icon name="refresh" size={16} />
           {start.isPending ? "Starting…" : "Run ingest now"}
         </Button>
       </div>
@@ -273,7 +285,7 @@ function IngestRuns() {
       {runs.data && runs.data.length === 0 && <p className="text-sm text-ink-muted">No ingest runs yet.</p>}
       {runs.data && runs.data.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-sm tabular-nums">
             <caption className="sr-only">Recent ingest runs</caption>
             <thead>
               <tr className="border-b border-line">

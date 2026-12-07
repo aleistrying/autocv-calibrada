@@ -24,7 +24,7 @@ test("a pasted job gets a private result card that can be saved", async ({ page 
 
   await page.getByTestId("job-card").click();
   const drawer = page.getByRole("dialog");
-  await expect(drawer.getByText("This is fit, not a hiring probability.")).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Requirements" })).toBeVisible();
   await drawer.getByRole("button", { name: "Save" }).click();
   await expect(drawer.getByText("Tracked as")).toBeVisible();
 });
