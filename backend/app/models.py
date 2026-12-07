@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -57,6 +58,10 @@ class Preferences(Base):
     # "rules" (default): the feed is in the rules order. "ai": an LLM judge re-orders the top jobs (beta, opt-in,
     # and only when the server sets LLM_RERANK_ENABLED). Gates and labels never change (docs/CONTRACTS.md).
     rank_mode: Mapped[str] = mapped_column(String(10), default="rules", server_default="rules")
+    # Relocation (migration 0008_relocation): open_to_relocate with an empty relocate_to = "anywhere in Canada";
+    # relocate_to lists the places the user would move to ("Calgary, AB", "BC", "Canada"). See ml/gates.py.
+    open_to_relocate: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    relocate_to: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     # When the user finished or skipped the preferences onboarding; null = show it (migration 0005).
     onboarded_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
     # When the user first saw the Radar's spotlight tour; null = show it once (migration 0007_tour_seen).

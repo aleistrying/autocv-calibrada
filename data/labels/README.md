@@ -6,6 +6,28 @@ code. **Replace them with blind labels from the team before reporting any metric
 
 Columns: `user` (ana/ben), `posting_source_id` (fx-001...), `profession`, `label`, `labeller`.
 
+## Running the matching suite on the team's labels
+
+The 50 annotation profiles (`users.jsonl`, `facts.jsonl` here) load through `ml/fixture_views.profile_view`
+next to Ana and Ben, so the suite can score every pair in `pairs_unlabelled.csv`.
+
+1. Put the adjudicated labels in one CSV with at least `user`, `posting_source_id` and `label` (`strong`,
+   `possible` or `not`), **one row per pair**: the suite refuses a pair labelled twice, so resolve the
+   double-annotated pairs first. Labels come from people only, never from a scorer or an LLM.
+2. Run on everything, or on one side of the posting split:
+   ```bash
+   MATCHING_LABELS=data/labels/<file>.csv python scripts/dev.py eval --suite matching
+   MATCHING_LABELS=data/labels/<file>.csv MATCHING_SPLIT=dev  python scripts/dev.py eval --suite matching
+   MATCHING_LABELS=data/labels/<file>.csv MATCHING_SPLIT=test python scripts/dev.py eval --suite matching
+   ```
+   The dataset column in the history reads `<file>.csv:dev` or `<file>.csv:test`.
+3. The split is by posting (`evals/suites/matching.py:posting_halves`): within each profession the fixture
+   postings, ordered by a hash of their id, alternate dev, test, dev... It is fixed, a posting is never on both
+   sides, and every profession with more than one posting has postings on both sides. On `pairs_unlabelled.csv`
+   it gives 216 dev and 184 test pairs. Tune thresholds and weights on dev only; run test once at the end.
+4. The suite scores active postings only, like the feed: the 60 pairs on the 5 closed postings (fx-004, fx-012,
+   fx-024, fx-028, fx-032) are left out, so `n` is at most 340.
+
 ## Rubric (strong / possible / not)
 
 Label the fit of the person to the job **as described**, ignoring whether the posting is still
