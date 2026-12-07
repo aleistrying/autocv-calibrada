@@ -278,6 +278,8 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 
 ## 5. HTTP API (`/v1`, errors are `{code, message, trace_id}`, validation errors are 422)
 
+A value the database can't store (an id or number past its integer columns, a NUL character in text) is a 422 `invalid_value`, never a 500 (`backend/app/errors.py`). A session token signed with our secret but with a missing or non-numeric `sub` is a 401 `unauthorized`. `PATCH /v1/profile/facts/{id}` with `kind`, `value` or `confirmed` set to null is a 422 `validation_error` (leave a field out to keep it). `PUT /v1/profile` `new_facts` follow the same date rule as an edit: an end or expiry before the start is a 422 `invalid_dates`.
+
 | Method | Path | Logic owner | Notes |
 |---|---|---|---|
 | GET | /health | Carlos | db, embedder, llm provider, scheduler status |

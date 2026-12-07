@@ -29,6 +29,7 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Migrations | SQLite can't `ALTER COLUMN` | Alembic runs in batch mode on SQLite; always test `alembic upgrade head` on both (CI does) |
 | No approximate-nearest-neighbour index on the vector columns | pgvector answers `ORDER BY embedding <=> q` with an exact scan; at ~40 chunks (fixtures) to a few thousand that is milliseconds, and exact results keep the evals deterministic | add an HNSW index (`vector_cosine_ops`) in a migration only when the chunk count makes the scan slow, and include the before/after eval table: approximate search can change rankings |
 | Laptop runs never exercised Postgres | SQLite is the default `.env` | `python scripts/dev.py up-pg` starts, migrates and seeds the compose Postgres + pgvector; see README "Run the production stack locally" |
+| Postgres refuses what SQLite stores | a NUL (0x00) in text and an id past 2^31 raise `DataError` on Postgres; SQLite stores the NUL and raises `OverflowError` only past 2^63, so a laptop never saw the 500 | both are a 422 `invalid_value` (`errors.py`); pasted jobs drop NUL before storing (`analyze_private`); test: `tests/integration/test_input_hardening.py` |
 | A test passes on SQLite only | different SQL semantics | run `TEST_DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada_test pytest` before a DB PR (a separate `_test` database, created automatically; the tests wipe it) |
 
 ## Models and providers
