@@ -46,7 +46,11 @@ def get_profile(session: Session, user: User) -> ProfileOut:
 def update_profile(session: Session, user: User, body: ProfilePut) -> ProfileOut:
     if body.preferences is not None:
         prefs = get_preferences(session, user)
+        # degree_strictness changes only when sent, so a form that doesn't show it yet can't reset "aim_high".
+        sent = body.preferences.model_fields_set
         for key, value in body.preferences.model_dump().items():
+            if key == "degree_strictness" and key not in sent:
+                continue
             setattr(prefs, key, value)
     create_facts(session, user, body.new_facts, source="user", confirmed=True)
     session.commit()
