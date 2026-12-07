@@ -19,7 +19,7 @@ from ai.embeddings import cosine, embed_one, l2_normalize
 from backend.app.config import get_settings
 from ml import direction
 from ml.contracts import Gate, PostingView, ProfileView
-from ml.gates import evaluate_gates, is_degree_stretch, posted_days, required_years, user_years
+from ml.gates import RELOCATE_MATCH, evaluate_gates, is_degree_stretch, posted_days, required_years, user_years
 from ml.taxonomy import IMPLIES, canonical_set, canonicalize, with_implied
 
 WEIGHTS = {"skills": 40, "experience": 15, "location": 15, "education": 10, "domain": 10, "preferences": 10}
@@ -583,6 +583,7 @@ class WeightedScorer:
             cats["location"] = None
         else:
             in_city = any(x.name == "location" and ("one of your cities" in x.reason or "Remote" in x.reason
+                                                   or RELOCATE_MATCH in x.reason
                                                    or "haven't limited" in x.reason) for x in gates)
             mode_ok = not profile.work_modes or posting.work_mode in profile.work_modes
             cats["location"] = (0.6 if in_city else 0.0) + (0.4 if mode_ok else 0.0)
