@@ -38,6 +38,11 @@ async function signInAsNewUser(page: Page, opts: { tourSeenAt?: string | null } 
   return { marked };
 }
 
+async function replay(page: Page) {
+  await page.getByTestId("help-menu").click();
+  await page.getByTestId("tour-open").click();
+}
+
 test("the tour shows once for a new user, can be skipped, and can be replayed", async ({ page }) => {
   const { marked } = await signInAsNewUser(page);
 
@@ -58,12 +63,12 @@ test("the tour shows once for a new user, can be skipped, and can be replayed", 
   await page.waitForTimeout(800); // longer than the tour's start check
   await expect(tour).toHaveCount(0);
 
-  // The "?" button replays it, Escape closes it, and the last step says Done.
-  await page.getByTestId("tour-open").click();
+  // "Take the tour" in the "?" help menu replays it, Escape closes it, and the last step says Done.
+  await replay(page);
   await expect(page.getByTestId("tour-step")).toHaveText("Step 1 of 4");
   await page.keyboard.press("Escape");
   await expect(tour).toHaveCount(0);
-  await page.getByTestId("tour-open").click();
+  await replay(page);
   for (let i = 0; i < 3; i++) await page.getByTestId("tour-next").click();
   await expect(page.getByTestId("tour-step")).toHaveText("Step 4 of 4");
   await expect(page.getByTestId("tour-skip")).toHaveCount(0);

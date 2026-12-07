@@ -168,7 +168,7 @@ def test_migration_0002_up_and_down(tmp_path: Path):
     alembic("upgrade", "head")
     assert "start_date" in columns("facts") and "degree_strictness" in columns("preferences")
     assert {"onboarded_at", "tour_seen_at"} <= columns("preferences")
-    alembic("downgrade", "0005")  # undo 0006_tour_seen only
+    alembic("downgrade", "0006")  # undo 0007_tour_seen only
     assert "tour_seen_at" not in columns("preferences") and "onboarded_at" in columns("preferences")
     alembic("upgrade", "head")
     assert "tour_seen_at" in columns("preferences")

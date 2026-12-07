@@ -78,7 +78,12 @@ export const api = {
   health: () => request<T.Health>("GET", "/health"),
   authConfig: () => request<T.AuthConfig>("GET", "/v1/auth/config"),
   loginGoogle: (id_token: string) => request<T.TokenOut>("POST", "/v1/auth/google", { id_token }),
-  loginDemo: (user: "ana" | "ben") => request<T.TokenOut>("POST", "/v1/auth/demo", { user }),
+  /** "new" creates a fresh synthetic account with no CV (to show the first-run path); Ana and Ben are seeded. */
+  loginDemo: (user: T.DemoUser) => request<T.TokenOut>("POST", "/v1/auth/demo", { user }),
+  loginPassword: (email: string, password: string) =>
+    request<T.TokenOut>("POST", "/v1/auth/login", { email, password }),
+  register: (email: string, password: string, display_name: string) =>
+    request<T.TokenOut>("POST", "/v1/auth/register", { email, password, display_name }),
   me: () => request<T.User>("GET", "/v1/me"),
 
   profile: () => request<T.Profile>("GET", "/v1/profile"),

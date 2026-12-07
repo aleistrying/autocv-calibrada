@@ -3,7 +3,7 @@
 Kept on the server, like onboarded_at (0005), so the tour shows once per account and not once per browser.
 Existing rows stay null: the browsers that already saw it still remember it in localStorage.
 
-Revision ID: 0006_tour_seen
+Revision ID: 0007_tour_seen
 Revises: 0005
 Create Date: 2026-12-07 12:00:00
 """
@@ -14,8 +14,8 @@ from alembic import op
 
 import backend.app.db
 
-revision: str = '0006_tour_seen'
-down_revision: str | None = '0005'
+revision: str = '0007_tour_seen'
+down_revision: str | None = '0006'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

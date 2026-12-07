@@ -65,8 +65,8 @@ def test_agent_chooses_expected_tool(seeded, q):
         assert answer.sources and not answer.no_match
 
 
-def test_default_agent_prompt_is_v3():
-    assert load_prompt("agent_system").version == "3"
+def test_default_agent_prompt_is_v4():
+    assert load_prompt("agent_system").version == "4"
 
 
 @pytest.mark.parametrize("key", ["ana", "ben"])

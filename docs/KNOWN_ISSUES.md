@@ -58,6 +58,10 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Token expired after 12 h | `JWT_EXPIRE_MINUTES`; the client logs out on 401 |
 | API stops at start with "JWT_SECRET is the example placeholder or shorter than 32 characters" | `APP_ENV` is not `dev`/`test` (a server): set `JWT_SECRET` to the output of `openssl rand -hex 32`. On a laptop keep `APP_ENV=dev` |
 | No "Continue as Ana (demo)" button | `DEMO_LOGIN` defaults to false since fix/backend-known-issues: set `DEMO_LOGIN=true` in `.env` (`.env.example` and `python scripts/dev.py api` do) and restart the API |
+| Login form greyed out ("Email sign-in is off on this server") | `PASSWORD_LOGIN` is false (the server default). `python scripts/dev.py api` turns it on |
+| Email sign-up does not check the address | not built: no email verification or password reset yet. Keep `PASSWORD_LOGIN` off on public servers, or set `ALLOWED_EMAILS`. A later Google sign-in for the same email removes the password |
+| Failed-login limit forgets after a restart | the 10-per-15-min counter lives in process memory, like the LLM limits |
+| "New user (demo)" accounts pile up | each click creates one; guests older than 24 h are deleted on the next click. The deck demo (`serve.py`) also resets its database |
 | `/v1/admin/*` is open to any signed-in user | only with `DEV_MODE=true` (local dev); otherwise it answers 404 except to `ADMIN_EMAILS`. Set `ADMIN_EMAILS` on any shared dev server |
 | The Lab link or "How it was scored" is missing | the API runs without `DEV_MODE` (the deployed default). `python scripts/dev.py api` turns it on; restart the API after editing `.env` |
 | Rate limits reset on restart, and each process counts alone | `LLM_RATE_LIMIT_*` counters live in memory (`backend/app/ratelimit.py`); fine for one container, and Render's sleep resets them. The LLM key's own spend limit is the real cap; Phase 3 moves the counters to a shared store |
@@ -245,7 +249,7 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
   comes from `ai.rag.best_sentence`, which scores the intro highest because it repeats the job title.
 - Profile and onboarding (feat/frontend-profile-onboarding): "onboarding seen" is kept on the server since
   fix/frontend-ux-loop (`preferences.onboarded_at`), so a second browser no longer shows it; the spotlight tour's
-  is too since fix/frontend-ux-leftovers (`preferences.tour_seen_at`, migration 0006_tour_seen). A user who skipped the wizard before migration 0005 has no `fit_focus`, so they see it
+  is too since fix/frontend-ux-leftovers (`preferences.tour_seen_at`, migration 0007_tour_seen). A user who skipped the wizard before migration 0005 has no `fit_focus`, so they see it
   once more. The skills / mix / direction answer
   is scored together with the target titles since feat/ml-direction-fit (docs/PLAN.md, #39). Fact dates come from the evidence quote only: a CV whose
   dates sit on a different line than the quoted one gets no dates until the user adds them, and a real

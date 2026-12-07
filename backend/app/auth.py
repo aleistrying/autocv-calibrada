@@ -1,8 +1,13 @@
-"""JWT sessions, the current_user dependency, Google ID-token verification and demo login."""
+"""JWT sessions, the current_user dependency, Google ID-token verification, email + password, and demo login."""
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import secrets
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 
 import jwt
 from fastapi import Depends
@@ -38,9 +43,15 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     user = session.get(User, int(payload["sub"]))
     if user is None:
         raise AppError(401, "unauthorized", "Unknown user.")
+    # A token older than its account was issued to an earlier user with the same id (SQLite reuses the ids of
+    # deleted rows, e.g. expired demo guests). 1 s of slack: "iat" is whole seconds, created_at is not.
+    if payload.get("iat", 0) < user.created_at.timestamp() - 1:
+        raise AppError(401, "unauthorized", "Your session expired. Sign in again.")
     s = get_settings()
     if user.is_demo and not s.DEMO_LOGIN:
         raise AppError(401, "unauthorized", "Demo login is turned off. Sign in with Google.")
+    if user.auth_provider == "password" and not s.PASSWORD_LOGIN:
+        raise AppError(401, "unauthorized", "Email sign-in is turned off on this server.")
     if not user.is_demo and not s.email_allowed(user.email):  # 401 so the web app signs them out
         raise AppError(401, "not_invited", "This account is not on the invite list yet.")
     return user
@@ -79,5 +90,68 @@ def upsert_google_user(session: Session, info: dict) -> User:
         session.add(user)
     else:
         user.google_sub = info["sub"]
+        # Google just proved who owns this address; nobody did when a password was set for it. Drop the password
+        # so whoever registered the address first cannot sign in to the owner's account (pre-hijacking).
+        if user.password_hash:
+            user.password_hash = None
+            user.auth_provider = "google"
     session.commit()
     return user
+
+
+# ---------------------------------------------------------------------------------------- email + password
+# scrypt from the standard library: memory-hard, salted per password, no extra dependency. Stored as
+# "scrypt$n$r$p$salt$hash" (base64) so the cost can be raised later without breaking old hashes.
+SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**14, 8, 1
+
+
+def _b64(b: bytes) -> str:
+    return base64.b64encode(b).decode()
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.scrypt(password.encode(), salt=salt, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P, dklen=32)
+    return f"scrypt${SCRYPT_N}${SCRYPT_R}${SCRYPT_P}${_b64(salt)}${_b64(digest)}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        _, n, r, p, salt, digest = stored.split("$")
+        expected = base64.b64decode(digest)
+        got = hashlib.scrypt(password.encode(), salt=base64.b64decode(salt), n=int(n), r=int(r), p=int(p),
+                             dklen=len(expected))
+    except (ValueError, TypeError):
+        return False
+    return hmac.compare_digest(got, expected)
+
+
+@lru_cache(maxsize=1)
+def _dummy_hash() -> str:
+    """Checked when the email is unknown, so a wrong email takes as long as a wrong password."""
+    return hash_password(secrets.token_hex(16))
+
+
+def check_password_login_enabled() -> None:
+    if not get_settings().PASSWORD_LOGIN:
+        raise AppError(403, "password_disabled", "Email sign-in is turned off on this server.")
+
+
+def register_password_user(session: Session, email: str, password: str, display_name: str) -> User:
+    email = email.strip().lower()
+    check_invited(email)
+    if session.scalar(select(User.id).where(User.email == email)) is not None:
+        raise AppError(409, "email_taken", "An account with this email already exists. Sign in instead.")
+    user = User(email=email, display_name=display_name.strip() or email.split("@")[0], auth_provider="password",
+                password_hash=hash_password(password), is_demo=False)
+    session.add(user)
+    session.commit()
+    return user
+
+
+def authenticate_password(session: Session, email: str, password: str) -> User | None:
+    """The user when the email has a password account and the password matches; None otherwise (same timing)."""
+    user = session.scalar(select(User).where(User.email == email.strip().lower()))
+    stored = user.password_hash if user is not None and user.password_hash else None
+    ok = verify_password(password, stored or _dummy_hash())
+    return user if ok and stored else None
