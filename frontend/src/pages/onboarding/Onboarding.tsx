@@ -25,7 +25,7 @@ import { Icon, type IconName } from "../../components/Icon";
 import { useToast } from "../../components/toast";
 import { Button, ErrorBox, Loading } from "../../components/ui";
 import "./onboarding.css";
-import { DEGREE, DEGREE_TITLE, FOCUS, MODES, money } from "./choices";
+import { DEGREE, DEGREE_TITLE, FOCUS, MODES, money, RELOCATE, RELOCATE_TITLE, relocateLine, relocateMode, type Relocate } from "./choices";
 import { markOnboardingSeen } from "./seen";
 
 const STEPS = ["welcome", "work", "focus", "place", "pay", "pace", "degree", "summary"] as const;
@@ -40,6 +40,9 @@ interface Answers {
   salary: number | null;
   cap: number;
   degree: DegreeStrictness;
+  /** "Open to relocating?": no / anywhere in Canada / only to `relocateTo`. */
+  relocate: Relocate;
+  relocateTo: string[];
 }
 
 const PACE: { value: number; label: string; sub: string }[] = [
@@ -48,10 +51,12 @@ const PACE: { value: number; label: string; sub: string }[] = [
   { value: 20, label: "20 a day", sub: "A wide net." },
 ];
 
-// The suggest endpoint has no degree answer: the saved choice (default "strict") is the prefill.
+// The suggest endpoint has no degree or relocation answer: the saved choices (default "strict", "no") are the prefill.
 function fromSuggest(s: PreferencesSuggest, saved: Preferences): Answers {
   return {
     degree: saved.degree_strictness ?? "strict",
+    relocate: relocateMode(saved.open_to_relocate, saved.relocate_to),
+    relocateTo: saved.relocate_to ?? [],
     titles: s.target_titles.value,
     focus: s.fit_focus.value,
     locations: s.locations.value,
@@ -65,6 +70,8 @@ function fromSuggest(s: PreferencesSuggest, saved: Preferences): Answers {
 function fromSaved(p: Preferences): Answers {
   return {
     degree: p.degree_strictness ?? "strict",
+    relocate: relocateMode(p.open_to_relocate, p.relocate_to),
+    relocateTo: p.relocate_to ?? [],
     titles: p.target_titles,
     focus: p.fit_focus ?? "skills",
     locations: p.locations,
@@ -177,6 +184,9 @@ function Wizard({
           feed_cap: answers.cap,
           fit_focus: answers.focus,
           degree_strictness: answers.degree,
+          // "Only to…" with no place left saves as "No": an empty list would mean "anywhere".
+          open_to_relocate: answers.relocate === "anywhere" || (answers.relocate === "only" && answers.relocateTo.length > 0),
+          relocate_to: answers.relocate === "only" ? answers.relocateTo : [],
         },
       }),
     onSuccess: () => {
@@ -580,7 +590,75 @@ function PlaceStep({ refEl, answers, set, suggest }: StepProps) {
         <Switch label="Only these work modes" checked={answers.hard.includes("work_mode")} onChange={(on) => strict("work_mode", on)} />
         <p className="text-sm text-ink-muted">Off: other jobs still show, lower in the list.</p>
       </div>
+      <RelocateControl answers={answers} set={set} />
     </>
+  );
+}
+
+/** "Open to relocating?": three segments (No / Anywhere in Canada / Only to…); "Only to…" opens a chip list of
+ * cities or provinces. Chips stay after being unticked, like the city chips, so a mis-tap is one tap to undo. */
+function RelocateControl({ answers, set }: Pick<StepProps, "answers" | "set">) {
+  const [shown, setShown] = useState<string[]>(answers.relocateTo);
+  const has = (v: string) => answers.relocateTo.some((t) => sameText(t, v));
+  const add = (v: string) => {
+    if (!shown.some((t) => sameText(t, v))) setShown([...shown, v]);
+    if (!has(v)) set({ relocateTo: [...answers.relocateTo, v] });
+  };
+  // One muted line only where it adds something: what "anywhere" does, or asking for a first place. "No" keeps the
+  // switches above in charge, and picked chips say it all.
+  const hint: Record<Relocate, string | null> = {
+    no: null,
+    anywhere: "Other cities show, lower in the list.",
+    only: answers.relocateTo.length ? null : "Add a city or province, e.g. Calgary or BC.",
+  };
+  return (
+    <div className="mt-4" data-testid="relocate">
+      {/* Wider screens: the question sits left of its three answers, so the step still fits 1366x768. */}
+      <div className="sm:flex sm:items-center sm:gap-3">
+        <p id="relocate-title" className="mb-2 text-base font-medium sm:mb-0 sm:shrink-0">{RELOCATE_TITLE}</p>
+        <div className="grid flex-1 grid-cols-3 gap-2" role="radiogroup" aria-labelledby="relocate-title">
+          {RELOCATE.map((r) => {
+            const on = answers.relocate === r.value;
+            return (
+              <button
+                key={r.value}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => set({ relocate: r.value })}
+                data-testid={`relocate-${r.value}`}
+                className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border-2 px-2 py-1 text-center text-base leading-tight font-medium transition-[background-color,border-color] duration-[var(--dur-1)] ${
+                  on ? PICKED : "border-line bg-card hover:bg-sunken"
+                }`}
+              >
+                {on && <Icon name="check" size={16} className="shrink-0 text-ok" />}
+                {r.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {hint[answers.relocate] && (
+        <p className="mt-1.5 text-sm text-ink-muted" data-testid="relocate-hint">{hint[answers.relocate]}</p>
+      )}
+      {answers.relocate === "only" && (
+        <>
+          {shown.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Places you'd move to">
+              {shown.map((v) => (
+                <Chip
+                  key={v}
+                  label={v}
+                  on={has(v)}
+                  onClick={() => set({ relocateTo: has(v) ? answers.relocateTo.filter((t) => !sameText(t, v)) : [...answers.relocateTo, v] })}
+                />
+              ))}
+            </div>
+          )}
+          <AddChip label="Add a city or province" onAdd={add} />
+        </>
+      )}
+    </div>
   );
 }
 
@@ -656,7 +734,7 @@ function Summary({
 }) {
   const modes = MODES.filter((m) => answers.modes.includes(m.value)).map((m) => m.label);
   // ask: we had nothing to fill it with (no city on the CV), so the row asks instead of showing a guess.
-  const rows: { step: Step; label: string; value: string; why: string; strict?: boolean; ask?: boolean }[] = [
+  const rows: { step: Step; label: string; value: string; why: string; strict?: boolean; ask?: boolean; extra?: string }[] = [
     { step: "work", label: "Work", value: answers.titles.join(", ") || "Any title", why: suggest.target_titles.why },
     { step: "focus", label: "Ranks first", value: FOCUS.find((f) => f.value === answers.focus)!.label, why: suggest.fit_focus.why },
     {
@@ -666,6 +744,7 @@ function Summary({
       why: suggest.locations.why,
       strict: answers.hard.length > 0,
       ask: answers.locations.length === 0,
+      extra: relocateLine(answers.relocate, answers.relocateTo),
     },
     { step: "pay", label: "Pay from", value: answers.salary ? `${money(answers.salary)} a year` : "Any pay", why: suggest.min_salary_cad.why },
     { step: "pace", label: "Jobs a day", value: String(answers.cap), why: suggest.feed_cap.why },
@@ -694,6 +773,11 @@ function Summary({
                   {r.value}
                   {r.strict && <span className="ml-2 text-sm font-medium text-ink-muted">(must match)</span>}
                 </p>
+                {r.extra && (
+                  <p className="text-base font-medium break-words" data-testid={`summary-${r.step}-extra`}>
+                    {r.extra}
+                  </p>
+                )}
                 {!editing && (
                   <p className={`mt-0.5 flex items-center gap-1 text-sm ${r.ask ? "font-medium text-warn" : "text-ink-muted"}`}>
                     <Icon name={r.ask ? "help" : "sparkles"} size={14} />

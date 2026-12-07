@@ -19,7 +19,7 @@ import { Icon } from "../components/Icon";
 import { RankModeToggle } from "../components/RankMode";
 import { useToast } from "../components/toast";
 import { Button, Card, ErrorBox, Loading, PageTitle, Pill, SectionTitle, inputClass } from "../components/ui";
-import { DEGREE, FOCUS, MODES, money } from "./onboarding/choices";
+import { DEGREE, FOCUS, MODES, money, relocateMode, relocateText } from "./onboarding/choices";
 import { KindPicker } from "./profile/KindPicker";
 import { RedactPreviewLink } from "./profile/RedactPreview";
 import { KIND_META, KIND_ORDER, KindIcon, KindTile, LevelChip, isKind, type FactKind } from "./profile/kinds";
@@ -618,6 +618,7 @@ function PreferencesSummary({ prefs }: { prefs: Preferences }) {
     ["Pay from", prefs.min_salary_cad ? `${money(prefs.min_salary_cad)} a year` : "Any pay"],
     ["Jobs a day", String(prefs.feed_cap)],
     ["Degree above mine", DEGREE.find((d) => d.value === (prefs.degree_strictness ?? "strict"))!.label],
+    ["Relocate", relocateText(relocateMode(prefs.open_to_relocate, prefs.relocate_to), prefs.relocate_to ?? [])],
   ];
   return (
     <Card className="border-t-4 border-t-acc" data-testid="prefs-card">
