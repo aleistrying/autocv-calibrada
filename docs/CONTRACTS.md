@@ -348,6 +348,7 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `ACTIVE_SCORER` (default `weighted`, the Phase 1 ranker; `auto` = learned if `ml/artifacts/learned_v1.joblib`
   exists, else weighted),
   `LEXICAL_STOPWORDS` (`keep` | `remove`, default `keep`; X02, feat/ml-stopwords-x02),
+  `REDACT_SECOND_PASS` (`off` | `llm`, default `off`) and `REDACT_LLM_MODEL/BASE_URL/TIMEOUT_S` (X23, feat/ai-pii-bench),
   `MATCHING_LABELS` and `MATCHING_SPLIT` (the matching suite on the team's blind labels, feat/evals-team-labels),
   `ML_ARTIFACT_DIR`, `RAG_MIN_SCORE` (empty = per-embedder default), `MAX_UPLOAD_BYTES` (pasted-job files, 10 MiB),
   `MAX_CV_UPLOAD_BYTES` (CV upload and redact preview, 20 MiB; feat/ai-redact-preview),
@@ -781,6 +782,22 @@ was added: the app never imports the package.
     with `services.profile.extract_text`, the upload's parser. Exit code 2 and a usage line without a file.
   - `MAX_CV_UPLOAD_BYTES` = 20 MiB (was the shared 10 MiB `MAX_UPLOAD_BYTES`, which still limits pasted-job
     files). The frontend's own CV size constant is changed on its own branch.
+- **Privacy filter: optional second pass and PII bench** (feat/ai-pii-bench, 2026-12-07, additive; X23 in
+  `docs/EXPERIMENTS.md`):
+  - Settings `REDACT_SECOND_PASS` (`off` | `llm`, default `off`; any other value is treated as `off` with a
+    warning), `REDACT_LLM_MODEL` (default `qwen2.5:0.5b`), `REDACT_LLM_BASE_URL` (empty = `http://localhost:11434`),
+    `REDACT_LLM_TIMEOUT_S` (30). With `llm`, `redact()` runs the rules first, then sends **the rules' output**
+    (never the original) to that Ollama model through `/api/chat` (JSON mode, temperature 0) and replaces every
+    whole-word occurrence of each `name` it returns with `[NAME]`, added to `counts["name"]`. Other types it
+    returns are ignored. Fails open: any error or invalid JSON returns the rules' output and logs the error type
+    only. `redact()`'s signature and the `counts` keys are unchanged.
+  - New public helpers in `ai/redact.py`: `second_pass_names(text, ask=None) -> (text, n)`,
+    `parse_pii_json(reply) -> list[dict] | None`, `whole_word_pattern(value) -> re.Pattern`, `SECOND_PASS_SYSTEM`.
+  - Bench: `python -m evals.pii_bench --arm <rules|rules_llm|presidio_sm|presidio_lg|presidio_sm_all|gliner_edge|
+    gliner_small|gliner_base|llm:<ollama model>[+json]>` writes spans to `var/pii_bench/<arm>.json`; `--report
+    [--union a+b[name]]` prints the tables. Arms whose packages or model are missing are skipped. Dataset:
+    `evals/datasets/pii/cvs.jsonl` from `python -m evals.datasets.pii.generate` (each line: `id`, `layout`,
+    `text`, `pii: [{start, end, label, variant, text, form?}]`, `keep: [{start, end, kind, text}]`).
 - **Relocation preference** (feat/ml-relocation-preference, 2026-12-07, additive):
   - `preferences.open_to_relocate: bool = false` and `preferences.relocate_to: JSON[str] = []` (migration
     `0008_relocation`, down_revision `0007_tour_seen`; existing rows get the defaults). `PreferencesIn` /
