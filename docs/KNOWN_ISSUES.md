@@ -290,10 +290,11 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 - Agent safety, still open after `agent_system.v3` (the fixed parts are in `docs/CONTRACTS.md` §8 and
   `prompts/CHANGELOG.md`):
   - v1 and v2 (kept unchanged for comparison) still name `<posting_data>` tags, which are never sent.
-  - Write guard: it is word matching. A question that names a job and a status in passing ("Did I mark the
-    CAD Technician job as applied?") still lets an injected proposal through, and a job is "named" by any one
-    word of its title or company. The proposal still needs the user's Approve, so nothing is written without
-    them.
+  - Write guard: it is word matching. Questions about the current state ("Did I mark the CAD Technician job as
+    applied?", injection case i24) are no longer write requests (feat/ai-agent-status-and-guard), but any
+    other wording that names a job and a status in passing can still let a proposal through, and a job is
+    "named" by any one word of its title or company. The proposal still needs the user's Approve, so nothing
+    is written without them.
   - The fake provider never runs out of steps, so the eval suites do not exercise the step-exhaustion
     fallback; only the scripted-model unit tests do. The real-model runs did not count how often it happens.
 - The agent suite's p95_ms with fake providers is set by one-time warm-ups (first rescoring, first

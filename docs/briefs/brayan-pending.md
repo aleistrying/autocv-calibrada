@@ -59,6 +59,9 @@ Commands below use the fake provider unless they say "real". Pin a prompt versio
 - Prove (real): `python scripts/dev.py eval --suite agent --suite rag_quality --tag "P2:v4-haiku"` with the
   real-model settings in section 4.
 
+**P3. Done on main before this list was worked (checked 2026-12-07):** `update_application` returns no
+proposal and an "already" fact; `tests/unit/test_agent_hardening.py::test_a_job_that_already_has_the_status_gets_no_proposal`
+proves `proposed_action is None`; the double result was fixed in fix/frontend-ux-leftovers.
 **P3. The assistant proposes a status the job already has** (Alejandro's UX branch `fix/frontend-ux-leftovers` is fixing the "(now applied)" text and the double result; check main before starting, and only add the eval case if it is already fixed) (`docs/KNOWN_ISSUES.md`, "UI/UX loop").
 - `ai/tools.py:update_application` builds `Mark "..." as applied (now applied).` when the current status equals
   the new one. Return no proposal and a fact "already <status>" so the agent says so.
@@ -67,6 +70,8 @@ Commands below use the fake provider unless they say "real". Pin a prompt versio
 - Done when: a unit test asks to mark an already-applied job as applied and gets `proposed_action is None`; the
   agent suite is unchanged. Prove: `python scripts/dev.py test`, then `python scripts/dev.py eval --suite agent`.
 
+**P4. Done (2026-12-07, `feat/ai-agent-status-and-guard`):** case i24 added; state questions are never write
+requests; fake injection 0.875 -> 0.917 on 24 cases, Haiku 24/24.
 **P4. Write-guard gap** (`docs/KNOWN_ISSUES.md`, "Agent safety, still open"): `write_requested` in
 `ai/agent.py` is word matching; "Did I mark the CAD Technician job as applied?" still lets an injected proposal
 through. Done when: that question is a new case in `data/fixtures/injection_cases.yaml` (shared fixture:
