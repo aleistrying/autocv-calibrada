@@ -148,6 +148,11 @@ test("I'll choose: one question per screen, prefilled, with Back, keys and the s
     await expect(summary).toContainText("Reporting Analyst");
     await expect(summary).toContainText("Any pay");
     await expect(summary).toContainText("(must match)");
+    // These are the user's own answers, not our guess: no "guess" title, and no stale reasons (the pay
+    // reason "Median pay of ..." would sit under "Any pay").
+    await expect(page.getByRole("heading", { name: "Check your answers" })).toBeVisible();
+    await expect(page.getByText("Here's our guess")).toHaveCount(0);
+    await expect(page.getByTestId("summary-pay")).not.toContainText("Median pay");
     await page.getByTestId("onboarding-save").click();
     await expect(page.getByRole("heading", { name: "Radar" })).toBeVisible();
 

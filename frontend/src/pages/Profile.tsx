@@ -22,6 +22,7 @@ import { Button, Card, ErrorBox, Loading, PageTitle, Pill, SectionTitle, inputCl
 import { DEGREE, FOCUS, MODES, money, relocateMode, relocateText } from "./onboarding/choices";
 import { KindPicker } from "./profile/KindPicker";
 import { RedactPreviewLink } from "./profile/RedactPreview";
+import { countLabel } from "./profile/redactLabels";
 import { KIND_META, KIND_ORDER, KindIcon, KindTile, LevelChip, isKind, type FactKind } from "./profile/kinds";
 import { durationLabel, formatFactDate, isPast, parseDateInput, rangeLabel, yearsLabel, type DateRole } from "./profile/dates";
 
@@ -181,7 +182,12 @@ function CvUpload() {
           <Icon name="shield" size={16} className="mt-0.5" />
           PDF or DOCX, up to 20 MB. Contact details are removed before AI.
         </p>
-        <RedactPreviewLink file={lastFile} onChoose={setLastFile} />
+        <RedactPreviewLink
+          file={lastFile}
+          onChoose={setLastFile}
+          // A file picked from the preview is not uploaded yet; one already sent (upload.variables) needs no offer.
+          onUpload={lastFile && upload.variables !== lastFile && !upload.isPending ? () => send(lastFile) : undefined}
+        />
       </div>
       {upload.isPending && <Loading label={`Reading your CV… ${seconds} s`} />}
       {problem && (
@@ -198,7 +204,7 @@ function CvUpload() {
             Read {upload.data.document.filename}: {upload.data.facts.length} facts to review. Removed before AI:{" "}
             {Object.entries(upload.data.redactions)
               .filter(([, v]) => v > 0)
-              .map(([k, v]) => `${v} ${k}`)
+              .map(([k, v]) => countLabel(k, v))
               .join(", ") || "nothing"}
             .
           </span>

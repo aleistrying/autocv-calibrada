@@ -1,0 +1,70 @@
+/**
+ * Fixes from the feature-by-feature review (Playwright). Same setup as journey.spec.ts: API with the seeded DB
+ * and fake providers. Nothing here writes to Ana's data except through mocks; the CV upload uses a fresh
+ * "New user (demo)" account.
+ */
+import { expect, test, type Page } from "@playwright/test";
+import path from "node:path";
+
+async function signIn(page: Page) {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Continue as Ana (demo)" }).click();
+  await expect(page.getByRole("heading", { name: "Radar" })).toBeVisible();
+}
+
+test("radar: work modes read as words, never twice, and one match is 'match'", async ({ page }) => {
+  await signIn(page);
+  const places = await page.getByTestId("job-card").allInnerTexts();
+  expect(places.length).toBeGreaterThan(0);
+  for (const text of places) {
+    expect(text).not.toMatch(/· (onsite|hybrid|remote)\b/); // the API's raw values
+    expect(text).not.toMatch(/Remote \(Canada\) · Remote/); // the place already says it
+  }
+  expect(places.join("\n")).toMatch(/· (On-site|Hybrid|Remote)/);
+
+  // A feed with one item says "1 match", not "1 matches".
+  await page.route("**/v1/jobs/feed**", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.items = body.items.slice(0, 1);
+    await route.fulfill({ response, json: body });
+  });
+  await page.reload();
+  await expect(page.getByTestId("feed-summary")).toContainText(/^1 match ·/);
+});
+
+test("drawer: says fit is not a hiring chance, and closing it puts the focus back on the card", async ({ page }) => {
+  await signIn(page);
+  const open = page.getByTestId("job-open").nth(1);
+  await open.focus();
+  await page.keyboard.press("Enter");
+  const drawer = page.getByTestId("job-drawer");
+  await expect(drawer.getByTestId("fit-not-hiring")).toHaveText(/not your chance of being hired/);
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  await expect(open).toBeFocused(); // a keyboard user keeps their place in the list
+});
+
+test("profile: a CV previewed first can be uploaded from the preview, and the result names what was removed", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("login-new").click();
+  await expect(page.getByRole("heading", { name: "Radar" })).toBeVisible();
+  await page.goto("/profile");
+
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByTestId("redact-preview-open").click();
+  await (await chooser).setFiles(path.join(__dirname, "fixtures", "cv_ben_synthetic.docx"));
+  const sheet = page.getByTestId("redact-preview");
+  await expect(sheet.getByTestId("redact-text")).toContainText("[EMAIL]");
+  await sheet.getByTestId("redact-upload").click();
+
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByText(/Removed before AI: .*1 postal code/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/postal_code/)).toHaveCount(0);
+  await expect(page.getByTestId("pending-facts")).toBeVisible();
+
+  // The same file, already uploaded, is not offered again.
+  await page.getByTestId("redact-preview-open").click();
+  await expect(sheet.getByTestId("redact-text")).toBeVisible();
+  await expect(sheet.getByTestId("redact-upload")).toHaveCount(0);
+});
