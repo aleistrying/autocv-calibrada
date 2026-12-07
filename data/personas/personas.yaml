@@ -1,0 +1,32 @@
+# Synthetic personas for the cross-profession eval (evals/crossdomain.py). Every name, employer and contact
+# detail is invented; the CVs follow the style of data/fixtures/cv_ana.txt.
+#
+# Preferences are deliberately open (no location or work-mode constraint, a ten-year posted window) so the
+# eval measures the skills and profession match, not where or when a job was posted.
+# `group` must be one of the profession groups in ingest/diverse.py (GROUPS).
+defaults:
+  locations: []
+  work_modes: []
+  hard_constraints: []
+  posted_within_days: 3650
+personas:
+  - {key: maya, group: supply_chain, cv: cv_maya_supply_chain.txt, education_level: bachelor,
+     target_titles: [Supply Chain Analyst, Demand Planner, Inventory Analyst]}
+  - {key: diego, group: supply_chain, cv: cv_diego_logistics.txt, education_level: diploma,
+     target_titles: [Logistics Coordinator, Freight Dispatcher, Carrier Sales Representative]}
+  - {key: priya, group: physician, cv: cv_priya_physician.txt, education_level: phd,
+     target_titles: [Family Physician, Primary Care Physician, Telemedicine Physician]}
+  - {key: grace, group: nurse, cv: cv_grace_nurse.txt, education_level: bachelor,
+     target_titles: [Registered Nurse, Telehealth Nurse, Nurse Care Coordinator]}
+  - {key: tomas, group: research_science, cv: cv_tomas_neuroscientist.txt, education_level: phd,
+     target_titles: [Neuroscientist, Research Scientist, Scientist]}
+  - {key: leah, group: psychology, cv: cv_leah_psychologist.txt, education_level: phd,
+     target_titles: [Clinical Psychologist, Psychologist, Therapist]}
+  - {key: jordan, group: psychology, cv: cv_jordan_therapist.txt, education_level: master,
+     target_titles: [Therapist, Mental Health Clinician, Clinical Social Worker]}
+  - {key: sam, group: accounting, cv: cv_sam_accountant.txt, education_level: bachelor,
+     target_titles: [Senior Accountant, Accountant, Accounting Manager]}
+  - {key: hannah, group: teaching, cv: cv_hannah_teacher.txt, education_level: bachelor,
+     target_titles: [Math Teacher, Science Teacher, Teacher]}
+  - {key: marco, group: skilled_trades, cv: cv_marco_electrician.txt, education_level: diploma,
+     target_titles: [Industrial Electrician, Electrician, Maintenance Technician]}

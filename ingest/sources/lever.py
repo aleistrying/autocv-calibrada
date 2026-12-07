@@ -20,15 +20,17 @@ def _lever_text(job: dict) -> str:
 
 
 class LeverSource:
-    """One Lever company site. Only Canadian (or remote-in-Canada) postings are yielded."""
+    """One Lever company site. Only Canadian (or remote-in-Canada) postings are yielded, unless `canada_only` is
+    False (the cross-profession dataset, scripts/fetch_diverse.py, keeps every location)."""
 
     def __init__(self, company: str, display_name: str | None = None, get_json: Callable = polite_get_json,
-                 on_payload: Callable[[object], None] | None = None):
+                 on_payload: Callable[[object], None] | None = None, canada_only: bool = True):
         self.company = company
         self.display_name = display_name or company
         self.name = f"lever:{company}"
         self.get_json = get_json
         self.on_payload = on_payload  # e.g. archive.saver: keeps the raw payload for rebuilds
+        self.canada_only = canada_only
         self.skipped_non_canada = 0
 
     def fetch(self) -> Iterable[RawPosting]:
@@ -41,7 +43,7 @@ class LeverSource:
             locations = cats.get("allLocations") or [cats.get("location")]
             location = ", ".join(x for x in locations if x) or None
             body = _lever_text(job)
-            if not is_canadian(location, body):
+            if self.canada_only and not is_canadian(location, body):
                 self.skipped_non_canada += 1
                 continue
             created = job.get("createdAt")

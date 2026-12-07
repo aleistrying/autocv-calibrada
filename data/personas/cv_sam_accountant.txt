@@ -1,0 +1,31 @@
+Sam Patel, CPA
+Senior Accountant | Vancouver, BC
+sam.patel@example.com | (604) 555-0192
+
+SUMMARY
+CPA with 5 years of experience in month-end close, general ledger, revenue accounting and audit
+support at a mid-size technology company and a public accounting firm.
+
+EXPERIENCE
+Senior Accountant, Example Software Company (fictional), Vancouver - 2022 to present
+- Own the month-end close for two entities: journal entries, accruals, prepaids and balance sheet reconciliations.
+- Prepare revenue recognition schedules under ASC 606 / IFRS 15 and support the annual external audit.
+- Automated bank reconciliations in NetSuite, shortening the close by two days.
+
+Audit Associate, Example Chartered Professional Accountants LLP (fictional), Vancouver - 2020 to 2022
+- Audited financial statements of private companies; tested internal controls and prepared working papers.
+
+EDUCATION
+Bachelor of Business Administration in Accounting, Example University (fictional), 2020
+
+LICENCES
+Chartered Professional Accountant (CPA), CPA British Columbia
+
+SKILLS
+General ledger, month-end close, account reconciliations, revenue recognition, IFRS, US GAAP, audit,
+NetSuite, Excel (advanced), accounts payable, financial reporting, internal controls
+
+LANGUAGES
+English (fluent), Gujarati (fluent)
+
+Canadian citizen.

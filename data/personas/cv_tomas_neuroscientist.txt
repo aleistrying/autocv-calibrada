@@ -1,0 +1,30 @@
+Tomas Lindqvist, PhD
+Neuroscientist | Montreal, QC
+tomas.lindqvist@example.com | (514) 555-0170
+
+SUMMARY
+Systems neuroscientist with a PhD and 3 years of postdoctoral research on cortical circuits for
+learning in mice, using two-photon imaging, electrophysiology and quantitative analysis.
+
+EXPERIENCE
+Postdoctoral Research Fellow, Example Neurological Institute (fictional), Montreal - 2023 to present
+- Designed and ran in vivo two-photon calcium imaging experiments in behaving mice.
+- Performed stereotaxic surgery, viral injections and optogenetic manipulations.
+- Analyzed imaging and behaviour data in Python and MATLAB; wrote 2 first-author papers.
+- Mentored 3 graduate students and wrote sections of a CIHR grant.
+
+Graduate Researcher, Example University (fictional), Montreal - 2017 to 2023
+- In vitro patch-clamp electrophysiology in acute brain slices; immunohistochemistry and confocal microscopy.
+
+EDUCATION
+PhD in Neuroscience, Example University (fictional), 2023
+Bachelor of Science in Biology, Example University (fictional), 2017
+
+SKILLS
+Neuroscience, two-photon imaging, electrophysiology, patch clamp, optogenetics, stereotaxic surgery,
+animal behaviour, immunohistochemistry, confocal microscopy, Python, MATLAB, statistics, scientific writing
+
+LANGUAGES
+English (fluent), Swedish (native), French (intermediate)
+
+Permanent resident of Canada.
