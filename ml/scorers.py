@@ -171,10 +171,21 @@ def nice_coverage(profile: ProfileView, posting: PostingView) -> float | None:
     nice = hard_set(posting.requirements.nice_skills)
     return len(nice & user_skills(profile)) / len(nice) if nice else None
 
+def is_scoring_fact(fact) -> bool:
+    """Return whether a fact provides evidence for similarity scoring."""
+    return (
+        fact.kind in ("skill", "experience", "domain", "licence")
+        and not (fact.kind == "skill" and fact.level == 0)
+    )
 
 def profile_text(profile: ProfileView) -> str:
+    """Build profile text from target titles and valid scoring evidence."""
     parts = list(profile.target_titles)
-    parts += [f.value for f in profile.facts if f.kind in ("skill", "experience", "domain", "licence")]
+    parts += [
+        f.value
+        for f in profile.facts
+        if is_scoring_fact(f)
+    ]
     return " ".join(parts)
 
 
@@ -277,8 +288,12 @@ def posting_vector(posting: PostingView) -> list[float]:
 
 
 def fact_vectors(profile: ProfileView) -> list[list[float]]:
-    return [f.embedding or list(embed_one(f.value)) for f in profile.facts if f.kind in ("skill", "experience",
-                                                                                          "licence", "domain")]
+    """Return embeddings from valid scoring evidence."""
+    return [
+        f.embedding or list(embed_one(f.value))
+        for f in profile.facts
+        if is_scoring_fact(f)
+    ]
 
 
 # ------------------------------------------------------------------ simple scorers
@@ -332,57 +347,184 @@ class MaxSimScorer:
 
 # ------------------------------------------------------------------ corpus scorers
 class TfidfCosineScorer:
-    """TF-IDF cosine between profile text and posting text; IDF fitted on the candidate set (0..1)."""
+    """TF-IDF cosine with profile-aware caching and empty vocabulary handling."""
 
     name = "tfidf_cosine"
 
     def __init__(self, candidates: list[PostingView]):
-        self.vectorizer = TfidfVectorizer(token_pattern=r"[A-Za-z0-9+#&./-]+", lowercase=True, ngram_range=(1, 2),
-                                          sublinear_tf=True)
-        self.vectorizer.fit([posting_text(p) for p in candidates] or ["empty"])
-        self._profile_vec = None
+        self.vectorizer = TfidfVectorizer(
+            token_pattern=r"[A-Za-z0-9+#&./-]+",
+            lowercase=True,
+            ngram_range=(1, 2),
+            sublinear_tf=True,
+        )
 
-    def score(self, profile: ProfileView, posting: PostingView) -> float:
-        if self._profile_vec is None:
-            self._profile_vec = self.vectorizer.transform([profile_text(profile)])
-        doc = self.vectorizer.transform([posting_text(posting)])
-        return float(max(0.0, min(1.0, (self._profile_vec @ doc.T).toarray()[0, 0])))
+        self._profile_vec = None
+        self._cached_profile_text: str | None = None
+
+        documents = [
+            posting_text(p) for p in candidates
+        ]
+
+        analyzer = self.vectorizer.build_analyzer()
+
+        # Check whether the corpus contains valid tokens.
+        self._has_vocabulary = any(
+            analyzer(document) for document in documents
+        )
+
+        if self._has_vocabulary:
+            self.vectorizer.fit(documents)
+
+    def score(
+        self,
+        profile: ProfileView,
+        posting: PostingView,
+    ) -> float:
+        if not self._has_vocabulary:
+            return 0.0
+
+        current_text = profile_text(profile)
+
+        # Refresh the cached vector when profile content changes.
+        if (
+            self._profile_vec is None
+            or self._cached_profile_text != current_text
+        ):
+            self._profile_vec = self.vectorizer.transform(
+                [current_text]
+            )
+            self._cached_profile_text = current_text
+
+        doc = self.vectorizer.transform(
+            [posting_text(posting)]
+        )
+
+        similarity = (
+            self._profile_vec @ doc.T
+        ).toarray()[0, 0]
+
+        return float(
+            max(0.0, min(1.0, similarity))
+        )
 
 
 class BM25Scorer:
-    """BM25 (rank-bm25) of the profile as a query; divided by the best score in the candidate set (0..1)."""
+    """BM25 with non-negative IDF and candidate-relative scores in 0..1."""
 
     name = "bm25"
 
-    def __init__(self, profile: ProfileView, candidates: list[PostingView]):
+    def __init__(
+        self,
+        profile: ProfileView,
+        candidates: list[PostingView],
+    ):
         self.ids = [p.id for p in candidates]
-        docs = [tokenize(posting_text(p)) or ["empty"] for p in candidates] or [["empty"]]
-        self.bm25 = BM25Okapi(docs)
-        raw = self.bm25.get_scores(tokenize(profile_text(profile))) if candidates else []
-        top = max(raw) if len(raw) else 0.0
-        self.values = {pid: (float(s) / top if top > 0 else 0.0) for pid, s in zip(self.ids, raw, strict=False)}
 
-    def score(self, profile: ProfileView, posting: PostingView) -> float:
+        docs = [
+            tokenize(posting_text(p)) or ["empty"]
+            for p in candidates
+        ] or [["empty"]]
+
+        self.bm25 = BM25Okapi(docs)
+
+        # Frequent terms must not negatively affect matching documents.
+        self.bm25.idf = {
+            term: max(0.0, float(value))
+            for term, value in self.bm25.idf.items()
+        }
+
+        raw = (
+            self.bm25.get_scores(tokenize(profile_text(profile)))
+            if candidates
+            else []
+        )
+
+        top = float(max(raw)) if len(raw) else 0.0
+
+        self.values = {
+            pid: (
+                max(0.0, min(1.0, float(score) / top))
+                if top > 0
+                else 0.0
+            )
+            for pid, score in zip(self.ids, raw, strict=True)
+        }
+
+    def score(
+        self,
+        profile: ProfileView,
+        posting: PostingView,
+    ) -> float:
         return self.values.get(posting.id, 0.0)
 
 
 class HybridRRFScorer:
-    """Reciprocal rank fusion of bm25 and dense_cosine ranks in the candidate set, scaled to 0..1."""
+    """Reciprocal rank fusion with average ranks for tied scores."""
 
     name = "hybrid_rrf"
 
-    def __init__(self, profile: ProfileView, candidates: list[PostingView], bm25: BM25Scorer,
-                 dense: DenseCosineScorer):
-        def ranks(values: dict[int, float]) -> dict[int, int]:
-            order = sorted(values, key=lambda pid: -values[pid])
-            return {pid: i + 1 for i, pid in enumerate(order)}
+    def __init__(
+        self,
+        profile: ProfileView,
+        candidates: list[PostingView],
+        bm25: BM25Scorer,
+        dense: DenseCosineScorer,
+    ):
+        def ranks(values: dict[int, float]) -> dict[int, float]:
+            order = sorted(
+                values,
+                key=lambda pid: -values[pid],
+            )
 
-        r_bm25 = ranks({p.id: bm25.score(profile, p) for p in candidates})
-        r_dense = ranks({p.id: dense.score(profile, p) for p in candidates})
+            result: dict[int, float] = {}
+            i = 0
+
+            while i < len(order):
+                j = i + 1
+
+                # Find all candidates with the same score.
+                while (
+                    j < len(order)
+                    and values[order[j]] == values[order[i]]
+                ):
+                    j += 1
+
+                # Average the positions occupied by tied candidates.
+                average_rank = (i + 1 + j) / 2.0
+
+                for pid in order[i:j]:
+                    result[pid] = average_rank
+
+                i = j
+
+            return result
+
+        r_bm25 = ranks({
+            p.id: bm25.score(profile, p)
+            for p in candidates
+        })
+
+        r_dense = ranks({
+            p.id: dense.score(profile, p)
+            for p in candidates
+        })
+
         best = 2 / (RRF_K + 1)
-        self.values = {pid: (1 / (RRF_K + r_bm25[pid]) + 1 / (RRF_K + r_dense[pid])) / best for pid in r_bm25}
 
-    def score(self, profile: ProfileView, posting: PostingView) -> float:
+        self.values = {
+            pid: (
+                1 / (RRF_K + r_bm25[pid])
+                + 1 / (RRF_K + r_dense[pid])
+            ) / best
+            for pid in r_bm25
+        }
+
+    def score(
+        self,
+        profile: ProfileView,
+        posting: PostingView,
+    ) -> float:
         return self.values.get(posting.id, 0.0)
 
 
