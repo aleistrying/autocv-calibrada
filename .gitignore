@@ -15,6 +15,7 @@ frontend/test-results/
 frontend/playwright-report/
 *.db
 .DS_Store
+.vscode
 # Personal postings for local testing: never committed
 autocv-local/
 *.local.jsonl
