@@ -113,6 +113,37 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
   8 s on qwen3:4b (EXPERIMENTS.md, "X12 local models"). Still open: no `num_predict` cap, so a rare repetition loop
   runs to the timeout, and about 1 real posting in 10 (qwen3:4b) fails the `job_extract` schema.
 
+## Few matches for a real profile (fix/ml-no-match-causes, 2026-12-07)
+
+A real CV against 462 live postings got 0 strong and 44 possible (fix: 1 / 58), and on the 173 postings a careful
+reader labelled, 23 of 37 "yes" were hidden (fix: 18 to 19, depending on the extraction). Fixed on that branch:
+unknown work mode with no mode preference, right-to-work boilerplate, remote limited to the user's province,
+PL/SQL, "X or Y" must-haves, the missing-skill list disagreeing with coverage, machine learning implied by its
+frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open:
+
+- **Generic must-haves match no CV fact.** "Algorithms", "data structures", "object-oriented design", "software
+  development lifecycle", "backend development" are not written on a CV as skills, so a developer with a degree
+  and years of work covers 0 of them (Amazon SDE early career: 1 of 5). Most of the remaining hidden "yes"
+  postings. Next: let cv_extract list the fundamentals a degree or a developer job shows, or a small implied-skill
+  rule per degree field (`ml/taxonomy.py` IMPLIES only covers frameworks today).
+- **"Any of these" lists are extracted as "all of these".** `job_extract` returns each alternative as its own
+  must-have (Trench "AI & ML Developer Intern" 17 must-haves, ShyftLabs 16, PointClickCare 20), so coverage
+  can't be high. Coverage now treats an "X or Y" item as one requirement, but the extractor rarely writes one.
+  Next: a `job_extract` version that keeps an alternatives group as one "a or b or c" item; needs re-extraction.
+- **French-only postings.** A posting written entirely in French with no stated language line has no
+  `languages_required`, so the language gate passes it for a user with basic French.
+- **An UNKNOWN gate raises the "possible" skill floor to half the must-haves** (`ml/score.py` fit_label). An
+  internship that "asks for current students" was UNKNOWN for a student whose education quote lost its
+  "expected" date; cv_extract v6 keeps the date in the quote, but saved profiles keep the old quote until the
+  user re-uploads or edits the fact.
+- **A skill with no stated level counts fully, "basic"/"learning" counts half.** With v6 reading a "learning"
+  tier as 1, coursework skills now count half where v5 left them unknown (full): on the 173 labels the v6 levels
+  moved some possible <-> not both ways (accuracy 0.451 -> 0.416 with the same gates, yes hidden 18 -> 16).
+- **Remote "select locations" and remote-in-another-city stay UNKNOWN** ("Remote - Canada: Select locations",
+  a remote job listed in Vancouver for an Ottawa user): we can't tell from the text.
+- **Big-company boards are mostly senior.** 137 of the 462 live postings FAIL on stated years (7+ for a CV
+  showing 5) and 17 on required French: those blocks are correct; more boards with junior roles is the fix.
+
 ## Product/logic caveats already known
 
 - Check a job intake (feat/frontend-check-job-intake, 2026-12-06), limits by design:
