@@ -23,15 +23,31 @@ export interface Health {
 export interface Preferences {
   target_titles: string[]; locations: string[]; work_modes: WorkMode[]; min_salary_cad: number | null;
   education_level: Education | null; hard_constraints: string[]; feed_cap: number; posted_within_days: number;
+  /** The onboarding's "what should rank first?" choice; null = the default, "mix". */
+  fit_focus?: FitFocus | null;
   updated_at?: string | null;
+}
+export type FitFocus = "skills" | "mix" | "direction";
+/** GET /v1/preferences/suggest: a prefilled answer and a one-line "why" per onboarding step. */
+export interface SuggestOption { value: string; why: string }
+export interface ListSuggestion { value: string[]; why: string; options: SuggestOption[] }
+export interface IntSuggestion { value: number | null; why: string; options: number[] }
+export interface PreferencesSuggest {
+  target_titles: ListSuggestion; fit_focus: { value: FitFocus; why: string }; locations: ListSuggestion;
+  work_modes: ListSuggestion; hard_constraints: ListSuggestion; min_salary_cad: IntSuggestion; feed_cap: IntSuggestion;
 }
 export interface Fact {
   id: number; kind: string; value: string; level: number | null; years: number | null;
   evidence_quote: string | null; source: string; confirmed: boolean; valid_until: string | null; created_at: string;
+  /** ISO dates (YYYY-MM-DD). A date on 1 January means "that year"; a start with no end means ongoing. */
+  start_date?: string | null; end_date?: string | null;
+  /** How many of the user's jobs ask for this fact (one input of the server's sort rule). */
+  match_uses?: number;
 }
 export interface FactPatch {
   kind?: string; value?: string; level?: number | null; years?: number | null;
   evidence_quote?: string | null; confirmed?: boolean; valid_until?: string | null;
+  start_date?: string | null; end_date?: string | null;
 }
 export interface FactCreate {
   kind: string; value: string; level?: number | null; years?: number | null;

@@ -131,6 +131,12 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
   consistent; the real-model runs above are the evidence that v2/v3 help. See `prompts/CHANGELOG.md`.
 - q13 still cites the Full-Stack Developer intro sentence instead of its React requirement: the quote
   comes from `ai.rag.best_sentence`, which scores the intro highest because it repeats the job title.
+- Profile and onboarding (feat/frontend-profile-onboarding): "onboarding seen" is kept per user in the browser's
+  localStorage, like the tour, so a second browser shows the wizard once more. The skills / mix / direction answer
+  is stored but not scored yet (docs/PLAN.md, #39). Fact dates come from the evidence quote only: a CV whose
+  dates sit on a different line than the quoted one gets no dates until the user adds them, and a real
+  "Jan 2021" start is shown as "2021" (a date on 1 January means "that year"). Postgres runs the same migration
+  in CI; the up/down test runs on SQLite.
 - `skill_gaps` finds the posting line that names a gap with the skill taxonomy, so a gap spelled in a way the
   taxonomy doesn't know gets an empty quote rather than a wrong one.
 - The fake judge's unsupported claims in rag_quality (q03, q04, q15, q16: "(strong, fit 0.97)") came from the

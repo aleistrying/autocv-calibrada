@@ -8,6 +8,7 @@ import { createContext, useCallback, useContext, useRef, useState, type ReactNod
 import { Icon } from "./Icon";
 
 const TOAST_MS = 4000;
+const MAX_TOASTS = 3;
 
 const ToastContext = createContext<((message: string) => void) | null>(null);
 
@@ -17,7 +18,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const toast = useCallback((message: string) => {
     const id = nextId.current++;
-    setToasts((list) => [...list, { id, message }]);
+    // Keep the newest three: a burst of actions (confirming facts one by one) must not stack a column of
+    // toasts over the page.
+    setToasts((list) => [...list, { id, message }].slice(-MAX_TOASTS));
     window.setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), TOAST_MS);
   }, []);
 
