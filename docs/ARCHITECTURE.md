@@ -109,6 +109,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | `ingest` | `contracts.py` | `RawPosting`, `SourceAdapter`, `Requirements`, `NormalizedPosting` |
 | | `sources/{fixture,greenhouse,lever,ashby,smartrecruiters}.py`, `sources/http.py` | adapters; polite HTTP (1 req/s, 10 s, UA) |
 | | `sources.yaml`, `canada_boards.yaml` | the daily catalog's boards; the wider Canadian board list (off until `canada_boards.enabled`) |
+| | `discovery/` (experiment, CLI only: `python -m ingest.discovery.run`) | company discovery: employers for a role + area (local Ollama model, DuckDuckGo HTML search, catalog) -> ATS probes and careers pages -> JSON-LD / adapter postings; search-and-click page classifier; `net.Web` = https, robots.txt, 1 req/s per host, SSRF check + pinned IP, stop on 429. Not imported by the app; raw data outside the repo |
 | | `canada.py` (+ `scripts/fetch_canada.py`) | catalog size by board, province, city, work mode and profession group; fetch and normalize only, no DB, no LLM |
 | | `normalize.py`, `dedupe.py`, `lifecycle.py` | HTML->text, location/mode/salary; content-hash dedupe + reposts; 2 misses -> gone |
 | | `pipeline.py`, `scheduler.py`, `alerts/slack.py` | orchestration + CLI; daily job; digest |
