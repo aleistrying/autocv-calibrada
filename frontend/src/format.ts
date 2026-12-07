@@ -68,9 +68,15 @@ export function formatDateTime(iso: string | null | undefined): string {
   return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
+/** Work modes as people write them (the API sends "onsite"); same labels as the Radar filters and onboarding. */
+const MODE_LABEL: Record<string, string> = { onsite: "On-site", hybrid: "Hybrid", remote: "Remote" };
+
 export function placeLine(p: Pick<Posting, "city" | "province" | "location_text" | "work_mode">): string {
   const place = p.city ? `${p.city}${p.province ? `, ${p.province}` : ""}` : (p.location_text ?? "Location not stated");
-  const mode = p.work_mode !== "unknown" ? ` · ${p.work_mode}` : "";
+  const label = MODE_LABEL[p.work_mode] ?? p.work_mode;
+  // "Remote (Canada) · Remote" says it twice: the mode is left out when the place already names it.
+  const said = place.toLowerCase().includes(label.toLowerCase());
+  const mode = p.work_mode !== "unknown" && !said ? ` · ${label}` : "";
   return place + mode;
 }
 

@@ -29,6 +29,7 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Migrations | SQLite can't `ALTER COLUMN` | Alembic runs in batch mode on SQLite; always test `alembic upgrade head` on both (CI does) |
 | No approximate-nearest-neighbour index on the vector columns | pgvector answers `ORDER BY embedding <=> q` with an exact scan; at ~40 chunks (fixtures) to a few thousand that is milliseconds, and exact results keep the evals deterministic | add an HNSW index (`vector_cosine_ops`) in a migration only when the chunk count makes the scan slow, and include the before/after eval table: approximate search can change rankings |
 | Laptop runs never exercised Postgres | SQLite is the default `.env` | `python scripts/dev.py up-pg` starts, migrates and seeds the compose Postgres + pgvector; see README "Run the production stack locally" |
+| Postgres refuses what SQLite stores | a NUL (0x00) in text and an id past 2^31 raise `DataError` on Postgres; SQLite stores the NUL and raises `OverflowError` only past 2^63, so a laptop never saw the 500 | both are a 422 `invalid_value` (`errors.py`); pasted jobs drop NUL before storing (`analyze_private`); test: `tests/integration/test_input_hardening.py` |
 | A test passes on SQLite only | different SQL semantics | run `TEST_DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada_test pytest` before a DB PR (a separate `_test` database, created automatically; the tests wipe it) |
 
 ## Models and providers
@@ -234,7 +235,24 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 | The model invents or misremembers domains | qwen2.5:7b gave `rbccorp.com` for RBC (it redirected to an unrelated company) and domains that do not resolve | a domain that does not resolve falls back to a "<name> careers" search; one that lands on an unrelated host (`companies.same_site`) is dropped |
 | The model proposes mostly the best-known institutions | asked for employers of a role, a 7B model lists universities, hospitals, the big banks and the Big Four, which are exactly the sites above | the prompt asks for mid-sized and small employers too; search proposals (when search works) and the catalog add smaller employers |
 
+## Logging (feat/backend-central-logging, 2026-12-07)
+
+Every request and the important steps are logged through `backend/app/observability.py`
+(docs/OBSERVABILITY.md). Open gaps:
+
+| Gap | Why | Avoid / fix |
+|---|---|---|
+| Two processes writing one `app.jsonl` (uvicorn `--workers N`, or the API and `python -m ingest.pipeline` at once) can lose or mix lines when the file rotates | `RotatingFileHandler` is per process | One process per `LOG_DIR`, or `LOG_DIR=` (stdout only) and let the container collect stdout |
+| The redaction guard is a list of risky field names plus patterns, not a proof | A new field called e.g. `title_list` holding CV words would pass | Log ids, counts, field names and error types only; reviewers check every new `log_event` field. Tests plant a name/email/phone and grep the file |
+| A failed request that never reached the API (network down, CORS) has no trace id | The id is made by the API | The browser console shows it; check the API is running (`/health`) |
+| The frontend sends no logs of its own | Phase 1 scope | A JavaScript error is only in the browser console |
+| `llm.call` errors from the `cli` provider keep 200 scrubbed characters of the command's stderr | That is the only clue when the CLI fails | Dev only; a CLI that prints its prompt to stderr would leak part of it: don't use one |
+| Eval, training and discovery CLIs still `print` their reports | They are command-line tools whose output is the report | Their failures still reach the log through `logging` |
+| No retention or shipping beyond 5 rotated files of 5 MB | Phase 1 runs on one box | `add_sink` is the place for a hosted log service or an OpenTelemetry exporter (FastAPI's own OTel spans are no-ops: no SDK installed) |
+
 ## Product/logic caveats already known
+
+- **Place names (fixed 2026-12-07, fix/ml-place-names).** The location gate compared cities as typed, so a required city "Montreal" blocked every "Montréal" job, "St Johns" missed "St. John's", and "Québec" or "Newfoundland and Labrador" in `relocate_to` matched nothing. Accents, case, dots and apostrophes are now ignored (`ml.gates._place`). Still literal: the feed's `?city=` filter (SQL `lower()`), city names outside `ingest.normalize.CITY_PROVINCE` for province lookups, and a remote posting that names "London, UK" still matches a London, ON user.
 
 - Relocation preference (feat/ml-relocation-preference, 2026-12-07), limits by design:
   - A city in `relocate_to` matches only by its name, so "Burlington, ON" matches a Burlington posting but a
@@ -327,6 +345,11 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
     CAD Technician job as applied?") still lets an injected proposal through, and a job is "named" by any one
     word of its title or company. The proposal still needs the user's Approve, so nothing is written without
     them.
+  - Write guard: it is word matching. Questions about the current state ("Did I mark the CAD Technician job as
+    applied?", injection case i24) are no longer write requests (feat/ai-agent-status-and-guard), but any
+    other wording that names a job and a status in passing can still let a proposal through, and a job is
+    "named" by any one word of its title or company. The proposal still needs the user's Approve, so nothing
+    is written without them.
   - The fake provider never runs out of steps, so the eval suites do not exercise the step-exhaustion
     fallback; only the scripted-model unit tests do. The real-model runs did not count how often it happens.
 - The agent suite's p95_ms with fake providers is set by one-time warm-ups (first rescoring, first
@@ -430,5 +453,35 @@ nothing else changed and every eval number stayed the same. It is still a heuris
 - **Not covered:** nationality, gender, marital status, religion and photos' captions are not removed (photos
   themselves never reach the text: the PDF and DOCX parsers drop images; tested). DOCX text in tables, headers
   and footers is not read at all by the upload parser, so it is neither sent nor checked.
+- **Measured (X23, feat/ai-pii-bench).** On 50 synthetic CVs with 316 planted items (`python -m
+  evals.pii_bench --arm rules --report`) the rules catch 84% overall: names 68% (65/96), phones 93%, links 89%,
+  addresses 83%, DOB 60%; emails, handles, postal codes and IDs 100%; no skill, city or company touched. Still
+  leaking (caught / planted): referees' names 0/13, a name below a job title 0/5 or of one word 0/5, "Last,
+  First" in the body 6/8, first-name-only sign-offs 3/5, Spanish street "Calle Falsa 123" 0/5,
+  `portfolio.<name>.com` 0/5, DOB after "Né le" or "Fecha de nacimiento" 0/4, a UK local number with no label 0/4. The opt-in
+  second pass `REDACT_SECOND_PASS=llm` (qwen2.5:0.5b on a local Ollama) closes the below-title and one-word
+  names (68% → 82%), at ~1.8 s per CV on CPU; the rest needs rule work.
 - **Real-model effect not measured.** The eval runs use the fake provider, where removing the name changes no
   number; a run on Haiku after this change has not been done.
+
+## Frontend feature review (fix/frontend-feature-review, 2026-12-07)
+
+Every journey was walked by hand on a fake-provider demo server (desktop, dark, 360 px, keyboard). Fixed in the
+branch: raw work modes ("onsite") and "Remote (Canada) · Remote" on cards, "1 matches", the upload result's raw
+redaction keys ("postal_code"), the onboarding summary calling the user's own answers "our guess", focus lost to the page after closing the job drawer, no way to upload a CV
+from the redaction preview, and an expired assistant suggestion showing "Assistant answer not found." with
+Approve still on. Fact dates the server refuses (422 `invalid_dates`) now show next to the date fields with the
+editor still open, and a licence that expires before it was issued is caught before saving. The keyboard focus
+ring has its own token (`--focus`): #9a5a00 in light mode (5.1:1 on the paper; marigold was 2.0:1, under
+WCAG's 3:1), marigold kept in dark mode (8.5:1). Left as known:
+- **Radar filters and sort are not kept on reload.** They live in component state, not in the URL.
+- **Thumbs up/down in the job drawer are not shown again** after a reload: the vote is stored, but the drawer does
+  not read it back.
+- **Fact values are lower case** ("sql", "gd&t", "english") as the matcher normalises them; the CV quote under
+  each fact shows the original spelling.
+- **The drawer repeats reasons:** "Why it fits" and the Requirements list say the same sentence for location
+  and education.
+- **Profile loads log a 422 in the console:** the "See what the AI sees" link probes the endpoint with an empty
+  form on purpose (RedactPreview.tsx); it is not an error the user sees.
+- **The Lab charts were not exercised:** the demo database has no eval runs, so the Lab shows its empty state.
+

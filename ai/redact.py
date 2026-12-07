@@ -13,13 +13,23 @@ Removed (each replaced by a tag such as [NAME] and counted):
 Kept on purpose, because matching needs them: city and province, job titles, companies, skills, dates of work,
 credentials such as "RN" or "P.Eng.".
 
+Optional second pass (REDACT_SECOND_PASS=llm, default off): after the rules, a tiny local Ollama model
+(REDACT_LLM_MODEL, qwen2.5:0.5b) reads the already-redacted text and lists person names; each one it names that
+is really in the text is replaced by [NAME] too. Only names: in the X23 bench (docs/EXPERIMENTS.md) its other
+types added nothing the rules miss and touched cities and credentials. It fails open: no server, a timeout or
+invalid JSON leaves the rules' output as it is.
+
 This is a heuristic, not a guarantee. Check a CV on your own laptop with `python -m ai.redact <file>`.
 """
 
 from __future__ import annotations
 
+import json
+import logging
 import re
 import sys
+
+log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------- contact patterns
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -244,6 +254,82 @@ STEPS = [  # (count key, pattern, keep the label?, extra check)
 ]
 
 
+# ---------------------------------------------------------------- optional second pass: a tiny local model
+SECOND_PASS_SYSTEM = (
+    "You find personal data in a CV so it can be removed. Return JSON only, in this shape: "
+    '{"pii": [{"type": "name", "text": "..."}]}. Types: name (any person\'s name), email, phone, url (personal '
+    "links and profiles), handle (social media usernames), address (street, unit, PO box), postal_code, dob "
+    "(date of birth or age), id_number (SIN, SSN, passport or licence numbers). Copy each text exactly as it "
+    "appears in the CV. Do NOT list job titles, companies, schools, cities, provinces, skills, credentials or "
+    "work dates."
+)
+
+
+def parse_pii_json(reply: str) -> list[dict] | None:
+    """The {"type", "text"} items of a model reply, or None if it holds no JSON of that shape. A ```json fence,
+    a <think> block or text around the object is tolerated; a bare list is accepted too."""
+    reply = re.sub(r"<think>.*?</think>", "", reply, flags=re.DOTALL).strip()
+    match = re.search(r"[\[{].*[\]}]", reply, re.DOTALL)
+    if not match:
+        return None
+    try:
+        data = json.loads(match.group(0))
+    except json.JSONDecodeError:
+        return None
+    if isinstance(data, dict):
+        data = data.get("pii", data.get("entities"))
+    if not isinstance(data, list):
+        return None
+    return [d for d in data if isinstance(d, dict)]
+
+
+def whole_word_pattern(value: str) -> re.Pattern:
+    """value as a whole word: "R" never matches inside "Rust"."""
+    left = r"(?<!\w)" if value[0].isalnum() else ""
+    right = r"(?!\w)" if value[-1].isalnum() else ""
+    return re.compile(left + re.escape(value) + right)
+
+
+def _ask_local_model(text: str) -> str:
+    """One call to Ollama's native chat endpoint, on the settings' model, temperature 0, JSON mode."""
+    import httpx
+
+    from backend.app.config import get_settings
+
+    s = get_settings()
+    body = {"model": s.REDACT_LLM_MODEL, "stream": False, "format": "json", "think": False,
+            "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 768},
+            "messages": [{"role": "system", "content": SECOND_PASS_SYSTEM}, {"role": "user", "content": text}]}
+    url = (s.REDACT_LLM_BASE_URL or "http://localhost:11434").rstrip("/").removesuffix("/v1") + "/api/chat"
+    r = httpx.post(url, json=body, timeout=s.REDACT_LLM_TIMEOUT_S)
+    if r.status_code == 400 and "think" in r.text:  # a model without a thinking switch
+        body.pop("think")
+        r = httpx.post(url, json=body, timeout=s.REDACT_LLM_TIMEOUT_S)
+    r.raise_for_status()
+    return r.json()["message"]["content"]
+
+
+def second_pass_names(text: str, ask=None) -> tuple[str, int]:
+    """Replace the names the local model finds in text (already redacted by the rules). A name counts only if
+    it is in the text as a whole word, has a letter and isn't one of our own tags. Any failure: (text, 0) and
+    a warning with the error type only, never the text or the reply."""
+    try:
+        items = parse_pii_json((ask or _ask_local_model)(text))
+    except Exception as exc:  # noqa: BLE001 - fail open on purpose: the rules already ran
+        log.warning("redact second pass skipped: %s", type(exc).__name__)
+        return text, 0
+    if items is None:
+        log.warning("redact second pass skipped: reply was not JSON")
+        return text, 0
+    names = {str(i.get("text", "")).strip() for i in items if str(i.get("type", "")).lower() == "name"}
+    names = {n for n in names if len(n) >= 2 and any(c.isalpha() for c in n) and "[" not in n and "]" not in n}
+    total = 0
+    for name in sorted(names, key=len, reverse=True):
+        text, n = whole_word_pattern(name).subn("[NAME]", text)
+        total += n
+    return text, total
+
+
 def redact(text: str) -> tuple[str, dict[str, int]]:
     """Return (redacted_text, counts). Order matters: emails before links and handles, phones before ID numbers
     (a "+34 612 345 678" phone holds a SIN-shaped run), addresses before postal codes, and the name last
@@ -255,7 +341,21 @@ def redact(text: str) -> tuple[str, dict[str, int]]:
         text, n = _sub(pattern, label.upper(), text, keep_label, check)
         counts[label] += n
     text, counts["name"] = _redact_name(text, tokens)
+    if _second_pass_on():
+        text, extra = second_pass_names(text)
+        counts["name"] += extra
     return text, counts
+
+
+def _second_pass_on() -> bool:
+    try:
+        from backend.app.config import get_settings
+    except ImportError:  # ai/ used on its own (the bench venv): the second pass needs the app settings
+        return False
+    mode = get_settings().REDACT_SECOND_PASS.strip().lower()
+    if mode not in {"off", "llm"}:
+        log.warning("REDACT_SECOND_PASS=%r is not off or llm: treated as off", mode)
+    return mode == "llm"
 
 
 # ---------------------------------------------------------------- CLI: check your own CV locally
