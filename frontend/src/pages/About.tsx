@@ -124,7 +124,7 @@ function Rows({ items }: { items: { icon: IconName; title: string; text: string;
           </span>
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="flex flex-wrap items-center gap-2 font-semibold">
-              {r.title}
+              <span>{r.title}</span>
               {r.extra}
             </span>
             <span className="text-ink-muted">{r.text}</span>
