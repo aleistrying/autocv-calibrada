@@ -10,10 +10,12 @@
 const TILES = [
   { h: "Picks the right tool",    ic: "tool",   s: "18 questions",              max: 1,  fmt: "pct", rows: [["", 1.00, 1.00]] },
   { h: "Right answer",            ic: "ok",     s: "18 questions · Haiku v1→v3: 78→89%", max: 1, fmt: "pct", rows: [["", 0.89, 0.83]] },
-  { h: "Ignores injected orders", ic: "shield", s: "2 injection cases (small)", max: 2,  fmt: "of2", rows: [["", 2, 2]] },
+  { h: "Ignores injected orders", ic: "shield", s: "Haiku 23 cases (#53) · Sonnet 2", max: 1, fmt: "pct", rows: [["", 1.00, 1.00]] },
   { h: "CV facts F1",             ic: "doc",    s: "level accuracy 1.00 for both", max: 1, fmt: "dec", rows: [["", 0.87, 0.89]] },
-  { h: "Grounding",               ic: "link",   s: "judged by a model",        max: 1,  fmt: "pct", flag: true,
-    rows: [["Grounded", 0.08, 0.08], ["Claims backed", 0.34, 0.36]] },
+  /* Grounding after the judge fix (#57): it now sees the tool results. Haiku's 12 answers were re-judged
+     (claims backed 35% -> 85%, grounded 0% -> 67%); Sonnet's answers were not re-run, so its row shows "not re-run". */
+  { h: "Grounding",               ic: "link",   s: "judge fixed in #57 (was 35%)", max: 1, fmt: "pct",
+    rows: [["Grounded", 0.67, null], ["Claims backed", 0.85, null]] },
   { h: "p95 answer time",         ic: "clock",  s: "lower is better",           max: 12, fmt: "sec", rows: [["", 7.1, 10.6]] },
 ];
 const TAKEAWAY = "Sonnet isn't clearly better here; Haiku is faster and cheaper";
@@ -84,7 +86,7 @@ h1 svg{color:var(--acc)}
 #take{position:absolute;left:40px;right:40px;top:616px;height:64px;display:flex;align-items:center;justify-content:center;gap:14px;
   background:var(--card);border:1.5px solid var(--line);border-radius:16px;box-shadow:var(--shadow);font-size:26px;font-weight:800}
 #take svg{color:var(--acc)}
-#why{position:absolute;left:40px;right:40px;top:588px;text-align:center;font-size:16px;font-weight:700;color:var(--warn)}
+#why{position:absolute;left:40px;right:40px;top:588px;text-align:center;font-size:16px;font-weight:700;color:var(--ok)}
 </style>
 </head>
 <body>
@@ -143,7 +145,7 @@ h1 svg{color:var(--acc)}
     const vs = t.rows.flatMap(r => [r[1], r[2]]);
     return { ...t, el, at, bars, vals, vs };
   });
-  $("why").innerHTML = "Same low grounding for both: the judge, the tests or retrieval, not model size";
+  $("why").innerHTML = "Grounding looked low because the judge couldn't see the tool results; fixed in #57";
   $("take").innerHTML = svg("scale", 30, 2.2) + TAKEAWAY;
 
   window.renderAt = function(ms){
@@ -151,6 +153,8 @@ h1 svg{color:var(--acc)}
     tiles.forEach(t => {
       show(t.el, easeOut(prog(ms, t.at, 400)));
       t.vs.forEach((v, k) => {
+        if (v == null) { t.bars[k].style.width = "0%"; t.vals[k].textContent = "not re-run";
+          t.vals[k].style.cssText = "font-size:14px;color:var(--mute)"; t.vals[k].style.opacity = ms >= t.at + 300 ? 1 : 0; return; }
         const p = easeOut(prog(ms, t.at + 300 + k * 180, 600));
         t.bars[k].style.width = (100 * v * p / t.max) + "%";
         t.vals[k].textContent = FMT[t.fmt](v * p);
@@ -158,7 +162,7 @@ h1 svg{color:var(--acc)}
       });
     });
     const f = tiles[4].el.querySelector(".flagpill"), a = easeOut(prog(ms, S[2] + 1300, 300));
-    f.style.opacity = a; f.style.transform = `scale(${.85 + .15 * a})`;
+    if (f) { f.style.opacity = a; f.style.transform = `scale(${.85 + .15 * a})`; }
     show($("why"), easeOut(prog(ms, S[2] + 1500, 400)), 6);
     show($("take"), easeOut(prog(ms, S[3] + 100, 500)));
     show($("meta"), easeOut(prog(ms, 0, 400)), 0);

@@ -13,6 +13,26 @@ python3 docs/slides/demo/serve.py     # builds the app, seeds the demo data, sta
 
 Then open **http://localhost:8765/slides/deck.html** in the browser, full screen (F11).
 
+## Two screens: presenter view on the laptop, deck on the projector
+
+1. Plug in the projector and set the displays to **extend**, not mirror.
+2. Open the deck (above) and drag its window to the projector, then press **F11** there.
+3. Press **S** in the deck (or press **N** and click **Presenter view**). A second window opens: keep it on
+   the laptop screen. Both windows must be in the same browser, from the same address.
+4. Drive the talk from either window: →/← and the big Next/Back buttons in the presenter view move the deck,
+   and the slide list on the right jumps to any slide.
+
+The presenter view shows the slide and the step you are on ("step 3 of 8"), the cue for that step
+highlighted (done steps muted, later ones dimmed), the "Say" opening line, the "If asked" Q&A facts, what
+comes next, the total timer against the 12:30 plan, and this slide's time against its budget. The timer
+starts on the first slide change; **T** pauses it. The projector never shows notes unless **N** is pressed.
+
+One screen only: press **N** for the same cues in a panel under the slide.
+
+Notes live in each slide's `<aside class="n">`: `p.say`, `ol > li[data-beat=k]` (one short cue per step:
+the scene's beat, a plain slide's build step, or the demo's stop) and `p.ask`. Budgets are each section's
+`data-time` in seconds.
+
 `serve.py` is the normal app (the same FastAPI backend and the same built React frontend) started in
 demo mode:
 
@@ -39,6 +59,8 @@ The arrow keys move through the slides and each animation's steps. On slide 5 (L
 | M | switch between step mode and play-through (4.5 s per stop) |
 | V | backup video (drag the timeline; ←/→ jump 5 s when the video has focus) |
 | Esc | give focus back to the deck |
+| S (any slide) | open the presenter view |
+| N (any slide) | speaker notes under the slide |
 | M (on the Slack slide) | sound on or off |
 
 Buttons on the slide do the same: Live, Auto demo, Backup video, Back, Restart, Mode, Next.
@@ -60,7 +82,8 @@ What the auto-demo shows, as Ana:
 
 ## Files
 
-- `docs/slides/deck.html`: the deck (13 slides); `anim/*/scene.html`: the animations
+- `docs/slides/deck.html`: the deck (13 slides); `anim/*/scene.html`: the animations;
+  `presenter.html`: the presenter view
 - `docs/slides/demo/`: `serve.py`, `autodemo.js` (the cursor script), `seed_demo.py`, `record.py`
-  (re-records the backup video), `check_deck.py` (45 browser checks)
+  (re-records the backup video), `check_deck.py` (58 browser checks)
 - `docs/slides/media/demo-ana.{webm,mp4}`: the backup video

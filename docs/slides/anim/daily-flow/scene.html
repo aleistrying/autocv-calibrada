@@ -154,7 +154,8 @@ h1 svg{color:var(--acc)}
 
   <svg id="wires" width="1280" height="720" viewBox="0 0 1280 720">
     <defs><mask id="lm" maskUnits="userSpaceOnUse" x="0" y="0" width="1280" height="720">
-      <path id="lmask" d="" stroke="#fff" stroke-width="8" fill="none" pathLength="1" stroke-dasharray="1 1"/></mask></defs>
+      <path id="lmask" d="" stroke="#fff" stroke-width="8" fill="none" pathLength="1" stroke-dasharray="1 1"/>
+      <path id="lmask2" d="" stroke="#fff" stroke-width="8" fill="none" pathLength="1" stroke-dasharray="1 1"/></mask></defs>
     <g id="wg"></g>
   </svg>
 
@@ -285,14 +286,20 @@ h1 svg{color:var(--acc)}
     matOut:  wire("M814 470H822Q828 470 828 464V368Q828 362 834 362H838", right(838, 362)),
     matOut2: wire("M814 470H838", right(838, 470)),
   };
-  // The last step: the CI check (every eval suite runs on each PR) points up into Match, where prompts and
-  // scoring live. A short dashed arrow, revealed by a mask.
+  // The last step closes the loop: from the CI check, a dashed accent line runs around the left edge and
+  // back up into the LLM (prompts) with a branch down into Match (scoring), the two things every PR re-tests.
+  // It uses the free lanes (x 22 and y 316), so it never crosses another wire. Revealed by two masks.
+  const LOOP_D = "M296 666H32Q22 666 22 656V326Q22 316 32 316H610Q620 316 620 306V298";
+  const BRANCH_D = "M330 316V334";
   const loopP2 = document.createElementNS(NS, "path");
-  loopP2.setAttribute("d", "M548 642V640"); loopP2.setAttribute("class", "lp");
+  loopP2.setAttribute("d", LOOP_D + BRANCH_D.replace("M", " M")); loopP2.setAttribute("class", "lp");
   loopP2.setAttribute("mask", "url(#lm)"); wg.appendChild(loopP2);
-  $("lmask").setAttribute("d", "M548 642V640");
+  $("lmask").setAttribute("d", LOOP_D);
+  $("lmask2").setAttribute("d", BRANCH_D);
   const loopHead = document.createElementNS(NS, "path");
-  loopHead.setAttribute("d", up(548, 632)); loopHead.setAttribute("class", "lh"); wg.appendChild(loopHead);
+  loopHead.setAttribute("d", up(620, 297)); loopHead.setAttribute("class", "lh"); wg.appendChild(loopHead);
+  const loopHead2 = document.createElementNS(NS, "path");
+  loopHead2.setAttribute("d", down(330, 337)); loopHead2.setAttribute("class", "lh"); wg.appendChild(loopHead2);
 
   function drawWire(w, p){
     w.p.setAttribute("stroke-dashoffset", String(1 - p));
@@ -473,9 +480,12 @@ h1 svg{color:var(--acc)}
 
     // 8. Before any change merges, CI re-runs the evals on it.
     show($("loop"), easeOut(prog(ms, S[7], 400)), 8);
-    const lp = easeInOut(prog(ms, S[7] + 400, 400));
+    const lp = easeInOut(prog(ms, S[7] + 300, 900));
     $("lmask").setAttribute("stroke-dashoffset", String(1 - lp));
-    loopHead.style.opacity = clamp((lp - .8) * 5);
+    loopHead.style.opacity = clamp((lp - .9) * 10);
+    const bp = prog(ms, S[7] + 1000, 200);    // the branch drops into Match once the line has passed it
+    $("lmask2").setAttribute("stroke-dashoffset", String(1 - bp));
+    loopHead2.style.opacity = clamp((bp - .6) * 3);
   };
 
   // Opened directly (or with reduced motion), show the complete still.

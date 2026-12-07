@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Presenter view — AutoCV Calibrada</title>
+<style>
+/* Presenter view: the speaker's screen. It mirrors deck.html through a BroadcastChannel ("calibrada-deck"):
+   the deck publishes the slide, the step and the notes; this page sends next / back / go back. Open it from
+   the deck with S (or the "Presenter view" button), keep it on the laptop, and put the deck on the projector.
+   Same tokens as the deck. */
+:root{
+  --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3;
+  --acc:#E8A33D; --accInk:#1B2A41;
+  --ok:#17683F; --okbg:#E3F3E9; --warn:#8A5A00; --warnbg:#FCEFD6; --bad:#B42318; --badbg:#FDE7E4;
+  --dur-2:200ms; --ease-out:cubic-bezier(.2,0,0,1);
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647;
+         --ok:#5CCB92; --okbg:#13301F; --warn:#F0B95A; --warnbg:#33280F; --bad:#F28B82; --badbg:#3A1C1C; }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{display:grid;grid-template-rows:auto 1fr auto;gap:16px;padding:18px 24px}
+button{font:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+
+/* Top bar: total time against the plan, and this slide's time against its budget. */
+.top{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.clock{display:flex;align-items:baseline;gap:8px;font-size:40px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.clock small{font-size:20px;font-weight:700;color:var(--mute)}
+.pace{font-size:20px;font-weight:800;border-radius:999px;padding:4px 14px;font-variant-numeric:tabular-nums}
+.pace.ok{background:var(--okbg);color:var(--ok)} .pace.late{background:var(--badbg);color:var(--bad)}
+.slidet{display:flex;flex-direction:column;gap:6px;min-width:240px}
+.slidet .lbl{font-size:16px;font-weight:700;color:var(--mute)}
+.slidet .lbl b{color:var(--ink);font-variant-numeric:tabular-nums}
+.track{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.track i{display:block;height:100%;width:0;background:var(--ok);border-radius:5px;transition:width 1s linear}
+.track.over i{background:var(--bad)}
+.grow{flex:1}
+.tbtn{font-size:16px;font-weight:700;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 16px}
+.tbtn:hover{border-color:var(--ink)}
+
+/* Main: notes for the current step on the left, what comes next on the right. */
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;min-height:0}
+.now{position:relative;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 26px;overflow:auto;min-height:0}
+.hd{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.num{font-size:22px;font-weight:800;color:var(--mute);font-variant-numeric:tabular-nums}
+h1{font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.015em}
+.owner{font-size:20px;font-weight:700;color:var(--mute)}
+.steps{display:flex;align-items:center;gap:6px;margin-top:12px;font-size:18px;font-weight:700;color:var(--mute)}
+.steps i{width:14px;height:14px;border-radius:50%;background:var(--line);display:inline-block}
+.steps i.done{background:var(--mute)} .steps i.on{background:var(--acc);transform:scale(1.25)}
+.steps span{margin-left:8px;font-variant-numeric:tabular-nums}
+.say{margin-top:16px;display:flex;gap:14px;align-items:baseline;font-size:22px;font-weight:700;font-style:italic;line-height:1.4}
+.lbl2{flex:none;font-size:14px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);font-style:normal;min-width:72px}
+ol{list-style:none;margin-top:14px;display:flex;flex-direction:column;gap:6px}
+li{display:flex;gap:14px;align-items:baseline;font-size:24px;line-height:1.35;padding:8px 14px;border-radius:12px;border-left:5px solid transparent}
+li .k{flex:none;min-width:28px;font-size:16px;font-weight:800;color:var(--mute);font-variant-numeric:tabular-nums}
+li b{font-weight:800}
+li.now{background:var(--warnbg);border-left-color:var(--acc);font-weight:700;font-size:28px}
+li.now .k{color:var(--ink)}
+li.done{color:var(--mute);font-size:20px}
+li.later{opacity:.5;font-size:20px}
+.ask{margin-top:18px;display:flex;gap:14px;align-items:baseline;font-size:20px;line-height:1.45;color:var(--mute);
+  border-top:1px solid var(--line);padding-top:14px}
+
+aside{display:flex;flex-direction:column;gap:14px;min-height:0}
+.nextc{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 20px}
+.nextc .lbl{font-size:14px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.nextc b{display:block;font-size:26px;line-height:1.15;margin-top:6px}
+.nextc small{display:block;font-size:18px;font-weight:700;color:var(--mute);margin-top:4px}
+.plan{flex:1 1 0;list-style:none;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8px;overflow:auto;min-height:0;
+  display:flex;flex-direction:column;gap:2px;margin:0}
+.plan li{font-size:18px;padding:0;border:0;border-radius:10px}
+.plan button{all:unset;cursor:pointer;display:flex;align-items:baseline;gap:10px;width:100%;padding:6px 10px;border-radius:10px}
+.plan button:hover{background:var(--bg)} .plan button:focus-visible{outline:3px solid var(--acc)}
+.plan .n{min-width:24px;font-weight:800;color:var(--mute);font-variant-numeric:tabular-nums}
+.plan .t{flex:1;font-weight:700}
+.plan .m{font-size:15px;color:var(--mute);font-variant-numeric:tabular-nums}
+.plan li.cur button{background:var(--acc);color:var(--accInk)} .plan li.cur .n,.plan li.cur .m{color:var(--accInk)}
+.plan li.past .t{color:var(--mute)}
+
+.nav{display:flex;gap:16px;align-items:center}
+.nav button{font-size:22px;font-weight:800;border-radius:14px;padding:14px 28px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:56px}
+.nav .go{flex:1;background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+.nav .keys{font-size:15px;color:var(--mute);font-weight:600}
+
+.wait{position:fixed;inset:0;display:none;place-items:center;background:var(--bg);text-align:center;padding:40px}
+.wait b{display:block;font-size:30px} .wait p{font-size:20px;color:var(--mute);margin-top:10px;line-height:1.5}
+body.nodeck .wait{display:grid}
+@media (max-width:900px){ main{grid-template-columns:1fr} aside{display:none} .nav .keys{display:none} }
+@media (max-height:820px){ .plan button{padding:3px 10px} .plan li{font-size:17px} }
+@media (prefers-reduced-motion: reduce){ *{transition:none!important} }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="clock" id="clock" title="Time since the first slide change">0:00 <small id="planTotal">/ 0:00</small></div>
+  <span class="pace ok" id="pace" data-testid="pace">on time</span>
+  <div class="slidet"><span class="lbl">This slide <b id="slideClock">0:00</b> of <b id="budget">0:00</b></span><div class="track" id="track"><i></i></div></div>
+  <div class="grow"></div>
+  <button class="tbtn" id="pauseT" type="button" title="Pause or resume the timer (T)">Pause timer</button>
+  <button class="tbtn" id="resetT" type="button" title="Reset the timer to 0:00">Reset</button>
+</div>
+
+<main>
+  <section class="now" data-testid="current">
+    <div class="hd"><span class="num" id="num">–</span><h1 id="title">Waiting for the deck…</h1><span class="owner" id="owner"></span></div>
+    <div class="steps" id="steps"></div>
+    <div id="say"></div>
+    <ol id="cues" data-testid="cues"></ol>
+    <div id="ask"></div>
+  </section>
+  <aside>
+    <div class="nextc" id="next" data-testid="next"><span class="lbl">Next</span><b>–</b></div>
+    <ol class="plan" id="plan"></ol>
+  </aside>
+</main>
+
+<div class="nav">
+  <button type="button" id="back">◀ Back</button>
+  <button type="button" class="go" id="fwd">Next ▶</button>
+  <span class="keys">→ / Space next · ← back · T timer</span>
+</div>
+
+<div class="wait"><div><b>No deck connected</b>
+  <p>Open the deck in another window of this browser (same address, e.g.<br>http://localhost:8765/slides/deck.html) and press S there.</p></div></div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const chan = new BroadcastChannel('calibrada-deck');
+  const mmss = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  let state = null, seen = false;
+  // Timer: starts at the first slide change, so setting up on slide 1 costs nothing.
+  let started = null, pausedAt = null, pausedFor = 0, slideStart = Date.now(), lastSlide = 0;
+  const now = () => Date.now();
+  const elapsed = () => !started ? 0 : ((pausedAt || now()) - started - pausedFor) / 1000;
+  const slideElapsed = () => ((pausedAt || now()) - slideStart) / 1000;
+
+  function render() {
+    if (!state) return;
+    const d = state.notes, beat = state.beat, total = state.total;
+    $('num').textContent = `${state.slide} / ${state.count}`;
+    $('title').textContent = d.title;
+    $('owner').textContent = d.owner;
+    $('steps').innerHTML = total
+      ? Array.from({ length: total }, (_, k) => `<i class="${k + 1 < beat ? 'done' : k + 1 === beat ? 'on' : ''}"></i>`).join('') + `<span>step ${beat} of ${total}</span>`
+      : '';
+    $('say').innerHTML = d.say ? `<p class="say"><span class="lbl2">Say</span><span>${d.say}</span></p>` : '';
+    $('cues').innerHTML = d.cues.map(c => {
+      const cls = c.beat === null || c.beat === beat ? 'now' : c.beat < beat ? 'done' : 'later';
+      return `<li class="${cls}"><span class="k">${c.beat === null ? '·' : c.beat}</span><span>${c.html}</span></li>`;
+    }).join('');
+    $('ask').innerHTML = d.ask ? `<p class="ask"><span class="lbl2">If asked</span><span>${d.ask}</span></p>` : '';
+    const n = state.next;
+    $('next').innerHTML = `<span class="lbl">Next</span>` + (n ? `<b>${n.slide}. ${esc(n.title)}</b><small>${esc(n.owner)}</small>` : `<b>End: questions</b>`);
+    let acc = 0;
+    $('plan').innerHTML = state.plan.map((p, k) => {
+      acc += p.time;
+      const cls = k + 1 === state.slide ? 'cur' : k + 1 < state.slide ? 'past' : '';
+      return `<li class="${cls}"><button type="button" data-go="${k + 1}"><span class="n">${k + 1}</span><span class="t">${esc(p.title)}</span><span class="m">${mmss(acc)}</span></button></li>`;
+    }).join('');
+    $('planTotal').textContent = '/ ' + mmss(acc);
+    // Keep the current cue in view by scrolling the notes card only (never the page).
+    const cur = document.querySelector('#cues li.now'), box = document.querySelector('.now');
+    if (cur && (cur.offsetTop < box.scrollTop || cur.offsetTop + cur.offsetHeight > box.scrollTop + box.clientHeight))
+      box.scrollTop = Math.max(0, cur.offsetTop - box.clientHeight / 3);
+    tick();
+  }
+  function tick() {
+    $('clock').firstChild.nodeValue = mmss(elapsed()) + ' ';
+    $('pauseT').textContent = pausedAt ? 'Resume timer' : 'Pause timer';
+    if (!state) return;
+    const budget = state.notes.time || 0, se = slideElapsed();
+    $('slideClock').textContent = mmss(se);
+    $('budget').textContent = mmss(budget);
+    const tr = $('track');
+    tr.querySelector('i').style.width = budget ? Math.min(100, 100 * se / budget) + '%' : '0';
+    tr.classList.toggle('over', budget > 0 && se > budget);
+    // Pace: planned time at the start of this slide vs real time; "late" past a 15 s margin.
+    const planned = state.plan.slice(0, state.slide - 1).reduce((a, p) => a + p.time, 0) + Math.min(se, budget);
+    const diff = elapsed() - planned, pace = $('pace');
+    if (!started) { pace.textContent = 'timer starts on the first →'; pace.className = 'pace ok'; }
+    else if (diff > 15) { pace.textContent = `${mmss(diff)} behind`; pace.className = 'pace late'; }
+    else { pace.textContent = diff < -15 ? `${mmss(-diff)} ahead` : 'on time'; pace.className = 'pace ok'; }
+  }
+
+  chan.onmessage = e => {
+    const d = e.data || {};
+    if (d.type !== 'state') return;
+    seen = true; document.body.classList.remove('nodeck');
+    if (d.slide !== lastSlide) {
+      if (lastSlide && !started) started = now();
+      lastSlide = d.slide; slideStart = pausedAt || now();
+    }
+    state = d; render();
+  };
+  const send = cmd => chan.postMessage(cmd);
+  $('fwd').onclick = () => send({ cmd: 'next' });
+  $('back').onclick = () => send({ cmd: 'back' });
+  $('plan').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) send({ cmd: 'go', slide: +b.dataset.go }); });
+  function togglePause() {
+    if (!started) return;
+    if (pausedAt) { const dt = now() - pausedAt; pausedFor += dt; slideStart += dt; pausedAt = null; } else pausedAt = now();
+    tick();
+  }
+  $('pauseT').onclick = togglePause;
+  $('resetT').onclick = () => { started = state && state.slide > 1 ? now() : null; pausedAt = null; pausedFor = 0; slideStart = now(); tick(); };
+  addEventListener('keydown', e => {
+    if (e.target.closest && e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
+    if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); send({ cmd: 'next' }); }
+    else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); send({ cmd: 'back' }); }
+    else if (e.key === 't' || e.key === 'T') togglePause();
+  });
+  setInterval(tick, 500);
+  send({ cmd: 'hello' });
+  setTimeout(() => { if (!seen) document.body.classList.add('nodeck'); }, 1200);
+  setInterval(() => { if (!seen) send({ cmd: 'hello' }); }, 2000);   // the deck may open after this window
+})();
+</script>
+</body>
+</html>

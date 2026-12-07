@@ -100,6 +100,59 @@ def main() -> None:
                 break
         check("← reaches every slide back to 1", len(back_seen) == total, f"{len(back_seen)}/{total}")
 
+        # 1b. Speaker notes (N) follow the step; the presenter view (S) mirrors the deck both ways.
+        NOW = "[...document.querySelectorAll('#notes li.now')].map(l => l.innerText).join(' | ')"
+        STEP = "JSON.stringify(stepNow())"
+        page.goto(args.base + "/slides/deck.html#2")
+        page.wait_for_timeout(600)
+        key("n", 300)
+        before, s0 = page.evaluate(NOW), page.evaluate(STEP)
+        n_now = page.evaluate("document.querySelectorAll('#notes li.now').length")
+        key("ArrowRight", 400)
+        after, s1 = page.evaluate(NOW), page.evaluate(STEP)
+        check("notes: build step highlights its own cues", n_now == 3 and before != after and s0 != s1,
+              f"{s0} -> {s1}")
+        page.goto(args.base + "/slides/deck.html#3")
+        until(lambda: page.evaluate("stepNow().total") > 0, "scene beats", 10)
+        page.wait_for_timeout(2500)
+        a = page.evaluate(NOW)
+        key("ArrowRight", 2600)
+        b = page.evaluate(NOW)
+        check("notes: scene beat moves the highlight", a != b and page.evaluate("stepNow().beat") == 2, b[:60])
+        page.screenshot(path=str(SHOTS / "notes-light.png"))
+        pres = ctx.new_page()
+        pres.on("pageerror", lambda e: errors.append(f"pageerror (presenter): {e}"))
+        pres.goto(args.base + "/slides/presenter.html")
+        pres.wait_for_function("document.querySelector('#title').textContent === 'How it works'", timeout=5000)
+        check("presenter: shows the deck's slide and step",
+              pres.inner_text("#num") == f"3 / {total}" and "step 2 of 8" in pres.inner_text("#steps"))
+        check("presenter: highlights the same cue", pres.inner_text("#cues li.now") == b.split(" | ")[0])
+        pres.keyboard.press("ArrowRight")
+        page.wait_for_timeout(2600)
+        check("presenter → advances the deck", page.evaluate("stepNow().beat") == 3)
+        pres.click("#plan [data-go='10']")
+        page.wait_for_timeout(600)
+        check("presenter: slide list jumps the deck", slide() == 10)
+        key("ArrowRight", 400)
+        pres.wait_for_timeout(300)
+        check("deck → updates the presenter",
+              "Backend" in pres.inner_text("#title") and "step" in pres.inner_text("#steps"))
+        check("presenter: timer runs after the first slide change", pres.inner_text("#clock").split()[0] != "0:00"
+              or pres.evaluate("document.getElementById('pace').textContent") != "timer starts on the first →")
+        pres.screenshot(path=str(SHOTS / "presenter-light.png"))
+        for pg in (page, pres):
+            pg.emulate_media(color_scheme="dark")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(SHOTS / "notes-dark.png"))
+        pres.screenshot(path=str(SHOTS / "presenter-dark.png"))
+        for pg in (page, pres):
+            pg.emulate_media(color_scheme="light")
+        pres.close()
+        key("n", 200)
+        check("N hides the notes again", not page.is_visible("#notes"))
+        page.goto(args.base + "/slides/deck.html#1")
+        page.wait_for_timeout(500)
+
         def open_demo() -> None:
             page.goto(args.base + f"/slides/deck.html#{demo}")
             until(lambda: mode() == "live", "live mode", 10)
@@ -109,6 +162,13 @@ def main() -> None:
         page.frame_locator("iframe.dl-app").get_by_text("Continue as Ana").wait_for(timeout=10000)
         page.screenshot(path=str(SHOTS / "deck-demo-live.png"))
         check("live mode shows the app", True)
+        check("frame says LIVE APP", page.inner_text(".dl-badgetxt") == "LIVE APP")
+        box = page.evaluate("(() => { const v = document.querySelector('.dl-view').getBoundingClientRect(),"
+                            " a = document.querySelector('.dl-app').getBoundingClientRect();"
+                            " const k = v.width / document.querySelector('.dl-view').offsetWidth;"
+                            " return [(v.bottom - a.bottom) / k, (v.right - a.right) / k, (a.top - v.top) / k]; })()")
+        check("app fills the frame below the title bar (nothing clipped)",
+              0 <= box[0] < 3 and 0 <= box[1] < 3 and 34 <= box[2] < 40, str([round(x, 1) for x in box]))
         page.locator("iframe.dl-app").click(position={"x": 30, "y": 300})
         key("ArrowRight", 300)
         check("→ inside the app stays in the app", slide() == demo)
@@ -136,6 +196,9 @@ def main() -> None:
         vt = lambda: page.evaluate("document.querySelector('.dl-video').currentTime")  # noqa: E731
         key("v", 2500)
         check("V plays the backup video", mode() == "video" and vt() > 0.5, f"{vt():.1f}s")
+        check("frame says VIDEO / recorded in video mode", page.inner_text(".dl-badgetxt") == "VIDEO"
+              and "recorded" in page.inner_text(".dl-urltxt"))
+        page.screenshot(path=str(SHOTS / "deck-demo-video.png"))
         page.evaluate("document.querySelector('.dl-video').currentTime = 60")
         page.wait_for_timeout(1200)
         check("timeline is seekable (jump to 60 s)", 59.5 < vt() < 63, f"{vt():.1f}s")

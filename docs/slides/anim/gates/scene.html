@@ -129,13 +129,14 @@ const ICON = {PASS: '<svg class="ic" width="16" height="16" viewBox="0 0 24 24" 
 // Result chips use the app's FitBadge / EligibilityChip icons.
 const CHIP_ICON = {ok: '<svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>', warn: '<svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>', bad: '<svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>'};
 const P = "PASS";
+// Left to right, so the slots fill in reading order and no empty box sits between two filled ones.
 const JOBS = [
   {title: "Data Analyst", emp: "Rideau Health", gates: [P,P,P,P,P,P,P,P,P], slot: 40,
    chip: ["ok", "Strong"], why: "9 of 9 passed", fit: 82},
-  {title: "Senior ML Engineer", emp: "Northwind", gates: [P,P,P,P,P,P,P,P,"FAIL"], slot: 880,
-   bubble: "Needs 5+ years", chip: ["bad", "Blocked"], why: "Needs 5+ years", fit: null},
   {title: "Data Analyst II", emp: "Bluewater", gates: [P,P,P,P,P,P,P,P,"UNKNOWN"], slot: 450,
    bubble: "Years not on CV", chip: ["warn", "Possible"], why: "Years on CV?", fit: 68},
+  {title: "Senior ML Engineer", emp: "Northwind", gates: [P,P,P,P,P,P,P,P,"FAIL"], slot: 880,
+   bubble: "Needs 5+ years", chip: ["bad", "Blocked"], why: "Needs 5+ years", fit: null},
 ];
 
 // Geometry. The top posting of the pile sits at PILE_X/Y at scale PILE_S (230 px wide instead of 370).

@@ -12,10 +12,12 @@
   --acc:#E8A33D; --accInk:#1B2A41;
   --ok:#17683F; --okbg:#E3F3E9; --warn:#8A5A00; --warnbg:#FCEFD6; --bad:#B42318; --badbg:#FDE7E4;
   --dur-2:200ms; --dur-3:280ms; --ease-out:cubic-bezier(.2,0,0,1);
+  --frame:#B9AE9C; --well:#EFE8DC; --chrome:#E9E2D6; --frameShadow:rgba(27,42,65,.22);   /* live-demo window frame */
 }
 @media (prefers-color-scheme: dark){
   :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647;
-         --ok:#5CCB92; --okbg:#13301F; --warn:#F0B95A; --warnbg:#33280F; --bad:#F28B82; --badbg:#3A1C1C; }
+         --ok:#5CCB92; --okbg:#13301F; --warn:#F0B95A; --warnbg:#33280F; --bad:#F28B82; --badbg:#3A1C1C;
+         --frame:#6B7A96; --well:#1F2838; --chrome:#2A3446; --frameShadow:rgba(0,0,0,.6); }
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;background:var(--bg);color:var(--ink);
@@ -119,7 +121,7 @@ a.lnk:hover{text-decoration-color:currentColor;color:var(--ink)}
 .dl-vhint{display:none;position:absolute;left:12px;top:10px;padding:5px 12px;border-radius:999px;font-size:13px;font-weight:700;
   background:var(--ink);color:var(--bg);pointer-events:none}
 .demo-live.dl-vfocus .dl-vhint{display:block}
-.dl-view > .dl-vhint{inset:10px auto auto 12px}
+.dl-view > .dl-vhint{inset:calc(var(--bar) + 10px) auto auto 12px}
 .dl-btn[aria-pressed="true"]{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
 .dl-body{flex:1;min-height:0;display:flex;gap:16px;margin-top:14px;position:relative}
 .dl-steps{list-style:none;width:236px;flex:none;display:flex;flex-direction:column;gap:10px}
@@ -130,11 +132,25 @@ a.lnk:hover{text-decoration-color:currentColor;color:var(--ink)}
   display:grid;place-items:center;font-weight:800;font-size:17px}
 .dl-steps b{font-size:18px;line-height:1.2;display:block}
 .dl-steps .who{font-size:13px;color:var(--mute);font-weight:600;display:block;margin-top:2px}
-.dl-view{flex:1;min-width:0;position:relative;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}
-.dl-view > *{position:absolute;inset:0;display:none}
+/* The app sits in a browser-window frame (title bar, URL pill, LIVE/VIDEO badge, its own border, ring and
+   shadow), so the running product never blends into the deck, in light or dark. Content starts below the bar. */
+.dl-view{--bar:34px;flex:1;min-width:0;position:relative;border:2px solid var(--frame);border-radius:14px;overflow:clip;background:var(--card);
+  box-shadow:0 0 0 7px var(--well),0 18px 44px var(--frameShadow)}
+.dl-view > *{position:absolute;inset:var(--bar) 0 0 0;display:none}
+.dl-view > .dl-chrome{inset:0 0 auto 0;height:var(--bar);display:flex;align-items:center;gap:12px;padding:0 12px;
+  background:var(--chrome);border-bottom:1px solid var(--frame)}
+.dl-chrome .dots{display:flex;gap:6px}
+.dl-chrome .dots i{width:11px;height:11px;border-radius:50%;background:var(--frame)}
+.dl-url{flex:1;max-width:460px;margin:0 auto;display:flex;align-items:center;justify-content:center;gap:6px;height:22px;border-radius:999px;
+  background:var(--card);color:var(--mute);font-size:13px;font-weight:700}
+.dl-badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;letter-spacing:.06em;border-radius:999px;padding:2px 10px;
+  background:var(--okbg);color:var(--ok)}
+.dl-badge i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.dl-view[data-src="video"] .dl-badge{background:var(--warnbg);color:var(--warn)}
+.dl-view[data-src="down"] .dl-badge{background:var(--badbg);color:var(--bad)}
 /* The app renders at 125 % and is scaled to 80 %, so more of it fits and text stays readable. */
-.dl-app{width:125%;height:125%;border:0;transform:scale(.8);transform-origin:0 0;background:#fff}
-.dl-video{width:100%;height:100%;background:#000;object-fit:contain}
+.dl-app{width:125%;height:calc((100% - var(--bar)) * 1.25);border:0;transform:scale(.8);transform-origin:0 0;background:#fff}
+.dl-video{width:100%;height:auto;background:#000;object-fit:contain}  /* fills the area below the title bar (inset), so focusing it never scrolls the frame */
 .dl-fallback{flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:30px;
   background:var(--warnbg)}
 .dl-fallback b{font-size:30px;color:var(--warn)}
@@ -230,13 +246,33 @@ svg.ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:rou
 
 /* Chrome (outside the stage) */
 #bar{position:fixed;left:0;bottom:0;height:5px;background:var(--acc);transition:width var(--dur-3) var(--ease-out)}
-#count{position:fixed;right:18px;bottom:14px;font-size:14px;color:var(--mute)}
-#help{position:fixed;left:18px;bottom:14px;font-size:14px;color:var(--mute)}
-#notes{position:fixed;left:0;right:0;bottom:0;height:30vh;overflow:auto;background:var(--card);
-  border-top:1px solid var(--line);padding:16px 24px 26px;font-size:17px;line-height:1.5;display:none}
-#notes b{display:block;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin-bottom:4px}
+#count{position:fixed;right:18px;bottom:7px;font-size:14px;color:var(--mute)}
+#help{position:fixed;left:18px;bottom:7px;font-size:14px;color:var(--mute)}
+/* Speaker notes (N): the same step cues as the presenter view (S). The cue for the current step is
+   highlighted; done steps are muted, later ones dimmed. "Say" is the opening line, "If asked" the Q&A facts. */
+#notes{position:fixed;left:0;right:0;bottom:0;height:34vh;overflow:auto;background:var(--card);
+  border-top:3px solid var(--acc);padding:14px 28px 22px;display:none;font-size:20px;line-height:1.4}
 body.shownotes #notes{display:block}
 body.shownotes #help,body.shownotes #count{display:none}
+.nt-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:16px;font-weight:700;color:var(--mute)}
+.nt-head .nt-t{font-size:20px;color:var(--ink);font-weight:800}
+.nt-pill{border:1.5px solid var(--line);border-radius:999px;padding:2px 12px;font-variant-numeric:tabular-nums}
+.nt-pill.step{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+.nt-say,.nt-ask{margin-top:10px;display:flex;gap:12px;align-items:baseline}
+.nt-say{font-weight:700;font-style:italic}
+.nt-lbl{flex:none;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);font-style:normal;min-width:64px}
+.nt-ask{font-size:17px;color:var(--mute);line-height:1.45}
+.nt-cues{list-style:none;margin-top:10px;display:flex;flex-direction:column;gap:4px}
+.nt-cues li{display:flex;gap:12px;align-items:baseline;padding:5px 12px;border-radius:10px;border-left:4px solid transparent}
+.nt-cues li .k{flex:none;min-width:26px;font-size:14px;font-weight:800;color:var(--mute);font-variant-numeric:tabular-nums}
+.nt-cues li b{font-weight:800}
+.nt-cues li.now{background:var(--warnbg);border-left-color:var(--acc);font-weight:700}
+.nt-cues li.now .k{color:var(--ink)}
+.nt-cues li.done{color:var(--mute)}
+.nt-cues li.later{opacity:.55}
+.nt-pres{margin-left:auto;font:inherit;font-size:15px;font-weight:700;color:var(--ink);background:var(--card);border:1px solid var(--line);
+  border-radius:999px;padding:4px 14px;cursor:pointer}
+.nt-pres:hover{border-color:var(--ink)} .nt-pres:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 aside.n{display:none}
 @media (max-width:700px){#help{display:none}}
 body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint only until the first key press */
@@ -264,13 +300,24 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
 
 
 <!-- 1. Hook, then the funnel at full size (one scene) -->
-<section class="slide scene" data-title="Hook" data-owner="Alejandro">
+<section class="slide scene" data-title="Hook" data-time="30" data-owner="Alejandro">
   <iframe class="frame" src="anim/funnel/scene.html" title="The hook question, then 173 real postings filtered to the few worth applying to" tabindex="-1"></iframe>
-  <aside class="n">Open: "We are Team Latin Mafia. Calibrada is our five names: Carlos, Lili, Brayan, Alejandro, David. It also means calibrated." Then ask the room the question and wait two seconds. Press → : the question moves away and the funnel plays at full size ("We did"): 173 real postings open on the live job boards, scored against one real CV. Each press moves one step: postings read, 26 blocked by a hard requirement, 113 low fit, and 34 worth applying to: 8 Strong (7 pass every gate, 1 still needs the user's answer) and 26 Possible. Real numbers: one CV, Claude Haiku extraction, Dec 6 run. Say "open postings", not "this week": they are everything the boards had open, not one week. The five example cards are illustrative; the counts are real.</aside>
+  <aside class="n">
+    <p class="say">“We are Team Latin Mafia. Calibrada is our five names: Carlos, Lili, Brayan, Alejandro, David. It also means calibrated.”</p>
+    <ol>
+      <li data-beat="1">Ask the room the question. Wait <b>two seconds</b>.</li>
+      <li data-beat="2">“We did”: <b>173</b> real open postings, one real CV.</li>
+      <li data-beat="3"><b>26</b> blocked by a hard requirement.</li>
+      <li data-beat="4"><b>113</b> low fit.</li>
+      <li data-beat="5"><b>34</b> worth applying to: <b>8</b> Strong, <b>26</b> Possible.</li>
+      <li data-beat="6">Of the 8 Strong: <b>7</b> pass every gate, <b>1</b> needs your answer.</li>
+    </ol>
+    <p class="ask">Real numbers: one CV, Claude Haiku extraction, Dec 6 run. Say “open postings”, not “this week”: everything the boards had open. The five example cards are illustrative; the counts are real.</p>
+  </aside>
 </section>
 
 <!-- 2. Problem -->
-<section class="slide" data-title="Problem" data-owner="Alejandro">
+<section class="slide" data-title="Problem" data-time="30" data-owner="Alejandro">
   <div class="kicker">The problem</div>
   <h2>Job boards pad. You do the filtering.</h2>
   <div class="vs">
@@ -297,23 +344,56 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <div class="none">Nothing fits today? We say so.</div>
     </div>
   </div>
-  <aside class="n">Left first: a job board ranks by date and keywords, so you read every posting to find out it needs a licence, ten years, another city. A strict keyword filter also hides jobs a career changer could get. Press → for the right side: AutoCV checks hard requirements (licence, education, location, work mode) separately from the score, shows three plain reasons per job, and says "No strong matches today" rather than pad the feed. The job titles are illustrative, not real postings.</aside>
+  <aside class="n">
+    <ol>
+      <li data-beat="0">Job boards rank by date and keywords: you read everything.</li>
+      <li data-beat="0">Only then: needs a licence, ten years, another city.</li>
+      <li data-beat="0">Strict keyword filters hide jobs a career changer could get.</li>
+      <li data-beat="1">AutoCV checks hard requirements apart from the score.</li>
+      <li data-beat="1"><b>3</b> plain reasons per job; “No strong matches today” instead of padding.</li>
+    </ol>
+    <p class="ask">Hard requirements: licence, education, location, work mode. The job titles are illustrative, not real postings.</p>
+  </aside>
 </section>
 
 <!-- 3. How it works -->
-<section class="slide scene" data-title="How it works" data-owner="Alejandro">
+<section class="slide scene" data-title="How it works" data-time="60" data-owner="Alejandro">
   <iframe class="frame" src="anim/daily-flow/scene.html" title="How AutoCV works every day" tabindex="-1"></iframe>
-  <aside class="n">One press per step. Every morning: read 15 public job boards (Greenhouse and Lever, raw payloads archived so a run can be replayed); check each posting against your confirmed facts with 9 hard gates (PASS, FAIL or UNKNOWN, each with a quote); rank what passes with the weighted score; send only new strong matches. One Python process, plain modules, a React app that talks to /v1. Tests and CI use fake providers, so nobody waits on a GPU. Say it straight: the live ranking is the weighted scorer; the ML model, a Logistic Regression ("learned" ranker over the other scorers and the gate flags), is compared in the Lab with cosine embeddings, BM25 and TF-IDF, and goes live in Phase 2 once each user's own thumbs up and down train it. "Why 82": skills 37/40, experience 10/15 (2 of 3 years), location 15, education 10, domain 5/10 (1 of 2 fields), preferences 5/10 (title matches a target, pay below your minimum).</aside>
+  <aside class="n">
+    <p class="say">“Say it straight: the live ranking is the weighted scorer.”</p>
+    <ol>
+      <li data-beat="1">Every morning: <b>15</b> public job boards (Greenhouse, Lever).</li>
+      <li data-beat="2">Normalize, dedupe; raw payloads archived so a run can be replayed.</li>
+      <li data-beat="3">The model reads each posting into requirements.</li>
+      <li data-beat="4">Your <b>confirmed</b> facts join.</li>
+      <li data-beat="5"><b>9</b> hard gates: PASS, FAIL or UNKNOWN, each with a quote.</li>
+      <li data-beat="6">“Why 82”: skills <b>37/40</b>, experience <b>10/15</b>, location <b>15</b>, education <b>10</b>, domain <b>5/10</b>, preferences <b>5/10</b>.</li>
+      <li data-beat="7">Only new strong matches are sent.</li>
+      <li data-beat="8">Tests and CI use fake providers: nobody waits on a GPU.</li>
+    </ol>
+    <p class="ask">ML model: a Logistic Regression (“learned” ranker over the other scorers and the gate flags), compared in the Lab with cosine embeddings, BM25 and TF-IDF; live in Phase 2 once each user’s thumbs up and down train it. Experience 10/15 = 2 of 3 years; domain = 1 of 2 fields; preferences = title matches a target, pay below your minimum. One Python process, plain modules, a React app that talks to /v1.</p>
+  </aside>
 </section>
 
 <!-- 4. CV to facts -->
-<section class="slide scene" data-title="CV to facts" data-owner="Alejandro / David">
+<section class="slide scene" data-title="CV to facts" data-time="20" data-owner="Alejandro / David">
   <iframe class="frame" src="anim/cv-facts/scene.html" title="Your CV becomes facts you confirm" tabindex="-1"></iframe>
-  <aside class="n">Alejandro (David takes over in the demo). The CV is redacted before any model sees it: name and contact details never leave (ai/redact.py). The model proposes facts; nothing is used until you confirm it. A fact the CV does not state, like a work permit, stays empty and asks you, instead of being guessed. Only confirmed, unexpired facts reach matching. Prompts and CV text are never logged.</aside>
+  <aside class="n">
+    <ol>
+      <li data-beat="1">The CV comes in.</li>
+      <li data-beat="2">Name and contact details are found …</li>
+      <li data-beat="3">… and redacted before any model sees them.</li>
+      <li data-beat="4">Only what matters for jobs goes on.</li>
+      <li data-beat="5">The model proposes facts.</li>
+      <li data-beat="6">A fact the CV doesn’t state (work permit) stays empty and asks.</li>
+      <li data-beat="7">Nothing is used until you <b>confirm</b> it. Hand over to David.</li>
+    </ol>
+    <p class="ask">Redaction is ai/redact.py: name and contact details never leave. Only confirmed, unexpired facts reach matching. Prompts and CV text are never logged.</p>
+  </aside>
 </section>
 
 <!-- 5. Demo -->
-<section class="slide demo-live" data-title="Live demo" data-owner="David + Brayan" data-app-port="8765">
+<section class="slide demo-live" data-title="Live demo" data-time="360" data-owner="David + Brayan" data-app-port="8765">
   <div class="dl-head">
     <div><div class="kicker">Live demo · 6 min</div><h2>Watch for four things.</h2></div>
     <div class="dl-tools">
@@ -330,6 +410,9 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-k="4"><span class="n">4</span><div><b>Saved only on Approve</b><span class="who">Brayan</span></div></li>
     </ol>
     <div class="dl-view">
+      <div class="dl-chrome" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span>
+        <span class="dl-url"><svg class="ic" width="14" height="14" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="dl-urltxt">localhost · AutoCV app (live)</span></span>
+        <span class="dl-badge"><i></i><span class="dl-badgetxt">LIVE APP</span></span></div>
       <iframe class="dl-app" title="AutoCV app, running locally"></iframe>
       <video class="dl-video" preload="metadata" controls playsinline tabindex="0" poster="media/demo-ana.png">
         <source src="media/demo-ana.webm" type="video/webm"><source src="media/demo-ana.mp4" type="video/mp4">
@@ -362,17 +445,38 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
     </div>
     <button class="dl-btn" data-act="next">Next ▶</button>
   </div>
-  <aside class="n">Start the app before the talk: python3 docs/slides/demo/serve.py, and present the deck from http://localhost:8765/slides/deck.html (the slide then shows the running app). ▶ Auto demo (A) plays the walkthrough by itself as Ana; ▶ Backup video (V) plays the recording if anything fails. To drive by hand, click into the app; Esc or a click outside gives the keys back to the slides. David drives: sign in as Ana → upload CV → confirm facts → Radar (a short feed, three reasons per job) → open a job with an UNKNOWN gate and answer its question. Brayan takes the assistant: ask "What does the CAD Technician job pay?", point at the tool chip and the source; ask something with no answer and show the no-match reply; ask to mark a job as applied and show it waits for Approve. Backups: local run, then the recorded video.</aside>
+  <aside class="n">
+    <ol>
+      <li data-beat="0"><b>A</b> auto demo · <b>V</b> backup video · click into the app to drive.</li>
+      <li data-beat="1">David: sign in as Ana, upload CV, confirm facts.</li>
+      <li data-beat="1">Radar: a short feed, <b>3</b> reasons per job.</li>
+      <li data-beat="2">Open a job with an UNKNOWN gate; answer its question.</li>
+      <li data-beat="3">Brayan: ask “What does the CAD Technician job pay?”</li>
+      <li data-beat="3">Point at the tool chip and the source.</li>
+      <li data-beat="3">Ask something with no answer: show the no-match reply.</li>
+      <li data-beat="4">Ask to mark a job applied: it waits for <b>Approve</b>.</li>
+    </ol>
+    <p class="ask">Before the talk: python3 docs/slides/demo/serve.py, and present from http://localhost:8765/slides/deck.html. Esc or a click outside the app gives the keys back to the slides. Backups: local run, then the recorded video.</p>
+  </aside>
 </section>
 
 <!-- 6. Matching gates -->
-<section class="slide scene" data-title="Matching" data-owner="Lili">
+<section class="slide scene" data-title="Matching" data-time="30" data-owner="Lili">
   <iframe class="frame" src="anim/gates/scene.html" title="Hard requirements first, then a score" tabindex="-1"></iframe>
-  <aside class="n">Lili. Every hard requirement is its own gate: PASS, FAIL or UNKNOWN, and every gate quotes the posting. UNKNOWN is never a silent no: the job stays in the feed and asks you ("Needs your answer"). "Or equivalent experience" softens education. A gap read only from the job title is UNKNOWN, never FAIL (the experience gate, #30). Only what passes is scored, with the weighted formula: skills 40, experience 15, location 15, education 10, domain 10, preferences 10. Deterministic and explainable; the learned ranker waits for Phase 2 because it needs each user's own thumbs up and down.</aside>
+  <aside class="n">
+    <ol>
+      <li data-beat="1">Every hard requirement is its own gate, quoting the posting.</li>
+      <li data-beat="2">Data Analyst: <b>9 of 9</b> pass, then scored: Strong.</li>
+      <li data-beat="3">Data Analyst II: years not on the CV → UNKNOWN → Possible. It stays and asks you.</li>
+      <li data-beat="4">Senior ML Engineer: one FAIL (5+ years) blocks it.</li>
+      <li data-beat="5">Only what passes is scored: skills <b>40</b>, experience <b>15</b>, location <b>15</b>, education <b>10</b>, domain <b>10</b>, preferences <b>10</b>.</li>
+    </ol>
+    <p class="ask">“Or equivalent experience” softens education. A gap read only from the job title is UNKNOWN, never FAIL (the experience gate, #30). Deterministic and explainable; the learned ranker waits for Phase 2 because it needs each user’s own thumbs up and down.</p>
+  </aside>
 </section>
 
 <!-- 7. Agreement with a human -->
-<section class="slide" data-title="Agreement" data-owner="Lili">
+<section class="slide" data-title="Agreement" data-time="30" data-owner="Lili">
   <div class="kicker">Matching results</div>
   <h2>Does it agree with a human?</h2>
   <div class="who2">
@@ -390,14 +494,16 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
      Never type a number that no run produced. */
   const AGREE = [
     { name: "Test stand-in", sub: "rules, no model", value: 0.43, state: "done", strong: "84 Strong · many false", bad: true },
-    { name: "Claude Haiku",  sub: "API",             value: 0.33, state: "done", strong: "6 Strong · 3 rated ≤2", bad: true },
-    { name: "Claude Sonnet", sub: "API",             value: 0.29, state: "done", strong: "3 Strong · 0 rated ≤2", bad: false },
-    { name: "qwen3:8b",      sub: "local GPU",       value: null, state: "running", note: "many timeouts" },
+    { name: "Claude Haiku",  sub: "API",             value: 0.33, state: "done", strong: "6 Strong · 3 rated ≤2 overall", bad: true },
+    { name: "Claude Sonnet", sub: "API",             value: 0.29, state: "done", strong: "3 Strong · 0 rated ≤2 overall", bad: false },
+    /* qwen3:8b was dropped (reasoning left on, 23% timeouts); qwen3:4b with LLM_THINK=false is the local option
+       (#59: 8 s per real posting, must-skill F1 0.98). Its ranking run fills this tile when it finishes. */
+    { name: "qwen3:4b",      sub: "local GPU, free", value: null, state: "running", note: "8 s per posting · skills F1 0.98" },
   ];
   /* Findings under the tiles: [text, kind] with kind "ok" (good news) or "warn". */
   const AGREE_FINDINGS = [
     ["Bigger model, fewer but truer Strongs", "ok"],
-    ["Haiku's Strong too generous on skills: 6 of 6 rated ≤2 (Sonnet 2 of 3)", "warn"],
+    ["Haiku's Strongs: the human rated all 6 low on skills (Sonnet: 2 of 3)", "warn"],
   ];
   (function () {
     const WAIT = '<svg class="ic" width="22" height="22" viewBox="0 0 24 24" stroke-width="2.2"><path d="M6 2h12M6 22h12M7 2c0 5 10 5 10 10S7 17 7 22M17 2c0 5-10 5-10 10s10 5 10 10"/></svg>';
@@ -414,35 +520,87 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       `<div class="finding ${kind}"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" stroke-width="2.2">${ICON[kind]}</svg>${t}</div>`).join("");
   })();
   </script>
-  <aside class="n">Lili. The honest test: one team member rated 158 real postings from their own job tracker from 1 to 5 (a combined rating), and we compare AutoCV's ranking to theirs with Spearman rank correlation: 1 means the same order as the human, 0 means no relation. All three scored with the current main code. The test stand-in (rule-based extractor, no model) reaches 0.43 but labels 84 postings Strong, many of them wrong. Claude Haiku: 0.33, 6 Strong, 3 of them rated 2 or lower. Claude Sonnet: 0.29, ranks about the same, but its 3 Strong labels were never wrong on the combined rating. So: a bigger model gives fewer but truer Strongs. Haiku's Strong is too generous on skills: all 6 of its Strong were rated 2 or lower for skills (Sonnet 2 of 3). qwen3:8b on the local GPU is still running (many timeouts); its tile holds no number until a run produces one. The postings and ratings stay outside the repo; never show them.</aside>
+  <aside class="n">
+    <p class="say">“The honest test: one team member rated 158 real postings from 1 to 5.”</p>
+    <ol>
+      <li>Spearman: <b>1</b> = same order as the human, <b>0</b> = no relation.</li>
+      <li>Test stand-in (rules, no model): <b>0.43</b>, but <b>84</b> Strong, many wrong.</li>
+      <li>Haiku: <b>0.33</b>, <b>6</b> Strong, <b>3</b> rated 2 or lower.</li>
+      <li>Sonnet: <b>0.29</b>; its <b>3</b> Strong were never wrong.</li>
+      <li>A bigger model gives fewer but truer Strongs.</li>
+    </ol>
+    <p class="ask">Ratings came from their own job tracker (a combined rating); all three scored with the current main code. Haiku’s Strong is too generous on skills: all 6 were rated 2 or lower for skills (Sonnet 2 of 3). qwen3:8b’s tile holds no number until a run produces one. The postings and ratings stay outside the repo: never show them.</p>
+  </aside>
 </section>
 
 <!-- 8. Assistant -->
-<section class="slide scene" data-title="Assistant" data-owner="Brayan">
+<section class="slide scene" data-title="Assistant" data-time="30" data-owner="Brayan">
   <iframe class="frame" src="anim/assistant/scene.html" title="The assistant answers with sources and saves only on Approve" tabindex="-1"></iframe>
-  <aside class="n">Brayan. One press per step. 1) A question goes in; the agent (ai/agent.py) picks one of its 5 tools: search_jobs, explain_match, search_postings, skill_gaps, update_application; at most 4 tool calls. 2) The tool searches your facts and postings and keeps the snippets that answer it. 3) The answer is written from those snippets, each claim with a source chip; sources come from the tool results, not from the model. With no source the answer is "I couldn't find that in your jobs or profile." 4) A change is only a draft: the write tool proposes, and only when the question names the job and the status. 5) Nothing is saved until you press Approve. Posting text is passed as tagged data, so text inside a posting can't give orders. The posting is a synthetic test fixture; the snippet scores are illustrative.</aside>
+  <aside class="n">
+    <ol>
+      <li data-beat="1">A question goes in; the agent picks one of <b>5</b> tools.</li>
+      <li data-beat="2">The tool searches your facts and postings, keeps the snippets that answer.</li>
+      <li data-beat="3">The answer cites those snippets: each claim has a source chip.</li>
+      <li data-beat="3">No source: “I couldn’t find that in your jobs or profile.”</li>
+      <li data-beat="4">A change is only a draft, proposed when the question names job and status.</li>
+      <li data-beat="5">Nothing is saved until you press <b>Approve</b>.</li>
+    </ol>
+    <p class="ask">Tools (ai/agent.py): search_jobs, explain_match, search_postings, skill_gaps, update_application; at most 4 tool calls. Sources come from the tool results, not from the model. Posting text is passed as tagged data, so text inside a posting can’t give orders. The posting is a synthetic test fixture; the snippet scores are illustrative.</p>
+  </aside>
 </section>
 
 <!-- 9. AI results -->
-<section class="slide scene" data-title="AI results" data-owner="Brayan">
+<section class="slide scene" data-title="AI results" data-time="30" data-owner="Brayan">
   <iframe class="frame" src="anim/ai-results/scene.html" title="Claude Haiku vs Claude Sonnet eval results, prompt v3" tabindex="-1"></iframe>
-  <aside class="n">Brayan. Same eval suites on prompt v3, run with Claude Haiku and with Claude Sonnet on Dec 6. Both pick the right tool 100% of 18 questions and ignore injected orders 2 of 2 (a small set). Right answer: Haiku 89%, Sonnet 83%. CV facts F1: Haiku 0.87, Sonnet 0.89, and both get the level right every time (1.00). The prompt work mattered more than the model: Haiku went from 78% to 89% right answers between prompt v1 and v3. The finding: grounding is low for both, 8% of answers fully grounded and 34% / 36% of claims backed by a source. Since the bigger model does no better, the cause is the judge, the test design or retrieval, not model size. Speed: p95 answer time 7.1 s for Haiku, 10.6 s for Sonnet. Takeaway: Sonnet isn't clearly better here; Haiku is faster and cheaper. The fake test provider's numbers are not shown on purpose: its rules were written from the same prompts. Evals found real bugs too: pay and study questions routed to job search (fixed in v2). Numbers live in the TILES array at the top of anim/ai-results/scene.html.</aside>
+  <aside class="n">
+    <p class="say">“Same eval suites on prompt v3, run with Claude Haiku and Claude Sonnet on Dec 6.”</p>
+    <ol>
+      <li data-beat="1">Right tool: <b>100%</b> for both. Right answer: Haiku <b>89%</b>, Sonnet <b>83%</b>.</li>
+      <li data-beat="1">Both ignore injected orders: <b>2 of 2</b> (a small set).</li>
+      <li data-beat="2">CV facts F1: Haiku <b>0.87</b>, Sonnet <b>0.89</b>.</li>
+      <li data-beat="2">p95 answer time: <b>7.1 s</b> vs <b>10.6 s</b>.</li>
+      <li data-beat="3">Grounding low for both: <b>8%</b> grounded, <b>34% / 36%</b> claims backed.</li>
+      <li data-beat="3">So the cause is the judge, tests or retrieval, not model size.</li>
+      <li data-beat="4">Sonnet isn’t clearly better; Haiku is faster and cheaper.</li>
+    </ol>
+    <p class="ask">The prompt mattered more than the model: Haiku went from 78% to 89% right answers between prompt v1 and v3. Both get the level right every time (1.00). The fake provider’s numbers are not shown on purpose: its rules were written from the same prompts. Evals found real bugs too: pay and study questions routed to job search (fixed in v2). Numbers live in the TILES array at the top of anim/ai-results/scene.html.</p>
+  </aside>
 </section>
 
 <!-- 10. Backend, privacy, Slack -->
-<section class="slide scene" data-title="Backend" data-owner="Carlos + Alejandro">
+<section class="slide scene" data-title="Backend" data-time="60" data-owner="Carlos + Alejandro">
   <iframe class="frame" src="anim/digest/scene.html" title="The daily job and the Slack digest" tabindex="-1"></iframe>
-  <aside class="n">One press per step: the clock reaches 08:00 and the daily job starts; it fetches the 15 boards; re-checks every gate and re-scores; the Slack digest arrives (a soft chime: M mutes it); its cards appear, Strong ones with a check; then the stack and the two trust rules. Carlos: FastAPI with 25 route handlers under /v1, JWT, errors as {code, message, trace_id}; Postgres + pgvector (SQLite on a laptop). Only confirmed, unexpired facts reach matching; private "Check a job" postings never reach other users. Privacy: CV text is redacted before every model call and llm_calls stores metadata only. Harm: a score read as a hiring chance, so every detail view says "fit, not hiring probability". Alejandro: the daily job (ingest → rescore → digest of new strong matches only) is idempotent and alerts on failure; the digest card is a mock until the Slack webhook is created; the jobs in it are invented.</aside>
+  <aside class="n">
+    <ol>
+      <li data-beat="1"><b>08:00</b>: the daily job starts.</li>
+      <li data-beat="2">It fetches the <b>15</b> boards.</li>
+      <li data-beat="3">It re-checks every gate and re-scores.</li>
+      <li data-beat="4">The Slack digest arrives (soft chime; <b>M</b> mutes).</li>
+      <li data-beat="5">Its cards appear, Strong ones with a check.</li>
+      <li data-beat="6">Carlos: FastAPI, <b>25</b> route handlers under /v1, JWT; Postgres + pgvector.</li>
+      <li data-beat="6">Only confirmed, unexpired facts reach matching; private postings stay private.</li>
+      <li data-beat="6">Harm: every detail view says “fit, not hiring probability”.</li>
+    </ol>
+    <p class="ask">Errors come back as {code, message, trace_id}; SQLite on a laptop. Private “Check a job” postings never reach other users. CV text is redacted before every model call and llm_calls stores metadata only. Alejandro: the daily job (ingest → rescore → digest of new strong matches only) is idempotent and alerts on failure. The digest card is a mock until the Slack webhook is created; the jobs in it are invented.</p>
+  </aside>
 </section>
 
 <!-- 11. What broke -->
-<section class="slide scene" data-title="What broke" data-owner="Alejandro">
+<section class="slide scene" data-title="What broke" data-time="20" data-owner="Alejandro">
   <iframe class="frame" src="anim/what-broke/scene.html" title="What broke, and what we fixed" tabindex="-1"></iframe>
-  <aside class="n">Alejandro. One press per failure, each with its fix. 1) The first real-model run showed Ollama's OpenAI-compatible /v1 endpoint ignores the context size, so every prompt ran at 4,096 tokens and long postings were cut with no error (median posting about 1.6k tokens, p90 2.5k, plus a 1.5k prompt). Fix: the native /api/chat with num_ctx 8192, and a warning when a prompt fills it (#27). 2) Our first scoring fix counted a skill with no stated level as half, which tied perfect matches with unknown ones: Spearman fell from 0.21 to 0.05 on the real ratings. We caught it before merging and shipped 0.22 (#30). 3) On CPU, qwen3:4b took 72 s and 240 s per agent step and a full CV hit the 300 s timeout; we moved to the GPU and cache responses by input hash.</aside>
+  <aside class="n">
+    <ol>
+      <li data-beat="1">Prompts cut at <b>4,096</b> tokens: Ollama’s /v1 ignored the context size. Fix: <b>8k</b> context (#27).</li>
+      <li data-beat="2">Our scoring fix made ranking worse: Spearman <b>0.21 → 0.05</b>. Caught; shipped <b>0.22</b> (#30).</li>
+      <li data-beat="3">On CPU, one agent step took <b>72–240 s</b>. Fix: GPU + response cache.</li>
+      <li data-beat="4">Bottom row: each teammate’s own failure and fix.</li>
+    </ol>
+    <p class="ask">Median posting about 1.6k tokens, p90 2.5k, plus a 1.5k prompt; the fix is the native /api/chat with num_ctx 8192 and a warning when a prompt fills it. The bad scoring fix counted a skill with no stated level as half, which tied perfect matches with unknown ones. On CPU (qwen3:4b) a full CV hit the 300 s timeout; responses are cached by input hash.</p>
+  </aside>
 </section>
 
 <!-- 12. Hardest problem -->
-<section class="slide" data-title="Hardest problem" data-owner="Alejandro">
+<section class="slide" data-title="Hardest problem" data-time="20" data-owner="Alejandro">
   <div class="kicker">Hardest problem</div>
   <h2>Scoring a job the way a person would.</h2>
   <div class="hp-sub" id="hpWhat"></div>
@@ -489,11 +647,21 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
     document.getElementById("hpNext").innerHTML = svg("next", 26, 2.6) + HARD_NEXT;
   })();
   </script>
-  <aside class="n">Alejandro. The hardest problem was scoring jobs the way a person would: pay, location, taste, skills, and where they want to go next. All of that is hard to turn into one number. What didn't work: we tested several models and the agreement with a human was low; we tried Claude Sonnet too. A plain weighted formula then ranked better, but it is too generous on the details because our labelled data is unbalanced. Proposal versus built: the proposal started with a learning section (a course), then a skill tree built from the skills you like and want. We focused on jobs and moved auto-apply, saved credentials and learning to later phases, because of time, tokens and difficulty. Phase 1 is fully built. Press → for the risks. The full list: data leaks, not finding enough jobs, guardrails not being enough, a bad algorithm, dates passing (deadlines and postings expiring over time), a UI that is too complex, users discarding it after one wrong result, funding and pricing long-term, and competition. The three on the slide are the ones that would end the product first. Press → for next steps: Phase 2 brings auto-apply, an auto-generated CV, and a skill map with learning resources.</aside>
+  <aside class="n">
+    <ol>
+      <li data-beat="0">Scoring jobs like a person: pay, location, taste, skills, direction.</li>
+      <li data-beat="0">Several models agreed poorly with a human, Sonnet too.</li>
+      <li data-beat="0">A plain weighted formula ranked better, but too generously: unbalanced labels.</li>
+      <li data-beat="0">The proposal began with learning and a skill tree; we focused on jobs.</li>
+      <li data-beat="1">Risks: the three that would end the product first.</li>
+      <li data-beat="2">Next, Phase 2: auto-apply, an auto-generated CV, a skill map with learning resources.</li>
+    </ol>
+    <p class="ask">Phase 1 is fully built. Auto-apply, saved credentials and learning moved to later phases because of time, tokens and difficulty. Full risk list: data leaks, not finding enough jobs, guardrails not being enough, a bad algorithm, dates passing (deadlines and postings expiring), a UI that is too complex, users discarding it after one wrong result, funding and pricing, competition.</p>
+  </aside>
 </section>
 
 <!-- 13. Team -->
-<section class="slide" data-title="Team" data-owner="Alejandro">
+<section class="slide" data-title="Team" data-time="30" data-owner="Alejandro">
   <div class="kicker">Team contributions</div>
   <h2>Five people, one repo.</h2>
   <div class="crew" id="crew" aria-label="Team contributions"></div>
@@ -553,12 +721,19 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       </div>`).join("");
   })();
   </script>
-  <aside class="n">Alejandro. Every contribution links to merged pull requests, because the slide is checked against the Git history: Alejandro #10 (15 live boards), #14 (every eval suite in CI), #24 (extraction prompts and their eval); Lili #13 (taxonomy and eligibility gates), #5 (synthetic profiles and the blind annotation set); David #7 (Radar cards), #9 (CV upload and fact review), #8 (Check a job). Brayan and Carlos add their PRs on Mon/Tue: edit the TEAM array in this slide (built + prs), never with a claim the history does not show. Some of Brayan's planned AI items were taken over by the lead; each PR body says which. LinkedIn links come from each person's public GitHub profile or were given to the team. The repository is private, so each PR chip carries its short title: the meaning is on the slide, and the number opens the PR for team members. Every AI-assisted change has a row in AI_USE.md. Close on the line, then questions.</aside>
+  <aside class="n">
+    <ol>
+      <li>Every contribution links to merged pull requests.</li>
+      <li>The slide is checked against the Git history.</li>
+      <li>Close on the line, then questions.</li>
+    </ol>
+    <p class="ask">Alejandro #10 (15 live boards), #14 (every eval suite in CI), #24 (extraction prompts and their eval); Lili #13 (taxonomy and eligibility gates), #5 (synthetic profiles and the blind annotation set); David #7 (Radar cards), #9 (CV upload and fact review), #8 (Check a job). Brayan and Carlos add their PRs on Mon/Tue in the TEAM array (built + prs), never with a claim the history doesn’t show. Some of Brayan’s planned AI items were taken over by the lead; each PR body says which. LinkedIn links come from public GitHub profiles or were given to the team. The repo is private, so each PR chip carries its short title. Every AI-assisted change has a row in AI_USE.md.</p>
+  </aside>
 </section>
 
 </div>
 <div id="bar"></div>
-<div id="help">← → move · R replay · N notes · M sound</div>
+<div id="help">← → move · R replay · N notes · S presenter view · M sound</div>
 <div id="count"></div>
 <div id="notes"></div>
 <script>
@@ -585,6 +760,7 @@ addEventListener('message', e => {
   if (!d || d.type !== 'beat') return;
   for (const [f, st] of frames) if (f.contentWindow === e.source) {
     st.beat = d.beat; st.total = d.total; st.playing = !!d.playing;
+    if (f === frameOf(i)) cueChanged();
   }
 });
 
@@ -597,10 +773,13 @@ function send(f, cmd) {
 const stepsOf = k => Math.max(0, ...[...slides[k].querySelectorAll('[data-step]')].map(el => +el.dataset.step));
 function paintSteps() {
   slides[i].querySelectorAll('[data-step]').forEach(el => el.classList.toggle('pre', +el.dataset.step > built));
+  cueChanged();
 }
 
 function fit() {
-  const h = document.body.classList.contains('shownotes') ? innerHeight - notes.offsetHeight : innerHeight;
+  /* The stage sits above a 30 px strip for the chrome (progress bar, slide count, key hint), so the chrome
+     never covers slide content; with notes open it sits above the notes panel instead. */
+  const h = document.body.classList.contains('shownotes') ? innerHeight - notes.offsetHeight : innerHeight - 30;
   const s = Math.min(innerWidth / 1280, h / 720);
   stage.style.top = (h / 2) + 'px';
   stage.style.transform = `translate(-50%,-50%) scale(${s})`;
@@ -623,11 +802,8 @@ function go(n, dir) {
   document.getElementById('bar').style.width = ((i + 1) / slides.length * 100) + '%';
   document.getElementById('count').textContent = `${i + 1} / ${slides.length} · ${owner}`;
   document.body.dataset.slide = i + 1;
-  const a = slides[i].querySelector('aside.n');
-  notes.innerHTML = '';
-  const t = document.createElement('b'); t.textContent = `${i + 1}. ${slides[i].dataset.title} · ${owner}`;
-  notes.append(t, document.createTextNode(a ? a.textContent : ''));
   history.replaceState(null, '', '#' + (i + 1));
+  cueChanged();
 }
 function next() {
   const f = frameOf(i);
@@ -659,6 +835,7 @@ function onKey(k, e) {
   else if (k === 'r' || k === 'R') { const f = frameOf(i); if (f) send(f, 'replay'); }
   else if (k === 'm' || k === 'M') { muted = !muted; }
   else if (k === 'n' || k === 'N') { document.body.classList.toggle('shownotes'); fit(); }
+  else if (k === 's' || k === 'S') openPresenter();
 }
 addEventListener('keydown', e => onKey(e.key, e));
 /* Clicks on links, buttons or form controls do their own job and never move the deck. */
@@ -693,6 +870,76 @@ function chime() {
   } catch (err) { /* no audio available: the animation still plays */ }
 }
 addEventListener('message', e => { if (e.data && e.data.type === 'sound' && frameOf(i) && frameOf(i).contentWindow === e.source) chime(); });
+/* ---- Speaker notes and presenter view ----
+   Each slide's <aside class="n"> holds: p.say (opening line), ol > li[data-beat=k] cues, p.ask (Q&A facts).
+   data-beat is the step the cue belongs to: the scene's beat (1..total), the build step of a plain slide
+   (0..n), or the demo stop on the Live demo slide (0..4). A cue without data-beat is always "now".
+   The deck renders them in #notes (N) and publishes the same state on a BroadcastChannel; presenter.html
+   (S) renders it and sends back next/back/go. The audience window never shows notes unless N is on. */
+const noteData = slides.map(sec => {
+  const a = sec.querySelector('aside.n');
+  const say = a && a.querySelector('p.say'), ask = a && a.querySelector('p.ask');
+  return {
+    title: sec.dataset.title, owner: sec.dataset.owner || '', time: +sec.dataset.time || 0,
+    say: say ? say.innerHTML : '', ask: ask ? ask.innerHTML : '',
+    cues: a ? [...a.querySelectorAll('li')].map(li => ({ beat: li.dataset.beat === undefined ? null : +li.dataset.beat, html: li.innerHTML })) : [],
+  };
+});
+/* The step the speaker is on, and how many there are. */
+function stepNow() {
+  const sec = slides[i], f = frameOf(i);
+  if (f) { const st = frames.get(f); return { beat: st.beat, total: st.total }; }
+  if (sec.classList.contains('demo-live')) { const m = /(\d+)/.exec(sec.dataset.demo || ''); return { beat: m ? +m[1] : 0, total: 4 }; }
+  return { beat: built, total: stepsOf(i) };
+}
+const cueClass = (c, beat) => c.beat === null || c.beat === beat ? 'now' : c.beat < beat ? 'done' : 'later';
+const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+function renderNotes() {
+  const d = noteData[i], { beat, total } = stepNow();
+  notes.innerHTML =
+    `<div class="nt-head"><span class="nt-t">${i + 1}. ${esc(d.title)}</span><span>${esc(d.owner)}</span>` +
+    (total ? `<span class="nt-pill step">step ${beat} / ${total}</span>` : '') +
+    (d.time ? `<span class="nt-pill">${mmss(d.time)}</span>` : '') +
+    `<button type="button" class="nt-pres" data-act="presenter" title="Open the presenter view in a second window (S)">Presenter view</button></div>` +
+    (d.say ? `<p class="nt-say"><span class="nt-lbl">Say</span><span>${d.say}</span></p>` : '') +
+    `<ol class="nt-cues">${d.cues.map(c => `<li class="${cueClass(c, beat)}"><span class="k">${c.beat === null ? '·' : c.beat}</span><span>${c.html}</span></li>`).join('')}</ol>` +
+    (d.ask ? `<p class="nt-ask"><span class="nt-lbl">If asked</span><span>${d.ask}</span></p>` : '');
+  // Keep the current cue in view by scrolling the notes panel only (scrollIntoView would move the stage).
+  const now = notes.querySelector('li.now');
+  if (now && document.body.classList.contains('shownotes')
+      && (now.offsetTop < notes.scrollTop || now.offsetTop + now.offsetHeight > notes.scrollTop + notes.clientHeight))
+    notes.scrollTop = Math.max(0, now.offsetTop - notes.clientHeight / 3);
+}
+const chan = 'BroadcastChannel' in window ? new BroadcastChannel('calibrada-deck') : null;
+function publish() {
+  if (!chan) return;
+  const { beat, total } = stepNow();
+  chan.postMessage({ type: 'state', slide: i + 1, count: slides.length, beat, total, notes: noteData[i],
+    next: noteData[i + 1] ? { slide: i + 2, title: noteData[i + 1].title, owner: noteData[i + 1].owner } : null,
+    plan: noteData.map(n => ({ title: n.title, owner: n.owner, time: n.time })) });
+}
+let cueTimer = 0;
+function cueChanged() {   // batched: scenes report several times per step
+  if (cueTimer) return;
+  cueTimer = requestAnimationFrame(() => { cueTimer = 0; if (i >= 0) { renderNotes(); publish(); } });
+}
+if (chan) chan.onmessage = e => {
+  const d = e.data || {};
+  if (d.cmd === 'hello') publish();
+  else if (d.cmd === 'next') next();
+  else if (d.cmd === 'back') back();
+  else if (d.cmd === 'go' && d.slide) go(d.slide - 1, d.slide - 1 >= i ? 1 : -1);
+};
+/* The Live demo slide reports its stop in data-demo (set by its own script below). */
+const demoSec = document.querySelector('section.demo-live');
+if (demoSec) new MutationObserver(() => { if (slides[i] === demoSec) cueChanged(); })
+  .observe(demoSec, { attributes: true, attributeFilter: ['data-demo'] });
+function openPresenter() {
+  window.open('presenter.html', 'calibrada-presenter', 'width=1280,height=800');
+}
+/* The only on-screen way in is the button in the notes panel (N), which sits outside the stage. */
+notes.addEventListener('click', e => { if (e.target.closest('[data-act="presenter"]')) openPresenter(); });
 addEventListener('hashchange', () => { const n = (parseInt(location.hash.slice(1)) || 1) - 1; if (n !== i) go(n, 1); });
 addEventListener('resize', fit);
 fit();
@@ -737,8 +984,14 @@ go((parseInt(location.hash.slice(1)) || 1) - 1, 1);
   const engine = () => { const w = appWin(); return w && w.AutoDemo; };
   const focusDeck = () => { sink.focus({ preventScroll: true }); sec.classList.remove('dl-infocus', 'dl-vfocus'); };
 
+  const view = sec.querySelector('.dl-view');
+  const CHROME = { live: ['localhost · AutoCV app (live)', 'LIVE APP'], video: ['recorded · auto demo as Ana', 'VIDEO'],
+                   down: ['localhost · app not running', 'OFFLINE'], cards: ['localhost · AutoCV app (live)', 'LIVE APP'] };
   function setMode(m) {
     mode = m; body.dataset.mode = m;
+    view.dataset.src = m;
+    view.querySelector('.dl-urltxt').textContent = CHROME[m][0];
+    view.querySelector('.dl-badgetxt').textContent = CHROME[m][1];
     btn('live').setAttribute('aria-pressed', String(m === 'live' || m === 'down'));
     btn('video').setAttribute('aria-pressed', String(m === 'video'));
     if (m !== 'video') video.pause();

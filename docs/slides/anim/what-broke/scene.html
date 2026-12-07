@@ -15,15 +15,15 @@ const ITEMS = [
     fix: "Native API, 8k context", pr: 27 },
   { who: "Alejandro", viz: "drop",  problem: "Our fix made ranking worse",  cause: "Agreement with a human (Spearman)",
     fix: "Caught, shipped 0.22", pr: 30 },
-  { who: "Alejandro", viz: "timer", problem: "Real models timed out",       cause: "On CPU, one agent step",
-    fix: "GPU + response cache", pr: null },
+  { who: "Alejandro", viz: "timer", problem: "Local model timed out",       cause: "Hidden reasoning left on",
+    fix: "Thinking off: 8 s", pr: 59 },
   { who: "Lili",   problem: "", cause: "", fix: "", pr: null },
   { who: "David",  problem: "", cause: "", fix: "", pr: null },
   { who: "Brayan", problem: "", cause: "", fix: "", pr: null },
   { who: "Carlos", problem: "", cause: "", fix: "", pr: null },
 ];
 /* Initials, ring colour and photo per person (same as the Team slide). A missing photo shows the initials. */
-const PEOPLE = { Alejandro: ["AP", "#E8A33D", ""], Lili: ["LP", "#2E9461", ""],
+const PEOPLE = { Alejandro: ["AP", "#E8A33D", "../../media/team/alejandro.jpg"], Lili: ["LP", "#2E9461", ""],
                  David: ["DA", "#3B7DD8", "../../media/team/david.jpg"],
                  Brayan: ["BR", "#8A63D2", "../../media/team/brayan.jpg"], Carlos: ["CG", "#C0563A", "../../media/team/carlos.jpg"] };
 </script>
@@ -34,7 +34,8 @@ const PEOPLE = { Alejandro: ["AP", "#E8A33D", ""], Lili: ["LP", "#2E9461", ""],
        /api/chat with num_ctx 8192 and a warning when a prompt fills it (#27). The bar is a picture, not a length.
     2. The first scoring fix dropped Spearman with a human's ratings from 0.21 to 0.05; caught before merging,
        shipped 0.22 (#30).
-    3. On CPU a real model took 240 s for one agent step; fix: the GPU and a response cache by input hash.
+    3. qwen3:8b hit the 240 s timeout on about 23% of real postings even on the GPU: Ollama ignored the /no_think
+       text, so the model reasoned before every answer. Fix (#59): send think:false; qwen3:4b then reads a posting in about 8 s.
   Pure function of time: window.renderAt(ms); window.BEATS = stops; ../player.js plays one step per press.
 -->
 <style>
@@ -165,7 +166,7 @@ h1 svg{color:var(--acc)}
     if (it.viz === "timer") viz = `<svg viewBox="0 0 80 80" width="76" height="76" style="position:absolute;left:0;top:0">
         <circle cx="40" cy="40" r="32" fill="none" stroke="var(--line)" stroke-width="8"/>
         <circle class="arc" cx="40" cy="40" r="32" fill="none" stroke="var(--badbar)" stroke-width="8" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 40 40)"/></svg>
-      <div class="secs">0 s</div><div class="cap" style="left:96px">for one step</div>`;
+      <div class="secs">0 s</div><div class="cap" style="left:96px">then cut off</div>`;
     el.innerHTML = `<div class="top"><span class="ib">${svg(it.viz, 28)}<span class="okb">${svg("check", 15, 3.6)}</span></span>
         <span class="who">${av(it.who, "s")}${esc(it.who)}</span></div>
       <div class="pt">${esc(it.problem)}</div><div class="cs">${esc(it.cause)}</div>
