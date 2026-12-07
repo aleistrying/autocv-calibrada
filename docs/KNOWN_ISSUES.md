@@ -437,6 +437,7 @@ nothing else changed and every eval number stayed the same. It is still a heuris
   stays everywhere (the preview shows `name: 0`). A nickname or a different spelling later in the CV ("Jo" for
   "Jordan") is not matched. Outside the header and sign-offs, a first name or a surname alone is kept on purpose
   ("Jordan River Foundation", "Sage 50"), so "Blake presented to the board" keeps "Blake".
+- **Fixed 2026-12-07 (fix/ai-redact-name-particles).** A name with "de los", "las", "ibn", "ter"... ("María de los Ángeles Pérez") was not detected, and a street number with a letter ("221B Baker Street") was not an address. Still kept: a lowercase or non-Latin name ("王小明"), a French street type ("12 Rue Sainte-Catherine") and an obfuscated email ("ann [at] example [dot] com").
 - **References.** Other people's names, emails and phones are removed only when they match the patterns; a
   referee's name is kept.
 - **Links.** A personal site on `.com`, `.ca` or `.io` without `www.`, `https://` or a `Website:` label is kept,
