@@ -467,7 +467,9 @@ nothing else changed and every eval number stayed the same. It is still a heuris
   also catches it below a job title). An address no longer runs across lines (it took "2024\n\nREFERENCES\nDr."
   for a street). Now 98% overall, names 93% (89/96), every other category 100%, still 0/1464 must-keep damaged
   and 70/70 facts; the 65 repo CVs redact exactly as before. Still leaking: a one-word name (0/5) and a name
-  below a job title with no sign-off (3/5 here); with the qwen2.5:0.5b pass, names 99% (95/96). These rules
+  below a job title with no sign-off (3/5 here); with the qwen2.5:0.5b pass, names 99% (95/96). On the local
+  Nemotron-PII CV subset (420 docs) names go from 58% to 62% and nothing else moves: names there are still the
+  main leak (304 of 804 kept). These rules
   were written while looking at the bench, so it is no longer a held-out test: `tests/unit/test_redact_x23_leaks.py`
   checks them on new examples and on look-alikes that must stay (Socket.io, Amazon.com, "Best Buy, Toronto",
   "Camino Logistics, 2018", French work dates, a city that shares the first name). Not handled: a referee

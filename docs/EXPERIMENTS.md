@@ -952,13 +952,29 @@ Same bench, same 50 CVs, before → after:
 | rules, before | 68% | 100% | 93% | 89% | 100% | 83% | 100% | 60% | 100% | 84% | 0/1464 | 70/70 | 4 |
 | **rules, after** | **93%** | 100% | **100%** | **100%** | 100% | **100%** | 100% | **100%** | 100% | **98%** | 0/1464 | 70/70 | 4 |
 | rules + qwen2.5:0.5b, before | 82% | 100% | 93% | 89% | 100% | 83% | 100% | 60% | 100% | 89% | 0/1464 | 70/70 | 1800-7000 |
-| **rules + qwen2.5:0.5b, after** | **99%** | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | **100%** | 0/1464 | 70/70 | 1866 (p95 3547) |
+| **rules + qwen2.5:0.5b, after** | **99%** | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | **100%** | 0/1464 | 70/70 | 1604 (p95 3612) |
 
 Name recall with Wilson 95%: rules 89/96 = 0.93 (0.86-0.96), rules + qwen 95/96 = 0.99 (0.94-1.00). By position,
 the rules now catch referees 13/13, "Last, First" 8/8, sign-offs 3/3 and first-name sign-offs 5/5; what is
 left is the one-word name (0/5, the qwen pass gets 5/5) and a name below a job title with no sign-off (rules
 3/5, qwen 4/5). The after-run of the qwen pass ran with Ollama's default placement (GPU on this laptop), not
-`num_gpu 0`. The 65 CVs under `data/` and `evals/datasets/extraction.yaml` redact exactly as before.
+`num_gpu 0`. The 65 CVs under `data/` and `evals/datasets/extraction.yaml` redact exactly as before. All
+"after" rows are on the branch with #113 (name particles) and #121 (public-CV robustness) merged in; #121's
+rules alone change nothing on this set (84%).
+
+A second, independent check: the local Nemotron-PII CV subset (420 synthetic documents in the same span format,
+converted on fix/backend-public-cv-robustness; local only, never committed, never sent to a remote model):
+`python -m evals.pii_bench --arm rules --dataset <path>`. Rules only:
+
+| rules version | name | email | phone | address | postal | dob | id | all PII | must-keep damaged | precision |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| as of the X23 bench | 13% | 100% | 100% | 62% | 18% | 72% | 59% | 52% | 0/1056 | 97% |
+| + #121 + #113 | 58% | 100% | 100% | 79% | 55% | 88% | 87% | 78% | 1/1056 | 97% (1467/1510) |
+| **+ these rules** | **62%** | 100% | 100% | 79% | 55% | 88% | 87% | **79%** | 1/1056 | 97% (1484/1530) |
+
+Names 470 → 500 of 804 (Wilson 0.58-0.62 → 0.59-0.65); the other categories don't move, because their leaks
+here are shapes these rules don't target. The one damaged must-keep span (a city) predates this branch. The new
+rules add 17 true-positive spans and 3 spans that are neither PII nor must-keep.
 
 **Caveat:** these rules were written while reading the bench's leaks, so the bench is now a development set,
 not a held-out test, and 98% is optimistic. `tests/unit/test_redact_x23_leaks.py` checks each rule on new
