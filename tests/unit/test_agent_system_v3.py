@@ -33,8 +33,8 @@ def posting(session, title: str) -> Posting:
 
 
 # ------------------------------------------------------------------ the prompt
-def test_v3_is_the_default_and_names_the_tool_result_tag():
-    prompt = load_prompt("agent_system")
+def test_v3_names_the_tool_result_tag():
+    prompt = load_prompt("agent_system", 3)
     assert prompt.version == "3"
     assert "<tool_result>" in prompt.system and '<tool_result tool="NAME">' in prompt.system
     assert "<posting_data>" not in prompt.system  # v1 and v2 named a tag the agent never sends
