@@ -5,7 +5,7 @@
  */
 import type { FeedItem } from "../api/types";
 import { gateName } from "../design/tokens";
-import { formatDate, formatSalary, placeLine } from "../format";
+import { formatDate, formatSalary, isOpenQuestion, placeLine } from "../format";
 import { Icon } from "./Icon";
 import { useJobDrawer } from "./JobDrawer";
 import { EligibilityChip, FitBadge } from "./StatusBadges";
@@ -34,11 +34,13 @@ export function JobCard({ item }: { item: FeedItem }) {
       </div>
       <div className="min-w-0">
         <h2 className="text-lg font-semibold leading-snug">
-          {/* The ::after layer makes the whole card clickable with a single tab stop. */}
+          {/* The ::after layer makes the whole card clickable with a single tab stop. Keyboard focus is
+              drawn on that same layer, so the ring outlines the whole card (what Enter opens), not just the title;
+              the "!" is needed because the global :focus-visible rule in index.css is unlayered and beats utilities. */}
           <button
             type="button"
             onClick={() => open(posting.id)}
-            className="text-left after:absolute after:inset-0 after:rounded-xl group-hover:underline group-hover:underline-offset-4"
+            className="text-left after:absolute after:inset-0 after:rounded-xl group-hover:underline group-hover:underline-offset-4 focus-visible:outline-none! focus-visible:after:outline-3 focus-visible:after:outline-offset-2 focus-visible:after:outline-acc"
             data-testid="job-open"
           >
             {posting.title}
@@ -68,7 +70,12 @@ export function JobCard({ item }: { item: FeedItem }) {
         <ul className="flex flex-col gap-1.5 text-[0.9375rem]" aria-label="Why it fits">
           {match.reasons.slice(0, 3).map((r, i) => (
             <li key={i} className="flex items-start gap-2" data-testid="reason-chip">
-              <Icon name="check" size={16} className="mt-0.5 text-ok" />
+              {/* An open question listed as a reason gets the unknown's question mark (see isOpenQuestion). */}
+              {isOpenQuestion(r.text) ? (
+                <Icon name="help" size={16} className="mt-0.5 text-warn" />
+              ) : (
+                <Icon name="check" size={16} className="mt-0.5 text-ok" />
+              )}
               <span>{r.text}</span>
             </li>
           ))}

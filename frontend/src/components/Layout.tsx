@@ -1,7 +1,8 @@
 /**
  * App shell for signed-in pages: a header with the logo, navigation, the Ask button and sign out.
  * On phones the navigation moves to a bottom tab bar (thumb reach) and the header keeps only Ask.
- * The job drawer provider wraps every page so any component can open a job.
+ * The job drawer provider wraps every page so any component can open a job. The tour provider adds the
+ * first-run spotlight tour; the "?" button in the header replays it.
  */
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
@@ -9,6 +10,7 @@ import { useAuth } from "../auth";
 import { AssistantSheet } from "./AssistantSheet";
 import { Icon, type IconName } from "./Icon";
 import { JobDrawerProvider } from "./JobDrawer";
+import { TourProvider, useTour } from "./Tour";
 import { useToast } from "./toast";
 import { Button } from "./ui";
 
@@ -33,6 +35,24 @@ export function Logo() {
 }
 
 export function Layout() {
+  return (
+    <TourProvider>
+      <Shell />
+    </TourProvider>
+  );
+}
+
+/** Replays the spotlight tour (components/Tour.tsx). Icon-only, so it carries a label and a tooltip. */
+function TourButton() {
+  const { start } = useTour();
+  return (
+    <Button variant="ghost" size="icon" onClick={start} aria-label="Take the tour" title="Take the tour" data-testid="tour-open">
+      <Icon name="help" size={18} />
+    </Button>
+  );
+}
+
+function Shell() {
   const { user, logout } = useAuth();
   const [assistantOpen, setAssistantOpen] = useState(false);
   const toast = useToast();
@@ -47,7 +67,7 @@ export function Layout() {
       </a>
       <header className="sticky top-0 z-20 border-b border-line bg-card">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4">
-          <span className="mr-3">
+          <span className="mr-1 sm:mr-3">
             <Logo />
           </span>
           <nav aria-label="Main" className="hidden items-center gap-1 sm:flex">
@@ -69,7 +89,8 @@ export function Layout() {
               </NavLink>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-2">
+          {/* Tighter gaps on phones: with the tour button the header must still fit a 360 px screen. */}
+          <div className="ml-auto flex items-center gap-1 sm:gap-2">
             <NavLink
               to="/lab"
               aria-label="Lab"
@@ -82,6 +103,7 @@ export function Layout() {
               <Icon name="sparkles" size={18} />
               Ask
             </Button>
+            <TourButton />
             <span
               className="hidden items-center gap-2 text-sm text-ink-muted md:flex"
               data-testid="current-user"

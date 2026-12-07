@@ -25,6 +25,8 @@ export class ApiError extends Error {
   }
 }
 
+const OFFLINE = "Can't reach AutoCV right now. Check your connection, then try again.";
+
 async function request<R>(method: string, path: string, body?: unknown): Promise<R> {
   const headers: Record<string, string> = {};
   const token = tokenStore.get();
@@ -35,7 +37,13 @@ async function request<R>(method: string, path: string, body?: unknown): Promise
     headers["Content-Type"] = "application/json";
     payload = JSON.stringify(body);
   }
-  const res = await fetch(path, { method, headers, body: payload });
+  let res: Response;
+  try {
+    res = await fetch(path, { method, headers, body: payload });
+  } catch {
+    // The browser's own text here is "Failed to fetch", which tells a user nothing.
+    throw new ApiError(0, "network", OFFLINE);
+  }
   if (res.status === 401 && token) {
     tokenStore.clear();
     window.dispatchEvent(new Event("calibrada:logout"));
@@ -47,7 +55,11 @@ async function request<R>(method: string, path: string, body?: unknown): Promise
     } catch {
       /* non-JSON error body */
     }
-    throw new ApiError(res.status, err.code ?? "http_error", err.message ?? res.statusText, err.trace_id);
+    // No JSON body on a 502/503/504 means the proxy (Vite or Caddy) could not reach the API: say so in
+    // plain words instead of showing "Bad Gateway".
+    const unreachable = !err.message && [502, 503, 504].includes(res.status);
+    const message = unreachable ? OFFLINE : (err.message ?? res.statusText);
+    throw new ApiError(res.status, err.code ?? "http_error", message, err.trace_id);
   }
   if (res.status === 204) return undefined as R;
   return (await res.json()) as R;

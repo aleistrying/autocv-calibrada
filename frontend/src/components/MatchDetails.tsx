@@ -14,7 +14,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { FactCreate, Gate, MatchResult } from "../api/types";
 import { gateName } from "../design/tokens";
-import { pct } from "../format";
+import { isOpenQuestion, pct } from "../format";
 import { Icon } from "./Icon";
 import { GateRow } from "./StatusBadges";
 import { useToast } from "./toast";
@@ -40,9 +40,16 @@ export function MatchDetails({ match }: { match: MatchResult }) {
           <ol className="flex flex-col gap-3">
             {match.reasons.slice(0, 3).map((r, i) => (
               <li key={i} className="flex gap-3" data-testid="reason-chip">
-                <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ok-bg text-ok">
-                  <Icon name="check" size={14} />
-                </span>
+                {/* An open question listed as a reason gets the unknown's look, not a green check (see isOpenQuestion). */}
+                {isOpenQuestion(r.text) ? (
+                  <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-warn-bg text-warn">
+                    <Icon name="help" size={14} />
+                  </span>
+                ) : (
+                  <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ok-bg text-ok">
+                    <Icon name="check" size={14} />
+                  </span>
+                )}
                 <div className="min-w-0">
                   <p className="text-[0.9375rem] font-medium">{r.text}</p>
                   <p className="mt-0.5 text-sm text-ink-muted">

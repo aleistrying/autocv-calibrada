@@ -228,7 +228,12 @@ function FactRow({ fact }: { fact: Fact }) {
           ) : (
             <p className="flex flex-wrap items-baseline gap-x-2">
               <span className="text-base font-semibold">{fact.value}</span>
-              {fact.years != null && <span className="text-sm text-ink-muted">{fact.years} yrs</span>}
+              {/* Singular for one year ("1 yr", not "1 yrs"). */}
+              {fact.years != null && (
+                <span className="text-sm text-ink-muted">
+                  {fact.years} {fact.years === 1 ? "yr" : "yrs"}
+                </span>
+              )}
             </p>
           )}
         </div>
