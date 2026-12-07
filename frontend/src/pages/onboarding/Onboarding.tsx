@@ -2,7 +2,7 @@
  * Preferences onboarding (/welcome): one question per screen, every answer already filled in.
  *
  * Flow:   welcome ─┬─ "Guess for me" ─────────────────────────────► summary ─► Save
- *                  └─ "I'll choose" ─► work ► focus ► place ► pay ► pace ─┘
+ *                  └─ "I'll choose" ─► work ► focus ► place ► pay ► pace ► degree ─┘
  * - Prefill: GET /v1/preferences/suggest (saved preferences first, then confirmed facts, then the jobs
  *   that use the user's skills), each with a one-line "why" that the screens show.
  * - "Change" on a summary row opens that one question and comes back to the summary.
@@ -19,16 +19,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
-import type { FitFocus, Preferences, PreferencesSuggest, WorkMode } from "../../api/types";
+import type { DegreeStrictness, FitFocus, Preferences, PreferencesSuggest, WorkMode } from "../../api/types";
 import { useAuth } from "../../auth";
 import { Icon, type IconName } from "../../components/Icon";
 import { useToast } from "../../components/toast";
 import { Button, ErrorBox, Loading } from "../../components/ui";
 import "./onboarding.css";
-import { FOCUS, MODES, money } from "./choices";
+import { DEGREE, DEGREE_TITLE, FOCUS, MODES, money } from "./choices";
 import { markOnboardingSeen } from "./seen";
 
-const STEPS = ["welcome", "work", "focus", "place", "pay", "pace", "summary"] as const;
+const STEPS = ["welcome", "work", "focus", "place", "pay", "pace", "degree", "summary"] as const;
 type Step = (typeof STEPS)[number];
 
 interface Answers {
@@ -39,6 +39,7 @@ interface Answers {
   hard: string[];
   salary: number | null;
   cap: number;
+  degree: DegreeStrictness;
 }
 
 const PACE: { value: number; label: string; sub: string }[] = [
@@ -47,8 +48,10 @@ const PACE: { value: number; label: string; sub: string }[] = [
   { value: 20, label: "20 a day", sub: "A wide net." },
 ];
 
-function fromSuggest(s: PreferencesSuggest): Answers {
+// The suggest endpoint has no degree answer: the saved choice (default "strict") is the prefill.
+function fromSuggest(s: PreferencesSuggest, saved: Preferences): Answers {
   return {
+    degree: saved.degree_strictness ?? "strict",
     titles: s.target_titles.value,
     focus: s.fit_focus.value,
     locations: s.locations.value,
@@ -61,6 +64,7 @@ function fromSuggest(s: PreferencesSuggest): Answers {
 
 function fromSaved(p: Preferences): Answers {
   return {
+    degree: p.degree_strictness ?? "strict",
     titles: p.target_titles,
     focus: p.fit_focus ?? "mix",
     locations: p.locations,
@@ -135,7 +139,7 @@ function Wizard({
 }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const [answers, setAnswers] = useState<Answers>(() => (editing ? fromSaved(saved) : fromSuggest(suggest)));
+  const [answers, setAnswers] = useState<Answers>(() => (editing ? fromSaved(saved) : fromSuggest(suggest, saved)));
   const [step, setStep] = useState<Step>(editing ? "summary" : "welcome");
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
   // After "Change" on the summary, Next goes back to the summary instead of the next question.
@@ -148,7 +152,7 @@ function Wizard({
     setDir(direction);
     setStep(next);
   };
-  const next = () => go(returnToSummary || step === "pace" ? "summary" : STEPS[index + 1], "fwd");
+  const next = () => go(returnToSummary || step === "degree" ? "summary" : STEPS[index + 1], "fwd");
   const back = () => go(returnToSummary && step !== "summary" ? "summary" : STEPS[Math.max(index - 1, 0)], "back");
 
   // Move focus to the new question so keyboard and screen-reader users start at the top of it.
@@ -166,6 +170,7 @@ function Wizard({
           min_salary_cad: answers.salary,
           feed_cap: answers.cap,
           fit_focus: answers.focus,
+          degree_strictness: answers.degree,
         },
       }),
     onSuccess: () => {
@@ -205,7 +210,7 @@ function Wizard({
             big
             icon="sliders"
             label="I'll choose"
-            sub="5 quick questions, already filled in."
+            sub="6 quick questions, already filled in."
             onClick={() => go("work", "fwd")}
             testId="onboarding-choose"
           />
@@ -234,6 +239,17 @@ function Wizard({
           selected={String(answers.cap)}
           onPick={(v) => pickAndGo({ cap: Number(v) })}
         />
+      </>
+    ),
+    degree: (
+      <>
+        <Question refEl={heading} title={DEGREE_TITLE} hint="Say a job asks for a master's and you have a bachelor's." />
+        <Options
+          options={DEGREE.map((d) => ({ ...d, key: d.value }))}
+          selected={answers.degree}
+          onPick={(v) => pickAndGo({ degree: v as DegreeStrictness })}
+        />
+        <p className="mt-3 text-sm text-ink-muted">A PhD gap and licensed titles (nurse, lawyer, P.Eng.) stay blocked.</p>
       </>
     ),
     summary: (
@@ -636,6 +652,12 @@ function Summary({
     },
     { step: "pay", label: "Pay from", value: answers.salary ? `${money(answers.salary)} a year` : "Any pay", why: suggest.min_salary_cad.why },
     { step: "pace", label: "Jobs a day", value: String(answers.cap), why: suggest.feed_cap.why },
+    {
+      step: "degree",
+      label: "Degree above mine",
+      value: DEGREE.find((d) => d.value === answers.degree)!.label,
+      why: "Hidden unless you choose otherwise.",
+    },
   ];
   return (
     <>

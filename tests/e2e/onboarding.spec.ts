@@ -118,10 +118,15 @@ test("I'll choose: one question per screen, prefilled, with Back, keys and the s
     await page.getByRole("heading", { name: "Lowest pay you'd take?" }).focus();
     await page.keyboard.press("4");
 
-    // Pace, then the summary with everything chosen.
+    // Pace, then the degree question (Hide is the default), then the summary with everything chosen.
     await expect(wizard).toHaveAttribute("data-step", "pace");
     await page.getByTestId("option-10").click();
+    await expect(wizard).toHaveAttribute("data-step", "degree");
+    await expect(page.getByRole("heading", { name: "Jobs that ask for a degree above mine" })).toBeVisible();
+    await expect(page.getByTestId("option-strict")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("option-strict").click();
     await expect(wizard).toHaveAttribute("data-step", "summary");
+    await expect(page.getByTestId("summary-degree")).toContainText("Hide");
     const summary = page.getByTestId("onboarding-summary");
     await expect(summary).toContainText("Reporting Analyst");
     await expect(summary).toContainText("Any pay");
@@ -167,6 +172,39 @@ test("Edit preferences on Profile reopens the wizard on the saved values", async
   await page.getByTestId("onboarding-skip").click(); // labelled "Cancel" when editing
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByTestId("prefs-summary")).toContainText("$65k a year");
+});
+
+test("degree above mine: Show lower in the list is saved, shown on Profile, and kept by other saves", async ({
+  page,
+  request,
+}) => {
+  const before = await anaPrefs(request);
+  try {
+    await page.goto("/login");
+    await page.getByTestId("login-ana").click();
+    await expect(page.getByTestId("job-card").first()).toBeVisible();
+    await page.goto("/profile");
+    await expect(page.getByTestId("prefs-summary")).toContainText("Degree above mine");
+    await expect(page.getByTestId("prefs-summary")).toContainText("Hide");
+    await page.getByTestId("prefs-edit").click();
+    const wizard = page.getByTestId("onboarding");
+    await page.getByRole("button", { name: "Change degree above mine" }).click();
+    await expect(wizard).toHaveAttribute("data-step", "degree");
+    await page.getByTestId("option-aim_high").click();
+    await expect(wizard).toHaveAttribute("data-step", "summary");
+    await expect(page.getByTestId("summary-degree")).toContainText("Show lower in the list");
+    await page.getByTestId("onboarding-save").click();
+    await expect(page).toHaveURL(/\/profile$/);
+    await expect(page.getByTestId("prefs-summary")).toContainText("Show lower in the list");
+    // The API has it, and a save that leaves the field out (an older client) keeps it.
+    const { headers, prefs } = await anaPrefs(request);
+    expect(prefs.degree_strictness).toBe("aim_high");
+    const { degree_strictness: _left, ...rest } = prefs;
+    await request.put("/v1/profile", { headers, data: { preferences: rest } });
+    expect((await anaPrefs(request)).prefs.degree_strictness).toBe("aim_high");
+  } finally {
+    await restore(request, before);
+  }
 });
 
 test("the seeded demo user never gets the onboarding on its own (the auto-demo signs in as Ana)", async ({ page }) => {
