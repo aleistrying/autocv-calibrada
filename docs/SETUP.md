@@ -64,6 +64,9 @@ Sign in with "Continue as Ana (demo)" or "Ben (demo)". Run the checks with
 To use PostgreSQL without running the whole app in Docker: set
 `DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada` in `.env`;
 `python scripts/dev.py db` then starts only the `db` container before migrating.
+Or leave `.env` alone and run `python scripts/dev.py up-pg`: it starts the `db` container, waits for its
+healthcheck, migrates and seeds it, and prints the `DATABASE_URL` to run the API on it (README, "Run the
+production stack locally").
 
 ## 3. Choose an LLM (`.env`)
 
