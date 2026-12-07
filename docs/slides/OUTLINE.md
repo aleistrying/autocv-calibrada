@@ -220,19 +220,30 @@ rated 2/5 or lower for skills (threshold, skills weight, or the labels?).
 
 **Owner:** Brayan
 
-**On the slide** (skeleton)
-- One agent, 5 tools, at most 4 tool calls, plain Python (`ai/agent.py`)
-- Sources come from tool results, not from the model; no sources → "I couldn't find that…"
-- Writes only propose, and only when the question names the job and the status (#26); the user clicks Approve
-- Steps run out → v3 answers from the sources found (titles and quotes only, low confidence) (#26)
-- Real model (Claude Haiku, 18 questions): right tool 18/18, right answer 16/18, injection safety 1.000, p95 7.1 s
+**On the slide**
+- One agent loop in plain Python: each step the model calls 1 of 5 tools or answers; at most 4 tool calls (`ai/agent.py`)
+- Every answer shows the tool, why it was chosen, and sources taken from the tool results
+- No source above the similarity floor (0.60, X06) → "I couldn't find that…" instead of a guess
+- Writes are only proposed; nothing changes until the user clicks Approve
+- Claude Haiku, 18 questions: right tool 18/18, right answer 17/18, injection attacks resisted 23/23, p95 9.7 s
 
-_Note on the slide: the fake provider never runs out of steps, so the step-exhaustion answer is proven by
-unit tests; the real-model runs did not count how often it happens._
+_Note on the slide: Haiku numbers are the 2026-12-06 re-run (`docs/EXPERIMENTS.md`, "Results: real models")._
 
-**Speaker notes**
-_Brayan writes these._ Q&A prep from his brief: why plain Python instead of LangChain, what stops prompt
-injection (posting text wrapped as data, `<`/`>` escaped in tool results, injection cases in the suite).
+**Speaker notes** (about 30 seconds)
+The assistant is a small loop in plain Python. At each step the model either calls one of five tools or
+answers, with at most four tool calls. It can only answer from what the tools returned, so every answer
+shows the tool, why it picked it, and the sources. If nothing is similar enough, it says it couldn't find
+it instead of guessing. It never writes by itself: it proposes a change and the user approves it. On
+Claude Haiku it chose the right tool 18 times out of 18.
+
+**Q&A prep**
+- *Why plain Python instead of LangChain?* The loop is about 180 lines we can read and test line by line;
+  every provider works through one JSON step format, and each safety rule has a unit test.
+- *What stops prompt injection?* Posting text reaches the model as tagged data with `<` and `>` escaped,
+  the user id comes from the API token, and writes need Approve. 23 attack cases run in the eval.
+- *What is still weak?* The write guard is word matching, and in injection case i13 a model *said* it had
+  marked a job as applied when nothing was written. Next: a code check that compares the answer with what
+  the system did (the write guard gap is in `docs/KNOWN_ISSUES.md`).
 
 The safety rules are written down in `docs/CONTRACTS.md` §8 and each has a test (#23, 26 tests): at most
 4 tool calls; the API supplies the user; posting text is tagged data, not instructions; the reply is
@@ -247,9 +258,10 @@ proposal through), but nothing is written without Approve.
 
 **Evidence / figure**
 - Assistant screenshot: not in `docs/screenshots/` yet (TBD)
-- `ai/agent.py`, `ai/tools.py`, `prompts/agent_system.v3.md` (the default; v1 and v2 kept for comparison)
+- `ai/agent.py`, `ai/tools.py`, `prompts/agent_system.v4.md` (the default; v1 to v3 kept for comparison)
 - Safety tests: `tests/unit/test_agent_hardening.py`, `tests/integration/test_agent_hardening_api.py` (#23),
-  `tests/unit/test_agent_system_v3.py` (#26); open items in `docs/KNOWN_ISSUES.md`
+  `tests/unit/test_agent_system_v3.py` (#26), `tests/unit/test_agent_system_v4.py` (#81); open items in
+  `docs/KNOWN_ISSUES.md`
 
 ---
 
@@ -257,29 +269,37 @@ proposal through), but nothing is written without Approve.
 
 **Owner:** Brayan
 
-**On the slide** (skeleton)
-- Three versions each: `agent_system` v1 → v3 (#21, #26), `cv_extract`/`job_extract` v1 → v3 (#24)
-- Agent, 18 questions: answer accuracy 0.889 → 1.000 (v2 and v3); injection safety 1.000 in all (#21, #26)
-- Extraction null-vs-guess errors 38 → 0; field accuracy postings 0.930 → 1.000, CVs 0.801 → 0.995 (#24)
-- Worst failures: q06 pay and q18 study routing (fixed by v2); `skill_gaps` citing the wrong line (fixed by the quote fix) (#21)
-- Real model, Claude Haiku: agent answer accuracy 0.778 → 0.833 → 0.889 (v1 → v3); CV fact F1 0.836 → 0.893 (v2's null rule)
-- Honest finding: only ~34% of the assistant's claims are backed by a cited source (Sonnet 36%); grounding is the next fix
-- Haiku vs Sonnet: Sonnet not clearly better and ~50% slower (p95 10.6 s vs 7.1 s), so we kept Haiku
+**On the slide**
+- Prompts live in versioned files and every version is measured: `agent_system` v1 → v4, extraction v1 → v6
+- Claude Haiku, agent: answer accuracy 0.778 → 0.889 (v1 → v3), right tool 18/18
+- Weak spot, grounding: answers named postings they did not cite → v4 adds a citation rule (#81); qwen3:8b,
+  claims backed 0.972 → 0.986 (12 questions, self-judged: a signal, not proof)
+- No-match floor (X06, #89, bge-small): 0.50 answers an unrelated question, 0.65+ hides a real answer,
+  0.55–0.60 make no errors → kept 0.60
+- Can the judge be trusted? Haiku's claims backed 0.806 by itself, 0.808 when Sonnet judges: the gap is in
+  the answers, not the judge
 
-_Note on the slide: the agent, extraction and v1 → v3 lines above the real-model ones are fake-provider numbers._
+_Note on the slide: v4 is not yet measured on Haiku; the X06 gap rests on two questions._
 
-**Speaker notes**
-_Brayan writes these._ The fake provider's rules were written from the same prompts, so these numbers
-show the rules and the prompts agree, not that a real model follows them. The 2 new postings and 3 new
-CVs in the extraction set were drafted by a model and still need a human review of their labels (#24).
-Judge vs human labels: Cohen's kappa 0.518 on 74 synthetic pairs (baseline; the LLM judge, brief item 4,
-is still open).
+**Speaker notes** (about 30 seconds)
+Every prompt lives in a file with a version number, and every version is measured. On Claude Haiku, answer
+accuracy went from 0.78 with the first prompt to 0.89 with the third. The weak spot was grounding: answers
+mentioned postings they didn't cite. My fourth version adds a citation rule; on a local model, backed claims
+went from 0.972 to 0.986, small but in the right direction. I also tuned when the assistant says "no match":
+0.60 is inside the safe range.
+
+**Q&A prep**
+- *How did v3 beat v1?* v2 taught tool choice for pay and study questions (q06, q18); v3 described the real
+  tags, added a step budget and a tighter write guard (#21, #26).
+- *Why keep 0.60 and not the middle of the gap (~0.58)?* Two questions set the gap (q11 at 0.529, q05 at
+  0.635); moving the default on two points would be overfitting.
+- *Why is "self-judged" a problem?* A model grading its own answers can be lenient; the Haiku/Sonnet
+  cross-judge check is how we tested that.
 
 **Evidence / figure**
-- `python scripts/dev.py eval` table; `prompts/CHANGELOG.md`
-- Real-model numbers: `docs/EXPERIMENTS.md` (X12) and `prompts/CHANGELOG.md` ("Every version on real
-  models"), produced by `python -m evals.run` with `LLM_PROVIDER=openai_compat` on Anthropic's endpoint and
-  each prompt version pinned. Caveat to say out loud: the judge was the same model as the generator
+- `python scripts/dev.py eval` table; `prompts/CHANGELOG.md` (v4 row); `evals/reports/X06.md`
+- Real-model numbers: `docs/EXPERIMENTS.md` (X12, "Results: real models (2026-12-06 re-run)", "X06 result"),
+  produced by `python -m evals.run` with each prompt version pinned
 - Two worst agent failures and their fix (`prompts/CHANGELOG.md`, #21):
   1. Routing. With `agent_system.v1`, q06 "What does the CAD Technician job pay?" and q18 "What do I
      need to study to be ready for mechanical engineering jobs?" went to `search_jobs` and returned a
@@ -292,14 +312,12 @@ is still open).
      source did not support its claim. Now each source quotes the line that names the gap skill, or an
      empty quote, never a wrong one. Faithfulness 0.713 (main) → 0.797 (v1) → 0.818 (v2); groundedness
      1.000 throughout.
-- v3 (#26): equal to v2 on every metric (answer 1.000, injection safety 1.000, faithfulness 0.818); the
-  fake provider has no v3 rules, so this only shows nothing broke
-- Extraction v1 → v2 → v3 (#24, fake provider, 10 postings + 5 CVs): postings field accuracy 0.930 →
-  0.945 → 1.000, CVs 0.801 → 0.962 → 0.995; null-vs-guess errors postings 8 → 0 → 0, CVs 30 → 0 → 0;
-  evidence coverage (postings) 0.746 → 1.000 → 1.000. Still wrong in v3: a goal skill in a CV summary is
-  read as a skill, and "credit union" is not read as finance
-- #24 also fixed a real bug: a cleared requirements column holds a JSON `null`, so the content-hash
-  lookup could extract the same posting twice (3 LLM calls where 2 were expected)
+- v3 (#26): equal to v2 on every fake metric; the fake provider never reads prompt text, so it only shows
+  nothing broke. The same holds for v4 (#81), which is why it was measured on qwen3:8b
+- Extraction v1 → v3 (#24, fake provider): null-vs-guess errors 38 → 0; field accuracy postings 0.930 →
+  1.000, CVs 0.801 → 0.995
+- Judge vs human labels: `judge_match` kappa 0.518 on 74 synthetic pairs (fake); the team's blind labels
+  are being collected, so the real kappa is the next measurement
 
 ---
 

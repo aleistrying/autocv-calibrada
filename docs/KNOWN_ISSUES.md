@@ -494,3 +494,25 @@ PDF-split emails, long unspaced phones, numbered streets and labelled postcodes/
 | A heading made only of job-title words is never taken for a name, so a person whose name is two of those words keeps it | `NOT_A_NAME` now lists job-title and field words (surnames that are also jobs, like Baker or Mason, are left out) | extremely rare; the preview shows `name: 0` |
 | Scanned (image-only) PDFs are refused with "no text" | there is no OCR | 18% of the d4rk3r sample; the message already asks for a text PDF or DOCX |
 | The first feed after onboarding is slow on a big catalog | every active posting is scored for the new user on the first `/v1/jobs/feed` | with 543 postings the first feed took a median 2.1 s (max 7.4 s under load) for 89 new users; fine for now, watch it if the catalog grows to thousands |
+
+## Frontend feature review (fix/frontend-feature-review, 2026-12-07)
+
+Every journey was walked by hand on a fake-provider demo server (desktop, dark, 360 px, keyboard). Fixed in the
+branch: raw work modes ("onsite") and "Remote (Canada) · Remote" on cards, "1 matches", the upload result's raw
+redaction keys ("postal_code"), the onboarding summary calling the user's own answers "our guess", focus lost to the page after closing the job drawer, no way to upload a CV
+from the redaction preview, and an expired assistant suggestion showing "Assistant answer not found." with
+Approve still on. Fact dates the server refuses (422 `invalid_dates`) now show next to the date fields with the
+editor still open, and a licence that expires before it was issued is caught before saving. The keyboard focus
+ring has its own token (`--focus`): #9a5a00 in light mode (5.1:1 on the paper; marigold was 2.0:1, under
+WCAG's 3:1), marigold kept in dark mode (8.5:1). Left as known:
+- **Radar filters and sort are not kept on reload.** They live in component state, not in the URL.
+- **Thumbs up/down in the job drawer are not shown again** after a reload: the vote is stored, but the drawer does
+  not read it back.
+- **Fact values are lower case** ("sql", "gd&t", "english") as the matcher normalises them; the CV quote under
+  each fact shows the original spelling.
+- **The drawer repeats reasons:** "Why it fits" and the Requirements list say the same sentence for location
+  and education.
+- **Profile loads log a 422 in the console:** the "See what the AI sees" link probes the endpoint with an empty
+  form on purpose (RedactPreview.tsx); it is not an error the user sees.
+- **The Lab charts were not exercised:** the demo database has no eval runs, so the Lab shows its empty state.
+

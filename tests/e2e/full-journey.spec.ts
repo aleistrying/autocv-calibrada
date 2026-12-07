@@ -76,6 +76,9 @@ async function journey(page: Page, info: TestInfo, added: string[]) {
   await page.getByLabel("CV file").setInputFiles(CV);
   // Contact details are removed before any AI sees the text, and the page says so.
   await expect(page.getByText(/Read cv_ben_synthetic\.docx: \d+ facts to review\. Removed before AI: .*email/)).toBeVisible();
+  // The removed items read as words ("1 postal code"), never as API keys ("1 postal_code").
+  await expect(page.getByText(/Removed before AI: .*1 postal code/)).toBeVisible();
+  await expect(page.getByText(/postal_code/)).toHaveCount(0);
   const pending = page.getByTestId("pending-facts");
   await expect(pending).toBeVisible();
   await shot(page, info, "1-profile-review");
