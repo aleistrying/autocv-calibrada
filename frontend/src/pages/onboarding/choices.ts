@@ -37,4 +37,4 @@ export const relocateText = (mode: Relocate, to: string[]) =>
 export const relocateLine = (mode: Relocate, to: string[]) =>
   mode === "only" && to.length ? `Would move to ${to.join(" · ")}` : mode === "anywhere" ? "Would move anywhere in Canada" : undefined;
 
-export const money = (n: number) => `$${Math.round(n / 1000)}k`;
+export { money } from "../../format"; // re-exported: the wizard and Profile import it from here
