@@ -115,7 +115,7 @@ user. Timestamps are UTC.
 | Table | Columns |
 |---|---|
 | users | id, email unique, display_name, auth_provider (google/demo), google_sub null, is_demo, created_at |
-| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, fit_focus str null (skills/mix/direction; null = skills since feat/ml-direction-fit), degree_strictness str="strict" ("strict" \| "aim_high"; migration 0003), rank_mode str="rules" ("rules" \| "ai"; migration 0004_rank_mode), onboarded_at datetime null (onboarding finished or skipped; migration 0005), updated_at |
+| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, fit_focus str null (skills/mix/direction; null = skills since feat/ml-direction-fit), degree_strictness str="strict" ("strict" \| "aim_high"; migration 0003), rank_mode str="rules" ("rules" \| "ai"; migration 0004_rank_mode), onboarded_at datetime null (onboarding finished or skipped; migration 0005), tour_seen_at datetime null (the Radar tour started once for this account; migration 0006_tour_seen), updated_at |
 | cv_documents | id, user_id, filename, mime, sha256, size_bytes, stored_path, text_chars, uploaded_at |
 | facts | id, user_id, kind (skill/education/experience/domain/language/authorization/licence), value, level int null (0-3), years float null, evidence_quote, source (cv/user/application), confirmed bool, valid_until date null, start_date date null, end_date date null, created_at, updated_at |
 | postings | id, scope (public/private), owner_user_id null, source, source_id, url, title, company, location_text, city, province, country, work_mode (onsite/hybrid/remote/unknown), salary_min, salary_max, salary_currency, salary_unit (hour/year/unknown), description, requirements JSON (§4 `Requirements`) null, quality JSON null, published_at, deadline, first_seen, last_seen, misses int, status (active/gone), content_hash; UNIQUE(source, source_id) |
@@ -175,6 +175,7 @@ class Gate(BaseModel):
 class Reason(BaseModel):
     text: str                             # plain words, <= 90 chars
     source: Literal["cv","posting","preference"]; quote: str | None = None
+    kind: Literal["ok","lower","open","blocked"] | None = None  # set by the matcher; None on rows stored before it
 
 class Explanation(BaseModel):
     feature: str; contribution: float; plain: str
@@ -279,6 +280,7 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit (value, dates, years), remove |
 | GET | /v1/preferences/suggest | Alejandro | prefilled onboarding answers, each `{value, why[, options]}` (read-only) |
 | POST | /v1/preferences/onboarded | Alejandro (fix/frontend-ux-loop) | the user finished or skipped the onboarding: sets `preferences.onboarded_at` once (idempotent), 204; `PreferencesOut.onboarded_at` (read-only, not in `PreferencesIn`) tells every browser not to show it again |
+| POST | /v1/preferences/tour-seen | Alejandro (fix/frontend-ux-leftovers) | the Radar's spotlight tour was shown to this account (finished, skipped or closed): sets `preferences.tour_seen_at` once (idempotent), 204; `PreferencesOut.tour_seen_at` (read-only) stops any other browser starting it on its own; the header's "?" still replays it |
 | GET | /v1/jobs/feed | Carlos → Lili `score` | posted_within_days, city, work_mode, education, sort=fit/date/salary, include_blocked=false; capped and never padded with weak jobs; returns `{items, checked_count, last_checked_at}`; with `preferences.rank_mode="ai"`, `LLM_RERANK_ENABLED` and sort=fit, the top `RERANK_TOP_N` shown jobs are re-ordered by the AI judge (same jobs, same labels) and each judged item has `ai_rerank {score, reason, quote}`; `rank_mode` says which order was used and `rank_note` why AI was not (switch off, limit reached) |
 | GET | /v1/jobs/{id} | Carlos | posting + `MatchOut` (a `MatchResult`; debug fields and `posting.description` only with `DEV_MODE`, see §8 "Dev mode") |
 | POST | /v1/analyze | Carlos → Alejandro extract → Lili score | `{text}` ≤ 20,000 chars; stored with scope=private |
@@ -539,6 +541,30 @@ No iframe: job sites forbid framing and it would add risk.
   `requirements-extras.txt` pins mlflow's `opentelemetry-sdk`/`-proto` 1.46.1 and `-semantic-conventions`
   0.67b1. Both Dockerfiles install one requirements file in one pip resolution and run `pip check`.
   `pyproject.toml`, `dev.py setup` and `doctor.py` now ask for Python 3.12 (numpy 2.5.5 needs it).
+
+### UX leftovers (fix/frontend-ux-leftovers, 2026-12-07, additive)
+
+- `ml.contracts.Reason.kind: Literal["ok", "lower", "open", "blocked"] | None = None`, set by
+  `ml.score.build_reasons`: the skills line and "a plus here" are "ok"; a reason taken from a gate is "blocked"
+  (FAIL), "open" (UNKNOWN) or "lower" (`ml.gates.is_soft_miss`: a city outside the preferred ones, a work mode the
+  user doesn't prefer, a degree stretch), else "ok"; the direction cap reason is "lower". The frontend reads
+  `kind` and keeps its old word rules (`frontend/src/format.ts`) only for rows stored without it.
+  `LABEL_RULES_VERSION` = "2026-12-07-reason-kind", so stored matches are recomputed with the field.
+- `ml.gates.PREFERRED_CITY_MISS` / `PREFERRED_MODE_MISS`: the words of the two soft-miss reasons, used by
+  `is_soft_miss`; the reason texts are unchanged.
+- `ai.tools.update_application`: when the job already has the asked status it proposes nothing and returns
+  `{"proposed_action": None, "posting_id", "already": "\"<title>\" at <company> is already marked as <status>.
+  Nothing to change."}`; otherwise the summary says "(currently <status>)" instead of "(now <status>)" and the
+  action carries `done` ("Marked ... as <status>."), which `POST /v1/agent/approve` returns as `message`
+  (older runs fall back to the summary). The assistant shows the approved result once, inline (no toast).
+- The Profile page's CV check and copy follow `MAX_CV_UPLOAD_BYTES` (20 MiB, from feat/ai-redact-preview):
+  `MAX_CV_BYTES` in `frontend/src/pages/Profile.tsx`, "PDF or DOCX, up to 20 MB".
+- Frontend: the CV input is a button (`cv-choose`) + file name (`cv-filename`) + drop target (`cv-drop`); the
+  hidden native input keeps the "CV file" label. "See what the AI sees" (`redact-preview-open`) calls
+  `POST /v1/cv/redact-preview` with the chosen file and shows `text` and the non-zero `counts` in a sheet
+  (`redact-preview`, `redact-count`, `redact-text`); it is hidden when the server answers 404 to an empty probe (a server without that endpoint).
+  Radar cards: `data-fit` (strong / possible / weak / blocked) on `job-card`, a 4 px left edge in that colour and
+  the fit as "Strong fit" (`fit-label`, `data-fit`). Profile: `kind-tile`, `level-chip` (`data-level`).
 
 ## 9. Evaluation additions (feat/evals-grounding-experiments)
 
