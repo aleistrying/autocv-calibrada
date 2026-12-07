@@ -2,7 +2,8 @@
 
 Employer-side requirements (education, licence, language, authorization, status, posted window)
 always gate. User-side preferences (location, work mode) only FAIL when the user marked them as
-hard constraints; otherwise a mismatch is a PASS with an honest reason and a lower fit score.
+hard constraints; otherwise a mismatch is a PASS with an honest reason and a lower fit score. A user open to
+relocating (preferences.open_to_relocate / relocate_to) passes the location gate in the places they'd move to.
 """
 
 from __future__ import annotations
@@ -228,6 +229,41 @@ def gate_experience(profile: ProfileView, posting: PostingView) -> Gate:
 # that use them.
 PREFERRED_CITY_MISS = "outside your preferred cities."
 PREFERRED_MODE_MISS = "; you prefer "
+# open_to_relocate with no relocate_to list: any Canadian city passes, shown lower (a soft miss).
+RELOCATE_MISS = "Outside your cities; you're open to moving."
+RELOCATE_MATCH = "where you'd move."
+CANADA_WORDS = {"canada", "anywhere in canada"}
+
+
+def _province_code(value: str | None) -> str | None:
+    """"ON" or "Ontario" -> "ON"; anything else -> None."""
+    if not value:
+        return None
+    text = value.strip()
+    if text.upper() in PROVINCES:
+        return text.upper()
+    return next((code for code, name in PROVINCES.items() if name == text.lower()), None)
+
+
+def _relocation_place(profile: ProfileView, posting: PostingView) -> str | None:
+    """The place to name when the job is somewhere the user said they would move to (`relocate_to`), else None.
+
+    An entry is "Canada", a province ("AB", "Alberta") or a city ("Calgary, AB"). A province entry matches every
+    city in it; the posting's province comes from the posting, else from its city."""
+    if not profile.relocate_to:
+        return None
+    city = _city(posting.city) if posting.city else ""
+    province = _province_code(posting.province) or CITY_PROVINCE.get(city)
+    here = posting.city.strip() if posting.city else (PROVINCES[province].title() if province else "Canada")
+    for entry in profile.relocate_to:
+        if entry.strip().lower() in CANADA_WORDS:
+            return here
+        code = _province_code(entry)
+        if code and code == province:
+            return here
+        if not code and city and _city(entry) == city:
+            return here
+    return None
 
 
 def gate_location(profile: ProfileView, posting: PostingView) -> Gate:
@@ -283,21 +319,40 @@ def gate_location(profile: ProfileView, posting: PostingView) -> Gate:
             posting_quote=quote,
         )
 
+    wanted = {_city(city) for city in profile.locations}
+
+    if posting.city and _city(posting.city) in wanted:
+        return Gate(
+            name="location",
+            status="PASS",
+            reason=f"In {posting.city}, one of your cities.",
+            posting_quote=quote,
+        )
+
+    # Relocation (preferences.open_to_relocate / relocate_to): a place the user would move to passes like one of
+    # their cities; "anywhere in Canada" passes every Canadian city, lower in the list. Both win over "hard".
+    moved_to = _relocation_place(profile, posting)
+    if moved_to:
+        return Gate(
+            name="location",
+            status="PASS",
+            reason=f"In {moved_to}, {RELOCATE_MATCH}",
+            posting_quote=quote,
+        )
+
+    if profile.open_to_relocate and not profile.relocate_to:
+        return Gate(
+            name="location",
+            status="PASS",
+            reason=RELOCATE_MISS,
+            posting_quote=quote,
+        )
+
     if not posting.city:
         return Gate(
             name="location",
             status="UNKNOWN",
             reason="The posting doesn't specify a city.",
-            posting_quote=quote,
-        )
-
-    wanted = {_city(city) for city in profile.locations}
-
-    if _city(posting.city) in wanted:
-        return Gate(
-            name="location",
-            status="PASS",
-            reason=f"In {posting.city}, one of your cities.",
             posting_quote=quote,
         )
 
@@ -584,13 +639,14 @@ def gate_education(profile: ProfileView, posting: PostingView, today: date | Non
 
 
 def is_soft_miss(gate: Gate) -> bool:
-    """A passing gate that still counts against the job: a city outside the preferred ones, a work mode the user
-    doesn't prefer (both soft, so not blocked), or a degree stretch the user chose to see. The reason's kind is then
+    """A passing gate that still counts against the job: a city outside the preferred ones (also when the user is
+    open to moving anywhere in Canada), a work mode the user doesn't prefer (both soft, so not blocked), or a degree
+    stretch the user chose to see. The reason's kind is then
     "lower" (ml/score.py build_reasons), shown with an amber down mark instead of the green check."""
     if gate.status != "PASS":
         return False
     if gate.name == "location":
-        return gate.reason.endswith(PREFERRED_CITY_MISS)
+        return gate.reason.endswith(PREFERRED_CITY_MISS) or gate.reason == RELOCATE_MISS
     if gate.name == "work_mode":
         return PREFERRED_MODE_MISS in gate.reason
     return is_degree_stretch([gate])

@@ -68,6 +68,9 @@ def update_profile(session: Session, user: User, body: ProfilePut) -> ProfileOut
             values.pop("degree_strictness")
         if "rank_mode" not in body.preferences.model_fields_set:  # same rule: the wizard never resets it
             values.pop("rank_mode")
+        for key in ("open_to_relocate", "relocate_to"):  # an older client that doesn't send them keeps them
+            if key not in body.preferences.model_fields_set:
+                values.pop(key)
         for key, value in values.items():
             setattr(prefs, key, value)
     create_facts(session, user, body.new_facts, source="user", confirmed=True)
@@ -90,9 +93,20 @@ def _own_fact(session: Session, user: User, fact_id: int) -> Fact:
     return fact
 
 
+def _check_fact_dates(start, end, valid_until) -> None:
+    """Dates must make sense: an end or an expiry cannot come before the start (checked on the saved + new values)."""
+    if start and end and end < start:
+        raise AppError(422, "invalid_dates", "The end date is before the start date.")
+    if start and valid_until and valid_until < start:
+        raise AppError(422, "invalid_dates", "The expiry date is before the start date.")
+
+
 def patch_fact(session: Session, user: User, fact_id: int, body: FactPatch) -> FactOut:
     fact = _own_fact(session, user, fact_id)
-    for key, value in body.model_dump(exclude_unset=True).items():
+    changes = body.model_dump(exclude_unset=True)
+    _check_fact_dates(changes.get("start_date", fact.start_date), changes.get("end_date", fact.end_date),
+                      changes.get("valid_until", fact.valid_until))
+    for key, value in changes.items():
         setattr(fact, key, value)
     session.flush()
     embed_fact(session, fact)

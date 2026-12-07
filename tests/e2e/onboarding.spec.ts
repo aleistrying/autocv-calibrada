@@ -226,6 +226,72 @@ test("degree above mine: Show lower in the list is saved, shown on Profile, and 
   }
 });
 
+test("open to relocating: Only to… with chips, then Anywhere in Canada, saved and shown on Profile", async ({
+  page,
+  request,
+}) => {
+  const before = await anaPrefs(request);
+  try {
+    await page.goto("/login");
+    await page.getByTestId("login-ana").click();
+    await expect(page.getByTestId("job-card").first()).toBeVisible();
+    await page.goto("/profile");
+    await expect(page.getByTestId("prefs-summary")).toContainText("Relocate");
+    await expect(page.getByTestId("prefs-summary")).toContainText(/Relocate\s*No/);
+    await page.getByTestId("prefs-edit").click();
+    const wizard = page.getByTestId("onboarding");
+    await expect(page.getByTestId("summary-place-extra")).toHaveCount(0); // "No" adds no line
+    await page.getByRole("button", { name: "Change where" }).click();
+    await expect(wizard).toHaveAttribute("data-step", "place");
+
+    // Three answers, one picked; each is a 44 px target.
+    const group = page.getByRole("radiogroup", { name: "Open to relocating?" });
+    await expect(group.getByRole("radio")).toHaveCount(3);
+    await expect(page.getByTestId("relocate-no")).toHaveAttribute("aria-checked", "true");
+    for (const box of await group.getByRole("radio").all()) expect((await box.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+    // Only to…: asks for a place, then the chips hold what was added (Enter or the Add button).
+    await page.getByTestId("relocate-only").click();
+    await expect(page.getByTestId("relocate-only")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("relocate-hint")).toContainText("Add a city or province");
+    const add = page.getByRole("textbox", { name: "Add a city or province" });
+    await add.fill("Calgary, AB");
+    await add.press("Enter");
+    await add.fill("BC");
+    await page.getByTestId("relocate").getByRole("button", { name: "Add" }).click();
+    const places = page.getByRole("group", { name: "Places you'd move to" });
+    await expect(places.getByRole("button")).toHaveText(["Calgary, AB", "BC"]);
+    await expect(page.getByTestId("relocate-hint")).toHaveCount(0);
+    // Unticking keeps the chip, so a mis-tap is one tap to undo.
+    await places.getByRole("button", { name: "BC" }).click();
+    await expect(places.getByRole("button", { name: "BC" })).toHaveAttribute("aria-pressed", "false");
+
+    await page.getByTestId("onboarding-next").click(); // "Done"
+    await expect(wizard).toHaveAttribute("data-step", "summary");
+    await expect(page.getByTestId("summary-place-extra")).toHaveText("Would move to Calgary, AB");
+    await page.getByTestId("onboarding-save").click();
+    await expect(page).toHaveURL(/\/profile$/);
+    await expect(page.getByTestId("prefs-summary")).toContainText("Only to Calgary, AB");
+    let saved = (await anaPrefs(request)).prefs;
+    expect([saved.open_to_relocate, saved.relocate_to]).toEqual([true, ["Calgary, AB"]]);
+
+    // Anywhere in Canada: the flag stays on and the list is cleared.
+    await page.getByTestId("prefs-edit").click();
+    await page.getByRole("button", { name: "Change where" }).click();
+    await expect(page.getByTestId("relocate-only")).toHaveAttribute("aria-checked", "true");
+    await page.getByTestId("relocate-anywhere").click();
+    await expect(page.getByTestId("relocate-hint")).toHaveText("Other cities show, lower in the list.");
+    await page.getByTestId("onboarding-next").click();
+    await expect(page.getByTestId("summary-place-extra")).toHaveText("Would move anywhere in Canada");
+    await page.getByTestId("onboarding-save").click();
+    await expect(page.getByTestId("prefs-summary")).toContainText("Anywhere in Canada");
+    saved = (await anaPrefs(request)).prefs;
+    expect([saved.open_to_relocate, saved.relocate_to]).toEqual([true, []]);
+  } finally {
+    await restore(request, before);
+  }
+});
+
 test("the seeded demo user never gets the onboarding on its own (the auto-demo signs in as Ana)", async ({ page }) => {
   await page.goto("/login");
   await page.getByTestId("login-ana").click();

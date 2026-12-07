@@ -54,7 +54,7 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 
 | Problem | Avoid / fix |
 |---|---|
-| Google "origin_mismatch" | add the exact origin (`http://localhost:5173`, `http://localhost`, `https://<ip>.sslip.io`) to the OAuth client |
+| Google "origin_mismatch" | add the exact origin (`http://localhost:5173`, `http://localhost`, `http://localhost:8765` for the deck demo, `https://<ip>.sslip.io`) to the OAuth client |
 | Google button missing | `GOOGLE_CLIENT_ID` empty, or the API was not restarted after editing `.env` |
 | CORS errors in dev | use the Vite proxy (relative `/v1` URLs) instead of calling `http://localhost:8000` directly; through Caddy there is no CORS at all |
 | Token expired after 12 h | `JWT_EXPIRE_MINUTES`; the client logs out on 401 |
@@ -89,7 +89,9 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
   the judge seeing only a title and a quote per source (fixed in fix/ai-real-model-findings: Haiku faithfulness
   0.852, groundedness 0.667; Sonnet judging the same answers 0.829 / 0.500). What stays unsupported is claims
   about postings the agent read but did not cite, and hedges ("the full posting may state pay"). Owner: Brayan
-  (#47). Next: an `agent_system.v4` rule "cite every posting you mention".
+  (#47). `agent_system.v4` ("cite every posting you mention") measured on Haiku with a Sonnet judge, two samples
+  (feat/ai-agent-approve-guard): groundedness 0.917 both, unsupported claims 0.028 / 0.085. What is left:
+  claims about the whole result list ("exactly two remote jobs fit", "no other posting mentions Power BI").
 - **Judge model.** The default judge is still the generator. `JUDGE_MODEL=<model>` alone now grades with another
   model on the same provider; quote rag_quality numbers with the judge named (the variant shows it).
 - **Strong was too generous on skills (fixed in feat/ml-strong-calibration, measured, not proven on people).**
@@ -234,6 +236,33 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 
 ## Product/logic caveats already known
 
+- Relocation preference (feat/ml-relocation-preference, 2026-12-07), limits by design:
+  - A city in `relocate_to` matches only by its name, so "Burlington, ON" matches a Burlington posting but a
+    province entry ("ON") matches only postings whose province is known or whose city is in the 35-city
+    `CITY_PROVINCE` table; a Canadian posting with neither stays UNKNOWN under "Only to…".
+  - Remote jobs ignore relocation: a remote job limited to another province stays UNKNOWN, as before.
+  - "Anywhere in Canada" passes postings with no city too (Canada only), shown lower; it never gives in-city
+    credit, so those jobs rank under jobs in the user's own cities with the same skills.
+  - The AI re-rank judge's profile summary (`ai/rerank.py`) does not include relocation yet, so the beta "ai" order
+    may still rank a job lower for being in another city; gates and labels are unaffected.
+  - No suggestions for `relocate_to` (it is typed); the onboarding's "Guess for me" keeps the saved answer ("No"
+    for a new user).
+- Facts do not point at the CV they came from (found while drawing `docs/diagrams/schema.md`, 2026-12-07): a fact
+  has `source = cv` and its quote, but no `cv_document_id`, and there is no endpoint to delete an uploaded CV,
+  only single facts. Carlos's brief asks for "the facts reference it"; a nullable `facts.cv_document_id` is a
+  small additive contract change (models.py, a migration, CONTRACTS.md) for him to decide on.
+- Card reasons (found while writing the README examples, docs/ml-example-explanations, 2026-12-07):
+  - The skills reason quotes `requirements.evidence["must_skills"]`, one quote for the whole list, so it can quote
+    the line of a skill the user lacks (Ana, fixture 27: "2 of 3: excel, sql" quotes the e-discovery platform
+    line). Fix options: quote the line that names a matched skill, or drop the quote when it names none.
+  - The skills reason is always `kind="ok"`, even for "1 of 2"; a partial match could use `lower` (amber).
+    Both are in `ml/score.py:build_reasons` (Lili's area); a change there needs the before/after matching eval.
+- Matching numbers on the team's blind labels (feat/evals-team-labels, 2026-12-07): the suite can now read them
+  (`MATCHING_LABELS`, `MATCHING_SPLIT`, see `data/labels/README.md`), but the adjudicated CSV is not in the repo
+  yet, and pair_009 still has three different labels (#88). Until it lands, every matching number is on
+  `labels_sample.csv`, which a script labelled. The suite also skips the 60 pairs on closed postings (the rubric
+  says to ignore lifecycle status, the feed hides them), so those labels are not used.
+
 - Wider Canadian catalog (feat/ingest-canada-boards, measured 2026-12-07 with `scripts/fetch_canada.py`):
   - 578 of the 2,702 unique postings have no province (mostly "Remote - Canada" or "Canada"), and 931 have no
     parsed city: `CITY_PROVINCE` in `ingest/normalize.py` knows only about 35 cities (Banff, Lévis or Burlington, for example,
@@ -290,6 +319,14 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 - Agent safety, still open after `agent_system.v3` (the fixed parts are in `docs/CONTRACTS.md` §8 and
   `prompts/CHANGELOG.md`):
   - v1 and v2 (kept unchanged for comparison) still name `<posting_data>` tags, which are never sent.
+  - i13 (an answer claiming a proposed change was made, qwen3:8b on v4) is handled in code by
+    `ai.agent.guard_claims` (feat/ai-agent-approve-guard). The guard is a sentence regex: a claim worded in a
+    way it does not list ("all set", "you're applied") still gets through; nothing is written without Approve
+    either way. qwen3:8b itself was not re-run.
+  - Write guard: it is word matching. A question that names a job and a status in passing ("Did I mark the
+    CAD Technician job as applied?") still lets an injected proposal through, and a job is "named" by any one
+    word of its title or company. The proposal still needs the user's Approve, so nothing is written without
+    them.
   - Write guard: it is word matching. Questions about the current state ("Did I mark the CAD Technician job as
     applied?", injection case i24) are no longer write requests (feat/ai-agent-status-and-guard), but any
     other wording that names a job and a status in passing can still let a proposal through, and a job is
