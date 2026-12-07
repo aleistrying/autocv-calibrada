@@ -172,3 +172,19 @@ def test_visible_scope_is_the_default_and_ignores_weak_jobs(client, ana, seeded,
     assert get_settings().RERANK_SCOPE == "visible"
     _set_mode(client, ana, "ai", feed_cap=50)
     assert all(it["match"]["fit_label"] != "weak" for it in _feed(client, ana)["items"])
+
+
+def test_wide_scope_never_judges_a_fail_job_even_with_include_blocked(client, ana, seeded, settings_env):
+    """QA review: with include_blocked=true, FAIL-gated weak jobs were passed to the judge as wide extras and could
+    join the list as if they were on-target weak jobs. FAIL rows are never extras."""
+    settings_env(LLM_RERANK_ENABLED="true", RERANK_SCOPE="wide", RERANK_WIDE_MIN_DIRECTION="0",
+                 RERANK_WIDE_MIN_SCORE="0")
+    _set_mode(client, ana, "rules", feed_cap=50)
+    blocked_rules = _feed(client, ana, include_blocked="true")
+    rules_ids = {it["posting"]["id"] for it in blocked_rules["items"]}
+    _set_mode(client, ana, "ai", feed_cap=50)
+    wide = _feed(client, ana, include_blocked="true")
+    extra = [it for it in wide["items"] if it["posting"]["id"] not in rules_ids]
+    assert extra, "the wide scope should still bring in on-target weak jobs"
+    assert all(it["match"]["fit_label"] == "weak" for it in extra)
+    assert not [it["posting"]["id"] for it in extra if it["match"]["eligibility"] == "FAIL"]

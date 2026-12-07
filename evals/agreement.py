@@ -81,9 +81,10 @@ def load_ratings(path: str | Path, only: list[str] | None = None
     Real tracking sheets mix ratings with notes, so: a column counts as a rating column when it holds at least one
     number (or when it is named in `only`); half points such as 4.5 are kept; a text cell inside a rating column is
     skipped like a blank one. A number outside 1..5 is still an error, because it means the wrong column or scale."""
-    with open(path, encoding="utf-8", newline="") as f:
+    with open(path, encoding="utf-8-sig", newline="") as f:  # -sig: a sheet saved by Excel starts with a BOM
         reader = csv.DictReader(f)
-        fields = reader.fieldnames or []
+        reader.fieldnames = [c.strip() for c in reader.fieldnames or []]
+        fields = reader.fieldnames
         if "posting_id" not in fields:
             raise ValueError("ratings CSV needs a posting_id column")
         rows = list(reader)
@@ -120,7 +121,8 @@ def load_matches(session, email: str) -> dict[str, tuple[float, str]]:
         raise ValueError("no user with that email in this database")
     rows = session.execute(select(Posting.source_id, Match.result)
                            .join(Match, Match.posting_id == Posting.id)
-                           .where(Match.user_id == user.id).order_by(Posting.id)).all()
+                           .where(Match.user_id == user.id, Posting.scope == "public")  # never a pasted job
+                           .order_by(Posting.id)).all()
     out: dict[str, tuple[float, str]] = {}
     for source_id, result in rows:
         out.setdefault(source_id, (float(result["fit"]), display_label(result)))  # first posting wins on a clash

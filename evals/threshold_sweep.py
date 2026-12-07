@@ -25,7 +25,6 @@ Strong also needs skill evidence (ml.score.fit_label): a pair whose posting list
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,6 +32,7 @@ from pathlib import Path
 from evals.metrics import binary_prf, class_report
 from ml.contracts import PostingView, ProfileView
 from ml.gates import eligibility
+from ml.labels import read_label_rows
 from ml.score import DEFAULT_THRESHOLDS, SKILL_FLOOR, cap_label, fit_label, score_many
 from ml.scorers import must_coverage, nice_coverage
 
@@ -124,8 +124,7 @@ def fixture_pairs(extract: bool = False, labels_path: Path | None = None) -> lis
     from evals.suites.matching import LABELS
     from ml.fixture_views import posting_views, profile_view, source_id_to_view_id
 
-    with open(labels_path or LABELS, encoding="utf-8") as f:
-        labels = list(csv.DictReader(f))
+    labels = read_label_rows(labels_path or LABELS)
     id_map = source_id_to_view_id()
     views = {v.id: v for v in posting_views() if v.status == "active"}
     if extract:
@@ -157,7 +156,8 @@ def ratings_pairs(email: str, ratings_path: str, column: str) -> list[Pair]:
         if user is None:
             raise ValueError("no user with that email in this database")
         rated = {sid: r[column] for sid, r in ratings.items() if r.get(column) is not None}
-        postings = session.scalars(select(Posting).where(Posting.source_id.in_(list(rated)))).all()
+        postings = session.scalars(select(Posting).where(Posting.scope == "public",  # pasted jobs never tune thresholds
+                                                    Posting.source_id.in_(list(rated)))).all()
         seen: dict[str, PostingView] = {}
         for p in postings:
             seen.setdefault(p.source_id, posting_view(p))  # first posting wins on a clash, as in agreement

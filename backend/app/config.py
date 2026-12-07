@@ -76,6 +76,13 @@ class Settings(BaseSettings):
     JUDGE_MODEL: str = ""
     PROMPT_PINS: str = ""  # e.g. "cv_extract=1,agent_system=1"; empty = latest version
 
+    # Optional second pass of ai.redact (X23, docs/EXPERIMENTS.md): after the rules, a tiny local Ollama model
+    # lists the names they missed. off | llm. It only ever removes names, and fails open (rules output kept).
+    REDACT_SECOND_PASS: str = "off"
+    REDACT_LLM_MODEL: str = "qwen2.5:0.5b"
+    REDACT_LLM_BASE_URL: str = ""  # empty = http://localhost:11434
+    REDACT_LLM_TIMEOUT_S: int = 30
+
     EMBED_PROVIDER: str = "fake"
     EMBED_MODEL: str = "BAAI/bge-small-en-v1.5"
 

@@ -29,6 +29,7 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Migrations | SQLite can't `ALTER COLUMN` | Alembic runs in batch mode on SQLite; always test `alembic upgrade head` on both (CI does) |
 | No approximate-nearest-neighbour index on the vector columns | pgvector answers `ORDER BY embedding <=> q` with an exact scan; at ~40 chunks (fixtures) to a few thousand that is milliseconds, and exact results keep the evals deterministic | add an HNSW index (`vector_cosine_ops`) in a migration only when the chunk count makes the scan slow, and include the before/after eval table: approximate search can change rankings |
 | Laptop runs never exercised Postgres | SQLite is the default `.env` | `python scripts/dev.py up-pg` starts, migrates and seeds the compose Postgres + pgvector; see README "Run the production stack locally" |
+| Postgres refuses what SQLite stores | a NUL (0x00) in text and an id past 2^31 raise `DataError` on Postgres; SQLite stores the NUL and raises `OverflowError` only past 2^63, so a laptop never saw the 500 | both are a 422 `invalid_value` (`errors.py`); pasted jobs drop NUL before storing (`analyze_private`); test: `tests/integration/test_input_hardening.py` |
 | A test passes on SQLite only | different SQL semantics | run `TEST_DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada_test pytest` before a DB PR (a separate `_test` database, created automatically; the tests wipe it) |
 
 ## Models and providers
@@ -253,6 +254,8 @@ Every request and the important steps are logged through `backend/app/observabil
 
 ## Product/logic caveats already known
 
+- **Place names (fixed 2026-12-07, fix/ml-place-names).** The location gate compared cities as typed, so a required city "Montreal" blocked every "Montréal" job, "St Johns" missed "St. John's", and "Québec" or "Newfoundland and Labrador" in `relocate_to` matched nothing. Accents, case, dots and apostrophes are now ignored (`ml.gates._place`). Still literal: the feed's `?city=` filter (SQL `lower()`), city names outside `ingest.normalize.CITY_PROVINCE` for province lookups, and a remote posting that names "London, UK" still matches a London, ON user.
+
 - Relocation preference (feat/ml-relocation-preference, 2026-12-07), limits by design:
   - A city in `relocate_to` matches only by its name, so "Burlington, ON" matches a Burlington posting but a
     province entry ("ON") matches only postings whose province is known or whose city is in the 35-city
@@ -404,6 +407,16 @@ Every request and the important steps are logged through `backend/app/observabil
   optimistic until a held-out, human-labelled split exists.
 - Corpus scorers (tfidf, bm25, hybrid_rrf) are relative to the candidate set, so a value is not
   comparable across users or days.
+  `hybrid_rrf` is rank-only fusion: since fix/ml-taxonomy-followups an empty profile and a posting with no
+  evidence on either side score 0, and a lone candidate 0.5 (neutral), instead of 1.0 for "first of one".
+- Skill taxonomy (fix/ml-taxonomy-followups, from the Dec 7 QA review): everyday-word skills (go, excel, spring,
+  rust, swift, ruby, rails, node) need context in free text (`ml/taxonomy.py` `_ambiguous_ok`). Still open: the
+  "not the skill" word lists are short and hand-written, so a new idiom ("Excel in a fast-paced role" at a
+  sentence start with no other skill near) can still be missed or misread; a sentence-start capitalised
+  "Spring Hiring Event" next to a real skill still reads as spring boot unless the next word is in the list.
+- Licences (fix/ml-taxonomy-followups): an abbreviation is matched as a whole word inside a held licence name, and
+  "candidate/former/expired/pending" in the held value blocks the match. A licence written with a word we don't
+  list (e.g. "RN, inactive") still matches; the gate asks only when nothing matches.
 - `rescore_user` recomputes every visible posting when anything changes: fine for hundreds of
   postings, too slow for tens of thousands (Phase 3 workers).
 - The first Playwright run raced when two browser projects saved the same job; POST /v1/applications
@@ -440,6 +453,7 @@ nothing else changed and every eval number stayed the same. It is still a heuris
   stays everywhere (the preview shows `name: 0`). A nickname or a different spelling later in the CV ("Jo" for
   "Jordan") is not matched. Outside the header and sign-offs, a first name or a surname alone is kept on purpose
   ("Jordan River Foundation", "Sage 50"), so "Blake presented to the board" keeps "Blake".
+- **Fixed 2026-12-07 (fix/ai-redact-name-particles).** A name with "de los", "las", "ibn", "ter"... ("María de los Ángeles Pérez") was not detected, and a street number with a letter ("221B Baker Street") was not an address. Still kept: a lowercase or non-Latin name ("王小明"), a French street type ("12 Rue Sainte-Catherine") and an obfuscated email ("ann [at] example [dot] com").
 - **References.** Other people's names, emails and phones are removed only when they match the patterns; a
   referee's name is kept.
 - **Links.** A personal site on `.com`, `.ca` or `.io` without `www.`, `https://` or a `Website:` label is kept,
@@ -452,6 +466,14 @@ nothing else changed and every eval number stayed the same. It is still a heuris
 - **Not covered:** nationality, gender, marital status, religion and photos' captions are not removed (photos
   themselves never reach the text: the PDF and DOCX parsers drop images; tested). DOCX text in tables, headers
   and footers is not read at all by the upload parser, so it is neither sent nor checked.
+- **Measured (X23, feat/ai-pii-bench).** On 50 synthetic CVs with 316 planted items (`python -m
+  evals.pii_bench --arm rules --report`) the rules catch 84% overall: names 68% (65/96), phones 93%, links 89%,
+  addresses 83%, DOB 60%; emails, handles, postal codes and IDs 100%; no skill, city or company touched. Still
+  leaking (caught / planted): referees' names 0/13, a name below a job title 0/5 or of one word 0/5, "Last,
+  First" in the body 6/8, first-name-only sign-offs 3/5, Spanish street "Calle Falsa 123" 0/5,
+  `portfolio.<name>.com` 0/5, DOB after "Né le" or "Fecha de nacimiento" 0/4, a UK local number with no label 0/4. The opt-in
+  second pass `REDACT_SECOND_PASS=llm` (qwen2.5:0.5b on a local Ollama) closes the below-title and one-word
+  names (68% → 82%), at ~1.8 s per CV on CPU; the rest needs rule work.
 - **Real-model effect not measured.** The eval runs use the fake provider, where removing the name changes no
   number; a run on Haiku after this change has not been done.
 

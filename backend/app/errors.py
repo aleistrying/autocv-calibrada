@@ -10,6 +10,7 @@ import time
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.app.observability import log_context, log_event, log_exception, new_trace_id
@@ -94,6 +95,15 @@ def install(app: FastAPI) -> None:
                     "; ".join(f"{'.'.join(str(x) for x in e['loc'])}: {e['type']}" for e in exc.errors()[:5]))
         return JSONResponse(_body(request, "validation_error", "Some fields are invalid.", details=details),
                             status_code=422)
+
+    @app.exception_handler(OverflowError)
+    @app.exception_handler(DataError)
+    async def invalid_value(request: Request, exc: Exception):
+        """A value the database can't store: a number past its integer columns (SQLite raises OverflowError,
+        Postgres DataError) or a NUL character in text (Postgres). The client's input, so a 422, not a 500."""
+        log_event("http.invalid_value", error_type=type(exc).__name__)  # the type only: the value may be CV text
+        return JSONResponse(_body(request, "invalid_value", "A number is out of range or the text has a character "
+                                  "we can't store."), status_code=422)
 
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception):

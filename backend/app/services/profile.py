@@ -77,6 +77,8 @@ def update_profile(session: Session, user: User, body: ProfilePut) -> ProfileOut
         changed = sorted(k for k, v in values.items() if getattr(prefs, k) != v)
         for key, value in values.items():
             setattr(prefs, key, value)
+    for f in body.new_facts:  # same date rule as an edit (patch_fact), checked before anything is saved
+        _check_fact_dates(f.start_date, f.end_date, f.valid_until)
     create_facts(session, user, body.new_facts, source="user", confirmed=True)
     session.commit()
     # Which preferences changed (names only, never the values) and how many facts were added.
@@ -99,6 +101,10 @@ def _own_fact(session: Session, user: User, fact_id: int) -> Fact:
     return fact
 
 
+# Fact columns that can't be empty: a patch may leave them out, but not send them as null.
+REQUIRED_FACT_FIELDS = ("kind", "value", "confirmed")
+
+
 def _check_fact_dates(start, end, valid_until) -> None:
     """Dates must make sense: an end or an expiry cannot come before the start (checked on the saved + new values)."""
     if start and end and end < start:
@@ -112,6 +118,9 @@ def _check_fact_dates(start, end, valid_until) -> None:
 def patch_fact(session: Session, user: User, fact_id: int, body: FactPatch) -> FactOut:
     fact = _own_fact(session, user, fact_id)
     changes = body.model_dump(exclude_unset=True)
+    nulls = [k for k in REQUIRED_FACT_FIELDS if k in changes and changes[k] is None]
+    if nulls:
+        raise AppError(422, "validation_error", f"{nulls[0]} can't be empty; leave it out to keep it.")
     _check_fact_dates(changes.get("start_date", fact.start_date), changes.get("end_date", fact.end_date),
                       changes.get("valid_until", fact.valid_until))
     for key, value in changes.items():

@@ -9,11 +9,12 @@ relocating (preferences.open_to_relocate / relocate_to) passes the location gate
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import UTC, date, datetime
 
 from ingest.normalize import CITY_PROVINCE, PROVINCES
 from ml.contracts import Gate, GateStatus, PostingView, ProfileView
-from ml.qualifications import education_rank, licences_match
+from ml.qualifications import education_rank, licences_match, normalize_language
 
 EDU_WORDS = {"diploma": "a college diploma", "bachelor": "a bachelor's degree", "master": "a master's degree",
              "phd": "a PhD"}
@@ -60,8 +61,24 @@ def _quote(posting: PostingView, field: str) -> str | None:
     return posting.requirements.evidence.get(field)
 
 
+def _place(value: str) -> str:
+    """A place name in a form that compares: no accents, case, dots or apostrophes, single spaces.
+    "Montréal" = "Montreal", "St. John's" = "St Johns"."""
+    text = "".join(ch for ch in unicodedata.normalize("NFKD", value) if not unicodedata.combining(ch))
+    return " ".join(re.sub(r"[.'’]", "", text.lower()).split())
+
+
 def _city(value: str) -> str:
-    return value.split(",")[0].strip().lower()
+    """The city of "Calgary, AB", "Calgary AB" or "calgary", in _place form."""
+    words = value.split(",")[0].split()
+    if len(words) > 1 and words[-1].upper() in PROVINCES:  # "Calgary AB": a province code without the comma
+        words = words[:-1]
+    return _place(" ".join(words))
+
+
+CITY_PROVINCE_KEYS = {_place(city): code for city, code in CITY_PROVINCE.items()}  # "st johns" -> "NL"
+PROVINCE_NAMES = {**{_place(name): code for code, name in PROVINCES.items()},
+                  "newfoundland and labrador": "NL", "pei": "PE"}
 
 def _is_canada_wide_remote(posting: PostingView) -> bool:
     """Identify explicitly Canada-wide remote locations."""
@@ -87,10 +104,10 @@ def _remote_place_for_user(profile: ProfileView, posting: PostingView) -> str | 
     text = posting.location_text or ""
     for wanted in profile.locations:
         city = _city(wanted)
-        if city and re.search(rf"\b{re.escape(city)}\b", text, re.I):
+        if city and re.search(rf"\b{re.escape(city)}\b", _place(text)):
             return city.title()
-        code = CITY_PROVINCE.get(city)
-        if code and (re.search(rf"\b{code}\b", text) or re.search(rf"\b{PROVINCES[code]}\b", text, re.I)):
+        code = CITY_PROVINCE_KEYS.get(city)
+        if code and (re.search(rf"\b{code}\b", text) or re.search(rf"\b{PROVINCES[code]}\b", _place(text))):
             return PROVINCES[code].title()
     return None
 
@@ -242,7 +259,7 @@ def _province_code(value: str | None) -> str | None:
     text = value.strip()
     if text.upper() in PROVINCES:
         return text.upper()
-    return next((code for code, name in PROVINCES.items() if name == text.lower()), None)
+    return PROVINCE_NAMES.get(_place(text))  # "Québec", "Newfoundland and Labrador", "P.E.I."
 
 
 def _relocation_place(profile: ProfileView, posting: PostingView) -> str | None:
@@ -253,7 +270,7 @@ def _relocation_place(profile: ProfileView, posting: PostingView) -> str | None:
     if not profile.relocate_to:
         return None
     city = _city(posting.city) if posting.city else ""
-    province = _province_code(posting.province) or CITY_PROVINCE.get(city)
+    province = _province_code(posting.province) or CITY_PROVINCE_KEYS.get(city)
     here = posting.city.strip() if posting.city else (PROVINCES[province].title() if province else "Canada")
     for entry in profile.relocate_to:
         if entry.strip().lower() in CANADA_WORDS:
@@ -705,8 +722,9 @@ def gate_licence(profile: ProfileView, posting: PostingView) -> Gate:
 
 def gate_language(profile: ProfileView, posting: PostingView) -> Gate:
     """Evaluate required languages without assuming proficiency."""
+    # normalize_language: "Français" on a CV meets "French" on a posting (and accents don't matter).
     required = [
-        lang.strip().lower()
+        normalize_language(lang)
         for lang in posting.requirements.languages_required
         if lang.strip()
     ]
@@ -724,7 +742,7 @@ def gate_language(profile: ProfileView, posting: PostingView) -> Gate:
     levels: dict[str, int | None] = {}
 
     for fact in profile.facts_of("language"):
-        language = fact.value.strip().lower()
+        language = normalize_language(fact.value)
 
         if not language:
             continue
