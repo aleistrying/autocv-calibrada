@@ -76,3 +76,32 @@ def test_feedback_value_must_be_plus_or_minus_one(client, ana, seeded):
     r = client.post("/v1/feedback", headers=ana,
                     json={"target_type": "match", "target_id": pid(seeded, "fx-005"), "value": 5})
     assert r.status_code == 422
+
+
+def test_a_fact_that_expires_leaves_the_profile_and_changes_the_hash(client, ana, seeded):
+    """Setting valid_until to a past day removes the fact from matching, so the cache must be recomputed."""
+    from datetime import date, timedelta
+
+    client.get("/v1/jobs/feed", headers=ana)
+    user = _ana(seeded)
+    before = profile_hash(profile_view(seeded, user))
+    sql = next(f for f in client.get("/v1/profile", headers=ana).json()["facts"] if f["value"] == "sql")
+    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    r = client.patch(f"/v1/profile/facts/{sql['id']}", headers=ana, json={"valid_until": yesterday})
+    assert r.status_code == 200, r.text
+
+    seeded.expire_all()
+    view = profile_view(seeded, user)
+    assert "sql" not in {f.value for f in view.facts}
+    assert profile_hash(view) != before
+    client.get("/v1/jobs/feed", headers=ana)
+    seeded.expire_all()
+    assert _hashes(seeded, user) == {profile_hash(profile_view(seeded, user))}
+
+
+def test_valid_until_before_start_date_is_refused(client, ana):
+    sql = next(f for f in client.get("/v1/profile", headers=ana).json()["facts"] if f["value"] == "sql")
+    r = client.patch(f"/v1/profile/facts/{sql['id']}", headers=ana,
+                     json={"start_date": "2024-06-01", "valid_until": "2024-01-01"})
+    assert r.status_code == 422, r.text
+    assert r.json()["code"] == "invalid_dates"
