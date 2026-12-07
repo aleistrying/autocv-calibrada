@@ -67,7 +67,7 @@ def test_preview_docx_drops_the_photo(client, ana):
     assert r.status_code == 200, r.text
     text = r.json()["text"]
     assert "PNG" not in text and "IHDR" not in text and "image" not in text.lower()
-    assert text.startswith("[NAME]\nData Analyst | Toronto, ON")
+    assert text.lstrip().startswith("[NAME]\nData Analyst | Toronto, ON")  # the photo paragraph is left empty
 
 
 def test_preview_stores_nothing_and_calls_no_model(client, ana, monkeypatch):
@@ -112,3 +112,19 @@ def test_cv_limit_is_20_mib(client, ana):
         r = client.post(path, headers=ana, files={"file": ("cv.pdf", big, "application/pdf")})
         assert r.status_code == 413 and r.json()["code"] == "file_too_large", path
         assert "20 MiB" in r.json()["message"]
+
+
+def test_preview_pdf_drops_the_photo(client, ana):
+    from fpdf import FPDF
+
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.image(io.BytesIO(_png()), x=10, y=10, w=20)  # the headshot
+    pdf.set_font("Helvetica", size=10)
+    pdf.set_y(40)
+    for line in CV.splitlines():
+        pdf.cell(0, 5, line, new_x="LMARGIN", new_y="NEXT")
+    r = _preview(client, ana, "cv.pdf", bytes(pdf.output()), "application/pdf")
+    assert r.status_code == 200, r.text
+    text = r.json()["text"]
+    assert "PNG" not in text and "IHDR" not in text and text.lstrip().startswith("[NAME]")

@@ -1,24 +1,286 @@
-"""Remove contact PII from CV text before it reaches any LLM (heuristic, Canada/US formats)."""
+"""Remove personal data from CV text before it reaches any LLM. Plain regexes plus one name heuristic.
+
+Removed (each replaced by a tag such as [NAME] and counted):
+  name         the person's name, found in the header block (see `detect_name`)
+  email        any email address
+  url          links with or without http(s)://: LinkedIn, GitHub, GitLab, Behance, portfolio sites (.dev, .me ...)
+  handle       social handles: "@someone", "GitHub: someone", "Twitter: someone"
+  dob          date of birth ("DOB: 1990-03-12", "Born March 12, 1990") and "Age: 34"
+  phone        North American and international numbers (+44 ..., 0044 ...), and any number after "Phone:"
+  id_number    SIN/SSN-like numbers, passport, licence and health card numbers
+  address      street addresses, apartment/unit numbers, PO boxes
+  postal_code  Canadian postal codes and US ZIP codes
+Kept on purpose, because matching needs them: city and province, job titles, companies, skills, dates of work,
+credentials such as "RN" or "P.Eng.".
+
+This is a heuristic, not a guarantee. Check a CV on your own laptop with `python -m ai.redact <file>`.
+"""
+
+from __future__ import annotations
 
 import re
+import sys
 
+# ---------------------------------------------------------------- contact patterns
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+_LINK_END = r"[^\s|,;<>()\[\]]+"  # a link runs until a space or a separator a CV puts between contact items
+_PROFILE_HOSTS = (r"linkedin\.com|github\.com|gitlab\.com|bitbucket\.org|behance\.net|dribbble\.com|twitter\.com|"
+                  r"x\.com|instagram\.com|facebook\.com|medium\.com|kaggle\.com|stackoverflow\.com|youtube\.com|"
+                  r"tiktok\.com|threads\.net|t\.me|wa\.me")
+URL = re.compile(
+    r"https?://" + _LINK_END                                                  # any link with a scheme
+    + r"|\bwww\." + _LINK_END                                                 # www.anything
+    + r"|\b(?:[\w-]+\.)*(?:" + _PROFILE_HOSTS + r")/" + _LINK_END             # profile sites, scheme-less
+    + r"|\b[\w-]+\.github\.io(?:/" + _LINK_END + r")?",                       # GitHub Pages
+    re.IGNORECASE,
+)
+# Personal-site endings. Lowercase only and no ".io"/".com": "Socket.io" and "Amazon.com" are not personal links.
+PORTFOLIO = re.compile(r"\b(?:[a-z0-9-]+\.)+(?:dev|me|site|page|xyz|design|art|blog|portfolio|studio|website|online)"
+                       r"\b(?:/" + _LINK_END + r")?")
+WEB_LABEL = re.compile(r"\b((?:Portfolio|Website|Personal site|Homepage|Blog|Web)\s*:\s*)(?!\[)(\S+)", re.IGNORECASE)
+
+HANDLE_LABEL = re.compile(r"\b((?:GitHub|GitLab|Twitter|Instagram|Facebook|Telegram|Discord|Skype|Mastodon|Bluesky|"
+                          r"TikTok|Threads|Behance|Dribbble|Medium|Kaggle|LinkedIn)\s*:\s*)(?!\[)@?[\w.-]+",
+                          re.IGNORECASE)
+AT_HANDLE = re.compile(r"(?<![\w@.])@[A-Za-z0-9_][A-Za-z0-9_.]{1,29}\b")
+
+_MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?"
+_DATE = (r"(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}"                                  # 12/03/1990, 03.12.1990
+         r"|\d{4}[/.-]\d{1,2}[/.-]\d{1,2}"                                     # 1990-03-12
+         r"|(?:\d{1,2}(?:st|nd|rd|th)?\s+)?" + _MONTH + r"(?:\s+\d{1,2}(?:st|nd|rd|th)?)?,?\s+\d{4})")  # 12 March 1990
+DOB = re.compile(r"\b(?:Date\s+of\s+birth|Birth\s*date|Birthday|D\.?O\.?B\.?|Born(?:\s+on)?)\s*[:-]?\s*" + _DATE
+                 + r"|\bAge\s*:\s*\d{1,3}\b", re.IGNORECASE)
+
+PHONE_INTL = re.compile(r"(?:\(\+\d{1,3}\)|\+\d{1,3}|\b00\d{1,3})(?:[ .-]*\(?\d{1,5}\)?){2,6}")
 PHONE = re.compile(r"(?<!\w)(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(?!\w)")
+PHONE_LABEL = re.compile(r"\b((?:Phone|Tel|Telephone|Mobile|Cell|Cellphone|WhatsApp)\s*(?:No\.?|number)?\s*[:.]?\s*)"
+                         r"(\(?\+?\d[\d ().-]{5,}\d)", re.IGNORECASE)
+
+ID_LABEL = re.compile(r"(?:\b(?:SIN|SSN)|(?i:\bSocial\s+(?:Insurance|Security)\s+(?:Number|No\.?)|\bPassport\s*"
+                      r"(?:Number|No\.?|#)?|\bDriver'?s?\s+Licen[cs]e\s*(?:Number|No\.?|#)?|\bHealth\s+Card\s*"
+                      r"(?:Number|No\.?)?))\s*[:#]?\s*[A-Z]{0,2}\d[\d -]{4,}\d")
+SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
+SIN = re.compile(r"\b\d{3}[ -]?\d{3}[ -]?\d{3}\b")  # only counted when it passes the Luhn check SINs use
+
 STREET_SUFFIX = (r"(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Dr|Lane|Ln|Way|Crescent|Cres|"
                  r"Court|Ct|Place|Pl|Terrace|Parkway|Pkwy|Circle|Trail|Square|Sq|Highway|Hwy)")
 ADDRESS = re.compile(
     r"\b(?:(?:Unit|Apt|Suite)\s*\d+[A-Za-z]?,?\s*|\d+[A-Za-z]?-)?\d{1,6}\s+(?:[A-Z][A-Za-z'.-]*\s+){1,4}"
     + STREET_SUFFIX + r"\b\.?(?:\s+(?:East|West|North|South|E|W|N|S)\b)?"
 )
-POSTAL_CODE = re.compile(r"\b[A-CEGHJ-NPR-TVXY]\d[A-CEGHJ-NPR-TV-Z]\s?\d[A-CEGHJ-NPR-TV-Z]\d\b")
-URL = re.compile(r"https?://\S+|\b(?:www\.)?linkedin\.com/\S+", re.IGNORECASE)
+UNIT = re.compile(r"\b(?:Apt|Apartment|Unit|Suite)\.?\s*#?\d+[A-Za-z]?(?=\s*,)")  # "Apt 4B," after the street
+PO_BOX = re.compile(r"\bP\.?\s?O\.?\s*Box\s*\d+", re.IGNORECASE)
+POSTAL_CODE = re.compile(r"\b[A-CEGHJ-NPR-TVXY]\d[A-CEGHJ-NPR-TV-Z]\s?\d[A-CEGHJ-NPR-TV-Z]\d\b"
+                         r"|(?<=\b[A-Z]{2}\s)\d{5}(?:-\d{4})?\b")  # Canada, or "NY 10001" in the US
+
+# ---------------------------------------------------------------- name heuristic
+HEADINGS = {
+    "summary", "professional summary", "profile", "professional profile", "about", "about me", "objective",
+    "career objective", "experience", "work experience", "professional experience", "employment",
+    "employment history", "work history", "education", "skills", "technical skills", "core competencies",
+    "qualifications", "projects", "certifications", "certificates", "licences", "licenses", "languages",
+    "publications", "awards", "volunteer", "volunteering", "volunteer experience", "interests", "references",
+    "contact", "training", "achievements",
+}
+TITLES = {"resume", "résumé", "cv", "curriculum vitae", "curriculum"}
+HONORIFIC = re.compile(r"^(?:Dr|Mr|Mrs|Ms|Miss|Mx|Prof)\.?\s+", re.IGNORECASE)
+NAME_LABEL = re.compile(r"^\s*(?:full\s+)?name\s*[:\-–]\s*(.+)$", re.IGNORECASE)
+PARTICLES = {"de", "da", "del", "della", "der", "di", "do", "dos", "du", "la", "le", "van", "von", "bin", "al"}
+# Words that end the name: credentials and province codes ("Grace Okafor RN", "Ana Demo ON").
+STOP_TOKENS = {"rn", "bscn", "msw", "rsw", "phd", "md", "mba", "msc", "bsc", "ba", "ma", "cpa", "oct", "eit",
+               "p.eng", "peng", "jr", "sr", "ii", "iii", "ccfp", "c.psych", "on", "qc", "bc", "ab", "mb", "sk",
+               "ns", "nb", "nl", "pe", "yt", "nt", "nu"}
+# If the first line holds one of these, it is a job title or a heading, not a name ("Data Analyst").
+NOT_A_NAME = {"analyst", "engineer", "developer", "manager", "designer", "scientist", "nurse", "teacher",
+              "consultant", "specialist", "coordinator", "assistant", "director", "officer", "technician",
+              "administrator", "accountant", "architect", "therapist", "physician", "electrician", "intern",
+              "student", "graduate", "data", "software", "senior", "junior", "lead", "principal", "head", "chief",
+              "summary", "profile", "contact", "experience", "education", "skills", "objective", "professional",
+              "portfolio", "page", "cover", "letter", "resume", "résumé", "curriculum", "vitae"}
+NAME_TOKEN = re.compile(r"^[^\W\d_]+(?:[-'’][^\W\d_]+)*$")  # letters, accents, hyphens: "Marie-Claire", "O'Neil"
+INITIAL = re.compile(r"^[^\W\d_]\.?$")
+SIGNOFF = (r"(?:(?:best|kind|warm|warmest)\s+regards|regards|sincerely|yours\s+(?:truly|sincerely)|thanks|"
+           r"thank\s+you|cheers|best|respectfully|signed)")
+SIGNOFF_LINE = re.compile(r"^\W*" + SIGNOFF + r"\W*$", re.IGNORECASE)
+SIGNOFF_WITH_NAME = re.compile(r"^(\W*" + SIGNOFF + r"[\s,.:-]+)(.+?)\s*$", re.IGNORECASE)
+
+
+def _is_heading(line: str) -> bool:
+    return line.strip().strip(":").strip().lower() in HEADINGS
+
+
+def _header(lines: list[str], max_lines: int = 8) -> list[int]:
+    """Indexes of the header block: the first non-empty lines before the first section heading."""
+    out: list[int] = []
+    for i, line in enumerate(lines):
+        if _is_heading(line) or len(out) >= max_lines:
+            break
+        if line.strip():
+            out.append(i)
+    return out
+
+
+def _name_tokens(candidate: str) -> list[str]:
+    """Name tokens at the start of a line, e.g. "Dr. Grace A. Okafor, RN | Winnipeg" -> ["Grace", "Okafor"]."""
+    candidate = re.split(r"\s*(?:[|·•,;(]|\t|\s{2,}|\s[-–—]\s)", candidate.strip(), maxsplit=1)[0]
+    candidate = HONORIFIC.sub("", candidate)
+    tokens: list[str] = []
+    for word in candidate.split():
+        if word.lower() in STOP_TOKENS or word.lower().rstrip(".") in STOP_TOKENS:
+            break
+        if INITIAL.match(word) or word in PARTICLES:
+            continue  # a middle initial or "van"/"de": part of the name, but never matched on its own
+        if not NAME_TOKEN.match(word) or not word[0].isupper():
+            break  # an email, a digit, a lowercase word: the name has ended
+        tokens.append(word)
+    if not 2 <= len(tokens) <= 4 or any(t.lower() in NOT_A_NAME for t in tokens):
+        return []
+    return tokens
+
+
+def detect_name(text: str) -> list[str]:
+    """The person's name, read from the header block: a "Name: ..." line, else the first line that is not a
+    document title like "Resume". Returns its tokens (2 to 4 words, no initials), or [] if it doesn't look like
+    a name, so a job title on the first line ("Data Analyst") is never taken for one."""
+    lines = text.splitlines()
+    header = [lines[i] for i in _header(lines)]
+    for line in header:
+        label = NAME_LABEL.match(line)
+        if label:
+            return _name_tokens(label.group(1))
+    for line in header:
+        if line.strip().lower() in TITLES:
+            continue
+        return _name_tokens(line)
+    return []
+
+
+def _redact_name(text: str, tokens: list[str]) -> tuple[str, int]:
+    """Replace the name. A first name alone ("Jordan", "Grace", "Sage") is only removed where it can only mean
+    the person: in the header block and in a sign-off. In the rest of the CV only the full name, two of its
+    words, "G. Okafor", "Okafor, Grace" or "Ms. Okafor" are removed, so "Jordan River Foundation" or "Sage 50"
+    stay."""
+    if not tokens:
+        return text, 0
+    esc = [re.escape(t) for t in tokens]
+    gap = r"\s+(?:(?:[^\W\d_]\.?|" + "|".join(sorted(PARTICLES)) + r")\s+)*"  # middle initials or particles
+    sequences = [esc] + [[a, b] for i, a in enumerate(esc) for b in esc[i + 1:]]  # full name, then every pair
+    patterns = sorted({gap.join(s) for s in sequences}, key=len, reverse=True)
+    patterns += [esc[-1] + r",\s*" + esc[0],                                             # Okafor, Grace
+                 re.escape(tokens[0][0]) + r"\.\s*(?:[^\W\d_]\.\s*)*" + esc[-1]]        # G. Okafor
+    title = r"(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof)\.?\s+"
+    full = re.compile(r"(?<![\w-])(?:(?:" + title + r")?(?:" + "|".join(patterns) + r")"  # (Dr.) Leah Morgan
+                      + r"|" + title + r"(?:" + "|".join(esc) + r"))(?![\w-])",          # Ms. Okafor
+                      re.IGNORECASE)
+    text, total = full.subn("[NAME]", text)
+
+    single = re.compile(r"(?<![\w-])(?:" + "|".join(esc) + r")(?![\w-])", re.IGNORECASE)
+    only_name = re.compile(r"^(?:\s*(?:\[NAME\]|" + "|".join(esc) + r"|[^\W\d_]\.)\s*)+$", re.IGNORECASE)
+    lines = text.split("\n")
+    for i in _header(lines):
+        lines[i], n = single.subn("[NAME]", lines[i])
+        total += n
+    for i, line in enumerate(lines):
+        same_line = SIGNOFF_WITH_NAME.match(line)
+        if i > 0 and SIGNOFF_LINE.match(lines[i - 1]) and only_name.match(line):  # "Kind regards,\nGrace"
+            lines[i], n = single.subn("[NAME]", line)
+            total += n
+        elif same_line and only_name.match(same_line.group(2)):                     # "Thanks, Grace"
+            rest, n = single.subn("[NAME]", same_line.group(2))
+            lines[i] = same_line.group(1) + rest
+            total += n
+    return "\n".join(lines), total
+
+
+# ---------------------------------------------------------------- helpers
+def _digits(s: str) -> str:
+    return re.sub(r"\D", "", s)
+
+
+def _luhn_ok(digits: str) -> bool:
+    """The checksum every valid Canadian SIN passes; random 9-digit numbers mostly don't."""
+    total = 0
+    for i, ch in enumerate(digits):
+        d = int(ch) * (2 if i % 2 else 1)
+        total += d - 9 if d > 9 else d
+    return total % 10 == 0
+
+
+def _sub(pattern: re.Pattern, tag: str, text: str, keep_label: bool = False, check=None) -> tuple[str, int]:
+    """Replace every match with [TAG]. keep_label keeps group 1 (a label like "Phone: ") in front of the tag;
+    check(match) can veto a match (digit counts, Luhn)."""
+    count = 0
+
+    def repl(m: re.Match) -> str:
+        nonlocal count
+        if check and not check(m):
+            return m.group(0)
+        count += 1
+        return (m.group(1) if keep_label else "") + f"[{tag}]"
+
+    return pattern.sub(repl, text), count
+
+
+STEPS = [  # (count key, pattern, keep the label?, extra check)
+    ("email", EMAIL, False, None),
+    ("url", URL, False, None),
+    ("url", PORTFOLIO, False, None),
+    ("url", WEB_LABEL, True, None),
+    ("handle", HANDLE_LABEL, True, None),
+    ("handle", AT_HANDLE, False, None),
+    ("dob", DOB, False, None),
+    ("phone", PHONE_INTL, False, lambda m: 8 <= len(_digits(m.group(0))) <= 15),
+    ("phone", PHONE, False, None),
+    ("phone", PHONE_LABEL, True, lambda m: len(_digits(m.group(2))) >= 7),
+    ("id_number", ID_LABEL, False, None),
+    ("id_number", SSN, False, None),
+    ("id_number", SIN, False, lambda m: _luhn_ok(_digits(m.group(0)))),
+    ("address", ADDRESS, False, None),
+    ("address", UNIT, False, None),
+    ("address", PO_BOX, False, None),
+    ("postal_code", POSTAL_CODE, False, None),
+]
 
 
 def redact(text: str) -> tuple[str, dict[str, int]]:
-    """Return (redacted_text, counts). Order matters: emails before phones, addresses before postal codes."""
-    counts: dict[str, int] = {}
-    for label, pattern in (("email", EMAIL), ("url", URL), ("phone", PHONE), ("address", ADDRESS),
-                           ("postal_code", POSTAL_CODE)):
-        text, n = pattern.subn(f"[{label.upper()}]", text)
-        counts[label] = n
+    """Return (redacted_text, counts). Order matters: emails before links and handles, phones before ID numbers
+    (a "+34 612 345 678" phone holds a SIN-shaped run), addresses before postal codes, and the name last
+    (detected on the original text, so an email or link that contains it is already gone)."""
+    tokens = detect_name(text)
+    counts = dict.fromkeys(["email", "url", "phone", "address", "postal_code", "name", "dob", "id_number",
+                            "handle"], 0)
+    for label, pattern, keep_label, check in STEPS:
+        text, n = _sub(pattern, label.upper(), text, keep_label, check)
+        counts[label] += n
+    text, counts["name"] = _redact_name(text, tokens)
     return text, counts
+
+
+# ---------------------------------------------------------------- CLI: check your own CV locally
+def main(argv: list[str]) -> int:
+    """python -m ai.redact <file.pdf|.docx|.txt>: print what the AI would see, plus the counts. Nothing leaves
+    your machine: the file is read with the same parser the upload uses, and no model is called."""
+    from pathlib import Path
+
+    if len(argv) != 1 or not argv[0]:
+        print("usage: python -m ai.redact <file.pdf|.docx|.txt>", file=sys.stderr)
+        return 2
+    path = Path(argv[0])
+    ext = path.suffix.lower()
+    if ext in {".pdf", ".docx"}:
+        from backend.app.services.profile import extract_text
+
+        raw, _pages = extract_text(path.read_bytes(), ext)
+    else:
+        raw = path.read_text(encoding="utf-8", errors="replace")
+    out, counts = redact(raw)
+    print(out)
+    print("\n---- removed before any AI sees it ----")
+    for label, n in counts.items():
+        print(f"{label}: {n}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

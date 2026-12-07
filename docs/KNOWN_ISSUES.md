@@ -274,9 +274,10 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
   qualification", while Ben's gold says "eit"). Still open: the 2 inline postings and 3 new CVs in
   `evals/datasets/extraction.yaml` (plus the Ana/Ben CV labels) are model-drafted and need a human review, which
   should also settle those spellings. See `prompts/CHANGELOG.md`.
-- Redaction is not what drops CV terms (checked on the 5 eval CVs: only contact words removed), but the address
-  pattern has a narrow false positive: a number, capitalised words and a street suffix such as "Dr", "Pl" or "Ct"
-  ("2 Machine Learning Projects Dr. Smith supervised") is replaced by [ADDRESS]. Rare in real CVs; not changed.
+- Redaction is not what drops CV terms (checked on the 5 eval CVs: only contact words removed; rechecked after
+  feat/ai-redact-preview, see "Privacy check" below), but the address pattern has a narrow false positive: a
+  number, capitalised words and a street suffix such as "Dr", "Pl" or "Ct" ("2 Machine Learning Projects Dr. Smith
+  supervised") is replaced by [ADDRESS]. Rare in real CVs; not changed.
 - Requirements are cached by content hash with no prompt version attached: a posting extracted with
   `job_extract.v1` keeps those requirements after v3 becomes the default. Re-extract (clear
   `postings.requirements`) after changing the prompt if you want old postings to use the new one.
@@ -332,3 +333,31 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
     is left to skills and domain fit, and "recent graduate" asks (UNKNOWN).
   - Postings already in a database keep the requirements extracted before this fix until they are extracted
     again; the gate reading the quoted line covers "MSc or PhD"-style lines either way.
+
+## Privacy check: redaction (feat/ai-redact-preview, 2026-12-07)
+
+`ai/redact.py` now also removes the name, scheme-less profile links, international phones, date of birth,
+SIN/SSN-like numbers and social handles (README "Privacy check"). On the 16 synthetic CVs in `data/fixtures`,
+`data/personas`, `evals/datasets/extraction.yaml` and the e2e DOCX, each lost exactly one more line (its name);
+nothing else changed and every eval number stayed the same. It is still a heuristic. Known gaps:
+
+- **Name.** Found only on the first line of the header block (after a "Resume"/"CV" title) or after `Name:`,
+  with 2 to 4 capitalised words. A one-word name, a name below the job title, a "Last, First" header, or a first
+  line that starts with a job-title word ("Data", "Senior", "Analyst"...) is not detected, and then the name
+  stays everywhere (the preview shows `name: 0`). A nickname or a different spelling later in the CV ("Jo" for
+  "Jordan") is not matched. Outside the header and sign-offs, a first name or a surname alone is kept on purpose
+  ("Jordan River Foundation", "Sage 50"), so "Blake presented to the board" keeps "Blake".
+- **References.** Other people's names, emails and phones are removed only when they match the patterns; a
+  referee's name is kept.
+- **Links.** A personal site on `.com`, `.ca` or `.io` without `www.`, `https://` or a `Website:` label is kept,
+  because "Amazon.com" and "Socket.io" are not personal links. Lowercase text like "team.design" is taken for a
+  link.
+- **Phones.** A local number with no `+`/`00` prefix, no label and not in North American 3-3-4 shape
+  (e.g. a UK "07700 900123" on its own) is kept.
+- **IDs.** An unlabelled 9-digit number is removed only when it passes the SIN checksum; other countries'
+  ID formats are only caught after a label.
+- **Not covered:** nationality, gender, marital status, religion and photos' captions are not removed (photos
+  themselves never reach the text: the PDF and DOCX parsers drop images; tested). DOCX text in tables, headers
+  and footers is not read at all by the upload parser, so it is neither sent nor checked.
+- **Real-model effect not measured.** The eval runs use the fake provider, where removing the name changes no
+  number; a run on Haiku after this change has not been done.

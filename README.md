@@ -191,13 +191,45 @@ version is used unless `PROMPT_PINS` pins another; older versions stay in `promp
 
 | Component | Method | Prompt in use | Evaluated by |
 |---|---|---|---|
-| CV extraction | LLM, after `ai/redact.py`; user confirms | `prompts/cv_extract.v4.md` | extraction suite |
+| CV extraction | LLM, after `ai/redact.py` (see [Privacy check](#privacy-check)); user confirms | `prompts/cv_extract.v6.md` | extraction suite |
 | Job extraction | LLM, JSON validated + one retry | `prompts/job_extract.v3.md` | extraction suite |
 | Assistant | one agent, ≤ 4 steps, 5 tools | `prompts/agent_system.v3.md` | agent suite |
 | RAG | vector search scoped to the user, `RAG_MIN_SCORE` no-match rule | `prompts/rag_answer.v1.md` | retrieval + rag_quality suites |
 | Judge | LLM-as-judge (`JUDGE_PROVIDER`) | `judge_match.v1`, `judge_faithfulness.v1` | judge_agreement suite (vs the synthetic rubric labels) |
 | Embeddings | `fake` hash or fastembed `BAAI/bge-small-en-v1.5` | n/a | retrieval suite |
 | Ranker | weighted formula (a per-user LogisticRegression is Phase 2) | n/a | matching suite, model zoo, human agreement |
+
+## Privacy check
+
+Before any AI model reads a CV, `ai/redact.py` replaces personal details with tags such as `[NAME]`. You can see
+exactly what the model would get, without uploading anything to a model:
+
+- **On your laptop:** `python -m ai.redact my_cv.pdf` (or `.docx`, `.txt`). It reads the file with the same
+  parser the upload uses, prints the redacted text and how many items of each kind were removed. Nothing is
+  sent anywhere and nothing is saved.
+- **In the app:** `POST /v1/cv/redact-preview` (signed in, multipart `file`) returns `{text, counts}`. The file
+  is not stored, no model is called, and its content is not logged.
+
+| Removed | Examples |
+|---|---|
+| Your name | the name line at the top (also in ALL CAPS, or after `Name:`), and later the full name, `J. Blake`, `Blake, Jordan`, `Ms. Blake`, and your first name after a sign-off like `Regards,` |
+| Email | any address |
+| Links | `https://...`, `www....`, `linkedin.com/in/...`, `github.com/...`, `gitlab.com/...`, `behance.net/...`, `you.github.io`, personal sites ending in `.dev`, `.me`, `.site`, `.page`, `.design`, `.art`, ... and anything after `Portfolio:` or `Website:` |
+| Social handles | `@you`, `GitHub: you`, `Twitter: you` |
+| Phone | North American numbers, international ones (`+44 20 ...`, `0044 ...`, `(+52) ...`), anything after `Phone:` or `Mobile:` |
+| Date of birth | `Date of birth: ...`, `DOB: ...`, `Born March 12, 1990`, `Age: 34` |
+| ID numbers | SIN-shaped numbers that pass the SIN checksum, `123-45-6789`, and numbers after `SIN`, `SSN`, `Passport No`, `Driver's licence`, `Health card` |
+| Street address | `123 Example Street`, `Apt 4B,`, `P.O. Box 77`, postal and ZIP codes |
+
+**Kept on purpose**, because matching needs them: city and province (`Toronto, ON`), job titles, companies,
+skills, dates of work and study, credentials such as `RN` or `P.Eng.`, languages and work authorization.
+A first name that is also a word in your CV ("Jordan River Foundation", "Sage 50", "Grace Hospital") stays
+there; only the full name or a sign-off removes it outside the header.
+
+**This is a heuristic, not a guarantee.** It is regular expressions plus one rule for the name, tested on
+synthetic CVs. A name it cannot find (a one-word name, a name that is not on the first line or after `Name:`)
+or an unusual format can get through: check your own CV with the command above before uploading it. Known gaps:
+[docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md), section "Privacy check: redaction".
 
 ## Known limits
 

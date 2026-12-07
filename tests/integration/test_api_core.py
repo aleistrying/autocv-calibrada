@@ -111,7 +111,7 @@ def test_upload_validation(client, ana):
     assert up("cv.pdf", b"", "application/pdf").json()["code"] == "empty_file"
     assert up("cv.txt", b"hello", "text/plain").status_code == 415
     assert up("cv.pdf", b"PK fake zip", "application/pdf").status_code == 415  # content != extension
-    big = b"%PDF-1.4\n" + b"0" * (10 * 1024 * 1024 + 10)
+    big = b"%PDF-1.4\n" + b"0" * (20 * 1024 * 1024 + 10)
     r = up("cv.pdf", big, "application/pdf")
     assert r.status_code == 413 and r.json()["code"] == "file_too_large"
 

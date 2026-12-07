@@ -14,8 +14,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend.app import errors
 from backend.app.config import get_settings
 
-ROUTERS = ["admin", "agent", "analyze", "applications", "auth", "evals", "feedback", "health", "jobs", "preferences",
-           "profile"]
+ROUTERS = ["admin", "agent", "analyze", "applications", "auth", "cv", "evals", "feedback", "health", "jobs",
+           "preferences", "profile"]
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 

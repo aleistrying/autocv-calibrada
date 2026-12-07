@@ -274,7 +274,8 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | POST | /v1/auth/demo | Carlos | `{user: "ana" or "ben"}`, only when `DEMO_LOGIN=true` |
 | GET | /v1/me | Carlos | |
 | GET / PUT | /v1/profile | Carlos | preferences + facts (facts in the "fact order" below, each with `match_uses`) |
-| POST | /v1/profile/cv | Carlos → Alejandro `extract_facts` | multipart PDF/DOCX ≤ 10 MiB, ≤ 20 pages → unconfirmed facts |
+| POST | /v1/profile/cv | Carlos → Alejandro `extract_facts` | multipart PDF/DOCX ≤ 20 MiB (`MAX_CV_UPLOAD_BYTES`), ≤ 20 pages → unconfirmed facts; `redactions` = `ai.redact` counts |
+| POST | /v1/cv/redact-preview | Alejandro (feat/ai-redact-preview, 2026-12-07) | auth required; multipart `file` (PDF/DOCX, the same checks and parser as `/v1/profile/cv`) → `RedactPreviewOut {text: str, counts: {email, url, phone, address, postal_code, name, dob, id_number, handle: int}}`: the CV text exactly as the model would get it. Stores nothing, calls no model, not rate-limited, logs nothing about the content. Errors as the upload: `unsupported_type`, `empty_file`, `file_too_large`, `unreadable_file`, `too_many_pages`, `no_text`, `cv_too_long` |
 | PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit (value, dates, years), remove |
 | GET | /v1/preferences/suggest | Alejandro | prefilled onboarding answers, each `{value, why[, options]}` (read-only) |
 | POST | /v1/preferences/onboarded | Alejandro (fix/frontend-ux-loop) | the user finished or skipped the onboarding: sets `preferences.onboarded_at` once (idempotent), 204; `PreferencesOut.onboarded_at` (read-only, not in `PreferencesIn`) tells every browser not to show it again |
@@ -334,7 +335,8 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `/v1/admin`, dev only), `JWT_EXPIRE_MINUTES`, `LLM_CACHE_DIR`, `PROMPT_PINS` (`cv_extract=1,...`),
   `ACTIVE_SCORER` (default `weighted`, the Phase 1 ranker; `auto` = learned if `ml/artifacts/learned_v1.joblib`
   exists, else weighted),
-  `ML_ARTIFACT_DIR`, `RAG_MIN_SCORE` (empty = per-embedder default), `MAX_UPLOAD_BYTES`,
+  `ML_ARTIFACT_DIR`, `RAG_MIN_SCORE` (empty = per-embedder default), `MAX_UPLOAD_BYTES` (pasted-job files, 10 MiB),
+  `MAX_CV_UPLOAD_BYTES` (CV upload and redact preview, 20 MiB; feat/ai-redact-preview),
   `MAX_UPLOAD_PAGES`, `EVAL_HISTORY_PATH`; Docker: `SITE_ADDRESS`, `HTTP_PORT`, `HTTPS_PORT`,
   `POSTGRES_USER/PASSWORD/DB`, `SEED_ON_START`. `JWT_SECRET` example is now 32+ chars.
 - **`LLM_CACHE`** (`on` | `off`, default `on`; feat/ai-providers-hardening): `off` means `ai/llm.py` neither
@@ -632,4 +634,17 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   - Eval: the matching suite adds variants `rerank:rules` / `rerank:ai` (feed-visible labelled jobs) and
     `rerank_passing:rules` / `rerank_passing:ai` (every labelled job with no FAIL gate), each with precision@5,
     precision@10, nDCG@10, MRR, `judged`, `judge_failures`.
+- **Privacy check: stronger redaction and a preview** (feat/ai-redact-preview, 2026-12-07, additive):
+  - `ai.redact.redact(text) -> (text, counts)` keeps its signature; `counts` always has every key: the old
+    `email`, `url`, `phone`, `address`, `postal_code` plus `name`, `dob`, `id_number`, `handle`. Tags in the text
+    are `[NAME]`, `[EMAIL]`, `[URL]`, `[HANDLE]`, `[DOB]`, `[PHONE]`, `[ID_NUMBER]`, `[ADDRESS]`, `[POSTAL_CODE]`.
+    `ai.redact.detect_name(text) -> list[str]` (the name's words from the header block, or `[]`). What each key
+    covers and what is kept: README "Privacy check". Callers unchanged (`ai/extract.py`, `ai/rerank.py`,
+    `ingest/diverse.py`, the extraction eval).
+  - `backend.app.services.profile.read_cv_file(file) -> (data, ext, text)` runs every upload check once for
+    `upload_cv` and the preview; `redact_preview(text) -> RedactPreviewOut`. Router `backend/app/routers/cv.py`.
+  - CLI: `python -m ai.redact <file.pdf|.docx|.txt>` prints the redacted text and the counts; PDF/DOCX are read
+    with `services.profile.extract_text`, the upload's parser. Exit code 2 and a usage line without a file.
+  - `MAX_CV_UPLOAD_BYTES` = 20 MiB (was the shared 10 MiB `MAX_UPLOAD_BYTES`, which still limits pasted-job
+    files). The frontend's own CV size constant is changed on its own branch.
 

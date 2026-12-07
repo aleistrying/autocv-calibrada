@@ -69,7 +69,8 @@ class Settings(BaseSettings):
     INGEST_LIVE: bool = False  # fetch the public boards in ingest/sources.yaml; off = fixture only (tests, CI)
     LOCAL_POSTINGS_JSONL: str = ""  # your own postings file, outside the repo; set = the "local" source is on
     FILE_STORE_DIR: str = "./var/files"
-    MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024
+    MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024  # pasted-job files (/v1/analyze/source)
+    MAX_CV_UPLOAD_BYTES: int = 20 * 1024 * 1024  # CV upload and redact preview (design-heavy CVs with photos)
     MAX_UPLOAD_PAGES: int = 20
     EVAL_HISTORY_PATH: str = "./evals/history/runs.jsonl"
     # MLflow (pip install -r requirements-extras.txt): every eval/experiment command logs its runs there.
