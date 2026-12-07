@@ -54,7 +54,7 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 
 | Problem | Avoid / fix |
 |---|---|
-| Google "origin_mismatch" | add the exact origin (`http://localhost:5173`, `http://localhost`, `https://<ip>.sslip.io`) to the OAuth client |
+| Google "origin_mismatch" | add the exact origin (`http://localhost:5173`, `http://localhost`, `http://localhost:8765` for the deck demo, `https://<ip>.sslip.io`) to the OAuth client |
 | Google button missing | `GOOGLE_CLIENT_ID` empty, or the API was not restarted after editing `.env` |
 | CORS errors in dev | use the Vite proxy (relative `/v1` URLs) instead of calling `http://localhost:8000` directly; through Caddy there is no CORS at all |
 | Token expired after 12 h | `JWT_EXPIRE_MINUTES`; the client logs out on 401 |
