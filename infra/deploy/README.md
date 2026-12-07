@@ -4,6 +4,82 @@ Result: `https://<public-ip>.sslip.io` serving the app with automatic HTTPS (Cad
 Encrypt), PostgreSQL + pgvector in a container, demo login on. About 30 minutes the first time.
 Cost: a t3.small is roughly USD 0.02/hour plus ~USD 2/month for a 20 GB disk; stop it when idle.
 
+## Demo day: one command (`demo_day.sh`)
+
+Sections 1-3 below by hand take about 30 minutes. `infra/deploy/demo_day.sh` does the same with the AWS CLI:
+a t3.small in ca-central-1, Ubuntu 24.04, 20 GB gp3, 2 GB swap and Docker from user-data, a security group with
+SSH from your current IP only and 80/443 open, an optional Elastic IP, and the tags `Name=calibrada-demo`,
+`Project=autocv-calibrada`, `Purpose=demo-day`. It ships the committed code (`git archive`) and your `.env` over
+SSH, runs `docker compose up -d --build` and prints the `sslip.io` URL. Secrets never go into user-data, which
+anyone with console access can read.
+
+```bash
+infra/deploy/demo_day.sh plan      # read-only checks + AWS --dry-run of every create call; launches nothing
+infra/deploy/demo_day.sh up        # launch (or start again) and deploy; safe to re-run, it redeploys
+infra/deploy/demo_day.sh status    # state, URL, estimated cost since the last start
+infra/deploy/demo_day.sh down      # stop: no compute charge; the disk and the Elastic IP are still billed
+infra/deploy/demo_day.sh destroy   # asks you to type the name, then terminates and deletes everything it made
+```
+
+Settings are environment variables at the top of the script (`AWS_PROFILE`, `REGION`, `INSTANCE_TYPE`, `USE_EIP=0`,
+`ENV_FILE`, `GIT_REF`). `up` re-opens SSH for your current IP each time, so it works from home and from school.
+Linux or macOS with `aws`, `git`, `ssh`, `curl` and `python3`; on Windows use WSL.
+
+### Cost of demo day
+
+On-demand prices in ca-central-1 (checked 2026-12-06): t3.small USD 0.0232/h, public IPv4 USD 0.005/h, gp3
+USD 0.088 per GB-month. Launched the evening before and destroyed after the presentation (about 30 hours):
+
+| Item | Hours | Cost |
+|---|---|---|
+| t3.small (CPU credits "standard", so no burst surcharge) | 30 | USD 0.70 |
+| Elastic IP / public IPv4 | 30 | USD 0.15 |
+| 20 GB gp3 disk | 30 | USD 0.07 |
+| **Total AWS** | | **about USD 0.92** (USD 0 on the AWS Free plan's credits) |
+
+Left running by mistake for a month it would be about USD 22. The LLM key is separate: see the pre-flight list.
+
+### Pre-flight checklist (the day before)
+
+1. **Right account.** `aws sts get-caller-identity` shows the account that should pay; otherwise set `AWS_PROFILE`.
+   The budget alarm from section 5 exists.
+2. **Server `.env`.** `cp .env.example infra/deploy/demo.env` (that path is git-ignored) and set:
+   `JWT_SECRET` (`openssl rand -hex 32`), `POSTGRES_PASSWORD` (`openssl rand -hex 16`), `APP_ENV=prod`,
+   `DEMO_LOGIN=true` (the professor clicks "Continue as Ana"), `ADMIN_EMAILS=<your email>` (empty means every
+   user can start an ingest run), `GOOGLE_CLIENT_ID`, the LLM block below, and `LLM_RATE_LIMIT_PER_HOUR=30`,
+   `LLM_RATE_LIMIT_GLOBAL_PER_DAY=500`. Leave `SITE_ADDRESS` and `CORS_ORIGINS` alone: the script writes them.
+3. **LLM key with a spend cap.** Either a provider's free plan with no card on file (it cannot bill you), or a
+   paid key with a monthly budget set in the provider's console (OpenAI: Settings > Limits; Anthropic: Console >
+   Limits). `LLM_FAKE_WITHOUT_KEY=true` keeps the app working on the fake provider if the key is left empty.
+4. `infra/deploy/demo_day.sh plan`: every line says `ok`.
+5. `infra/deploy/demo_day.sh up`, then copy the printed URL.
+6. **Google origin.** Google Cloud console > APIs & Services > Credentials > the Web client > Authorized
+   JavaScript origins > add the printed `https://<ip-with-dashes>.sslip.io`. With the Elastic IP it never changes.
+7. **Demo users are seeded** on the first start (`SEED_ON_START=true`): Ana and Ben and the fixture catalog. For
+   the real catalog, set `INGEST_LIVE=true` and press "Run now" in the Lab once (slow on a free LLM key), or
+   restore a dump on the server: `cd autocv && sudo docker compose -f infra/docker-compose.yml exec -T db psql -U calibrada calibrada < dump.sql`.
+8. **Smoke test** from your laptop:
+   ```bash
+   H=https://<ip-with-dashes>.sslip.io
+   curl -fsS $H/health                                     # "status":"ok", "db":"postgresql"
+   curl -fsS $H/v1/auth/config                             # demo_login true, your client id
+   T=$(curl -fsS -X POST $H/v1/auth/demo -H 'content-type: application/json' -d '{"user":"ana"}' \
+       | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
+   curl -fsS $H/v1/jobs/feed -H "Authorization: Bearer $T" | head -c 300
+   ```
+   Then open the URL on a phone (another network) and sign in with Google once.
+
+### Shutdown checklist (after the presentation)
+
+1. Optional backup: `ssh -i ~/.ssh/calibrada-demo.pem ubuntu@<ip> 'cd autocv && sudo docker compose -f
+   infra/docker-compose.yml exec -T db pg_dump -U calibrada calibrada' > demo-day.sql`.
+2. `infra/deploy/demo_day.sh destroy` (type the name). It terminates the instance (the disk goes with it),
+   disassociates and releases the Elastic IP, deletes the security group and the key pair.
+3. `infra/deploy/demo_day.sh status` prints "no calibrada-demo instance" and no Elastic IP.
+4. EC2 console, ca-central-1: Instances, Volumes, Elastic IPs and Snapshots are empty of `calibrada-demo`.
+5. Remove the sslip.io origin from the Google OAuth client; revoke or lower the LLM key's limit.
+6. Billing > Bills the next day: EC2 charges stop at the destroy time.
+
 ## Free options (checked 2026-12-06)
 
 | Option | What you get free | Runs this app? | Catch |
@@ -11,7 +87,8 @@ Cost: a t3.small is roughly USD 0.02/hour plus ~USD 2/month for a 20 GB disk; st
 | **AWS Free plan** (accounts created on or after 2025-07-15) | USD 100 sign-up credit + up to USD 100 more from activities; **no charges on the Free plan** | yes: EC2 **t3.small** (x86) or **t4g.small** (ARM) + Docker Compose, this runbook | ends after **6 months or when credits run out**, whichever is first; then the account closes unless upgraded to the Paid plan (content kept 90 days) |
 | **Oracle Cloud Always Free** | Ampere A1: **2 OCPU + 12 GB RAM total**, 200 GB block storage, no end date | yes: ARM VM, [section below](#free-alternative-oracle-cloud-always-free-arm) | idle instances (7 days under 20 % CPU, network and memory) may be reclaimed |
 
-AWS for the course demo (Dec 10), Oracle A1 as the long-term free home. Accounts created before
+AWS for the course demo (Dec 10), Oracle A1 as the long-term free home. For a free public test without a VM
+(Render + Neon, no card): [FREE_PUBLIC_TEST.md](FREE_PUBLIC_TEST.md). Accounts created before
 2025-07-15 are on the Legacy Free Tier (750 h/month of t2.micro, or t3.micro where t2 is missing): a
 t3.small there is billed.
 
