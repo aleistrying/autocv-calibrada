@@ -6,7 +6,6 @@ update_application, returns a `proposed_action` and changes nothing.
 
 from __future__ import annotations
 
-import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -16,9 +15,9 @@ from sqlalchemy.orm import Session
 
 from ai.contracts import Source
 from backend.app.models import Application, Posting, User
+from backend.app.observability import log_exception
 from backend.app.services import jobs as job_service
 
-log = logging.getLogger("calibrada.tools")
 STOPWORDS = {"the", "a", "an", "for", "at", "in", "of", "job", "jobs", "role", "why", "is", "am", "i", "me", "my",
              "good", "fit", "match", "explain", "how", "well", "this", "that", "to", "as", "with", "and", "do"}
 
@@ -177,14 +176,15 @@ def update_application(session: Session, user: User, posting_query: str = "", st
     source = Source(kind="posting", id=posting.id, title=f"{posting.title} - {posting.company}", quote=posting.title)
     name = f"\"{posting.title}\" at {posting.company}"
     if current == status:  # nothing to change: say so instead of proposing "applied (now applied)"
-        return ToolResult({"proposed_action": None, "posting_id": posting.id,
+        return ToolResult({"proposed_action": None, "posting_id": posting.id, "job": name, "current_status": current,
                            "already": f"{name} is already marked as {status}. Nothing to change."}, [source])
     action = {"type": "update_application",
               "args": {"posting_id": posting.id, "status": status, "notes": notes},
               "summary": f"Mark {name} as {status}" + (f" (currently {current})." if current else "."),
               # What the approval says once done (backend/app/routers/agent.py), without the "currently" part.
               "done": f"Marked {name} as {status}."}
-    return ToolResult({"proposed_action": action}, [source], proposed_action=action)
+    return ToolResult({"proposed_action": action, "posting_id": posting.id, "job": name, "current_status": current},
+                      [source], proposed_action=action)
 
 
 REGISTRY: dict[str, tuple[Callable[..., ToolResult], str]] = {
@@ -216,8 +216,9 @@ def run_tool(session: Session, user: User, name: str, args: dict) -> ToolResult:
     try:
         return fn(session, user, **clean)
     except Exception as e:  # noqa: BLE001 - a broken tool call becomes an observation, not a crash
-        # Arg names only: values can hold the user's words or posting text, which are never logged.
-        log.error("tool %s failed (%s) with args %s", name, type(e).__name__, sorted(clean))
+        # Arg names only: values can hold the user's words or posting text, which are never logged. The message
+        # is left out too (log_exception logs it only for network and our own error types).
+        log_exception("agent.tool_failed", e, tool_name=name, arg_names=sorted(clean))
         return ToolResult({"error": f"{name} failed: {type(e).__name__}"})
 
 

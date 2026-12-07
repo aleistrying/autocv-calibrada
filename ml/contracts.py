@@ -91,6 +91,10 @@ class ProfileView(BaseModel):
     # Onboarding's "what should rank first?" (skills / mix / direction); None means "skills". Only used when the
     # user has target titles: see ml/direction.py.
     fit_focus: Literal["skills", "mix", "direction"] | None = None
+    # Relocation: True with an empty relocate_to = "anywhere in Canada" (other cities pass, lower in the list);
+    # relocate_to lists "City, PR", province codes ("AB") or "Canada" where a job passes like one of `locations`.
+    open_to_relocate: bool = False
+    relocate_to: list[str] = []
 
     def facts_of(self, kind: str) -> list[FactView]:
         return [f for f in self.facts if f.kind == kind]

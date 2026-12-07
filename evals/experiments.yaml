@@ -23,14 +23,15 @@
 - id: X02
   title: 'Remove stop words for lexical scorers, or keep them?'
   owner: Lili
-  status: planned
+  status: ready
   flag: 'LEXICAL_STOPWORDS (keep | remove)'
   suites: [matching]
   mode: env
   baseline: {name: keep-stopwords, env: {LEXICAL_STOPWORDS: keep}}
   candidates: [{name: remove-stopwords, env: {LEXICAL_STOPWORDS: remove}}]
+  variants: [tfidf_cosine, bm25, hybrid_rrf, dense_cosine]   # dense_cosine is the control: it has no stop-word step
   primary_metric: pr_auc
-  metrics: [pr_auc, ndcg_at_10]
+  metrics: [pr_auc, ndcg_at_10, precision_at_5]
 
 - id: X03
   title: 'Learned ranker vs the hand-weighted baseline, and logistic vs XGBoost'
