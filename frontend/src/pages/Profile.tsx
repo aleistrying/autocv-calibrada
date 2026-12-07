@@ -13,7 +13,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState, type DragEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "../api/client";
+import { ApiError, api } from "../api/client";
 import type { Fact, FactPatch, Preferences } from "../api/types";
 import { Icon } from "../components/Icon";
 import { RankModeToggle } from "../components/RankMode";
@@ -363,6 +363,7 @@ function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
       invalidate();
     },
   });
+  const datesProblem = patch.error instanceof ApiError && patch.error.code === "invalid_dates" ? patch.error.message : null;
   const expired = isPast(fact.valid_until);
   const busy = patch.isPending || remove.isPending;
   const meta = factMeta(fact);
@@ -465,8 +466,20 @@ function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
         ) : (
           <p className="text-sm text-ink-muted">{fact.source === "user" ? "Added by you" : "No quote from your CV"}</p>
         ))}
-      {editing && <FactEditor fact={fact} busy={busy} onCancel={() => setEditing(false)} onSave={(body) => patch.mutate(body)} />}
-      <ErrorBox error={patch.error ?? remove.error} />
+      {editing && (
+        <FactEditor
+          fact={fact}
+          busy={busy}
+          serverProblem={datesProblem}
+          onCancel={() => {
+            setEditing(false);
+            patch.reset();
+          }}
+          onSave={(body) => patch.mutate(body)}
+        />
+      )}
+      {/* Dates the server refused (422 invalid_dates) show inside the editor, next to the date fields. */}
+      <ErrorBox error={datesProblem ? remove.error : (patch.error ?? remove.error)} />
     </li>
   );
 }
@@ -475,11 +488,14 @@ function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
 function FactEditor({
   fact,
   busy,
+  serverProblem,
   onCancel,
   onSave,
 }: {
   fact: Fact;
   busy: boolean;
+  /** The server's reason for refusing the dates (422 invalid_dates), shown where the dates are. */
+  serverProblem: string | null;
   onCancel: () => void;
   onSave: (body: FactPatch) => void;
 }) {
@@ -509,6 +525,7 @@ function FactEditor({
     if (shape === "licence" || shape === "valid") {
       const v = read(valid, "valid");
       if (v === undefined) return setProblem("Use a year like 2027 or a month like Sep 2027.");
+      if (v && body.start_date && v < body.start_date) return setProblem("It expires before it was issued.");
       body.valid_until = v;
     }
     if (meta?.years) body.years = years.trim() === "" ? null : Math.max(0, Number(years));
@@ -553,10 +570,10 @@ function FactEditor({
           )}
         </div>
       )}
-      {problem && (
-        <p role="alert" className="flex items-center gap-2 text-sm text-bad">
+      {(problem ?? serverProblem) && (
+        <p role="alert" className="flex items-center gap-2 text-sm text-bad" data-testid="fact-date-problem">
           <Icon name="alert" size={16} />
-          {problem}
+          {problem ?? serverProblem}
         </p>
       )}
       <div className="flex gap-2">

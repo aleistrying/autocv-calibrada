@@ -439,7 +439,8 @@ branch: raw work modes ("onsite") and "Remote (Canada) · Remote" on cards, "1 m
 redaction keys ("postal_code"), the onboarding summary calling the user's own answers "our guess", the drawer
 missing "fit is not a hiring chance", focus lost to the page after closing the job drawer, no way to upload a CV
 from the redaction preview, and an expired assistant suggestion showing "Assistant answer not found." with
-Approve still on. Left as known:
+Approve still on. Fact dates the server refuses (422 `invalid_dates`) now show next to the date fields with the
+editor still open, and a licence that expires before it was issued is caught before saving. Left as known:
 - **Radar filters and sort are not kept on reload.** They live in component state, not in the URL.
 - **Thumbs up/down in the job drawer are not shown again** after a reload: the vote is stored, but the drawer does
   not read it back.

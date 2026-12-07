@@ -68,3 +68,43 @@ test("profile: a CV previewed first can be uploaded from the preview, and the re
   await expect(sheet.getByTestId("redact-text")).toBeVisible();
   await expect(sheet.getByTestId("redact-upload")).toHaveCount(0);
 });
+
+test("profile: fact dates the server refuses show next to the dates, not as a page error", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/profile");
+  // Pinned by id: the row's Edit button goes away while it is being edited.
+  const id = await page.getByTestId("fact-row").first().getAttribute("data-fact-id");
+  const row = page.locator(`[data-testid="fact-row"][data-fact-id="${id}"]`);
+  // Mock the refusal, so Ana's real fact is never changed (backend/app/services/profile.py _check_fact_dates).
+  await page.route("**/v1/profile/facts/*", (route) =>
+    route.request().method() === "PATCH"
+      ? route.fulfill({ status: 422, json: { code: "invalid_dates", message: "The end date is before the start date.", trace_id: "d1" } })
+      : route.continue(),
+  );
+  await row.getByRole("button", { name: /^Edit / }).click();
+  await row.getByRole("button", { name: "Save" }).click();
+  await expect(row.getByTestId("fact-date-problem")).toHaveText("The end date is before the start date.");
+  await expect(row.getByText(/trace d1/)).toHaveCount(0); // no raw error box with a trace id
+  await expect(row.getByRole("button", { name: "Save" })).toBeVisible(); // the editor stays open to fix it
+  await row.getByRole("button", { name: "Cancel" }).click();
+  await expect(row.getByTestId("fact-date-problem")).toHaveCount(0);
+});
+
+test("profile: a licence that expires before it was issued is caught before saving", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/profile");
+  let patched = false;
+  await page.route("**/v1/profile/facts/*", (route) => {
+    if (route.request().method() === "PATCH") patched = true;
+    return route.continue();
+  });
+  const licence = page.getByTestId("fact-row").filter({ has: page.getByRole("button", { name: /^Edit Microsoft/ }) }).first();
+  const id = await licence.getAttribute("data-fact-id");
+  const row = page.locator(`[data-testid="fact-row"][data-fact-id="${id}"]`);
+  await row.getByRole("button", { name: /^Edit / }).click();
+  await row.getByLabel("Issued").fill("2024");
+  await row.getByLabel("Expires").fill("2022");
+  await row.getByRole("button", { name: "Save" }).click();
+  await expect(row.getByTestId("fact-date-problem")).toHaveText("It expires before it was issued.");
+  expect(patched).toBe(false);
+});
