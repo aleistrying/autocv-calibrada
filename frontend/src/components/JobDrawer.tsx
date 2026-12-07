@@ -12,7 +12,8 @@ import { api } from "../api/client";
 import type { AppStatus } from "../api/types";
 import { formatDate, formatSalary, placeLine } from "../format";
 import { Icon } from "./Icon";
-import { MatchDetails, UnknownQuestions } from "./MatchDetails";
+import { MatchDetails } from "./MatchDetails";
+import { UnknownQuestions } from "./UnknownQuestions";
 import { FitIfUnblocked, MatchBadges } from "./StatusBadges";
 import { useToast } from "./toast";
 import { DevPanel } from "./DevMode";
@@ -188,7 +189,7 @@ function JobDetailBody({ id, focus }: { id: number; focus?: string }) {
       </div>
       <ErrorBox error={track.error} />
 
-      {match && <UnknownQuestions match={match} postingId={id} focus={focus} />}
+      {match && <UnknownQuestions match={match} postingId={id} postingUrl={posting.url} focus={focus} />}
 
       {match ? <MatchDetails match={match} /> : <p className="text-sm text-ink-muted">Not scored yet.</p>}
 

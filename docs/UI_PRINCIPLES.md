@@ -88,6 +88,13 @@ is audited. Regenerate with `python scripts/contrast_audit.py`.
   fail on any tint. If they ever sit on a tinted chip, use the labeler inks: green `#157A42`,
   muted `#565D6E`, red `#B42D2D`.
 
+**Theme "Field notes" (2026-12-07).** The app moved to a warm editorial palette (paper `#F5EFE3`, ink
+`#1F1B16`, marigold `#E39B2D`; dark: `#15120E` / `#F2EBDF` / `#EAA640`), flat cards with a border and no shadow,
+the fit's colour as a 3 px top edge on job cards, square-cornered status tags, and Fraunces (self-hosted serif)
+for page and card titles. Keyboard focus has its own token, `--focus` (`#9A5A00` light, 4.8:1 on the page;
+marigold in dark, 8.9:1), because marigold on paper was 2.0:1. The table above predates this; the current values
+and ratios are in `frontend/src/design/tokens.ts`.
+
 ## Review checklist (one screen)
 
 - [ ] Fits 1366×768 without scrolling to make the decision; one primary action.

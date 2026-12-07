@@ -89,9 +89,8 @@ test("a tour seen in another browser does not start again here (the flag is per 
   await expect(page.getByTestId("job-card").first()).toBeVisible();
   await page.waitForTimeout(800); // longer than the tour's start check
   await expect(page.getByTestId("tour")).toHaveCount(0);
-  // This browser now remembers it too, and the "?" button still replays it.
+  // This browser now remembers it too, and Help > "Take the tour" still replays it.
   expect(await page.evaluate(() => localStorage.getItem("autocv.tourSeen.990001"))).toBe("1");
-  await page.getByTestId("help-menu").click(); // the replay lives in the header's help menu (About PR)
-  await page.getByTestId("tour-open").click();
+  await replay(page);
   await expect(page.getByTestId("tour-step")).toHaveText("Step 1 of 4");
 });

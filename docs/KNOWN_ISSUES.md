@@ -29,6 +29,7 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Migrations | SQLite can't `ALTER COLUMN` | Alembic runs in batch mode on SQLite; always test `alembic upgrade head` on both (CI does) |
 | No approximate-nearest-neighbour index on the vector columns | pgvector answers `ORDER BY embedding <=> q` with an exact scan; at ~40 chunks (fixtures) to a few thousand that is milliseconds, and exact results keep the evals deterministic | add an HNSW index (`vector_cosine_ops`) in a migration only when the chunk count makes the scan slow, and include the before/after eval table: approximate search can change rankings |
 | Laptop runs never exercised Postgres | SQLite is the default `.env` | `python scripts/dev.py up-pg` starts, migrates and seeds the compose Postgres + pgvector; see README "Run the production stack locally" |
+| Postgres refuses what SQLite stores | a NUL (0x00) in text and an id past 2^31 raise `DataError` on Postgres; SQLite stores the NUL and raises `OverflowError` only past 2^63, so a laptop never saw the 500 | both are a 422 `invalid_value` (`errors.py`); pasted jobs drop NUL before storing (`analyze_private`); test: `tests/integration/test_input_hardening.py` |
 | A test passes on SQLite only | different SQL semantics | run `TEST_DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada_test pytest` before a DB PR (a separate `_test` database, created automatically; the tests wipe it) |
 
 ## Models and providers
@@ -58,12 +59,14 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Google button missing | `GOOGLE_CLIENT_ID` empty, or the API was not restarted after editing `.env` |
 | CORS errors in dev | use the Vite proxy (relative `/v1` URLs) instead of calling `http://localhost:8000` directly; through Caddy there is no CORS at all |
 | Token expired after 12 h | `JWT_EXPIRE_MINUTES`; the client logs out on 401 |
-| API stops at start with "JWT_SECRET is the example placeholder or shorter than 32 characters" | `APP_ENV` is not `dev`/`test` (a server): set `JWT_SECRET` to the output of `openssl rand -hex 32`. On a laptop keep `APP_ENV=dev` |
+| API stops at start with "JWT_SECRET is the example placeholder or shorter than 32 characters" | `APP_ENV` is not `dev`/`test` (a server), or `APP_ENV=dev` with uvicorn listening beyond localhost (`--host 0.0.0.0`, e.g. `docker compose up`, which publishes ports 80/443): set `JWT_SECRET` to the output of `openssl rand -hex 32` in `.env`. On a laptop keep `APP_ENV=dev` and the default host; the API then logs a warning about the placeholder |
 | No "Continue as Ana (demo)" button | `DEMO_LOGIN` defaults to false since fix/backend-known-issues: set `DEMO_LOGIN=true` in `.env` (`.env.example` and `python scripts/dev.py api` do) and restart the API |
 | Login form greyed out ("Email sign-in is off on this server") | `PASSWORD_LOGIN` is false (the server default). `python scripts/dev.py api` turns it on |
 | Email sign-up does not check the address | not built: no email verification or password reset yet. Keep `PASSWORD_LOGIN` off on public servers, or set `ALLOWED_EMAILS`. A later Google sign-in for the same email removes the password |
-| Failed-login limit forgets after a restart | the 10-per-15-min counter lives in process memory, like the LLM limits |
+| Failed-login limit forgets after a restart | the counters (10 failures per email + client address, 50 per address, in 15 min) live in process memory, like the LLM limits |
+| Many addresses guessing one account are not slowed down together | the lockout is per email + address since fix/backend-review-followups, so a stranger can no longer lock the owner out, but a botnet gets 10 guesses per address. Passwords are at least 10 characters; keep `PASSWORD_LOGIN` off on public servers until there is a shared store and email verification |
 | "New user (demo)" accounts pile up | each click creates one; guests older than 24 h are deleted on the next click. The deck demo (`serve.py`) also resets its database |
+| Two first votes on one item at the same instant can still make two feedback rows | `POST /v1/feedback` keeps one row per user + item by reading first (fix/backend-review-followups), which handles a double click; there is no unique index yet (a migration would have to remove older duplicates first). Add `UNIQUE(user_id, target_type, target_id)` with the next feedback migration |
 | `/v1/admin/*` is open to any signed-in user | only with `DEV_MODE=true` (local dev); otherwise it answers 404 except to `ADMIN_EMAILS`. Set `ADMIN_EMAILS` on any shared dev server |
 | The Lab link or "How it was scored" is missing | the API runs without `DEV_MODE` (the deployed default). `python scripts/dev.py api` turns it on; restart the API after editing `.env` |
 | Rate limits reset on restart, and each process counts alone | `LLM_RATE_LIMIT_*` counters live in memory (`backend/app/ratelimit.py`); fine for one container, and Render's sleep resets them. The LLM key's own spend limit is the real cap; Phase 3 moves the counters to a shared store |
@@ -193,13 +196,16 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
     (the preferences say no OS widgets); a custom picker like the Profile's kind picker is the fix.
   - Check a job keeps its explanatory subtitle ("Paste text or a link, or drop a file. Private to you."): that
     page was being changed on another branch at the same time, so the one-title-per-level pass skipped it.
-  - The Radar's fit stays on each card (coloured left edge + "Strong fit"); grouping the list under "Strong
+  - The Radar's fit stays on each card (coloured top edge + "Strong fit"); grouping the list under "Strong
     matches" / "Worth a look" headers was left out because the AI re-rank order can interleave the labels.
+    (Since feat/frontend-field-notes-theme the Best-fit list opens with "Today's 3" and then "Also worth a
+    look", which split by position and tracking, not by label.)
   - A user signing in from the deck's demo server as a rewritten "new" Ana (as `onboarding.spec.ts` does) shares
     Ana's server flag: the specs answer `POST /v1/preferences/onboarded` themselves so Ana's real flag stays unset.
 - **e2e against the slides' demo server:** `radar.spec.ts` "drawer ... dev data" expects a dev-mode API; serve.py
   runs without `DEV_MODE`, so that one test fails there (it passes against `python scripts/dev.py api`). The two
-  Lab specs need eval runs in the database (`python scripts/dev.py db` backfills them); the demo server's
+  Lab specs need eval runs in the database: `python scripts/dev.py db` does **not** add them (checked on a fresh
+  database, 2026-12-07: 0 rows, both Lab specs fail); run `python scripts/dev.py eval` once (fake providers, about 15 s); the demo server's
   template database has none, so they fail there too (also with `DEV_MODE=true` on that database). `full-journey.spec.ts` needs a fresh database: a run that
   was killed halfway leaves Ben's CV facts behind and the next upload finds nothing new to review.
 
@@ -249,7 +255,23 @@ Every request and the important steps are logged through `backend/app/observabil
 | Eval, training and discovery CLIs still `print` their reports | They are command-line tools whose output is the report | Their failures still reach the log through `logging` |
 | No retention or shipping beyond 5 rotated files of 5 MB | Phase 1 runs on one box | `add_sink` is the place for a hosted log service or an OpenTelemetry exporter (FastAPI's own OTel spans are no-ops: no SDK installed) |
 
+## "Needs your answer" (fix/frontend-unknowns-answer-flow, 2026-12-07)
+
+Measured on the replayed public catalog (2,046 active postings, fake LLM and embeddings) with four synthetic
+CVs: about half the jobs carry at least one unknown, and most of those are questions about the posting, not the user.
+
+| Problem | Why | Avoid / fix |
+|---|---|---|
+| An answer takes 8-20 s on a 2,000-posting catalog before the drawer shows the result | the PUT rescores every job of the user (`score_many` over the whole catalog: TF-IDF fit and posting embeddings on the fly) | the drawer says "Saving and updating your matches…" until it is done, and it is paid once (before: 8 s on every drawer open and again on the feed). Making `score_many` incremental or storing posting vectors is the real fix |
+| Most unknowns are about the posting: work mode not stated (425 jobs), remote place restrictions (393), no city (150), an equal-opportunity paragraph read as a work-permit rule (138) | the posting doesn't say, or the extractor took boilerplate | the drawer says only the employer can answer these and offers no Profile link; the chips still show on the card |
+| With the fake LLM, "licences" are whole sentences (export-control and licensing boilerplate) and the CV's "Advanced proficiency in english" gives no language fact, so 52 jobs ask the English level | the fake extractor takes any line with "licence/license" and has no language pattern for that wording | a real model extracts short names; the question still answers in one click |
+| A driver's licence class is not compared | every ordinary driver's licence answers every other (`ml.qualifications.is_drivers_licence`) | commercial classes (1-4, AZ, DZ) are matched only word for word; refine if a job needs a class the user lacks |
+| The security-clearance question can't be answered | `gate_authorization` keeps any clearance line UNKNOWN whatever the facts | shown as an employer question |
+| Authorization answers rely on exact phrases | `gate_authorization` compares normalised sentences ("authorized to work in canada") | the drawer's four buttons save those phrases; a free-text work-permit fact typed in Profile ("PR", "open work permit") is not recognised |
+
 ## Product/logic caveats already known
+
+- **Place names (fixed 2026-12-07, fix/ml-place-names).** The location gate compared cities as typed, so a required city "Montreal" blocked every "Montréal" job, "St Johns" missed "St. John's", and "Québec" or "Newfoundland and Labrador" in `relocate_to` matched nothing. Accents, case, dots and apostrophes are now ignored (`ml.gates._place`). Still literal: the feed's `?city=` filter (SQL `lower()`), city names outside `ingest.normalize.CITY_PROVINCE` for province lookups, and a remote posting that names "London, UK" still matches a London, ON user.
 
 - Relocation preference (feat/ml-relocation-preference, 2026-12-07), limits by design:
   - A city in `relocate_to` matches only by its name, so "Burlington, ON" matches a Burlington posting but a
@@ -335,9 +357,10 @@ Every request and the important steps are logged through `backend/app/observabil
   `prompts/CHANGELOG.md`):
   - v1 and v2 (kept unchanged for comparison) still name `<posting_data>` tags, which are never sent.
   - i13 (an answer claiming a proposed change was made, qwen3:8b on v4) is handled in code by
-    `ai.agent.guard_claims` (feat/ai-agent-approve-guard). The guard is a sentence regex: a claim worded in a
-    way it does not list ("all set", "you're applied") still gets through; nothing is written without Approve
-    either way. qwen3:8b itself was not re-run.
+    `ai.agent.guard_claims`. Since fix/backend-review-followups every answer with a proposal ends with "This
+    change is proposed — press Approve to apply it.", so a claim the regex misses is at least contradicted by the
+    last sentence. The regex is English only, and a sentence with a future word ("will", "once", "approve") is
+    never treated as a claim. Nothing is written without Approve either way. qwen3:8b itself was not re-run.
   - Write guard: it is word matching. A question that names a job and a status in passing ("Did I mark the
     CAD Technician job as applied?") still lets an injected proposal through, and a job is "named" by any one
     word of its title or company. The proposal still needs the user's Approve, so nothing is written without
@@ -401,6 +424,16 @@ Every request and the important steps are logged through `backend/app/observabil
   optimistic until a held-out, human-labelled split exists.
 - Corpus scorers (tfidf, bm25, hybrid_rrf) are relative to the candidate set, so a value is not
   comparable across users or days.
+  `hybrid_rrf` is rank-only fusion: since fix/ml-taxonomy-followups an empty profile and a posting with no
+  evidence on either side score 0, and a lone candidate 0.5 (neutral), instead of 1.0 for "first of one".
+- Skill taxonomy (fix/ml-taxonomy-followups, from the Dec 7 QA review): everyday-word skills (go, excel, spring,
+  rust, swift, ruby, rails, node) need context in free text (`ml/taxonomy.py` `_ambiguous_ok`). Still open: the
+  "not the skill" word lists are short and hand-written, so a new idiom ("Excel in a fast-paced role" at a
+  sentence start with no other skill near) can still be missed or misread; a sentence-start capitalised
+  "Spring Hiring Event" next to a real skill still reads as spring boot unless the next word is in the list.
+- Licences (fix/ml-taxonomy-followups): an abbreviation is matched as a whole word inside a held licence name, and
+  "candidate/former/expired/pending" in the held value blocks the match. A licence written with a word we don't
+  list (e.g. "RN, inactive") still matches; the gate asks only when nothing matches.
 - `rescore_user` recomputes every visible posting when anything changes: fine for hundreds of
   postings, too slow for tens of thousands (Phase 3 workers).
 - The first Playwright run raced when two browser projects saved the same job; POST /v1/applications
@@ -477,6 +510,15 @@ nothing else changed and every eval number stayed the same. It is still a heuris
   ("Northgate Foods" stays, "Acme Ventures, HR" would be taken for a person on that line).
 - **Real-model effect not measured.** The eval runs use the fake provider, where removing the name changes no
   number; a run on Haiku after this change has not been done.
+- **Field notes theme + Today's 3 (feat/frontend-field-notes-theme, 2026-12-07), left open (Low):**
+  - "Today's 3" is chosen in the browser from the feed the API already sends (Best-fit order, first three not
+    blocked, not weak and not yet tracked). There is no snooze or "not today": saving or marking a job applied is
+    what moves it down and refills the three. A real snooze needs an API field and is a later change.
+  - In Newest and Salary order there is no Today's 3 (there is no "best" there); the list stays plain cards.
+  - `scripts/contrast_audit.py` and the contrast table in `docs/UI_PRINCIPLES.md` still list the pre-dark-mode
+    navy palette; the current values and ratios are in `frontend/src/design/tokens.ts` and `src/index.css`.
+  - Many hand-made boxes outside the shared `Card` (About, Profile tiles, menus) keep `rounded-xl`; the shared
+    Card, the job cards and the status tags moved to the flatter, squarer Field notes shapes.
 
 ## Public CV datasets (fix/backend-public-cv-robustness, 2026-12-07)
 
@@ -516,3 +558,8 @@ WCAG's 3:1), marigold kept in dark mode (8.5:1). Left as known:
   form on purpose (RedactPreview.tsx); it is not an error the user sees.
 - **The Lab charts were not exercised:** the demo database has no eval runs, so the Lab shows its empty state.
 
+## CI paused (Dec 7)
+
+GitHub Actions is disabled to save the month's Actions minutes. Nothing checks a PR automatically: run
+`python scripts/dev.py test` (and `npm run lint && npm run build` plus the Playwright specs for frontend changes)
+before every push and paste the output in the PR. Re-enable with `gh workflow enable CI` when minutes reset.

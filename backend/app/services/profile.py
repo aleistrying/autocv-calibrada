@@ -17,6 +17,7 @@ from backend.app.errors import AppError
 from backend.app.models import CVDocument, Fact, FactEmbedding, Match, Posting, User
 from backend.app.observability import log_event, timed
 from backend.app.schemas import (
+    MAX_EVIDENCE_QUOTE_CHARS,
     CVDocumentOut,
     CVUploadOut,
     FactCreate,
@@ -30,7 +31,7 @@ from backend.app.schemas import (
 )
 from backend.app.services.fact_dates import fill_missing
 from backend.app.services.fact_order import count_match_uses, sort_facts
-from backend.app.services.jobs import get_preferences
+from backend.app.services.jobs import get_preferences, rescore_user
 
 PDF_MIME = "application/pdf"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -77,11 +78,40 @@ def update_profile(session: Session, user: User, body: ProfilePut) -> ProfileOut
         changed = sorted(k for k, v in values.items() if getattr(prefs, k) != v)
         for key, value in values.items():
             setattr(prefs, key, value)
-    create_facts(session, user, body.new_facts, source="user", confirmed=True)
+    for f in body.new_facts:  # same date rule as an edit (patch_fact), checked before anything is saved
+        _check_fact_dates(f.start_date, f.end_date, f.valid_until)
+    add_or_update_facts(session, user, body.new_facts)
+    session.commit()
+    # Rescore here, once, so the job drawer and the Radar that refetch right after an answer read cached matches
+    # instead of each rescoring the catalog (rescore_user does nothing when the profile did not change).
+    rescore_user(session, user)
     session.commit()
     # Which preferences changed (names only, never the values) and how many facts were added.
     log_event("profile.update", changed_fields=changed, new_facts_count=len(body.new_facts))
     return get_profile(session, user)
+
+
+def add_or_update_facts(session: Session, user: User, facts: list[FactCreate]) -> None:
+    """Hand-typed facts (Profile > Add a fact, or an answer from a job's "Needs your answer"). A fact the user
+    already has (same kind and value, any case) is updated and confirmed instead of added twice, so answering
+    the same question on two jobs, or giving a language a level, never leaves duplicates."""
+    existing = {(f.kind, f.value.strip().lower()): f
+                for f in session.scalars(select(Fact).where(Fact.user_id == user.id))}
+    new = []
+    for f in facts:
+        old = existing.get((f.kind, f.value.strip().lower()))
+        if old is None:
+            new.append(f)
+            continue
+        changes = {k: v for k, v in f.model_dump(exclude_unset=True).items() if v is not None and k != "value"}
+        _check_fact_dates(changes.get("start_date", old.start_date), changes.get("end_date", old.end_date),
+                          changes.get("valid_until", old.valid_until))
+        for key, value in changes.items():
+            setattr(old, key, value)
+        old.confirmed = True
+        session.flush()
+        embed_fact(session, old)
+    create_facts(session, user, new, source="user", confirmed=True)
 
 
 def embed_fact(session: Session, fact: Fact) -> None:
@@ -99,6 +129,10 @@ def _own_fact(session: Session, user: User, fact_id: int) -> Fact:
     return fact
 
 
+# Fact columns that can't be empty: a patch may leave them out, but not send them as null.
+REQUIRED_FACT_FIELDS = ("kind", "value", "confirmed")
+
+
 def _check_fact_dates(start, end, valid_until) -> None:
     """Dates must make sense: an end or an expiry cannot come before the start (checked on the saved + new values)."""
     if start and end and end < start:
@@ -112,6 +146,9 @@ def _check_fact_dates(start, end, valid_until) -> None:
 def patch_fact(session: Session, user: User, fact_id: int, body: FactPatch) -> FactOut:
     fact = _own_fact(session, user, fact_id)
     changes = body.model_dump(exclude_unset=True)
+    nulls = [k for k in REQUIRED_FACT_FIELDS if k in changes and changes[k] is None]
+    if nulls:
+        raise AppError(422, "validation_error", f"{nulls[0]} can't be empty; leave it out to keep it.")
     _check_fact_dates(changes.get("start_date", fact.start_date), changes.get("end_date", fact.end_date),
                       changes.get("valid_until", fact.valid_until))
     for key, value in changes.items():
@@ -192,10 +229,10 @@ def extract_text(data: bytes, ext: str) -> tuple[str, int]:
     except Exception as e:  # noqa: BLE001 - python-docx raises several types for corrupt files
         raise AppError(422, "unreadable_file", "We couldn't read that DOCX file.") from e
     text = clean_text("\n".join(p.text for p in doc.paragraphs))
-    pages = max(1, len(text) // 3000)
-    if pages > s.MAX_UPLOAD_PAGES:
-        raise AppError(413, "too_many_pages", f"The CV is longer than {s.MAX_UPLOAD_PAGES} pages.")
-    return text, pages
+    # A DOCX has no pages, only an estimate (3,000 characters a page). Its length is judged by characters alone:
+    # read_cv_file refuses more than MAX_CV_CHARS with cv_too_long, the same answer as a long PDF gets
+    # (QA review 2026-12-07: a 60,000-character DOCX got "longer than 20 pages" instead).
+    return text, max(1, len(text) // 3000)
 
 
 async def read_cv_file(file: UploadFile) -> tuple[bytes, str, str]:
@@ -267,8 +304,10 @@ async def upload_cv(session: Session, user: User, file: UploadFile) -> CVUploadO
         drafts, redactions = extract_facts(text, session=session)
         log.update(document_id=doc.id, redaction_counts=redactions, facts_found_count=len(drafts))
         existing = {(f.kind, f.value.lower()) for f in session.scalars(select(Fact).where(Fact.user_id == user.id))}
-        new = [FactCreate(kind=d.kind, value=d.value, level=d.level, years=d.years, evidence_quote=d.evidence_quote)
-               for d in drafts if (d.kind, d.value.lower()) not in existing]
+        # The model's drafts meet the API's own limits: a blank value is skipped, a long quote is cut to the limit.
+        new = [FactCreate(kind=d.kind, value=d.value, level=d.level, years=d.years,
+                          evidence_quote=d.evidence_quote[:MAX_EVIDENCE_QUOTE_CHARS] if d.evidence_quote else None)
+               for d in drafts if d.value.strip() and (d.kind, d.value.lower()) not in existing]
         rows = create_facts(session, user, new, source="cv", confirmed=False)
         session.commit()
         log["facts_new_count"] = len(rows)

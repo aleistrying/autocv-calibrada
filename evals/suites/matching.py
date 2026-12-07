@@ -75,11 +75,17 @@ def load_labels(path: Path) -> list[dict]:
     """Rows of a labels CSV with `user`, `posting_source_id` and `label` (strong / possible / not); other columns
     are kept. One row per (user, posting): a double-annotated file must be adjudicated first, so a repeated pair
     is an error instead of a silent "last row wins"."""
-    with open(path, encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
-    missing = {"user", "posting_source_id", "label"} - set(rows[0] if rows else {})
+    with open(path, encoding="utf-8-sig", newline="") as f:  # -sig: Excel's "CSV UTF-8" starts with a BOM
+        reader = csv.DictReader(f)
+        rows = list(reader)
+        columns = set(reader.fieldnames or [])
+    missing = {"user", "posting_source_id", "label"} - columns
     if missing:
         raise ValueError(f"{path.name}: missing column(s) {sorted(missing)}")
+    if not rows:
+        raise ValueError(f"{path.name}: no label rows under the header")
+    for r in rows:  # " Strong " typed in a sheet is "strong"
+        r["label"] = (r["label"] or "").strip().lower()
     bad = sorted({r["label"] for r in rows} - set(CLASSES))
     if bad:
         raise ValueError(f"{path.name}: labels must be one of {CLASSES}, found {bad}")

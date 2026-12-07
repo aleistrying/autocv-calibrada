@@ -2,223 +2,196 @@
 
 Course format: a 12-minute presentation plus 5 minutes of Q&A, at most 12-13 slides, a team contributions
 slide that is checked against the Git history, and a 3-minute backup video linked in the README. D2L
-submission due Wed Dec 9, 11:59 pm. This outline has 12 slides. The live demo takes minutes 2 to 8 (David
-drives, `docs/briefs/david.md`), so slides 1 and 2 must fit in the first two minutes and the rest are short.
-Owners follow the "Speaks on" column of `docs/PLAN.md` §3 and the briefs. Every number below is already in
-the repo; `TBD` marks a number that is not final yet, with the command or step that produces it.
+submission due Wed Dec 9, 11:59 pm.
 
-Status as of 2026-12-06 (night, `main` after #44): slides 1, 2, 5 and 12 are filled in; slides 4, 6, 7, 8 and
-11 carry the measured results, including the real-model runs. The others are skeletons with the facts the
-repo already has; each owner rewrites their own slide by Tue Dec 8 (issues #45-#48).
+The deck is `docs/slides/deck.html` (with `anim/`, `demo/` and `NUMBERS.md` next to it; kept locally, not committed
+yet): 13 slides, 11:00 of speaking time, each animated slide built step by step
+from a scene in `docs/slides/anim/<name>/scene.html`. The deck holds the final on-slide text and the speaker
+notes (one short cue per build step, plus an "If asked" line); this outline says what each slide is for, who
+presents it, and where its evidence lives. Every number on a slide is traced in `docs/slides/NUMBERS.md`, and
+`check_numbers.py` (animated-deck skill) fails the deck if one is not.
 
-Two rules for every number below. The PR or doc that measured it is cited next to it. A number marked
-**fake** comes from the fake provider, whose rules were written from the same prompts, so it shows the rules
-match the prompts, not how a real model behaves. Real-model numbers come from Claude Haiku (kept) and Claude
-Sonnet (compared), `docs/EXPERIMENTS.md` X12.
+Two rules for every number. The PR or doc that measured it is cited next to it. Numbers from the fake
+provider show that the code follows the prompts, not how a real model behaves; real-model numbers come from
+Claude Haiku (kept) and Claude Sonnet (compared), `docs/EXPERIMENTS.md`. Labels written by an AI are marked
+"AI-judged" on the slide and are never presented as a person's.
 
-| # | Title | Owner | Time |
-|---|---|---|---|
-| 1 | The problem: job feeds padded with jobs that don't fit | Alejandro | 1 min |
-| 2 | Architecture: one API, four parts, one evaluation loop | Alejandro | 1 min |
-| 3 | Live demo | David (Brayan for the assistant part) | 6 min |
-| 4 | Matching: hard gates first, then a score | Lili | 30 s |
-| 5 | Deployment and daily automation | Alejandro | 30 s |
-| 6 | Matching results: which scorer, which threshold | Lili | 30 s |
-| 7 | Assistant: tools, RAG and the no-match rule | Brayan | 30 s |
-| 8 | AI results: prompts, retrieval, judge | Brayan | 30 s |
-| 9 | Backend and data model | Carlos | 30 s |
-| 10 | Privacy and harm | Carlos | 30 s |
-| 11 | UX choices: showing where every answer came from | David | 30 s |
-| 12 | Contributions | Alejandro | 30 s |
+| # | Title on the slide | Deck name | Owner | Time |
+|---|---|---|---|---|
+| 1 | 173 → 44 worth applying to | Hook | Alejandro | 25 s |
+| 2 | Job boards show everything. You filter by hand. | Problem | Alejandro | 25 s |
+| 3 | The daily pipeline | How it works | Alejandro | 40 s |
+| 4 | Live demo | Live demo | David, Brayan for the assistant | 5 min 15 s |
+| 5 | Hard requirements are checked first | Matching | Lili | 30 s |
+| 6 | Which method finds the jobs he picked? | Agreement | Lili | 30 s |
+| 7 | How the assistant answers | Assistant | Brayan | 30 s |
+| 8 | How the AI parts score | AI results | Brayan | 30 s |
+| 9 | Under the hood | Under the hood | Carlos, Alejandro | 35 s |
+| 10 | Problems we hit | What broke | Alejandro, each teammate's card | 20 s |
+| 11 | What finds more jobs worth applying to? | vs LinkedIn | Alejandro | 25 s |
+| 12 | The hardest problem: a fit score a person would agree with | Hardest problem | Alejandro | 30 s |
+| 13 | Team contributions | Team | Alejandro | 25 s |
+
+How the old 12-slide outline maps onto this deck: old 1 (problem) is now 1-2; old 2 (architecture) and the
+removed "CV to facts" slide are now 3; old 3 (demo) is 4; old 4 (matching) is 5; old 6 (matching results) is
+split between 6 and 12; old 7 and 8 (Brayan) keep their numbers; old 9 (backend) and old 5 (deployment) are 9;
+old 10 (privacy and harm) is the risks step of 12; old 11 (UX) lives in the demo and in the Q&A notes below;
+old 12 (contributions) is 13. Slides 10 and 11 are new.
+
+Presenting: `python3 docs/slides/demo/serve.py`, then open `http://localhost:8765/slides/deck.html`; the
+presenter view is `docs/slides/presenter.html`. `docs/slides/DEMO.md` is the demo runbook and
+`python3 docs/slides/demo/check_deck.py` checks the deck end to end.
 
 ---
 
-## Slide 1: The problem: job feeds padded with jobs that don't fit
+## Slide 1: Hook, 173 → 44 worth applying to
 
-**Owner:** Alejandro
+**Owner:** Alejandro. **Scene:** `anim/funnel`.
 
 **On the slide**
-- Job boards show everything; the job seeker filters by hand
-- A mechanical engineer gets software jobs; a career changer gets hidden by keyword filters
-- AutoCV Calibrada: a short daily feed of jobs that pass your hard requirements
-- Three plain reasons per job, and "No strong matches today" instead of padding
-- "Jobs that actually fit." Calibrada = "calibrated": the cut-off is set on labelled data
+- 173 real postings from one job search, each scored against one CV
+- 26 blocked by a hard rule, 103 a weak fit, 44 worth applying to (2 Strong, 42 Possible)
+- Five of the real postings with their real label
 
 **Speaker notes**
-Job boards rank by recency and keywords, so the seeker reads dozens of postings that were never a fit,
-while a strict keyword filter hides jobs a career changer could actually get. We check hard requirements
-(licence, education, location, work mode) separately from the score, and we show fewer jobs rather than
-pad the feed. The name comes from the team (Carlos, Lili, Brayan, Alejandro, David) and from the idea:
-the cut-off is calibrated on labelled pairs, not guessed.
+Open with the team name: Calibrada is our five names (Carlos, Lili, Brayan, Alejandro, David), and it means
+calibrated. Then let the funnel build: 173 down to 44.
 
 **Evidence / figure**
-- `docs/screenshots/radar-desktop.png` (the feed with reasons), optionally next to a plain job-board list
-- Pitch and team name: `docs/PLAN.md` (top) and `README.md` intro
+- The Dec 6 run (Claude Haiku extraction) rescored on current `main`; the before/after counts for #70, #73
+  and #75 are in the slide's "If asked" note and in `docs/slides/NUMBERS.md`, slide 1
 
 ---
 
-## Slide 2: Architecture: one API, four parts, one evaluation loop
+## Slide 2: Job boards show everything. You filter by hand.
 
-**Owner:** Alejandro
+**Owner:** Alejandro. **Scene:** `anim/problem`.
 
 **On the slide**
-- React UI → FastAPI (`/v1`, JWT) → PostgreSQL + pgvector (SQLite fallback on a laptop)
-- ① Daily ingest from 15 public boards ② CV → redacted → facts the user confirms
-- ③ Matching: gates PASS / FAIL / UNKNOWN → scorers → capped feed ④ Assistant: 5 tools, max 4 steps
-- ⑤ Every eval run recorded (`evals/history/runs.jsonl`) and charted in the Lab
-- Same code on a laptop and in the cloud: only `.env` changes (fake, Ollama, API key or CLI provider)
+- Real postings struck through with their real reason (French required, deadline passed, master's or 7+
+  years, 8+ years, 0 of 6 skills); a bar of minutes read by hand grows toward about 6 h for all 173
+- AutoCV checks hard requirements first: 2 Strong, about 9 min to read, on the same time scale
+- When nothing passes, the feed says "No strong matches today" instead of padding
 
 **Speaker notes**
-Everything is one Python process with plain modules: `ingest/`, `ml/`, `ai/` and `evals/`, behind a thin
-FastAPI layer, and a React app that only talks to `/v1`. The purple steps in the diagram are the LLM
-calls, the orange ones are where the user confirms or approves; nothing is written without one of them.
-Tests and CI run with fake LLM and embedding providers, so nobody waits on a GPU or a key, and the same
-eval suites run with a real model when we want real numbers.
+Job boards rank by date and keywords, so the seeker reads postings that were never a fit, while a strict
+keyword filter hides jobs a career changer could get. We check hard requirements (licence, education,
+location, work mode) separately from the score and show fewer jobs rather than pad the feed.
 
 **Evidence / figure**
-- Diagram: the Mermaid chart in `README.md` ("How it works"), or a screenshot of `docs/diagram/index.html`
-  (screenshot not taken yet; save it as `docs/screenshots/architecture-diagram.png`)
-- Module map: `docs/ARCHITECTURE.md`
-- Facts: 25 route handlers in `backend/app/routers/`; 5 agent tools in `ai/contracts.py` (`TOOLS`);
-  15 boards in `ingest/sources.yaml`
+- Screening-time model and outside sources (Brysbaert 2019, Krueger & Mueller 2011, US BLS 2018): the
+  slide's "If asked" note and `docs/slides/NUMBERS.md`, slides 1-2
+- `docs/screenshots/radar-desktop.png` (the feed with reasons)
 
 ---
 
-## Slide 3: Live demo
+## Slide 3: The daily pipeline
 
-**Owner:** David drives; Brayan narrates the assistant part (`docs/briefs/brayan.md`, "You present")
+**Owner:** Alejandro. **Scene:** `anim/daily-flow` (it also carries the old "CV to facts" slide).
 
 **On the slide**
-- Public URL (TBD, see slide 5); local run and the 3-minute video as backups
-- Journey: sign in as Ana → upload CV → confirm facts → Radar → Check a job → Assistant → Applications
+- 15 public job boards every morning → normalize and dedupe → the LLM reads each posting into requirements
+  (`job_extract` v4) → JSON
+- Your CV facts, redacted first: each confirmed fact and the CV line it came from share a number; a detail
+  the CV does not state (years of R) has no number and stays null
+- Match: 9 hard gates, then the fit score with its weighted breakdown (Insurance Data Analyst, 89)
+- Out to the Radar feed: 3 jobs worth a look. One job is followed through every step.
 
 **Speaker notes**
-_David and Brayan fill this in after the rehearsal on Tue Dec 8._ The flow follows the e2e journey test.
-The assistant moment shows a tool chip with the "why" and the sources, then a no-match answer, then a
-write that waits for Approve.
+One Python process, plain modules (`ingest/`, `ml/`, `ai/`, `evals/`) behind a thin FastAPI layer and a
+React app that only talks to `/v1`. Redaction (`ai/redact.py`, #80) runs before any model call, with a
+preview of what the model will see; nothing unconfirmed is used. `job_extract` v4 (#90) lists fewer, truer
+must-haves (7.2 → 5.9 per posting on 460 real postings); CV facts come from `cv_extract` v6 (#73).
 
 **Evidence / figure**
-- Live app; backup video link in `README.md` (TBD: recorded Tue Dec 8)
-- Screens available now in `docs/screenshots/`: `login-*`, `radar-*`, `radar-drawer-*`, `check-job-*`,
-  `profile-*`, `applications-*` (desktop and mobile-360)
-- Tests behind the flow: `tests/e2e/journey.spec.ts`, `radar.spec.ts`, `check-job.spec.ts`,
-  `profile-applications.spec.ts`
+- Diagram source: the Mermaid chart in `README.md` ("How it works") and `docs/diagram/index.html`
+- `ingest/sources.yaml`, `prompts/job_extract.v4.md`, `ai/redact.py`, `ml/gates.py`, `ml/scorers.py`
+- Ana and the demo catalog are synthetic (`data/fixtures/`); the fit and the feed are the real scorer output
 
 ---
 
-## Slide 4: Matching: hard gates first, then a score
+## Slide 4: Live demo
 
-**Owner:** Lili
-
-**On the slide** (skeleton)
-- Gates per requirement: PASS / FAIL / UNKNOWN; UNKNOWN is not FAIL ("Needs your answer")
-- 9 gates since #30: a new `experience` gate reads seniority from the title; a gap from the title alone is UNKNOWN, never FAIL
-- Every gate quotes the posting; "or equivalent experience" softens education
-- Education as a documented matrix (`docs/EDUCATION_RULES.md`, #40): a required higher degree blocks, except a
-  degree in progress, an equivalent-experience alternative or "preferred"
-- Preferences are graded, not pass/fail (#43): "ML Engineer" vs "Machine Learning Engineer" now matches;
-  pay below your minimum lowers the fit on a curve
-- Taxonomy of about 300 canonical skills with aliases (`data/taxonomy/skills.csv`)
-- Phase 1 ranker: the `weighted` formula (skills/duties 40, experience 15, location 15, education 10,
-  domain 10, preferences 10); deterministic and explainable
-
-**Speaker notes**
-_Lili writes these._ Facts to use: why cosine is only one signal (`docs/PLAN.md` §4), the gate logic in
-`ml/gates.py`, and why the learned ranker moved to Phase 2 (it needs each user's own 👍/👎).
-
-**Evidence / figure**
-- `docs/screenshots/radar-drawer-desktop.png` (gates with quotes)
-- `ml/gates.py`, `ml/score.py`, `tests/unit/test_gates.py`
-
----
-
-## Slide 5: Deployment and daily automation
-
-**Owner:** Alejandro
+**Owner:** David drives; Brayan narrates the assistant part.
 
 **On the slide**
-- Docker Compose: db (Postgres + pgvector), api, web, Caddy; the same images locally and in the cloud
-- One EC2 t3.small in ca-central-1, HTTPS through `<ip>.sslip.io`, AWS Budget alarm on; redeploy is `git pull && docker compose up -d --build`
-- Daily job at 08:00 (`INGEST_CRON`): ingest → rescore → Slack digest of new strong matches only, one card per job (#12, #35); failure alert (#12)
-- Scheduler built but off (`SCHEDULER_ENABLED=false`); the Slack webhook is not created yet
-- Lesson learned (#27): Ollama's `/v1` endpoint silently cut every prompt at 4,096 tokens; the native API with `num_ctx` 8192 fixed it
+- The app embedded in the slide, with an auto demo (A), the backup video (V) and a hand-driven mode
+- Journey: sign in as Ana (email, Google, or the demo user) → upload the CV, confirm facts → Radar → Check a
+  job (paste a posting, or a Greenhouse, Lever, Ashby or SmartRecruiters link) → answer the UNKNOWN gate
+  ("Do you hold PMP?") → Assistant → save a job, which waits for Approve → Applications
 
 **Speaker notes**
-The cloud runs exactly what we run on our laptops, so a merge reaches the demo URL with one command. The
-daily job is idempotent: running it twice adds no duplicate postings and the digest never repeats a
-match, which a test checks. On 2026-12-06 a live fetch gave 463 Canadian postings from 15 boards; every
-raw payload is archived, so the catalog can be rebuilt offline with `--replay`. The cloud has no GPU, so
-it uses a free-tier API key or a small CPU model. CI on every PR runs ruff, the tests and every eval
-suite with fake providers, and fails if a suite crashes (#14, #15).
-
-Lesson learned (#27): the first real-model run (qwen3:8b on Ollama) showed that Ollama's
-OpenAI-compatible `/v1` endpoint ignores the context size, so every request ran at the 4,096-token
-default and longer prompts were cut **with no error**. The v3 extraction prompt alone is about 1.5k
-tokens, and real postings are about 1.6k tokens at the median and 2.5k at p90, so most of a long posting
-would never have reached the model. The provider now calls the native `/api/chat` with `num_ctx` (default
-8192, which runs 100% on an 8 GB GPU) and warns, without the prompt text, when a prompt fills it.
+The flow follows the e2e journey test. The assistant moment shows a tool chip with the source, then a write
+that waits for Approve. Demo day runs locally on a laptop; the backup is the recorded video.
 
 **Evidence / figure**
-- Public URL: **TBD**. No deployed URL is recorded in the repo yet; it comes from following
-  `infra/deploy/README.md` and is shown with `curl -s https://<ip>.sslip.io/health`
-- Which LLM the deployed app uses: **TBD** (`openai_compat` free tier or Ollama `qwen3:1.7b`, per
-  `infra/deploy/README.md`); which real model seeds the cloud DB: **TBD** (the qwen3:8b seed was dropped; Claude Haiku is the evaluation model)
-- Compose file: `infra/docker-compose.yml`; scheduler: `ingest/scheduler.py`; digest: `ingest/alerts/slack.py`
-- Live boards and counts: header of `ingest/sources.yaml` (verified 2026-12-06)
-- CI eval job: `.github/workflows/ci.yml`, screenshot of the job summary table from the latest run on `main`
-- Slack digest: **TBD**. The scheduler and digest code are merged (#12), but `SLACK_WEBHOOK_URL` is empty
-  until Alejandro creates the webhook; then the digest message can be screenshotted
-- Ollama fix: `ai/llm.py` `OllamaProvider`, `LLM_NUM_CTX` in `.env.example`, `docs/SETUP.md` "Context size" (#27)
+- `docs/slides/DEMO.md` (runbook), `docs/slides/demo/autodemo.js` (the auto demo),
+  `docs/slides/demo/record.py` (the backup video)
+- `docs/screenshots/journey-*`, `assistant-*`, `check-job-*`, `applications-*` (desktop and mobile-360)
+- `tests/e2e/journey.spec.ts`, `radar.spec.ts`, `check-job.spec.ts`, `profile-applications.spec.ts`
+
+**UX facts for Q&A (from the old UX slide, David)**
+Every card has 3 plain reasons and every gate quotes the posting; retry and empty states instead of blank
+screens. The UI audit (#22, `docs/ui-audit/2026-12-06.md`) fixed three WCAG contrast failures through the
+colour tokens (the "Possible" badge 3.64 → 5.93:1, the error box trace id 3.46 → 5.66:1, the Lab chart line
+2.16 → 3.09:1), and a unit test fails if an audited colour pair drops below its threshold. #58 added the
+full-journey e2e and a 360 px smoke test.
 
 ---
 
-## Slide 6: Matching results: which scorer, which threshold
+## Slide 5: Hard requirements are checked first
 
-**Owner:** Lili
+**Owner:** Lili. **Scene:** `anim/gates`.
 
-**On the slide** (skeleton)
-- X01 baseline (64 synthetic pairs): weighted nDCG@10 0.905 vs dense cosine 0.868; false exclusions 0.200 (weighted nDCG and false exclusions unchanged by #30)
-- Checked against one team member's own job tracker: 158 real postings they rated 1 to 5 (#30)
-- Spearman vs their ratings: skill_fit 0.207 → 0.222, combined_fit 0.308 → 0.367 (#30)
-- With a real extractor (Claude Haiku): strong labels 58 → 6, Spearman combined_fit 0.330 after #43; but all 6
-  strong were rated ≤ 2/5 for skills, so the strong threshold is the next fix (#45)
-- Model zoo (#44): no trained model (logistic, random forest, boosting, SVM, kNN) ranks better than the
-  weighted formula (nDCG@10 0.905); trained models set the strong/possible cut-offs better (macro-F1 0.85-0.91 vs 0.70)
-
-_Note on the slide: X01 and the model zoo use 64 synthetic pairs; the 158-posting rows use one person's own ratings._
+**On the slide**
+- 9 gates, each quoting the posting, before any score
+- Insurance Data Analyst: 9 of 9 pass, then scored (Strong, 89)
+- Data Analyst, Project Delivery: PMP is not on the CV, so UNKNOWN, shown with its question
+- BI Analyst in Toronto: one FAIL (location) hides it
+- Pass is scored, Unknown asks, Fail is hidden
 
 **Speaker notes**
-_Lili writes these._ Say plainly that the X01 baseline uses synthetic labels and proves the pipeline, not
-model quality. The blind labelling set has 400 pairs (480 assignments, 80 pairs labelled twice for
-kappa), built by `data/labels/generate_*.py`.
-
-PR #30 is the first check against real ratings. AutoCV was over-generous: 35 postings it called "strong"
-were rated 2/5 or lower, mostly mid and senior roles. Four fixes: an experience
-gate from title seniority and stated years, soft skills (communication, teamwork...) no longer scored, an
-old posting that is still open is no longer blocked, and must-have coverage weighted by the CV's skill
-level. The first version made things worse: counting a skill with no stated level as 0.5 dropped Spearman
-to 0.052 (skill_fit), because every fully covered posting tied with the postings that have no known
-skills. Counting it fully (1.0) fixed that before merging. What #30 does not fix: the "strong" count did
-not fall (52 → 58, with 36 rated ≤ 2), because the fake extractor finds a median of 2 hard must-haves per
-posting and none for 55 postings, so most postings look covered. With Claude Haiku as the extractor the strong count fell to 6. On
-the 64 fixture pairs the weighted PR-AUC moved 0.960 → 0.948, because the fixtures contain none of the
-cases #30 targets. The open matching question for Lili is now #45: with Claude Haiku extraction all 6 strong labels were
-rated 2/5 or lower for skills (threshold, skills weight, or the labels?).
+"Or equivalent experience" softens education; a gap read only from the job title is UNKNOWN, never FAIL
+(#30); degree rules are a documented matrix (`docs/EDUCATION_RULES.md`, #40). Relocation (#94): open to
+moving makes the Toronto job pass, ranked lower. Deterministic and explainable; the learned ranker waits for
+Phase 2 because it needs each user's own thumbs up and down.
 
 **Evidence / figure**
-- `evals/reports/X01.md`; `python -m evals.report`; `python scripts/dev.py exp --id X01`
-- Final numbers: **TBD**, produced by `python scripts/dev.py eval` once the team's labels are merged into
-  `data/labels/` (only `pairs_unlabelled.csv` and the synthetic `labels_sample.csv` are there today)
-- Feed threshold chosen on validation: **TBD** (`feed_threshold` variant in the matching suite)
-- Real-posting comparison: PR #30 body (the table of four runs). The 158 postings and ratings stay outside
-  the repo (personal data); never show them on a slide
-- `ml/gates.py` `gate_experience`, `ml/scorers.py` `SOFT_SKILLS`, `tests/unit/test_scoring_realism.py` (#30)
+- `ml/gates.py`, `ml/score.py`, `tests/unit/test_gates.py`; `docs/screenshots/radar-drawer-desktop.png`
+- Synthetic demo postings with the real gate results for Ana (`docs/slides/NUMBERS.md`, slide 5)
 
 ---
 
-## Slide 7: Assistant: tools, RAG and the no-match rule
+## Slide 6: Which method finds the jobs he picked?
 
-**Owner:** Brayan
+**Owner:** Lili. **Scene:** `anim/agreement`.
+
+**On the slide**
+- 158 real postings from one job search; the person's own picks are the answer key: 4 applied + 8 saved
+- His tracker's formula: 6 of 12 (list size 38%); AutoCV's rules: 4 of 12 (26%, the pickiest); a Claude
+  judge (AI) reading each posting: 7 of 12 (31%)
+- 12 picks are too few to rank the methods
+
+**Speaker notes**
+The Claude arm is our re-rank judge prompt (`rerank_judge` v1) on Claude Haiku, with the profile redacted by
+`ai/redact.py`, score ≥ 50 as the shortlist, 173 calls, about USD 0.08. Wilson 95%: 7 of 12 is 32-81%,
+4 of 12 is 14-61%, so the gap is not significant.
+
+**Evidence / figure**
+- `docs/slides/NUMBERS.md`, slide 6. Only aggregate counts are in the repo: the person's postings and
+  ratings are personal data and stay outside it
+- Background from the old "matching results" slide: X01 baseline (64 synthetic pairs) and the model zoo
+  (#44) are on slide 12; the first check against real ratings is #30 (Spearman combined_fit 0.308 → 0.367)
+
+---
+
+## Slide 7: How the assistant answers
+
+**Owner:** Brayan. **Scene:** `anim/assistant`.
+
+In the deck: "Which jobs match me in Ottawa?" → one of 5 tools, at most 4 calls → the tool result comes back
+tagged as data with a numbered source → the answer cites it (no source: "I couldn't find that") → an order
+injected into a posting is read, not obeyed. The wording below is Brayan's (#92).
 
 **On the slide**
 - One agent loop in plain Python: each step the model calls 1 of 5 tools or answers; at most 4 tool calls (`ai/agent.py`)
@@ -265,9 +238,16 @@ proposal through), but nothing is written without Approve.
 
 ---
 
-## Slide 8: AI results: prompts, retrieval, judge
+## Slide 8: How the AI parts score
 
-**Owner:** Brayan
+**Owner:** Brayan. **Scene:** `anim/ai-results`.
+
+In the deck: a synthetic test set on top (right answer Haiku 94% / Sonnet 100%; injected orders blocked
+23/23 each; grounded answers Haiku 58%, Sonnet 83%, Haiku with prompt v4 92%) and real postings below
+(`job_extract` v3 → v4: 7.2 → 5.9 must-haves per posting on 460 postings; AI re-rank, top 15 worth applying,
+AI-judged, on 2,638 postings: rules 10, re-rank 10, wide re-rank 12, not significant). Takeaway: Haiku with
+v4, about 13× cheaper than Sonnet. The wording below is Brayan's (#92); the v4-on-Haiku run he lists as not
+yet measured has since been run (#102: grounded 0.917 on two samples).
 
 **On the slide**
 - Prompts live in versioned files and every version is measured: `agent_system` v1 → v4, extraction v1 → v6
@@ -321,132 +301,118 @@ went from 0.972 to 0.986, small but in the right direction. I also tuned when th
 
 ---
 
-## Slide 9: Backend and data model
+## Slide 9: Under the hood
 
-**Owner:** Carlos
-
-**On the slide** (skeleton)
-- FastAPI, 25 route handlers under `/v1`, errors as `{code, message, trace_id}`
-- Tables: users, facts, postings, chunks, matches, applications, agent_runs, llm_calls, eval_runs
-- Only confirmed, unexpired facts reach matching
-- Application status moves follow transition rules; an invalid move returns 422
-
-**Speaker notes**
-_Carlos writes these._ Q&A prep from his brief: how tenant isolation works, why raw CVs are stored apart
-from facts, what happens on bad input.
-
-**Evidence / figure**
-- Schema diagram: TBD (from `backend/app/models.py`)
-- `docs/CONTRACTS.md` §3 and §5; `/health` (`backend/app/routers/health.py`)
-
----
-
-## Slide 10: Privacy and harm
-
-**Owner:** Carlos
-
-**On the slide** (skeleton)
-- CV text is redacted (`ai/redact.py`) before any model call; `llm_calls` stores metadata only; a failing
-  agent tool logs argument names, never values (#23)
-- Private "Check a job" postings never reach other users, the shared catalog or their RAG (scope filter in SQL)
-- Harm: a wrong "Blocked" hides a job from a career changer → quotes, UNKNOWN ≠ FAIL, "I meet this"
-  override, false exclusions measured
-- Harm: a score read as a hiring chance → "fit, not hiring probability" on every detail view
-
-**Speaker notes**
-_Carlos writes these._ The risks and what we built for each are in `docs/PLAN.md` §9; the README
-"Known limits" section lists both harms with what we built against each.
-
-**Evidence / figure**
-- `docs/PLAN.md` §9; private-posting isolation test (TBD: point to the test file)
-- `docs/screenshots/check-job-desktop.png` (the "Private, source not verified" card)
-
----
-
-## Slide 11: UX choices: showing where every answer came from
-
-**Owner:** David
-
-**On the slide** (skeleton)
-- Every card: 3 plain reasons; every gate: the quote from the posting
-- Retry and empty states instead of blank screens; "No strong matches today"
-- Screenshot audit of every page, 7 passes each (3 screen sizes, reduced motion) (#22)
-- 3 WCAG contrast failures fixed through the colour tokens, e.g. the "Possible" badge 3.64 → 5.93:1 (#22)
-- Playwright e2e: 14 passing on desktop and mobile-360 (#22)
-
-**Speaker notes**
-_David writes these._ Q&A prep from his brief: how the UI shows where an AI answer came from, what
-happens when the API fails, why these screens.
-
-Facts from the audit (#22, `docs/ui-audit/2026-12-06.md`): the three contrast failures were the 12 px
-"Possible" badge (3.64:1, now 5.93:1), the error box trace id (3.46:1, now 5.66:1) and the Lab chart
-line (2.16:1, now 3.09:1; graphics need 3:1). The CV file picker went from a 20 px text link to a 44 px
-button. A unit test now fails if any audited colour pair drops below its threshold. No page scrolls
-sideways. Eight proposals are open for David and not done yet: a transposed Lab table (it is 2,355 px
-wide), larger Lab chart text, Radar filters behind one "Filters" button, a phone nav that doesn't wrap,
-20 to 24 px checkboxes, the error box "Try again" on its own line, Profile split into steps, and dark
-mode plus EN/ES.
-
-**Evidence / figure**
-- `docs/screenshots/*-mobile-360.png` next to `*-desktop.png`
-- Before/after: `docs/ui-audit/2026-12-06.md` and its screenshots (`radar-possible-card.png`,
-  `radar-errorbox.png`, `lab-chart.png`, `profile-phone.png`)
-- `tests/e2e/`; colour rules in `docs/UI_PRINCIPLES.md`
-
----
-
-## Slide 12: Contributions
-
-**Owner:** Alejandro
+**Owner:** Carlos (backend), Alejandro (deployment and automation). **Scene:** `anim/digest`.
 
 **On the slide**
-- One row per person: area, merged PRs, lines added / removed, `AI_USE.md` rows
-- Data from GitHub and `git log`, regenerated on Dec 9 (commands in `docs/slides/contributions.md`); the course
-  checks this slide against the Git history, so only merged PRs count (issues #45-#48)
-- Review ring: Alejandro → Carlos → Lili → Brayan → David → Alejandro
-- AI use declared per person in `AI_USE.md`
+- One FastAPI process, 32 routes under `/v1`, JWT; Postgres with pgvector, or SQLite on a laptop
+- A scheduler at 08:00 UTC, then one Slack digest of new matches (the message is a mock until the webhook
+  exists)
+- CI: 5 jobs on every PR, with fake LLM and embeddings, no key
+- Demo day: a local run with a backup video; free public test on Render + Neon (sleeps after 15 idle minutes)
+- One Haiku run over 173 postings: about USD 0.21
 
 **Speaker notes**
-The table is built from merged PRs and the Git history, not from memory, so it matches what the course
-checks. Each of us ran our own coding agent under our own Git identity, and every AI-assisted change has
-a row in `AI_USE.md` saying how it was verified. Numbers are re-pulled on Dec 9 before submission. Some
-of Brayan's first AI items were done by the lead while Brayan did not have access yet; the PR bodies
-say which brief item each one covers. Since Dec 6 Brayan's area is the assistant plus AI validation and
-metrics, and the LLM layer (providers, extraction, redaction, embeddings) is Alejandro's (`docs/PLAN.md` §3).
-
-Roadmap, if asked "what's next" (`docs/PLAN.md`; nothing below is built):
-- Phase 2, apply faster: tailored CV and cover letter from confirmed facts; a learned ranker per user;
-  career-switch mode with a Stretch tab and fact memory from chat, approved as a diff (#28); a target
-  seniority preference, a fit penalty and never a gate (#31); a student-status gate, timed immigration
-  and availability facts, fact freshness, employer verification and direct apply, and a closed-job
-  checker (#29)
-- Phase 3, always on: cloud workers and per-user schedules; profiles for other people, such as a
-  counsellor or a co-op office (#28)
-- Phase 4, grow: learning module and market insights; a career-path research agent with every claim
-  source-linked (#28)
+The daily job is safe to run twice (upserts by source and id; the digest lists only postings first seen in
+that run) and alerts on failed sources; it is off unless `SCHEDULER_ENABLED=true`. Errors are
+`{code, message, trace_id}`; only confirmed, unexpired facts reach matching; application status moves
+follow transition rules and an invalid move returns 422. The EC2 demo-day script (#64) stays ready, but
+there is no AWS launch before Dec 10.
 
 **Evidence / figure**
-- Table: `docs/slides/contributions.md` (as of 2026-12-06; final version: **TBD**, regenerated Dec 9)
-- `AI_USE.md`; GitHub PR list for the repo
+- Route count from `openapi.json` on the demo API; `docs/CONTRACTS.md` §3 and §5; `backend/app/models.py`
+- `ingest/scheduler.py`, `ingest/alerts/slack.py`, `.github/workflows/ci.yml`, `infra/deploy/README.md`
 
 ---
 
-## Not final yet (TBD summary)
+## Slide 10: Problems we hit
 
-The real-model lines on slides 6, 7 and 8 are filled in; the rows below are what is still open.
+**Owner:** Alejandro; one card per teammate, from their PRs. **Scene:** `anim/what-broke`.
+
+**On the slide**
+- Prompts cut at 4,096 tokens: Ollama's `/v1` ignored the context size; the native API with an 8k context
+  fixed it (#27)
+- A scoring fix made ranking worse (Spearman with the tracker 0.21 → 0.05), caught before shipping (#30)
+- Hidden reasoning timed out the local model at 240 s; turning thinking off: 8 s (#59)
+- Lili: gates hid good jobs (#13, #76). David: a CI break from an opentelemetry release, 1.46.1 pinned (#79).
+  Brayan: a false "done" reply, guard added (#81, #102). Carlos: a duplicate-paste error 500, now a UUID (#72)
+
+**Evidence / figure**
+- The PRs above; `docs/slides/NUMBERS.md`, slide 10
+
+---
+
+## Slide 11: What finds more jobs worth applying to?
+
+**Owner:** Alejandro. **Scene:** `anim/vs-linkedin`.
+
+**On the slide** (labels are AI-judged)
+- Same postings, better ranker: AutoCV's rules put 10 jobs worth applying in their top 15; an AI re-rank of
+  the same postings, 15 (+5)
+- Better source: LinkedIn's intern search found 9 clear yes; AutoCV's best list, 5
+- 2.1% of 2,638 Canadian postings are entry level
+- Where the jobs come from matters more than how they are ranked; the AI re-rank ships as an opt-in beta
+  (#77, #90) and the rules still decide what is hidden
+
+**Speaker notes**
+On 2,638 postings, widening the re-rank went from 10 to 12 of 15, not significant (p = 0.63), so it ships
+off by default. The LinkedIn arm is a Playwright script with fixed intern queries, not an AI agent.
+Discovery (#87, #91): 84 Canadian boards found, and a headless reader took UHN from 0 to 141 postings.
+
+**Evidence / figure**
+- `docs/EXPERIMENTS.md` search3 and search4; `docs/slides/NUMBERS.md`, slide 11 (with the Wilson intervals
+  and the outside sources)
+
+---
+
+## Slide 12: The hardest problem: a fit score a person would agree with
+
+**Owner:** Alejandro. **Scene:** `anim/hardest`.
+
+**On the slide**
+- Six inputs (skills, experience, location, education, domain, preferences) into one fit score
+- Trained models did not beat the weighted formula: nDCG@10 0.903 each, a tie
+- Still hard: no person-made labels, and recall (good jobs get hidden)
+- Each risk and what we built: data leaks → CV redacted, preview shown; good jobs hidden → every hide has a
+  quote; a wrong reject → Unknown asks you first
+- Phases: 1 Career Radar (built, the AI re-rank as a beta), 2 apply faster, 3 always on (cloud), 4 grow
+
+**Speaker notes**
+The tie is a random forest at nDCG@10 0.903 ± 0.003 (the model zoo, #44, on 64 rubric-generated pairs).
+Recall on AI-written reader labels: AutoCV hides 22 of the 37 postings the reader would apply to. Privacy
+and harm, from the old slide 10: private "Check a job" postings never reach other users or their RAG;
+`llm_calls` stores metadata only; a score is "fit, not hiring probability" (`docs/PLAN.md` §9).
+
+**Evidence / figure**
+- `evals/reports/X01.md`, the model zoo (#44), `docs/PLAN.md` (phases and §9 risks)
+
+---
+
+## Slide 13: Team contributions
+
+**Owner:** Alejandro.
+
+**On the slide**
+- One card per person: area, merged PRs as chips that link to GitHub (up to 3, then "+N more")
+- AI use disclosed: `AI_USE.md`, one row per change; when it was wrong: the false "done" (i13)
+- Close: "Every job checked. Only the ones worth your time." Questions? and the repo link
+
+**Speaker notes**
+The cards are built from merged PRs and the Git history, not from memory, so they match what the course
+checks. Each of us ran our own coding agent under our own Git identity, and every AI-assisted change has a
+row in `AI_USE.md` saying how it was verified.
+
+**Evidence / figure**
+- `docs/slides/contributions.md` (data and the commands to regenerate it before submission)
+
+---
+
+## Not final yet
 
 | Item | Slide | Waiting on | What produces it |
 |---|---|---|---|
-| Teammates' PRs, write-ups and hardest-problem answers | 4, 6-12 | Lili, David, Brayan, Carlos, by Tue Dec 8 | issues #45-#48 |
-| Real-model rag_quality judged by a different model; retrieval with real embeddings; how often v3 runs out of steps | 7, 8 | Brayan | `JUDGE_PROVIDER` set to another model, `EMBED_PROVIDER=fastembed`, then `python scripts/dev.py eval` |
-| Why all 6 Haiku "strong" labels were rated ≤ 2 for skills (threshold, skills weight or labels) | 6 | Lili | her answer on #45 |
-| Slack webhook (and the digest screenshot) and the Google OAuth client | 5 | Alejandro | create the webhook and set `SLACK_WEBHOOK_URL`; create the OAuth client and set `GOOGLE_CLIENT_ID` |
-| The eight frontend proposals from the UI audit | 11 | David | `docs/ui-audit/2026-12-06.md`, "Proposals for David" |
-| RAG tuning (brief item 1) and the LLM judge (brief item 4) | 8 | Brayan | `docs/briefs/brayan.md` |
-| Human review of the model-drafted extraction labels (2 postings, 5 CVs) | 8 | a team member | header of `evals/datasets/extraction.yaml` |
-| Public URL | 3, 5 | Alejandro | first EC2 deploy per `infra/deploy/README.md`; check `curl -s https://<ip>.sslip.io/health` |
-| Deployed LLM provider and seeded DB | 5 | Alejandro | deploy `.env` (`openai_compat` or Ollama on CPU); a seed extracted once by a real model |
-| Matching numbers on blind labels, feed threshold | 6 | the team's blind labels | team labels merged into `data/labels/`, then `python scripts/dev.py eval` |
-| Backup demo video (3 minutes, required) | 3 | David | recorded Tue Dec 8, linked in the README's "Demo video" line |
-| Screenshots: architecture diagram, assistant, Slack digest, schema | 2, 5, 7, 9 | each slide's owner | take from the running app / `docs/diagram/index.html` |
-| Final contributions table | 12 | Alejandro | commands in `docs/slides/contributions.md`, run on Dec 9 |
+| Final contributions data | 13 | Alejandro | commands in `docs/slides/contributions.md`, run on Dec 9 |
+| Slack webhook (the digest is a mock until then) and the Google OAuth client | 9, 4 | Alejandro | create the webhook and set `SLACK_WEBHOOK_URL`; set `GOOGLE_CLIENT_ID` |
+| Backup demo video (3 minutes, required), linked in the README | 4 | David | `docs/slides/demo/record.py` |
+| Person-made labels for matching (blind labelling set) | 6, 12 | the team | labels merged into `data/labels/`, then `python scripts/dev.py eval` |

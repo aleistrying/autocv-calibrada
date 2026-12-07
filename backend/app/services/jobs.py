@@ -145,6 +145,15 @@ def match_for(session: Session, user: User, posting: Posting) -> MatchResult:
     m = session.scalar(select(Match).where(Match.user_id == user.id, Match.posting_id == posting.id))
     if m is not None and m.profile_hash == profile_hash(profile_view(session, user)):
         return MatchResult(**m.result)
+    if posting.status == "active":
+        # Stale after a profile change (e.g. an answer from the job drawer): rescore the whole feed once and
+        # keep it, instead of scoring the catalog for this one job and throwing it away. On a catalog of 2,000
+        # postings that cost about 8 s on every open of the drawer until the next feed load.
+        rescore_user(session, user)
+        session.commit()
+        m = session.scalar(select(Match).where(Match.user_id == user.id, Match.posting_id == posting.id))
+        if m is not None:
+            return MatchResult(**m.result)
     context = [posting_view(p) for p in session.scalars(visible_postings(session, user)).all()]
     return score_one(session, user, posting, context)
 
@@ -202,7 +211,8 @@ def _feed(session: Session, user: User, posted_within_days: int | None, city: st
     good.sort(key=key)
     # AI re-rank (beta, opt-in): only re-orders the shown jobs of the fit sort; the list itself does not change.
     # With RERANK_SCOPE="wide" (experimental) the judge also sees on-target weak jobs and may show some of them.
-    weak_rows = [x for x in candidates if x[1].fit_label == "weak"]
+    # FAIL rows are never extras, even when include_blocked=true shows them (rerank.wide_extras checks it too).
+    weak_rows = [x for x in candidates if x[1].fit_label == "weak" and x[1].eligibility != "FAIL"]
     weak_rows.sort(key=key)
     ranked = rerank.apply(session, user, prefs, good, weak_rows) if sort == "fit" else rerank.Reranked(good)
     apps = dict(session.execute(select(Application.posting_id, Application.status)
@@ -234,6 +244,8 @@ def _analyze_private(session: Session, user: User, text: str, title: str | None,
     from ai.rag import index_posting
     from ingest.normalize import content_hash, parse_location, parse_salary, parse_work_mode
 
+    # Postgres text columns refuse NUL (0x00), and a paste or a PDF's extracted text can carry one.
+    text, title, company = (v.replace("\x00", "") if v else v for v in (text, title, company))
     first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "Pasted job")[:120]
     title = title or first_line
     company = company or "Unknown company"
