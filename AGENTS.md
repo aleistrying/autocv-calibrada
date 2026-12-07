@@ -23,4 +23,8 @@ Read before editing: `README.md`, `docs/PLAN.md`, `docs/CONTRACTS.md`, `docs/ARC
    `python scripts/dev.py eval` table. Report failures honestly.
 7. **Explainable code.** Plain Python over frameworks, short docstrings, no clever magic. Your human
    must be able to explain every file in the demo Q&A.
+   **No duplicated code.** Before writing a helper, check `docs/ARCHITECTURE.md` "Where shared code lives" and
+   import from the module it names; a new shared concern gets a row there in the same PR. Run
+   `python scripts/dev.py arch` (layer rules + copy-paste detector) before pushing; the
+   `architecture-reviewer` agent (`.claude/agents/architecture-reviewer.md`) reviews a diff for it.
 8. **Language.** Code, comments, docs, commits and UI copy in English.

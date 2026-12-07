@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "typecheck": "tsc -b --noEmit",
     "gen:api": "openapi-typescript http://localhost:8000/openapi.json -o src/api/schema.d.ts",
-    "e2e": "playwright test -c playwright.config.ts"
+    "e2e": "playwright test -c playwright.config.ts",
+    "dup": "jscpd --config ../.jscpd.json ../backend ../ml ../ai ../ingest ../evals ../scripts src"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "5.3.1",
@@ -33,6 +34,7 @@
     "eslint": "10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.15.0",
+    "jscpd": "4.3.0",
     "openapi-typescript": "7.13.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",

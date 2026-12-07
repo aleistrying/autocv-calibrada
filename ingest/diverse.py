@@ -26,6 +26,7 @@ from pathlib import Path
 import yaml
 
 from backend.app.config import REPO_ROOT
+from backend.app.shared import read_jsonl
 from ingest.normalize import normalize
 from ingest.sources import archive
 from ingest.sources.greenhouse import GreenhouseSource
@@ -217,9 +218,9 @@ def extract(out_dir: Path, limit: int | None = None) -> dict:
     from ai.contracts import LLMError
     from ai.extract import extract_requirements
 
-    rows = _read_jsonl(out_dir / "postings.jsonl")
+    rows = read_jsonl(out_dir / "postings.jsonl")
     done_path = out_dir / "postings_extracted.jsonl"
-    done = {r["source_id"] for r in _read_jsonl(done_path)} if done_path.exists() else set()
+    done = {r["source_id"] for r in read_jsonl(done_path)} if done_path.exists() else set()
     todo = [r for r in rows if r["source_id"] not in done][:limit]
     counts = Counter(already=len(done))
     started = time.monotonic()
@@ -310,11 +311,6 @@ def personas(out_dir: Path, personas_dir: Path = PERSONAS_DIR) -> list[dict]:
     out_dir.mkdir(parents=True, exist_ok=True)
     _write_jsonl(out_dir / "personas.jsonl", out)
     return out
-
-
-def _read_jsonl(path: Path) -> list[dict]:
-    with open(path, encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
 
 
 def _write_jsonl(path: Path, rows: list[dict]) -> None:
