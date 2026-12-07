@@ -747,6 +747,63 @@ nowhere near search3's 15/15, because the rules showed only 24 jobs here and the
 Caveats: one profile, one day, the labels are Claude's (careful-reader rubric), not the owner's, and the judge is the same model family as search3's
 judge, so this is a smoke test, not a result.
 
+## search4: v4 extraction, the 2,638-posting Canadian catalog, and how wide the AI re-rank should look (feat/ml-extract-v4, 2026-12-07)
+
+**Questions.** (1) Does `job_extract` v4 (alternatives as one must-have, CS fundamentals covered by a degree or
+2+ years) extract better? (2) On a catalog six times larger (the 84 Canadian boards of #74 switched on for this run
+only, not by default), does the AI re-rank help, and does it help more when the judge may also look at on-target
+jobs the rules call weak (`RERANK_SCOPE=wide`)? (3) Can a local open model do the judging?
+
+**Extraction (committed eval).** `python scripts/dev.py eval`, fake provider: job_extract must_skills_f1 on the 12
+labelled postings 0.905 (v3 pinned) -> 1.000 (v4); every other metric equal to main's last run (before
+20261207T152940-f9e38c, after 20261207T153321-dad92c). The two new postings (ex-p03, ex-p04) are the ones v3 gets
+wrong. On Claude Haiku 5.5, same 12 postings, two samples each: must_skills_f1 0.914 / 0.919 -> 0.991 / 0.991,
+precision 0.90 -> 1.00, field accuracy 0.986 / 0.990 -> 0.999 / 0.995, 0 null guesses in both (50 calls, $0.033).
+On the 460 real postings both catalogs share (v3 from search3, v4 now): must-haves per posting 7.2 -> 5.9 (max
+29 -> 23), postings with an "or" group 7 -> 287, fundamentals listed as must-haves 36 -> 4. Scored with the same
+profile and code, those 460 go from 1 strong / 30 possible to 1 / 35.
+
+**The run (one seeker, one day; AI labels).** Catalog: 98 of 99 boards fetched (pointclickcare timed out), 9,598
+postings, 2,708 Canadian, 2,638 unique, all extracted with v4 on Haiku (0 failures). Profile: the search3 persona's
+CV through cv_extract v6 (redacted first; it kept the "Expected Sep 2027" date, so no hand edit), his saved target
+titles, `fit_focus=direction`, `degree_strictness=aim_high` (the best rules setting in search3). Arms: (a) rules
+feed; (b) AI re-rank as shipped (top 50 shown jobs); (c) wide scope (the 50 + every weak job with direction fit
+>= 0.5: 55, so 105 judged, a weak job shown at score >= 60); (d) the same judge prompt over all 2,638 postings,
+top 15 by score; (e) (b)/(c) with an open model on Ollama. Labels: one blind pass over the 111 distinct jobs in
+any arm's top 15 or the wide pool (shuffled, posting text only, no arm/rank/score), by four Claude sub-agents with
+the search3 rubric, before any list was compared; nothing was re-labelled afterwards.
+
+| Arm (top 15) | Worth applying (Wilson 95%) | Yes | Judge >= 50 in top 15 | Calls | Cost |
+|---|---:|---:|---:|---:|---:|
+| (a) rules | 10 (0.42-0.85) | 1 | - | 0 | $0 |
+| (b) AI re-rank, visible (Haiku) | 10 (0.42-0.85) | 2 | 15 | 50 | $0.025 |
+| (c) AI re-rank, wide (Haiku) | 12 (0.55-0.93) | 2 | 15 | 105 | $0.051 |
+| (d) judge over all 2,638 (Haiku) | 11 (0.48-0.89) | 3 | 15 | 2,638 | $1.05 |
+| (e1) re-rank, visible (qwen3:4b, Ollama, CPU) | 10 (0.42-0.85) | 1 | 7 | 50 (24 failed) | $0 |
+| (e2) re-rank, wide (qwen3:4b, Ollama, CPU) | 10 (0.42-0.85) | 1 | 7 | 105 (33 failed) | $0 |
+| entry-level pool, rules order | 12 (0.55-0.93) | 1 | - | 0 | $0 |
+| entry-level pool, judge order | 15 (0.80-1.00) | 2 | 15 | (from d) | (in d) |
+
+Exact McNemar, paired by rank slot (a weak pairing; the lists hold different jobs): (c) vs (a) 3:1, p = 0.63; (d) vs
+(a) 3:2, p = 1.0; entry-level judge vs entry-level rules 3:0, p = 0.25. Nothing reaches p < 0.05 at n = 15.
+
+**Time and cost per stage.** Fetch 12.5 min (free); extraction of 2,612 postings 2,433 s with 8 workers (7.4 s per call), $3.67, 76% of all spend and shared by every arm; CV extraction 15 s, $0.003. Judging, first load: (b) 21.8 s for 50 calls with 6 workers (2.8 s per call), (c) 45.6 s for 105 (2.7 s), (d) 662 s for 2,638 with 8 workers (2.0 s); a cached feed reloads in about 1 s. No query generation (boards are fetched whole). The open model ran on the CPU because Ollama's CUDA init fails on this laptop and the fix needs sudo: qwen3:4b took about 35 s per call with one worker (29 min for (e1), 59 min for (e2)), and its failed judgments (invalid JSON or the quote check) keep their rules slot, which is why (e) equals (a). qwen2.5:7b (about 103 s per call) and llama3.2 (invalid JSON) were dropped.
+
+**Pool, not only ranking.** Only 56 of the 2,638 postings (2.1%) are entry level by title (intern, co-op, new grad,
+junior); search3's 462 held 14 (3.0%). Restricted to those 48 that pass the gates, the judge's order puts 15 of 15
+worth applying in its top 15 against 12 for the rules' fit order: inside one pool the judge ranks better; across the
+whole catalog most of the top 15 are mid-level roles whichever ranker is used.
+
+**Reading.** v4 extraction is a clear win and is the default now. The re-rank as shipped changes the order but not
+the count here (10 -> 10); widening it to on-target weak jobs brought the hidden 2027 ML internships (Pinterest,
+Cohere, Stripe) into the list and gave 12, at twice the judge calls ($0.05 vs $0.025 first load). That is a small,
+non-significant gain from one seeker, so `RERANK_SCOPE=wide` ships off by default (threshold 0.5 as measured).
+Judging the whole catalog costs 20x the wide scope for 11. A local open model on CPU is too slow and fails too often to productise.
+
+**Limits.** One persona, one day, n = 15 per list (one job is about 7 points); the labellers are Claude, the same
+model family as the judge (Haiku 5.5), which can favour the judge arms; labels are AI labels, not the seeker's.
+Raw outputs stay outside the repo (`~/autocv-local/experiments/search4/`).
+
 ## Company discovery: reach employers the job boards miss (feat/ingest-company-discovery, 2026-12-07)
 
 **Question.** The catalog reads ~140 public ATS boards, mostly tech. Can we start from a role and a city instead,

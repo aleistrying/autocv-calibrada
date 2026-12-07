@@ -182,7 +182,10 @@ def get_feed(session: Session, user: User, posted_within_days: int | None = None
            "salary": lambda x: -(x[0].salary_max or 0) * (2000 if x[0].salary_unit == "hour" else 1)}[sort]
     good.sort(key=key)
     # AI re-rank (beta, opt-in): only re-orders the shown jobs of the fit sort; the list itself does not change.
-    ranked = rerank.apply(session, user, prefs, good) if sort == "fit" else rerank.Reranked(good)
+    # With RERANK_SCOPE="wide" (experimental) the judge also sees on-target weak jobs and may show some of them.
+    weak_rows = [x for x in candidates if x[1].fit_label == "weak"]
+    weak_rows.sort(key=key)
+    ranked = rerank.apply(session, user, prefs, good, weak_rows) if sort == "fit" else rerank.Reranked(good)
     apps = dict(session.execute(select(Application.posting_id, Application.status)
                                 .where(Application.user_id == user.id)).all())
     items = [FeedItem(posting=PostingOut.model_validate(p), match=r, application_status=apps.get(p.id),
@@ -190,7 +193,7 @@ def get_feed(session: Session, user: User, posted_within_days: int | None = None
              for p, r in ranked.rows[:cap]]
     last = session.scalar(select(func.max(IngestRun.finished_at)).where(IngestRun.status == "ok"))
     return FeedOut(items=items, checked_count=checked, last_checked_at=last,
-                   hidden_blocked=0 if include_blocked else len(blocked), hidden_weak=weak,
+                   hidden_blocked=0 if include_blocked else len(blocked), hidden_weak=weak - ranked.extra_shown,
                    active_scorer=active_scorer_name(), rank_mode=ranked.mode, rank_note=ranked.note)
 
 

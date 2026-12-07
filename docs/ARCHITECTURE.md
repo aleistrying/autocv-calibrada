@@ -152,6 +152,9 @@ sorted shown jobs (after gates and labels), reads `rerank_cache` for the top `RE
 uncached ones (`rerank_judge` prompt, one call per job, parallel on a real provider, one `LLM_RATE_LIMIT_*` request
 per feed load) and re-orders them by score; a failed judgment keeps its rules slot. Then the cap. The jobs and
 their labels are the same as in the rules order; each judged item carries its AI line (`ai_rerank`).
+With `RERANK_SCOPE=wide` (experimental, off by default) the judge also sees on-target weak jobs (direction fit
+>= `RERANK_WIDE_MIN_DIRECTION`, at most `RERANK_WIDE_CAP` jobs in all) and a weak job scored
+`RERANK_WIDE_MIN_SCORE` or more joins the list with its weak label; FAIL jobs never do.
 
 **Ingest** `ingest.pipeline.run_source(session, adapter)`: fetch → for each posting, inside a savepoint:
 normalize → upsert (dedupe) → `job_extract` (skipped when a posting with the same content hash already has
