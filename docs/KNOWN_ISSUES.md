@@ -124,12 +124,17 @@ unknown work mode with no mode preference, right-to-work boilerplate, remote lim
 PL/SQL, "X or Y" must-haves, the missing-skill list disagreeing with coverage, machine learning implied by its
 frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open:
 
-- **Generic must-haves match no CV fact.** "Algorithms", "data structures", "object-oriented design", "software
+- **Generic must-haves match no CV fact.** *Partly fixed by job_extract v4 (feat/ml-extract-v4): data structures,
+  algorithms, OOP and SDLC are left out when the posting asks for a computing degree or 2+ years (on 460 real
+  postings: 36 -> 4 such must-haves). Still open when a posting asks for neither, and for "backend development"-style
+  phrases.* Original note: "Algorithms", "data structures", "object-oriented design", "software
   development lifecycle", "backend development" are not written on a CV as skills, so a developer with a degree
   and years of work covers 0 of them (Amazon SDE early career: 1 of 5). Most of the remaining hidden "yes"
   postings. Next: let cv_extract list the fundamentals a degree or a developer job shows, or a small implied-skill
   rule per degree field (`ml/taxonomy.py` IMPLIES only covers frameworks today).
-- **"Any of these" lists are extracted as "all of these".** `job_extract` returns each alternative as its own
+- **"Any of these" lists are extracted as "all of these".** *Fixed for new extractions by job_extract v4: postings
+  with an "x or y" must-have 7 -> 287 of 460, must-haves per posting 7.2 -> 5.9. Postings stored under v3 keep their
+  old requirements until re-extracted (the next ingest does it only when the posting text changes).* Original note: `job_extract` returns each alternative as its own
   must-have (Trench "AI & ML Developer Intern" 17 must-haves, ShyftLabs 16, PointClickCare 20), so coverage
   can't be high. Coverage now treats an "X or Y" item as one requirement, but the extractor rarely writes one.
   Next: a `job_extract` version that keeps an alternatives group as one "a or b or c" item; needs re-extraction.
@@ -190,11 +195,13 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 |---|---|---|
 | First feed load in AI mode is slow (measured 12.2 s for 24 jobs on Claude Haiku 5.5, 6 workers) | one judge call per uncached job, inside the feed request | reloads read `rerank_cache` (0.09 s, 0 calls); a profile edit re-judges every shown job. Phase 2: judge new postings in the nightly batch instead of in the request |
 | Cost grows with users x new postings | ~2.3k input + ~500 output tokens per job (measured) | ~$0.0005 per job at the search3 price constants ($0.10 / $0.50 per Mtok): ~$0.012 for 24 jobs, ~$0.025 for a first top 50. The only cap today is `LLM_RATE_LIMIT_*` (one request per feed load with new judgments); a per-user daily dollar cap is Phase 2 |
-| It can only re-order what the rules show | by design: gates hide, labels stay | in the real check the rules showed 24 jobs; AI order took the top 15 from 11 to 13 worth applying, not the 15/15 of the search3 judge, which saw all 462 postings. Letting the judge see on-target "weak" jobs is a Phase 2 product decision |
+| It can only re-order what the rules show (default `RERANK_SCOPE=visible`) | by design: gates hide, labels stay | in the real check the rules showed 24 jobs; AI order took the top 15 from 11 to 13 worth applying, not the 15/15 of the search3 judge, which saw all 462 postings. Letting the judge see on-target "weak" jobs is a Phase 2 product decision |
 | The judge can put a wrong job first | it scored "Senior ML Engineer, Fulfillment" (labelled no) 70, top of the list, for a student profile | the rules label stays on the card next to the AI line, so a disagreement is visible; the prompt is versioned (`rerank_judge.v1`) and changes ship with the eval table |
 | Quota counts one request per feed load, not per call | a feed load makes up to `RERANK_TOP_N` calls | set `LLM_RATE_LIMIT_GLOBAL_PER_DAY` with that in mind; when it is used up the feed falls back to the rules order with a note |
 | Worker threads log `llm_calls` with their own short sessions | the request's session can't be shared across threads | on SQLite a busy moment can drop a log row (warning only; the feature is unaffected); the fake provider runs single-threaded |
 | Migration id `0004_rank_mode` | another branch (UX loop) also adds a `0004` on top of 0003 | whichever merges second sets its `down_revision` to the other's id, so `alembic heads` shows one head |
+| `RERANK_SCOPE=wide` shows jobs labelled weak | by design: the judge may bring an on-target weak job (e.g. a 2027 ML internship whose student gate is UNKNOWN) into the list | experimental, off by default; in search4 it took the top 15 from 10 to 12 worth applying (n = 15, p = 0.63) for twice the judge calls. The card keeps the weak label and the rules' reasons next to the AI line |
+| Local judge on Ollama is far too slow here | on this laptop the Ollama service fails to initialise CUDA (`ggml_cuda_init: failed to initialize CUDA: unknown error`), so it runs on the CPU: qwen2.5:7b about 103 s per judgment, qwen3:4b about 35 s with 33 of 105 judgments failing (invalid JSON or quote check), llama3.2 3B returned no valid JSON | fixing needs a service or driver restart (sudo). With a working GPU, measure again before offering a local re-rank; the `ollama` provider already exists (`LLM_PROVIDER=ollama`) |
 
 ## Product/logic caveats already known
 

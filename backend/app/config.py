@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     # all; such a job is shown only when the judge scores it RERANK_WIDE_MIN_SCORE or more. Gates still hide FAIL.
     RERANK_SCOPE: str = "visible"
     RERANK_WIDE_CAP: int = 150
-    RERANK_WIDE_MIN_DIRECTION: float = 0.6
+    RERANK_WIDE_MIN_DIRECTION: float = 0.5  # the value measured in search4 (docs/EXPERIMENTS.md)
     RERANK_WIDE_MIN_SCORE: int = 60
 
     LLM_PROVIDER: str = "fake"
