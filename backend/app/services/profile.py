@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from ai.embeddings import get_embedder
 from backend.app.config import get_settings
 from backend.app.errors import AppError
-from backend.app.models import CVDocument, Fact, FactEmbedding, User
+from backend.app.models import CVDocument, Fact, FactEmbedding, Match, Posting, User
 from backend.app.schemas import (
     CVDocumentOut,
     CVUploadOut,
@@ -25,6 +25,8 @@ from backend.app.schemas import (
     ProfilePut,
     UserOut,
 )
+from backend.app.services.fact_dates import fill_missing
+from backend.app.services.fact_order import count_match_uses, sort_facts
 from backend.app.services.jobs import get_preferences
 
 PDF_MIME = "application/pdf"
@@ -32,25 +34,38 @@ DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.docu
 ALLOWED = {".pdf": PDF_MIME, ".docx": DOCX_MIME}
 
 
+def user_job_requirements(session: Session, user: User) -> list[dict | None]:
+    """Requirements of the active jobs this user has been scored against (only this user's matches)."""
+    return list(session.scalars(
+        select(Posting.requirements).join(Match, Match.posting_id == Posting.id)
+        .where(Match.user_id == user.id, Posting.status == "active")))
+
+
 def get_profile(session: Session, user: User) -> ProfileOut:
     prefs = get_preferences(session, user)
-    facts = session.scalars(select(Fact).where(Fact.user_id == user.id).order_by(Fact.kind, Fact.id)).all()
+    facts = session.scalars(select(Fact).where(Fact.user_id == user.id)).all()
+    # Most important first (services/fact_order.py); the page groups them by kind in the same order.
+    uses = count_match_uses(facts, user_job_requirements(session, user))
+    facts = sort_facts(facts, uses)
     docs = session.scalars(select(CVDocument).where(CVDocument.user_id == user.id)
                            .order_by(CVDocument.uploaded_at.desc())).all()
     session.commit()
     return ProfileOut(user=UserOut.model_validate(user), preferences=PreferencesOut.model_validate(prefs),
-                      facts=[FactOut.model_validate(f) for f in facts],
+                      facts=[FactOut.model_validate(f).model_copy(update={"match_uses": uses.get(f.id, 0)})
+                             for f in facts],
                       cv_documents=[CVDocumentOut.model_validate(d) for d in docs])
 
 
 def update_profile(session: Session, user: User, body: ProfilePut) -> ProfileOut:
     if body.preferences is not None:
         prefs = get_preferences(session, user)
-        # degree_strictness changes only when sent, so a form that doesn't show it yet can't reset "aim_high".
-        sent = body.preferences.model_fields_set
-        for key, value in body.preferences.model_dump().items():
-            if key == "degree_strictness" and key not in sent:
-                continue
+        values = body.preferences.model_dump()
+        if values["fit_focus"] is None:  # left out by an older client: keep the saved choice
+            values.pop("fit_focus")
+        # degree_strictness changes only when sent, so a form that doesn't show it can't reset "aim_high".
+        if "degree_strictness" not in body.preferences.model_fields_set:
+            values.pop("degree_strictness")
+        for key, value in values.items():
             setattr(prefs, key, value)
     create_facts(session, user, body.new_facts, source="user", confirmed=True)
     session.commit()
@@ -91,7 +106,9 @@ def create_facts(session: Session, user: User, facts: list[FactCreate], source: 
                  confirmed: bool = True) -> list[Fact]:
     rows = []
     for f in facts:
-        fact = Fact(user_id=user.id, source=source, confirmed=confirmed, **f.model_dump())
+        # Dates the quote states ("Jun 2021 - Present") fill the empty date fields; given dates win.
+        fields = fill_missing(f.model_dump(), f.kind)
+        fact = Fact(user_id=user.id, source=source, confirmed=confirmed, **fields)
         session.add(fact)
         session.flush()
         embed_fact(session, fact)

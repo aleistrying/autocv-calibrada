@@ -9,6 +9,7 @@ from backend.app.config import get_settings
 from ingest.contracts import Requirements
 from ml.contracts import Explanation, MatchResult, ScorerOutput
 
+FitFocus = Literal["skills", "mix", "direction"]
 FactKind = Literal["skill", "education", "experience", "domain", "language", "authorization", "licence"]
 WorkMode = Literal["onsite", "hybrid", "remote", "unknown"]
 AppStatus = Literal["saved", "applied", "interview", "offer", "rejected", "withdrawn"]
@@ -67,6 +68,8 @@ class PreferencesIn(BaseModel):
     hard_constraints: list[str] = []
     feed_cap: int = Field(default=10, ge=1, le=50)
     posted_within_days: int = Field(default=30, ge=1, le=365)
+    # The onboarding's "what should rank first?" choice. None (or left out) keeps the saved value.
+    fit_focus: FitFocus | None = None
     degree_strictness: Literal["strict", "aim_high"] = "strict"
 
 
@@ -81,6 +84,8 @@ class FactCreate(BaseModel):
     years: float | None = Field(default=None, ge=0, le=60)
     evidence_quote: str | None = None
     valid_until: date | None = None
+    start_date: date | None = None  # filled from the evidence quote when left out (services/fact_dates.py)
+    end_date: date | None = None
 
 
 class FactPatch(BaseModel):
@@ -91,6 +96,8 @@ class FactPatch(BaseModel):
     evidence_quote: str | None = None
     confirmed: bool | None = None
     valid_until: date | None = None
+    start_date: date | None = None
+    end_date: date | None = None
 
 
 class FactOut(ORM):
@@ -103,7 +110,11 @@ class FactOut(ORM):
     source: str
     confirmed: bool
     valid_until: date | None
+    start_date: date | None = None
+    end_date: date | None = None
     created_at: datetime
+    # How many of the user's scored jobs ask for this fact; one input of the sort rule (services/fact_order.py).
+    match_uses: int = 0
 
 
 class CVDocumentOut(ORM):
@@ -125,6 +136,40 @@ class ProfileOut(BaseModel):
 class ProfilePut(BaseModel):
     preferences: PreferencesIn | None = None
     new_facts: list[FactCreate] = []  # facts the user types by hand (source=user, confirmed)
+
+
+class SuggestOption(BaseModel):
+    value: str
+    why: str  # one plain line: where the suggestion came from
+
+
+class ListSuggestion(BaseModel):
+    value: list[str]  # what the wizard preselects
+    why: str
+    options: list[SuggestOption] = []  # chips the user can tap, preselected ones included
+
+
+class IntSuggestion(BaseModel):
+    value: int | None
+    why: str
+    options: list[int] = []
+
+
+class FocusSuggestion(BaseModel):
+    value: FitFocus
+    why: str
+
+
+class PreferencesSuggestOut(BaseModel):
+    """GET /v1/preferences/suggest: a prefilled answer, and a one-line why, for each onboarding step."""
+
+    target_titles: ListSuggestion
+    fit_focus: FocusSuggestion
+    locations: ListSuggestion
+    work_modes: ListSuggestion
+    hard_constraints: ListSuggestion
+    min_salary_cad: IntSuggestion
+    feed_cap: IntSuggestion
 
 
 class CVUploadOut(BaseModel):

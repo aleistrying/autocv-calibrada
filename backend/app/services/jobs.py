@@ -7,6 +7,7 @@ import json
 from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import delete, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app.errors import AppError
@@ -23,9 +24,18 @@ SORTS = {"fit", "date", "salary"}
 def get_preferences(session: Session, user: User) -> Preferences:
     prefs = session.get(Preferences, user.id)
     if prefs is None:
-        prefs = Preferences(user_id=user.id, target_titles=[], locations=[], work_modes=[], hard_constraints=[])
-        session.add(prefs)
-        session.flush()
+        # A new user's first page load sends several requests at once (feed, profile, ...), and each one
+        # creates the empty row here. The savepoint lets the losers of that race read the winner's row
+        # instead of failing with a 500 on the unique user_id.
+        try:
+            with session.begin_nested():
+                prefs = Preferences(user_id=user.id, target_titles=[], locations=[], work_modes=[],
+                                    hard_constraints=[])
+                session.add(prefs)
+        except IntegrityError:
+            prefs = session.get(Preferences, user.id, populate_existing=True)
+            if prefs is None:
+                raise
     return prefs
 
 

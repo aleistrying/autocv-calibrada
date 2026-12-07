@@ -47,6 +47,9 @@ class Preferences(Base):
     hard_constraints: Mapped[list] = mapped_column(JSON, default=list)
     feed_cap: Mapped[int] = mapped_column(Integer, default=10)
     posted_within_days: Mapped[int] = mapped_column(Integer, default=30)
+    # The onboarding's "what should rank first?" choice: skills | mix | direction (docs/PLAN.md, #39).
+    # Stored now; the matcher does not read it yet. Null means the default, "mix".
+    fit_focus: Mapped[str | None] = mapped_column(String(10), nullable=True)
     # "strict" (default): a required degree above yours blocks; "aim_high": shown lower instead (EDUCATION_RULES M)
     degree_strictness: Mapped[str] = mapped_column(String(20), default="strict", server_default="strict")
     updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
@@ -77,6 +80,10 @@ class Fact(Base):
     source: Mapped[str] = mapped_column(String(20), default="cv")  # cv/user/application
     confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
     valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # When the fact happened: a job's or a degree's start and end, a licence's issue date (start).
+    # A null end with a start means "ongoing". A date on 1 January means "that year" (month unknown).
+    start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
 
