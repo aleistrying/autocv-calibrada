@@ -1,0 +1,107 @@
+"""AI re-rank for the feed (beta, opt-in): cache, server switch, usage limits. The judging is in ai/rerank.py.
+
+`apply(session, user, prefs, rows)` takes the feed's shown jobs in rules order and returns them re-ordered,
+with the AI line for each judged job. It is only called for the "fit" sort, and only re-orders; the list of
+jobs, their labels and their gates come in and go out unchanged.
+
+When the AI order is not used (user chose rules, server switch off) or only partly (usage limit reached, a
+judgment failed), the jobs keep their rules positions and `note` says why in one line.
+"""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ai import rerank as judge_mod
+from ai.llm import get_provider
+from ai.prompts import load as load_prompt
+from backend.app.config import get_settings
+from backend.app.errors import AppError
+from backend.app.models import Posting, Preferences, RerankCache, User
+from backend.app.ratelimit import check_llm_quota
+from backend.app.schemas import AiRerankOut
+
+SWITCH_OFF = "AI re-rank is turned off on this server, so your matches are in the rules order."
+LIMIT_REACHED = "AI usage limit reached: new jobs keep the rules order until it resets."
+
+
+@dataclass
+class Reranked:
+    rows: list  # (Posting, MatchResult) in the order to show
+    ai: dict[int, AiRerankOut] = field(default_factory=dict)  # posting id -> the AI line
+    mode: str = "rules"  # the order actually used
+    note: str | None = None
+
+
+def apply(session: Session, user: User, prefs: Preferences, rows: list) -> Reranked:
+    """Re-order the first RERANK_TOP_N of `rows` (feed rows in rules order) by the AI judge's scores."""
+    if (prefs.rank_mode or "rules") != "ai" or not rows:
+        return Reranked(rows)
+    s = get_settings()
+    if not s.LLM_RERANK_ENABLED:
+        return Reranked(rows, note=SWITCH_OFF)
+    from backend.app.services.jobs import profile_view  # jobs.py imports this module
+
+    head, tail = rows[:max(1, s.RERANK_TOP_N)], rows[max(1, s.RERANK_TOP_N):]
+    summary = judge_mod.profile_summary(profile_view(session, user))
+    phash = judge_mod.summary_hash(summary)
+    provider = get_provider()
+    version = load_prompt(judge_mod.PROMPT_NAME).version
+    cached = {c.content_hash: c for c in session.scalars(select(RerankCache).where(
+        RerankCache.user_id == user.id, RerankCache.profile_hash == phash,
+        RerankCache.prompt_version == version, RerankCache.model == provider.model,
+        RerankCache.content_hash.in_([p.content_hash for p, _ in head])))}
+    todo = [p for p, _ in head if p.content_hash not in cached]
+    note = None
+    if todo:
+        try:
+            check_llm_quota(user)  # one feed load with new judgments = one AI request (LLM_RATE_LIMIT_*)
+        except AppError:
+            todo, note = [], LIMIT_REACHED
+    if todo:
+        cached |= _judge_and_store(session, user, todo, summary, phash, version, provider)
+
+    scores, ai = {}, {}
+    for p, _ in head:
+        c = cached.get(p.content_hash)
+        if c is not None and c.score is not None:
+            scores[p.id] = c.score
+            ai[p.id] = AiRerankOut(score=c.score, reason=c.reason or "", quote=c.quote or "")
+    if not scores:
+        return Reranked(rows, note=note)
+    by_id = {p.id: (p, r) for p, r in head}
+    order = judge_mod.ai_order([p.id for p, _ in head], scores)
+    return Reranked([by_id[i] for i in order] + tail, ai=ai, mode="ai", note=note)
+
+
+def _judge_and_store(session: Session, user: User, postings: list[Posting], summary: str, phash: str,
+                     version: str, provider) -> dict[str, RerankCache]:
+    """Judge each posting (parallel on a real provider) and cache every answer, failures included: a failed
+    judgment keeps the rules position until the profile, the posting, the prompt or the model changes."""
+    from backend.app.services.jobs import posting_view
+
+    views = [posting_view(p) for p in postings]
+    workers = 1 if provider.name == "fake" else max(1, min(get_settings().RERANK_WORKERS, len(views)))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        verdicts = list(pool.map(lambda v: judge_mod.judge(summary, v, provider=provider), views))
+    out: dict[str, RerankCache] = {}
+    for p, v in zip(postings, verdicts, strict=True):
+        if p.content_hash in out:  # two postings with the same text: one judgment
+            continue
+        row = RerankCache(user_id=user.id, profile_hash=phash, content_hash=p.content_hash,
+                          prompt_version=version, model=provider.model,
+                          score=v.score if v else None, reason=v.reason[:300] if v else None,
+                          quote=v.quote[:300] if v else None)
+        try:
+            with session.begin_nested():  # a parallel request may have stored the same key first
+                session.add(row)
+        except IntegrityError:
+            continue
+        out[p.content_hash] = row
+    session.commit()
+    return out

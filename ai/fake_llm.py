@@ -26,7 +26,7 @@ def _tag(text: str, name: str) -> str:
 def respond(req: LLMRequest) -> str:
     handlers = {"cv_extract": cv_extract, "job_extract": job_extract, "agent_system": agent_step,
                 "rag_answer": rag_answer, "judge_match": judge_match, "judge_answer": judge_answer,
-                "judge_faithfulness": judge_faithfulness}
+                "judge_faithfulness": judge_faithfulness, "rerank_judge": rerank_judge}
     handler = handlers.get(req.prompt_name)
     if handler is None:
         return json.dumps({"answer": "fake provider has no rule for this prompt"})
@@ -501,6 +501,40 @@ def judge_match(user: str) -> dict:
     cov = len(skills & must) / len(must) if must else 0.0
     label = "strong" if cov >= 0.66 else "possible" if cov >= 0.34 else "not"
     return {"label": label, "rationale": f"Must-have skill coverage is {cov:.0%}."}
+
+
+_WORD = re.compile(r"[a-z0-9+#]+")
+
+
+def rerank_judge(user: str) -> dict:
+    """AI re-rank stand-in: score = 60 x must-skill coverage + 40 x best word overlap of the title with a target
+    title. The quote is the first description line naming a skill the candidate has (else the title), copied
+    verbatim so the substring check passes. Deterministic, so tests and CI can check the ordering."""
+    from ml.taxonomy import canonical_set
+
+    profile = json.loads(_tag(user, "profile") or "{}")
+    posting = json.loads(_tag(user, "posting") or "{}")
+    reqs = posting.get("requirements") or {}
+    skills = canonical_set([s[0] if isinstance(s, list) else s for s in profile.get("skills", [])])
+    asked = canonical_set(reqs.get("must_skills") or reqs.get("nice_skills") or [])
+    have = sorted(skills & asked)
+    cov = len(have) / len(asked) if asked else 0.0
+    title = set(_WORD.findall(str(posting.get("title", "")).lower()))
+    overlap = max([len(title & set(_WORD.findall(t.lower()))) / len(title | set(_WORD.findall(t.lower())))
+                   for t in profile.get("target_titles", []) if t] or [0.0])
+    score = round(60 * cov + 40 * overlap)
+    quote = str(posting.get("title", "")).strip()
+    for line in str(posting.get("description", "")).splitlines():
+        line = line.strip(" -*\t")
+        if len(line) >= 8 and any(re.search(rf"\b{re.escape(s)}\b", line, re.I) for s in have):
+            quote = line[:150]
+            break
+    if asked:
+        named = f": {', '.join(have[:3])}." if have else "."
+        reason = f"You have {len(have)} of {len(asked)} skills it asks for{named}"
+    else:
+        reason = "It lists no skills, so the title decided."
+    return {"score": score, "reason": reason, "quote": quote}
 
 
 def judge_answer(user: str) -> dict:
