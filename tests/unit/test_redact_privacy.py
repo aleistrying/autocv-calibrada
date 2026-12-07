@@ -276,3 +276,24 @@ def test_name_words_inside_an_existing_tag_are_left_alone():
 
     out, n = _redact_name("[EMAIL] and [PHONE]\nPhone Email", ["Phone", "Email"])
     assert out.startswith("[EMAIL] and [PHONE]") and n == 1, out
+
+
+def test_header_name_shapes_from_pdf_text():
+    # Shapes seen on real CV PDFs (values invented): initials glued with dots, an abbreviation before the
+    # name that is also a credential, a wide gap between first and last name, a title line before the name.
+    cases = {"G.OKAFOR GRACE\nData Analyst": ["OKAFOR", "GRACE"],
+             "Md. Grace Okafor | Toronto": ["Grace", "Okafor"],
+             "GRACE   OKAFOR      Data Analyst": ["GRACE", "OKAFOR"],
+             "Curriculum Vitae of Grace Okafor": ["Grace", "Okafor"],
+             "CURRICULUM-VITAE\nGrace Okafor\nData Analyst": ["Grace", "Okafor"],
+             "RESUME:\nGrace Okafor": ["Grace", "Okafor"],
+             "GRACE OKAFOR Mobile: 555 0100": ["GRACE", "OKAFOR"]}
+    for cv, name in cases.items():
+        assert detect_name(cv) == name, cv
+    for cv in ["Grace   Data Analyst", "SALES   ASSOCIATE", "Data Analyst\nGrace"]:
+        assert detect_name(cv) == [], cv  # the gap rule never turns a title into a name
+
+
+def test_glued_initial_name_is_removed_everywhere():
+    out, counts = redact("G.OKAFOR GRACE\nData Analyst\n\nEXPERIENCE\nReport by Okafor Grace, 2021")
+    assert "OKAFOR" not in out and "Okafor Grace" not in out and counts["name"] == 2, out

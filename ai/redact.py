@@ -112,7 +112,9 @@ PARTICLES = {"de", "da", "del", "della", "der", "di", "do", "dos", "du", "la", "
 # Words that end the name: credentials and province codes ("Grace Okafor RN", "Ana Demo ON").
 STOP_TOKENS = {"rn", "bscn", "msw", "rsw", "phd", "md", "mba", "msc", "bsc", "ba", "ma", "cpa", "oct", "eit",
                "p.eng", "peng", "jr", "sr", "ii", "iii", "ccfp", "c.psych", "on", "qc", "bc", "ab", "mb", "sk",
-               "ns", "nb", "nl", "pe", "yt", "nt", "nu"}
+               "ns", "nb", "nl", "pe", "yt", "nt", "nu",
+               # contact labels end the name too: "GRACE OKAFOR Mobile ..." -> Grace Okafor; "Email Address" -> none
+               "email", "e-mail", "mail", "address", "phone", "mobile", "mob", "tel", "telephone", "contact"}
 # If the first line holds one of these, it is a job title or a heading, not a name ("Data Analyst").
 NOT_A_NAME = {"analyst", "engineer", "developer", "manager", "designer", "scientist", "nurse", "teacher",
               "consultant", "specialist", "coordinator", "assistant", "director", "officer", "technician",
@@ -146,8 +148,7 @@ NOT_A_NAME = {"analyst", "engineer", "developer", "manager", "designer", "scient
               "accounting", "audit", "tax", "treasury", "investment", "credit", "loan", "mortgage", "nursing",
               "registered", "certified", "licensed", "trainee", "entry", "level", "staff",
               "freelance", "contract", "contractor", "application", "employment", "job", "form", "government",
-              "management", "ecommerce",
-              "email", "e-mail", "address", "phone", "mobile", "telephone"}  # a contact label line: "Email Address"
+              "management", "ecommerce"}
 NAME_TOKEN = re.compile(r"^[^\W\d_]+(?:[-'’][^\W\d_]+)*$")  # letters, accents, hyphens: "Marie-Claire", "O'Neil"
 INITIAL = re.compile(r"^[^\W\d_]\.?$")
 SIGNOFF = (r"(?:(?:best|kind|warm|warmest)\s+regards|regards|sincerely|yours\s+(?:truly|sincerely)|thanks|"
@@ -171,20 +172,35 @@ def _header(lines: list[str], max_lines: int = 8) -> list[int]:
     return out
 
 
-def _name_tokens(candidate: str) -> list[str]:
-    """Name tokens at the start of a line, e.g. "Dr. Grace A. Okafor, RN | Winnipeg" -> ["Grace", "Okafor"]."""
-    candidate = re.split(r"\s*(?:[|·•,;(]|\t|\s{2,}|\s[-–—]\s)", candidate.strip().strip(DECORATION).strip(),
-                         maxsplit=1)[0].strip(DECORATION)
-    candidate = HONORIFIC.sub("", candidate)
-    tokens: list[str] = []
-    for word in candidate.split():
-        if word.lower() in STOP_TOKENS or word.lower().rstrip(".") in STOP_TOKENS:
-            break
+NAME_SEPARATOR = re.compile(r"(\s*(?:[|·•,;(]|\t|\s{2,}|\s[-–—]\s))")
+TITLE_PREFIX = re.compile(r"^\W*(?:resume|résumé|cv|curriculum[\s-]+vitae)\b\W*(?:of\b|for\b)?\W*", re.IGNORECASE)
+
+
+def _scan(segment: str, tokens: list[str], continuing: bool = False) -> list[str]:
+    """Add the name words at the start of segment to tokens; stop at the first word that can't be part of it."""
+    segment = re.sub(r"(?<=[^\W\d_])\.(?=[^\W\d_])", ". ", segment)  # "K.RAVI" -> "K. RAVI": an initial + a name
+    for word in segment.split():
+        low = word.lower().rstrip(".")
+        if word.lower() in STOP_TOKENS or low in STOP_TOKENS:
+            if tokens:
+                break
+            continue  # before the name it is part of it: "Md." (Mohammad) is not the MD credential here
         if INITIAL.match(word) or word in PARTICLES:
             continue  # a middle initial or "van"/"de": part of the name, but never matched on its own
-        if not NAME_TOKEN.match(word) or not word[0].isupper():
+        if not NAME_TOKEN.match(word) or not word[0].isupper() or (continuing and low in NOT_A_NAME):
             break  # an email, a digit, a lowercase word: the name has ended
         tokens.append(word)
+    return tokens
+
+
+def _name_tokens(candidate: str) -> list[str]:
+    """Name tokens at the start of a line, e.g. "Dr. Grace A. Okafor, RN | Winnipeg" -> ["Grace", "Okafor"].
+    A first name cut off by a wide gap ("GRACE   OKAFOR", common in PDF text) continues into the next piece."""
+    pieces = NAME_SEPARATOR.split(candidate.strip().strip(DECORATION).strip())
+    tokens = _scan(HONORIFIC.sub("", pieces[0].strip(DECORATION)), [])
+    if len(tokens) == 1 and len(pieces) > 2 and not pieces[1].strip():  # only whitespace between the two
+        _scan(pieces[2].strip(DECORATION), tokens, continuing=True)
+        del tokens[4:]
     if not 2 <= len(tokens) <= 4 or any(t.lower() in NOT_A_NAME for t in tokens):
         return []
     return tokens
@@ -204,9 +220,10 @@ def detect_name(text: str) -> list[str]:
     if parts:
         return parts
     for line in header:
-        if line.strip().lower() in TITLES:
-            continue
-        return _name_tokens(line)
+        rest = TITLE_PREFIX.sub("", line, count=1) if TITLE_PREFIX.match(line) else line  # "CURRICULUM VITAE OF ..."
+        if not rest.strip():
+            continue  # the line was only a document title: the name is on the next one
+        return _name_tokens(rest)
     return []
 
 
