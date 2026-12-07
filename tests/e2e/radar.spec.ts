@@ -64,7 +64,7 @@ test("filters: a choice applies at once, stays as a chip, and the chip removes i
   await expect(page.getByTestId("filters-toggle")).toBeFocused();
   await expect(page.getByTestId("filters-toggle")).toContainText("2");
   await expect(chips).toHaveText(["Remote", "Last 7 days"]);
-  for (const card of await page.getByTestId("job-card").all()) await expect(card).toContainText("remote");
+  for (const card of await page.getByTestId("job-card").all()) await expect(card).toContainText("Remote"); // "Remote" or "Remote (Canada)"
 
   // Removing a chip removes that filter only; "Clear all" removes the rest.
   await page.getByRole("button", { name: "Remove filter: Remote" }).click();

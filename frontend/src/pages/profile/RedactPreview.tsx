@@ -13,23 +13,7 @@ import { Fragment, useRef } from "react";
 import { api } from "../../api/client";
 import { Icon } from "../../components/Icon";
 import { Button, ErrorBox, Loading } from "../../components/ui";
-
-const LABELS: Record<string, [string, string]> = {
-  email: ["email", "emails"],
-  url: ["link", "links"],
-  phone: ["phone", "phones"],
-  address: ["address", "addresses"],
-  postal_code: ["postal code", "postal codes"],
-  name: ["name", "names"],
-  dob: ["birth date", "birth dates"],
-  id_number: ["ID number", "ID numbers"],
-  handle: ["handle", "handles"],
-};
-
-function countLabel(key: string, n: number): string {
-  const [one, many] = LABELS[key] ?? [key.replace(/_/g, " "), key.replace(/_/g, " ")];
-  return `${n} ${n === 1 ? one : many}`;
-}
+import { countLabel } from "./redactLabels";
 
 /** The text with every [PLACEHOLDER] the redaction put in marked, so the removed spots stand out. */
 function Marked({ text }: { text: string }) {
@@ -49,7 +33,16 @@ function Marked({ text }: { text: string }) {
   );
 }
 
-export function RedactPreviewLink({ file, onChoose }: { file: File | null; onChoose: (f: File) => void }) {
+export function RedactPreviewLink({
+  file,
+  onChoose,
+  onUpload,
+}: {
+  file: File | null;
+  onChoose: (f: File) => void;
+  /** Set while the previewed file is not uploaded yet: the sheet then offers "Upload this CV" as its next step. */
+  onUpload?: () => void;
+}) {
   const available = useQuery({
     queryKey: ["redact-preview-available"],
     queryFn: api.hasRedactPreview,
@@ -138,6 +131,21 @@ export function RedactPreviewLink({ file, onChoose }: { file: File | null; onCho
                     data-testid="redact-text" tabIndex={0}>
                     <Marked text={preview.data.text} />
                   </pre>
+                  {onUpload && (
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      className="self-start"
+                      onClick={() => {
+                        preview.reset();
+                        onUpload();
+                      }}
+                      data-testid="redact-upload"
+                    >
+                      <Icon name="upload" size={18} />
+                      Upload this CV
+                    </Button>
+                  )}
                 </>
               )}
             </div>

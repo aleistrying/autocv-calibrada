@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.errors import AppError
 from backend.app.models import Application, ApplicationEvent, Posting, User
+from backend.app.observability import log_event
 from backend.app.schemas import (
     ApplicationCreate,
     ApplicationEventOut,
@@ -60,6 +61,8 @@ def _set_status(session: Session, app: Application, status: str) -> None:
     if status not in TRANSITIONS.get(app.status, set()):
         raise AppError(409, "invalid_transition", f"Can't move from {app.status} to {status}.")
     session.add(ApplicationEvent(application_id=app.id, from_status=app.status, to_status=status))
+    log_event("application.status", application_id=app.id, posting_id=app.posting_id, from_status=app.status,
+              to_status=status)
     app.status = status
 
 
@@ -76,6 +79,8 @@ def create_or_update(session: Session, user: User, body: ApplicationCreate) -> A
                 session.add(app)
                 session.flush()
                 session.add(ApplicationEvent(application_id=app.id, from_status=None, to_status=body.status))
+            log_event("application.status", application_id=app.id, posting_id=app.posting_id, from_status=None,
+                      to_status=body.status)
         except IntegrityError:
             app = session.scalar(select(Application).where(Application.user_id == user.id,
                                                            Application.posting_id == body.posting_id))

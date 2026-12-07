@@ -136,13 +136,17 @@ def test_tool_exception_becomes_an_error_observation(seeded, monkeypatch, caplog
 
     monkeypatch.setitem(REGISTRY, "search_jobs", (explode, REGISTRY["search_jobs"][1]))
     model = ScriptedModel([tool("search_jobs", {"query": "private words"}), final("", [])])
-    with caplog.at_level(logging.INFO, logger="calibrada.tools"):
+    with caplog.at_level(logging.INFO):
         answer = ask(seeded, user(seeded, "ana"), "Which jobs fit me?", provider=model)
     assert answer.no_match and [t.tool for t in answer.tools_used] == ["search_jobs"]
     assert "search_jobs failed: RuntimeError" in model.requests[1].user
     assert "secret posting text" not in model.requests[1].user
-    assert "search_jobs failed" in caplog.text
-    assert "secret posting text" not in caplog.text and "private words" not in caplog.text
+    failed = [r.event_record for r in caplog.records if getattr(r, "event_record", {}).get("event")
+              == "agent.tool_failed"]
+    assert failed and failed[0]["tool_name"] == "search_jobs" and failed[0]["error_type"] == "RuntimeError"
+    assert "error" not in failed[0]  # a RuntimeError's message may quote posting text: not logged
+    logged = caplog.text + json.dumps(failed)
+    assert "secret posting text" not in logged and "private words" not in logged
 
 
 # ------------------------------------------------------------------ the API's user, never the model's

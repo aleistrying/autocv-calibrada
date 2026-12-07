@@ -41,7 +41,8 @@ def job_detail(posting_id: int, user: User = Depends(current_user),
 def gaps(posting_ids: str | None = Query(None, description="Comma-separated; default = saved/applied jobs"),
          user: User = Depends(current_user), session: Session = Depends(get_session)) -> SkillGapsOut:
     if posting_ids:
-        ids = [int(x) for x in posting_ids.split(",") if x.strip().isdigit()]
+        # isascii: "²" and "٣" pass isdigit() but int() refuses the first
+        ids = [int(x) for x in posting_ids.split(",") if x.strip().isascii() and x.strip().isdigit()]
     else:
         ids = [pid for (pid,) in session.execute(select(Application.posting_id)
                                                  .where(Application.user_id == user.id))]

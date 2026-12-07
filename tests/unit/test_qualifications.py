@@ -167,6 +167,8 @@ def test_fixture_licence_aliases(raw, expected):
         ("Class 1 driver's licence", "G2 driver's licence", False),  # commercial: only word for word
         ("AZ licence", "driver's licence", False),
         ("G2 gas licence", "G2 driver's licence", False),  # the gas technician G2, not a driver's licence
+        ("G2", "G2 driver's licence", False),
+        ("Valid driver's licence", "Expired G2 driver's licence", False),
     ],
 )
 def test_drivers_licences_match_in_any_wording(required, held, expected):

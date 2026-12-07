@@ -168,6 +168,6 @@ test("a date the server refuses (422 invalid_dates) shows in the fact's edit for
   const group = page.getByTestId("fact-group").filter({ hasText: "Licences" });
   await group.getByRole("button", { name: /Edit/ }).first().click();
   await group.getByRole("button", { name: "Save" }).click();
-  await expect(group.getByTestId("fact-edit-problem")).toHaveText("The expiry date is before the start date.");
+  await expect(group.getByTestId("fact-date-problem")).toHaveText("The expiry date is before the start date.");
   await expect(page.getByText("(trace t)")).toHaveCount(0);
 });

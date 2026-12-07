@@ -13,7 +13,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState, type DragEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { api, ApiError } from "../api/client";
+import { ApiError, api } from "../api/client";
 import type { Fact, FactCreate, FactPatch, Preferences } from "../api/types";
 import { Icon } from "../components/Icon";
 import { RankModeToggle } from "../components/RankMode";
@@ -22,6 +22,7 @@ import { Button, Card, ErrorBox, Loading, PageTitle, Pill, SectionTitle, inputCl
 import { DEGREE, FOCUS, MODES, money, relocateMode, relocateText } from "./onboarding/choices";
 import { KindPicker } from "./profile/KindPicker";
 import { RedactPreviewLink } from "./profile/RedactPreview";
+import { countLabel } from "./profile/redactLabels";
 import { KIND_META, KIND_ORDER, KindIcon, KindTile, LevelChip, isKind, type FactKind } from "./profile/kinds";
 import { durationLabel, formatFactDate, isPast, parseDateInput, rangeLabel, yearsLabel, type DateRole } from "./profile/dates";
 
@@ -181,7 +182,12 @@ function CvUpload() {
           <Icon name="shield" size={16} className="mt-0.5" />
           PDF or DOCX, up to 20 MB. Contact details are removed before AI.
         </p>
-        <RedactPreviewLink file={lastFile} onChoose={setLastFile} />
+        <RedactPreviewLink
+          file={lastFile}
+          onChoose={setLastFile}
+          // A file picked from the preview is not uploaded yet; one already sent (upload.variables) needs no offer.
+          onUpload={lastFile && upload.variables !== lastFile && !upload.isPending ? () => send(lastFile) : undefined}
+        />
       </div>
       {upload.isPending && <Loading label={`Reading your CV… ${seconds} s`} />}
       {problem && (
@@ -198,7 +204,7 @@ function CvUpload() {
             Read {upload.data.document.filename}: {upload.data.facts.length} facts to review. Removed before AI:{" "}
             {Object.entries(upload.data.redactions)
               .filter(([, v]) => v > 0)
-              .map(([k, v]) => `${v} ${k}`)
+              .map(([k, v]) => countLabel(k, v))
               .join(", ") || "nothing"}
             .
           </span>
@@ -357,6 +363,7 @@ function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
       invalidate();
     },
   });
+  const datesProblem = patch.error instanceof ApiError && patch.error.code === "invalid_dates" ? patch.error.message : null;
   const expired = isPast(fact.valid_until);
   const busy = patch.isPending || remove.isPending;
   const meta = factMeta(fact);
@@ -460,10 +467,19 @@ function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
           <p className="text-sm text-ink-muted">{fact.source === "user" ? "Added by you" : "No quote from your CV"}</p>
         ))}
       {editing && (
-        <FactEditor fact={fact} busy={busy} onCancel={() => setEditing(false)} onSave={(body) => patch.mutate(body)}
-          serverProblem={datesProblem(patch.error)} />
+        <FactEditor
+          fact={fact}
+          busy={busy}
+          serverProblem={datesProblem}
+          onCancel={() => {
+            setEditing(false);
+            patch.reset();
+          }}
+          onSave={(body) => patch.mutate(body)}
+        />
       )}
-      <ErrorBox error={datesProblem(patch.error) ? remove.error : (patch.error ?? remove.error)} />
+      {/* Dates the server refused (422 invalid_dates) show inside the editor, next to the date fields. */}
+      <ErrorBox error={datesProblem ? remove.error : (patch.error ?? remove.error)} />
     </li>
   );
 }
@@ -472,16 +488,16 @@ function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
 function FactEditor({
   fact,
   busy,
+  serverProblem,
   onCancel,
   onSave,
-  serverProblem,
 }: {
   fact: Fact;
   busy: boolean;
+  /** The server's reason for refusing the dates (422 invalid_dates), shown where the dates are. */
+  serverProblem: string | null;
   onCancel: () => void;
   onSave: (body: FactPatch) => void;
-  /** The server's 422 invalid_dates message, shown in the form like the checks made here. */
-  serverProblem?: string | null;
 }) {
   const meta = isKind(fact.kind) ? KIND_META[fact.kind] : null;
   const shape = meta?.dates ?? "none";
@@ -510,7 +526,7 @@ function FactEditor({
     if (shape === "licence" || shape === "valid") {
       const v = read(valid, "valid");
       if (v === undefined) return setProblem("Use a year like 2027 or a month like Sep 2027.");
-      if (v && body.start_date && v < body.start_date) return setProblem("The expiry is before the issue date.");
+      if (v && body.start_date && v < body.start_date) return setProblem("It expires before it was issued.");
       body.valid_until = v;
     }
     if (meta?.years) body.years = years.trim() === "" ? null : Math.max(0, Number(years));
@@ -558,7 +574,7 @@ function FactEditor({
         </div>
       )}
       {(problem ?? serverProblem) && (
-        <p role="alert" className="flex items-center gap-2 text-sm text-bad" data-testid="fact-edit-problem">
+        <p role="alert" className="flex items-center gap-2 text-sm text-bad" data-testid="fact-date-problem">
           <Icon name="alert" size={16} />
           {problem ?? serverProblem}
         </p>
@@ -778,9 +794,4 @@ function SkillGaps() {
       )}
     </Card>
   );
-}
-
-/** The message of a 422 invalid_dates from the server (a date before the start), else null. */
-function datesProblem(error: unknown): string | null {
-  return error instanceof ApiError && error.code === "invalid_dates" ? error.message : null;
 }
