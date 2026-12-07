@@ -1,0 +1,42 @@
+{
+  "list": {
+    "offset": 0, "limit": 100, "totalFound": 3,
+    "content": [
+      {"id": "900000000000001", "name": "Front Desk Agent", "company": {"identifier": "ExampleHotels", "name": "Example Hotels"},
+       "releasedDate": "2026-12-01T14:00:00.000Z",
+       "location": {"city": "Banff", "region": "AB", "country": "ca", "remote": false, "hybrid": false, "fullLocation": "Banff, AB, Canada"}},
+      {"id": "900000000000002", "name": "Laboratory Technician", "company": {"identifier": "ExampleHotels", "name": "Example Hotels"},
+       "releasedDate": "2026-11-27T09:30:00.000Z",
+       "location": {"city": "Mississauga", "region": "ON", "country": "ca", "remote": false, "hybrid": true}},
+      {"id": "900000000000003", "name": "Revenue Analyst", "company": {"identifier": "ExampleHotels", "name": "Example Hotels"},
+       "releasedDate": "2026-11-29T09:30:00.000Z",
+       "location": {"city": "Seattle", "region": "WA", "country": "us", "remote": false, "fullLocation": "Seattle, WA, United States"}}
+    ]
+  },
+  "details": {
+    "900000000000001": {
+      "id": "900000000000001", "name": "Front Desk Agent", "company": {"identifier": "ExampleHotels", "name": "Example Hotels"},
+      "releasedDate": "2026-12-01T14:00:00.000Z",
+      "location": {"city": "Banff", "region": "AB", "country": "ca", "remote": false, "hybrid": false, "fullLocation": "Banff, AB, Canada"},
+      "postingUrl": "https://jobs.smartrecruiters.com/ExampleHotels/900000000000001-front-desk-agent",
+      "jobAd": {"sections": {
+        "companyDescription": {"title": "Company Description", "text": "<p>A mountain resort.</p>"},
+        "jobDescription": {"title": "Job Description", "text": "<p>Welcome guests and handle check-in.</p>"},
+        "qualifications": {"title": "Qualifications", "text": "<ul><li>Fluent English; French is an asset</li></ul>"},
+        "additionalInformation": {"title": "Additional Information", "text": "<p>Pay: $19.50 per hour.</p>"}}}
+    },
+    "900000000000002": {
+      "id": "900000000000002", "name": "Laboratory Technician", "company": {"identifier": "ExampleHotels", "name": "Example Hotels"},
+      "releasedDate": "2026-11-27T09:30:00.000Z",
+      "location": {"city": "Mississauga", "region": "ON", "country": "ca", "remote": false, "hybrid": true},
+      "postingUrl": "https://jobs.smartrecruiters.com/ExampleHotels/900000000000002-laboratory-technician",
+      "jobAd": {"sections": {"jobDescription": {"title": "Job Description", "text": "<p>Run water quality assays.</p>"}}}
+    },
+    "900000000000003": {
+      "id": "900000000000003", "name": "Revenue Analyst", "company": {"identifier": "ExampleHotels", "name": "Example Hotels"},
+      "location": {"city": "Seattle", "region": "WA", "country": "us", "fullLocation": "Seattle, WA, United States"},
+      "postingUrl": "https://jobs.smartrecruiters.com/ExampleHotels/900000000000003-revenue-analyst",
+      "jobAd": {"sections": {"jobDescription": {"title": "Job Description", "text": "<p>Pricing.</p>"}}}
+    }
+  }
+}
