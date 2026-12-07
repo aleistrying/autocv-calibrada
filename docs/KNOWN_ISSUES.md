@@ -197,7 +197,8 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
     Ana's server flag: the specs answer `POST /v1/preferences/onboarded` themselves so Ana's real flag stays unset.
 - **e2e against the slides' demo server:** `radar.spec.ts` "drawer ... dev data" expects a dev-mode API; serve.py
   runs without `DEV_MODE`, so that one test fails there (it passes against `python scripts/dev.py api`). The two
-  Lab specs need eval runs in the database (`python scripts/dev.py db` backfills them); the demo server's
+  Lab specs need eval runs in the database: `python scripts/dev.py db` does **not** add them (checked on a fresh
+  database, 2026-12-07: 0 rows, both Lab specs fail); run `python scripts/dev.py eval` once (fake providers, about 15 s); the demo server's
   template database has none, so they fail there too (also with `DEV_MODE=true` on that database). `full-journey.spec.ts` needs a fresh database: a run that
   was killed halfway leaves Ben's CV facts behind and the next upload finds nothing new to review.
 
