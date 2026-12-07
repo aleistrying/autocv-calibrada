@@ -17,7 +17,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 
 from ai.embeddings import cosine, embed_one, l2_normalize
 from ml.contracts import Gate, PostingView, ProfileView
-from ml.gates import evaluate_gates, posted_days, required_years, user_years
+from ml.gates import evaluate_gates, is_degree_stretch, posted_days, required_years, user_years
 from ml.taxonomy import canonical_set, canonicalize
 
 WEIGHTS = {"skills": 40, "experience": 15, "location": 15, "education": 10, "domain": 10, "preferences": 10}
@@ -34,6 +34,7 @@ SOFT_SKILLS = frozenset({
     "communication", "teamwork", "collaboration", "problem solving", "leadership", "attention to detail",
     "analytical thinking", "critical thinking", "ownership", "adaptability", "time management",
 })
+STRETCH_EDUCATION = 0.5  # education credit for a degree_strictness="aim_high" stretch (half of a PASS)
 FRESHNESS_PENALTY = 0.05  # taken off the weighted fit when an open posting is older than the user's window
 _TOKEN = re.compile(r"[a-z0-9+#&./-]+")
 
@@ -371,6 +372,8 @@ class WeightedScorer:
             cats["location"] = (0.6 if in_city else 0.0) + (0.4 if mode_ok else 0.0)
 
         cats["education"] = {"PASS": 1.0, "FAIL": 0.0}.get(g.get("education", "UNKNOWN"))
+        if is_degree_stretch(gates):
+            cats["education"] = STRETCH_EDUCATION  # aim_high: a master's job with a bachelor's sits lower
 
         user_domains = {f.value.lower() for f in profile.facts_of("domain")}
         cats["domain"] = (len(user_domains & {d.lower() for d in req.domain}) / len(req.domain)

@@ -44,7 +44,8 @@ def profile_view(session: Session, user: User, today: date | None = None) -> Pro
     return ProfileView(user_id=user.id, facts=facts, target_titles=prefs.target_titles or [],
                        locations=prefs.locations or [], work_modes=prefs.work_modes or [],
                        min_salary_cad=prefs.min_salary_cad, education_level=prefs.education_level,
-                       hard_constraints=prefs.hard_constraints or [], posted_within_days=prefs.posted_within_days)
+                       hard_constraints=prefs.hard_constraints or [], posted_within_days=prefs.posted_within_days,
+                       degree_strictness=prefs.degree_strictness or "strict")
 
 
 def posting_view(p: Posting) -> PostingView:

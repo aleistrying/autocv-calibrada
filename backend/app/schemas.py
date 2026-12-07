@@ -65,6 +65,7 @@ class PreferencesIn(BaseModel):
     hard_constraints: list[str] = []
     feed_cap: int = Field(default=10, ge=1, le=50)
     posted_within_days: int = Field(default=30, ge=1, le=365)
+    degree_strictness: Literal["strict", "aim_high"] = "strict"
 
 
 class PreferencesOut(PreferencesIn, ORM):

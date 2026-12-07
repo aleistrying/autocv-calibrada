@@ -2,7 +2,8 @@
 
 How `ml/gates.py:gate_education` decides, row by row. Every row has a test in
 `tests/unit/test_education_rules.py` with the same id. Decision by the lead, 2026-12-06: **a required degree
-above yours blocks the job**, unless one of the exceptions below applies; anything we can't settle is
+above yours blocks the job** (the default, `degree_strictness="strict"`; a user can choose `"aim_high"`, rows
+M1-M7), unless one of the exceptions below applies; anything we can't settle is
 UNKNOWN ("ask"), never a silent FAIL.
 
 The gate reads the posting line the extractor quoted for `education_min`. A line that names several degrees
@@ -56,6 +57,26 @@ it).
 | J3 | has it | regulated title | PASS | the licence gate checks the licence |
 | K1 | no education on the profile | "X required" | UNKNOWN | we don't know your education yet |
 | L1 | has it | "recent graduate with X" | UNKNOWN | check your graduation date fits (*) |
+
+### Per-user preference: `degree_strictness` (owner's decision, 2026-12-06)
+
+The rows above are `degree_strictness="strict"`, the default ("don't show me jobs my degree doesn't match").
+A user can choose `"aim_high"` instead. Only these rows change; everything else, including the G-row alternatives
+(checked first) and the regulated titles (J rows), stays the same. Tests: `tests/unit/test_degree_strictness.py`.
+
+| id | CV education | Posting says | aim_high result | Reason the user sees (short) |
+|---|---|---|---|---|
+| M1 | bachelor's | master's required | PASS, half education credit, Possible at most | Shown lower: you chose to see jobs above your degree. |
+| M2 | bachelor's + graduate certificate | master's required | same as M1 (strict: UNKNOWN, row F1) | same |
+| M3 | bachelor's | master's required, and research experience or publications (thesis, papers) | UNKNOWN | needs your answer |
+| M4 | bachelor's | PhD required | **FAIL** | unchanged (C-rows) |
+| M5 | diploma | master's required | **FAIL** | unchanged: two steps below |
+| M6 | bachelor's | regulated title, master's required | **FAIL** | a legal condition for this title (J-rows) |
+| M7 | bachelor's, years met | "Master's, or Bachelor's + 3 years" | PASS | the G-row alternative is checked first |
+
+Why half credit and a cap rather than a new status: the job stays visible and its reasons stay honest, it sorts
+under jobs whose degree you meet, and "Strong" keeps meaning "you meet what they ask for". It is a product choice
+for one user's preference, not a finding: the sources below still say most employers enforce a stated degree.
 
 (*) Judgement calls: no study we found measures how often employers interview someone in these cells, so the
 choice is the lead's rule plus "unknown is never a silent no". They are the cells to revisit with

@@ -47,6 +47,8 @@ class Preferences(Base):
     hard_constraints: Mapped[list] = mapped_column(JSON, default=list)
     feed_cap: Mapped[int] = mapped_column(Integer, default=10)
     posted_within_days: Mapped[int] = mapped_column(Integer, default=30)
+    # "strict" (default): a required degree above yours blocks; "aim_high": shown lower instead (EDUCATION_RULES M)
+    degree_strictness: Mapped[str] = mapped_column(String(20), default="strict", server_default="strict")
     updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
 
 

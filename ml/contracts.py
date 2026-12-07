@@ -77,6 +77,9 @@ class ProfileView(BaseModel):
     education_level: str | None = None
     hard_constraints: list[str] = []
     posted_within_days: int = 30
+    # "strict": a required degree above yours blocks the job. "aim_high": a master's asked of a bachelor's holder
+    # is shown lower (Possible at most) instead of blocked; see docs/EDUCATION_RULES.md, rows M1-M6.
+    degree_strictness: Literal["strict", "aim_high"] = "strict"
 
     def facts_of(self, kind: str) -> list[FactView]:
         return [f for f in self.facts if f.kind == kind]

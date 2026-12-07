@@ -12,7 +12,7 @@ import numpy as np
 from backend.app.config import get_settings
 from ml.contracts import Explanation, Gate, MatchResult, PostingView, ProfileView, Reason, ScorerOutput
 from ml.features import FEATURE_NAMES, PLAIN, feature_dict, to_row
-from ml.gates import eligibility, evaluate_gates
+from ml.gates import eligibility, evaluate_gates, is_degree_stretch
 from ml.scorers import (
     WEIGHTS,
     WeightedScorer,
@@ -117,8 +117,10 @@ def fit_label(fit: float, cov: float | None, thresholds: dict[str, float], elig:
 
 def cap_label(label: str, gates: list[Gate]) -> str:
     """An open years-of-experience question (experience gate UNKNOWN) caps the label at "possible":
-    we can't call a role that needs years "strong" when we couldn't find the user's years."""
-    if label == "strong" and any(g.name == "experience" and g.status == "UNKNOWN" for g in gates):
+    we can't call a role that needs years "strong" when we couldn't find the user's years.
+    A degree stretch (aim_high: a master's job, a bachelor's held) is also "possible" at most."""
+    if label == "strong" and (any(g.name == "experience" and g.status == "UNKNOWN" for g in gates)
+                              or is_degree_stretch(gates)):
         return "possible"
     return label
 
