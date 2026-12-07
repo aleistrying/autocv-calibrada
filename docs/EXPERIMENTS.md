@@ -406,6 +406,19 @@ API), same response cache for both runs:
 The full 30-point table is identical between main and the branch code for this extraction (all its postings list
 must-haves too); only the default moves to a best row.
 
+Diverse cross-profession data (`feat/data-diverse-postings`: 510 public postings from 8 profession groups, 10
+synthetic personas, requirements and facts extracted by local qwen3:4b; `evals/crossdomain.py`, fake embeddings;
+weak labels: another group = must not be strong). Scorer label, main vs this branch:
+
+| 5,100 pairs | cross-group false strong | same-group strong | same-group strong or possible | strong / possible / not |
+|---|---:|---:|---:|---|
+| main | 13 of 3,458 (0.38%) | 11 of 642 | 18 of 642 (2.8%) | 38 / 18 / 5,044 |
+| this branch | **1 of 3,458 (0.03%)** | 4 of 642 | 18 of 642 (2.8%) | 6 / 50 / 5,044 |
+
+The change only moves strong to possible, so what is shown at all (strong or possible) is the same 18 same-group
+pairs; 7 same-group strongs become possible. The low same-group recall (2.8% either way) is a separate problem of
+these personas and extractions, not of the Strong rule (see `docs/KNOWN_ISSUES.md`).
+
 People: the 2026-12-06 label audit found no person-made yes/possible/no labels; the person's own signals are 4
 applications and 8 bookings inside the 173-posting run. All 4 applications were already "not" before this change
 and the change only moves strong to possible, so none of them got worse. aim_high is off by default, so it changes
