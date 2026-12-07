@@ -436,8 +436,7 @@ nothing else changed and every eval number stayed the same. It is still a heuris
 
 Every journey was walked by hand on a fake-provider demo server (desktop, dark, 360 px, keyboard). Fixed in the
 branch: raw work modes ("onsite") and "Remote (Canada) · Remote" on cards, "1 matches", the upload result's raw
-redaction keys ("postal_code"), the onboarding summary calling the user's own answers "our guess", the drawer
-missing "fit is not a hiring chance", focus lost to the page after closing the job drawer, no way to upload a CV
+redaction keys ("postal_code"), the onboarding summary calling the user's own answers "our guess", focus lost to the page after closing the job drawer, no way to upload a CV
 from the redaction preview, and an expired assistant suggestion showing "Assistant answer not found." with
 Approve still on. Fact dates the server refuses (422 `invalid_dates`) now show next to the date fields with the
 editor still open, and a licence that expires before it was issued is caught before saving. The keyboard focus

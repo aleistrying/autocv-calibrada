@@ -33,13 +33,13 @@ test("radar: work modes read as words, never twice, and one match is 'match'", a
   await expect(page.getByTestId("feed-summary")).toContainText(/^1 match ·/);
 });
 
-test("drawer: says fit is not a hiring chance, and closing it puts the focus back on the card", async ({ page }) => {
+test("drawer: closing it puts the focus back on the card that opened it", async ({ page }) => {
   await signIn(page);
   const open = page.getByTestId("job-open").nth(1);
   await open.focus();
   await page.keyboard.press("Enter");
   const drawer = page.getByTestId("job-drawer");
-  await expect(drawer.getByTestId("fit-not-hiring")).toHaveText(/not your chance of being hired/);
+  await expect(drawer.getByRole("heading", { name: "Requirements" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(drawer).toHaveCount(0);
   await expect(open).toBeFocused(); // a keyboard user keeps their place in the list

@@ -128,12 +128,6 @@ function JobDetailBody({ id, focus }: { id: number; focus?: string }) {
         )}
         <Dialog.Title className="text-[1.5rem] font-bold leading-tight tracking-tight">{posting.title}</Dialog.Title>
         {match && <FitIfUnblocked match={match} />}
-        {match && (
-          <p className="flex items-center gap-1.5 text-sm text-ink-muted" data-testid="fit-not-hiring">
-            <Icon name="info" size={14} />
-            Fit is how well the job matches you, not your chance of being hired.
-          </p>
-        )}
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
           <span className="font-medium text-ink">{posting.company}</span>
           <span className="inline-flex items-center gap-1">
