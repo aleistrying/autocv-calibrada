@@ -68,6 +68,44 @@ def test_degree_strictness_is_saved_and_kept_when_not_sent(client, ana):
     assert bad.status_code == 422
 
 
+def test_relocation_is_saved_read_and_kept_when_not_sent(client, ana):
+    prefs = client.get("/v1/profile", headers=ana).json()["preferences"]
+    assert prefs["open_to_relocate"] is False and prefs["relocate_to"] == []
+    r = client.put("/v1/profile", headers=ana,
+                   json={"preferences": {**prefs, "open_to_relocate": True, "relocate_to": ["Toronto, ON", "AB"]}})
+    assert r.status_code == 200, r.text
+    assert r.json()["preferences"]["relocate_to"] == ["Toronto, ON", "AB"]
+    client.put("/v1/profile", headers=ana, json={"preferences": {"locations": ["Ottawa, ON"]}})  # an older client
+    prefs = client.get("/v1/profile", headers=ana).json()["preferences"]
+    assert prefs["open_to_relocate"] is True and prefs["relocate_to"] == ["Toronto, ON", "AB"]
+    bad = client.put("/v1/profile", headers=ana, json={"preferences": {"relocate_to": [""]}})
+    assert bad.status_code == 422
+
+
+def test_relocation_changes_the_location_gate_of_a_saved_match(client, ana, seeded, dev_mode):
+    """Ana's Ottawa is a hard constraint: the Toronto BI job is blocked, then passes once she would move there,
+    and passes lower with "anywhere in Canada"."""
+    url = f"/v1/jobs/{pid(seeded, 'fx-006')}"
+
+    def location_gate():
+        return next(g for g in client.get(url, headers=ana).json()["match"]["gates"] if g["name"] == "location")
+
+    assert location_gate()["status"] == "FAIL"
+    prefs = client.get("/v1/profile", headers=ana).json()["preferences"]
+    client.put("/v1/profile", headers=ana,
+               json={"preferences": {**prefs, "open_to_relocate": True, "relocate_to": ["Toronto, ON"]}})
+    assert location_gate() == {"name": "location", "status": "PASS", "reason": "In Toronto, where you'd move.",
+                               "posting_quote": "Toronto, ON (Hybrid)"}
+    client.put("/v1/profile", headers=ana, json={"preferences": {**prefs, "open_to_relocate": True, "relocate_to": []}})
+    gate = location_gate()
+    assert gate["status"] == "PASS" and gate["reason"] == "Outside your cities; you're open to moving."
+    reasons = client.get(url, headers=ana).json()["match"]["reasons"]
+    assert any(r["kind"] == "lower" and r["text"] == gate["reason"] for r in reasons)
+    off = {**prefs, "open_to_relocate": False, "relocate_to": []}
+    client.put("/v1/profile", headers=ana, json={"preferences": off})
+    assert location_gate()["status"] == "FAIL"
+
+
 def test_job_detail_has_gates_reasons_and_scorers(client, ana, seeded, dev_mode):
     r = client.get(f"/v1/jobs/{pid(seeded, 'fx-005')}", headers=ana).json()
     m = r["match"]
