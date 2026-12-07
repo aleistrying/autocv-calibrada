@@ -129,9 +129,11 @@ def seed() -> None:
     run([py(), "scripts/seed.py"])
 
 
-# Local development runs in dev mode (the Lab, per-scorer numbers, raw posting text). The server's default is off.
-# A DEV_MODE set in the shell wins, e.g. `DEV_MODE=false python scripts/dev.py api` to see what users see.
-DEV_ENV = {"DEV_MODE": os.environ.get("DEV_MODE", "true")}
+# Local development runs in dev mode (the Lab, per-scorer numbers, raw posting text) with email + password sign-in
+# on. The server's defaults are off. A value set in the shell wins, e.g. `DEV_MODE=false python scripts/dev.py api`
+# to see what users see.
+DEV_ENV = {"DEV_MODE": os.environ.get("DEV_MODE", "true"),
+           "PASSWORD_LOGIN": os.environ.get("PASSWORD_LOGIN", "true")}
 
 
 def api() -> None:

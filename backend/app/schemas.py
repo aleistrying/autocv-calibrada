@@ -35,6 +35,7 @@ class AuthConfigOut(BaseModel):
     demo_login: bool
     dev_mode: bool = False  # DEV_MODE: the frontend shows the Lab and the developer panels only when true
     rerank_enabled: bool = False  # LLM_RERANK_ENABLED: the Profile's "Order my matches" toggle can pick AI
+    password_login: bool = False  # PASSWORD_LOGIN: the login page's email + password form works
 
 
 class GoogleLoginIn(BaseModel):
@@ -42,7 +43,22 @@ class GoogleLoginIn(BaseModel):
 
 
 class DemoLoginIn(BaseModel):
-    user: Literal["ana", "ben"]
+    user: Literal["ana", "ben", "new"]  # "new" = a fresh synthetic account with no CV (services/demo_data.py)
+
+
+# Shape check only (something@something.tld); nobody verifies that the address is real yet.
+EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+
+class PasswordRegisterIn(BaseModel):
+    email: str = Field(max_length=320, pattern=EMAIL_PATTERN)
+    password: str = Field(min_length=10, max_length=128)
+    display_name: str = Field(default="", max_length=200)
+
+
+class PasswordLoginIn(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=1, max_length=128)
 
 
 class UserOut(ORM):

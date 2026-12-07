@@ -30,8 +30,10 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(320), unique=True)
     display_name: Mapped[str] = mapped_column(String(200))
-    auth_provider: Mapped[str] = mapped_column(String(20))  # google | demo
+    auth_provider: Mapped[str] = mapped_column(String(20))  # google | password | demo | guest
     google_sub: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # scrypt hash (auth.hash_password) for auth_provider "password"; null for everyone else. Never sent out.
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 

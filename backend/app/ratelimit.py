@@ -65,3 +65,23 @@ def reset() -> None:
     """Forget every counter (tests)."""
     with _lock:
         _hits.clear()
+
+
+# ---------------------------------------------------------------------------------------- password sign-in
+# Failed password attempts per email in a rolling 15 minutes. Always on (PASSWORD_LOGIN has no key to burn, but
+# a guessable password does). Same in-memory caveat as above.
+LOGIN_FAILURES_LIMIT = 10
+LOGIN_WINDOW_S = 15 * 60
+
+
+def check_login_attempts(email: str, now: float | None = None) -> None:
+    """Raise 429 once an email has LOGIN_FAILURES_LIMIT failures in the window, even for the right password."""
+    now = time.time() if now is None else now
+    with _lock:
+        if not _allow(f"login:{email.strip().lower()}", LOGIN_FAILURES_LIMIT, LOGIN_WINDOW_S, now):
+            raise AppError(429, "too_many_attempts", "Too many sign-in attempts. Wait 15 minutes, then try again.")
+
+
+def record_login_failure(email: str, now: float | None = None) -> None:
+    with _lock:
+        _hits[f"login:{email.strip().lower()}"].append(time.time() if now is None else now)
