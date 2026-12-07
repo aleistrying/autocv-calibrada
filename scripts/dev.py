@@ -69,8 +69,8 @@ def env_value(key: str, default: str = "") -> str:
 
 
 def setup() -> None:
-    if sys.version_info < (3, 11):  # noqa: UP036 - this script may run on an old system python
-        sys.exit(f"Python 3.11+ needed (3.12 recommended); this is {sys.version.split()[0]}")
+    if sys.version_info < (3, 12):  # noqa: UP036 - this script may run on an old system python
+        sys.exit(f"Python 3.12+ needed (numpy 2.5 needs it); this is {sys.version.split()[0]}")
     if not VPY.exists():
         run([sys.executable, "-m", "venv", str(VENV)])
     run([py(), "-m", "pip", "install", "--upgrade", "pip"])
