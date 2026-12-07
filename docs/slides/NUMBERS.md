@@ -59,10 +59,10 @@ All four use Ana and the demo catalog, so the numbers are our code's real output
 
 | Number | Source | Date |
 |---|---|---|
-| 158 postings the tracker formula scored; AutoCV mix over them 2 Strong / 39 Possible / 117 Not (74% Not) | the rescore joined to the person's application tracker, aggregates only | Dec 6 |
-| Applied 4: AutoCV 2 Possible, 2 Not (the formula: 1 Possible, 3 Not); saved-only 8 | same | Dec 6 |
-| 14 degree-only postings; AutoCV keeps 12 out (4 by gate, 8 by score) | same | Dec 6 |
-| "AI-written reader labels: Strong right 2 of 2 (was 3 of 8)" | AI-written reader labels (Claude reading all 173 postings blind to AutoCV): `labels_claude/README.md` and `compare.json`, kept outside the repo with the run | Dec 6 |
+| (notes only, a different question) 158 postings the tracker formula scored; the formula's mix 3 Strong / 57 Possible / 98 Not; AutoCV's 2 / 39 / 117 (74% Not) | the rescore joined to the person's application tracker, aggregates only; recomputed Dec 7 on main 785ea62 (tracker classes by the repo's sweep rule on combined_fit) | Dec 7 |
+| On screen: of the 4 applications, the formula's shortlist has 1 (missed 3 of 4, 75%), AutoCV's 2 (missed 2 of 4, 50%); saved-only 8. Notes: Wilson 95% intervals, miss 3/4 30–95%, 2/4 15–85%; shown 1/4 5–70% | same, recomputed Dec 7 on 785ea62 (AutoCV 2 Possible + 2 Not; the formula 1 Possible + 3 Not); Wilson (Brown, Cai & DasGupta 2001): 1/4 4.6–69.9, 2/4 15.0–85.0, 3/4 30.1–95.4 | Dec 7 |
+| 14 degree-only postings; AutoCV keeps 12 out (4 by gate, 8 by score); the formula shows 6 | same; the per-posting pairs recomputed on 785ea62 match the scene's DEG array | Dec 7 |
+| Dashed box marked AI LABELS: "Strong right 2 of 2 · not the person's" (3 of 8 before calibration, notes) | AI-written reader labels (Claude reading all 173 postings blind to AutoCV): `labels_claude/README.md` and `compare.json`, kept outside the repo with the run | Dec 6 |
 | Accuracy 0.40 (0.399) and macro-F1 0.31 now; 0.364 / 0.27 before #70, 0.37 / 0.273 after it, 0.39 / 0.30 after #73 (notes only) | before #73: `compare.json`; now: the same computation (labels.csv, strong→yes, possible→possible, weak or blocked→no) on the fe2f69c rescore, which reproduces compare.json exactly on the #70 rescore. #75's own measurement gives the same 0.399 | Dec 6 |
 | 22 of the 37 "apply" postings hidden (25 before #70, 23 before #73, 19 after it) (notes, slide 13) | same; matches #75's own 22. #75 hid 3 reader-yes software roles outside his target titles (Software Developer, Software Engineer, Full Stack Developer) | Dec 6 |
 | Strong right 2 of 2; 95% CI 34–100% (notes only, never as a rate) | same; matches #75's own 2/2. Wilson interval (Brown, Cai & DasGupta 2001), recomputed 34.2–100 | Dec 6 |
@@ -104,27 +104,36 @@ The PR chips come from `gh pr list --state merged --author <login>` for each mem
 Lili 3 (#76, #13, #5), David 7, Carlos 2 (plus direct commit 607ba37), Brayan 0. Each card shows 3 PRs and a "+N more PRs" chip; the
 notes list every PR.
 
-## Slide 12 (AutoCV vs an AI agent on LinkedIn)
+## Slide 12 (AutoCV vs a scripted LinkedIn intern search; reworked Dec 7 after the independent audit)
 
-One job seeker (the same profile as the 173-posting run), one day (Dec 6). The experiment's write-up and data are
-kept outside the repo with the run: search3 `SUMMARY.md`, `ARM4.md`, `slide_table.md`, `LLM_MODE.md`, the blind
-labels (`labels.csv`, `labels_arm4.csv`) and the re-score outputs. Labels: blind AI careful-reader labels (Claude,
-the team's rubric), not the person's.
+One job seeker (the same profile as the 173-posting run), one day (Dec 6). Everything below is in the search3
+experiment folder kept outside the repo with the run (paths relative to it). Labels: Claude as a careful reader
+(the team's rubric), not the person's; blind to the score but not to the arm (the source was visible in the
+labelling text). A row's label for a job is its blind label when one exists (`labelling/labels.csv` via
+`results/pool_key.json`, `labelling/labels_arm4.csv` via `results/arm4_blind_key.json`), else the label written
+after unblinding (`rescore/labels_unblinded_extra.csv`, `rescore/direction-fit/labels_unblinded_direction*.csv`).
 
-| Row | Yes / possible / no (of 15) | Worth applying to | Time | Cost | Source |
-|---|---|---:|---|---:|---|
-| LinkedIn + Claude judge (AI agent, 3 queries, 30 job pages) | 9 / 6 / 0 | 15 | 9.9 min (512 s search + 79 s judge) | $0.02 | SUMMARY.md, slide_table.md |
-| AutoCV rules, as run (15 boards, 462 postings, Claude Haiku extraction) | 2 / 8 / 5 | 10 | 49 min, almost all fetching and reading | $0.54 | SUMMARY.md, slide_table.md |
-| AutoCV catalog + the same Claude judge, its 15 highest scores | 5 / 10 / 0 | 15 | 107 s of judging the same 462 | $0.25 ($0.2509) | ARM4.md |
-| AutoCV rules after #75 with "Where I want to go" | 0 / 10 / 5; ML internships at #1 and #2 | 10 | seconds (re-score of saved readings) | $0 extra | re-score of the saved run with main 548e023 (variant year_dir), labelled with the same blind labels plus the unblinded extras for re-score-only jobs |
-| Same, with aim_high | 0 / 11 / 4 | 11 | seconds | $0 extra | same (variant year_dir_aimhigh) |
+| Row | Yes / possible / no | Worth | Find | Rank | Cost | Source |
+|---|---|---:|---|---|---:|---|
+| LinkedIn intern search: a Playwright script (not an AI agent), 3 fixed intern queries, LinkedIn's top 30 of 84 read, a Claude Haiku judge kept 15 (apply or maybe) | 9 / 6 / 0, all blind | 15 | 8.5 min crawl (512.5 s, deliberate anti-bot pauses) | 79 s judge | $0.02 ($0.0195, the whole LLM bill; the crawl uses no model) | `arms/arm1_linkedin/search_meta.json` (queries, jobs_found 84, detail_pages 30, wall_time_s 512.5), `arms/arm1_linkedin/rank_meta.json` (rank_wall_time_s 79.0, cost_usd 0.0195, returned 15) |
+| AutoCV rules, as run: 15 big-tech boards, 462 postings, gates + weighted scorer | 2 / 8 / 5, all blind | 10 | ~18 s fetching | 48.6 min: 463 Claude Haiku extractions, one at a time (2,914.4 s of call time) | $0.54 ($0.5413) | `arms/arm3_autocv/meta.json` (ingest_s 2931.8, wall 2950.4 s = 49 min, cost_usd 0.5413), `llm_calls` table in `arms/arm3_autocv/run.db` (extract_job: 463 calls, sum of latency 2,914.4 s; ingest minus that is ~17–18 s) |
+| AutoCV + the same judge: the same 462, its 15 highest scores ("top 15 by score") | 5 / 10 / 0, all blind | 15 | ~18 s (the same fetch) | 107 s judging, 6 workers (106.6 s) | $0.25 judging only ($0.2509); $0.79 with AutoCV's extraction (0.5413 + 0.2509) | `arms/arm4_catalog_claude/rank_meta.json` (workers 6, rank_wall_time_s 106.6, cost_usd 0.2509, verdicts apply 0 / maybe 1 / skip 461, returned 1), `judged.json` sorted by score: 14 of the top 15 carry "skip", 1 "maybe" |
+| AutoCV rules after #75 (target-title fit) | 1 / 9 / 5 (Lyft Data Engineer is a blind yes in `labels_arm4.csv`) | 10 | saved readings | seconds (re-score) | $0 | `rescore/direction-fit/v2/year_dir.json`; 4 of its 15 have blind labels, 11 were labelled after unblinding. #1 Pinterest ML Intern 2027, #2 Lyft Software Engineer Intern, ML |
+| Same, with aim_high (notes) | 1 / 10 / 4 | 11 | | | $0 | `rescore/direction-fit/v2/year_dir_aimhigh.json`; 5 of 15 blind |
 
-The 548e023 re-score reproduced the branch numbers exactly (10 and 11). #3 and #4 in that list are a data
-science and a data engineering role, not internships, so the slide says "#1 and #2".
-Next step: optional LLM re-ranking in Phase 2 (LLM_MODE.md): rules still block, the judge re-orders the rules'
-top 50; measured $0.00054 a posting judged with Haiku, about $0.03 for a first run of 50.
-Limits (notes): one person, one day; AI labels from the same model family as the judge; Indeed not run; LinkedIn
-searches the whole market, AutoCV 15 company boards; LinkedIn postings could not be checked as open.
+Corrections from the audit (Dec 7): the LinkedIn arm is a script, not an AI agent; AutoCV's 49 min is almost all
+serial extraction, not fetching (the earlier "almost all fetching and reading" was wrong); the #75 row has 1
+clear yes, not 0 (an earlier lookup let an unblinded "possible" override the blind "yes"); row 3 is the judge's
+15 highest scores, which is not the same selection as LinkedIn's row (under LinkedIn's rule the judge returned 1).
+Pools: LinkedIn searched internships across the whole market; AutoCV's 462 have 16 intern, co-op or student
+titles (regex on the titles in `judged.json`). The two top-15 lists share no job and no company; none of
+LinkedIn's top-15 companies is among AutoCV's 462 (two of LinkedIn's 30 unread candidate cards were Pinterest and
+Lyft). A real LLM browsing agent: estimated $0.2 (Haiku) to $1–7 (Opus), from the audit (an estimate, notes only).
+Next step: optional LLM re-ranking in Phase 2 (`results/LLM_MODE.md`): rules still block, the judge re-orders the
+rules' top 50; measured $0.00054 a posting judged with Haiku (`cost_per_job_usd` 0.000543), about $0.03 for 50.
+Headline: "Same postings, swap the ranker: 10 → 15 worth applying. Source matters more: LinkedIn's intern search
+found 9 clear yes vs AutoCV's 5" (5 = the best AutoCV row, the judge's top 15 by score).
+Recomputed with a blind-first lookup over the files above on Dec 7.
 
 ### Uncertainty and outside sources for slide 12 (added Dec 7)
 
@@ -135,7 +144,7 @@ From the research note `RESEARCH_2026-12-07.md` (kept outside the repo); only it
 | 15 of 15 → 95% CI 80–100% (rows 1 and 3) | on screen, grey under each count | Wilson score interval (Brown, Cai & DasGupta 2001, Statistical Science); recomputed Dec 7: 79.6–100 |
 | 10 of 15 → 95% CI 42–85% (rows 2 and 4) | on screen | Wilson; recomputed 41.7–84.8 |
 | 11 of 15 (aim high) → 95% CI 48–89% | notes | Wilson; recomputed 48.0–89.1 |
-| Rules as run vs judge on the same 462: exact McNemar p = 0.0625 (5 discordant jobs, all one way) | notes; the reason the verdict says "points to", not "proves" | research note; 2 × 0.5^5 = 0.0625 |
+| Rules as run vs the judge's top 15 on the same 462: exact McNemar p = 0.0625 (5 discordant jobs, all one way) | notes; the reason the notes say "points to", not "proves" | research note; 2 × 0.5^5 = 0.0625 |
 | LinkedIn production: retrieve top 1,000, a small distilled LLM-family model re-ranks 250, +7.73% NDCG@10 | notes (Phase 2 line) | Borisyuk et al. 2026, arXiv 2602.07309; self-reported |
 | LLM re-ranking from a BM25 order 65.8 vs from a random order 25.2 | notes (why rules first) | Sun et al., EMNLP 2023 (web passages, not jobs) |
 

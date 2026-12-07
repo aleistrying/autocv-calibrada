@@ -2,33 +2,37 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>AutoCV against an AI agent on LinkedIn</title>
+<title>AutoCV against a scripted LinkedIn intern search</title>
 <script>
 /* ==== EDIT HERE: real numbers only (docs/slides/NUMBERS.md, "Slide 12"). ====================================
-   One job seeker, one day (Dec 6). Each list's top 15 was labelled blind by an AI careful reader (Claude, the
-   team's rubric); yes / possible / no per list. The experiment's own write-up is kept outside the repo with
-   the run (search3 SUMMARY.md and ARM4.md).
-   ROWS, top to bottom, in the order the story reveals them:
-     LinkedIn + Claude judge: an AI agent searched LinkedIn (3 queries, 30 job pages) and a Claude Haiku judge
-       ranked them. 9 / 6 / 0, 9.9 min, USD 0.02.
-     AutoCV rules, as run: 15 company boards, 462 postings read with Claude Haiku, gates + weighted scorer.
-       2 / 8 / 5, 49 min (almost all fetching and reading), USD 0.54.
-     AutoCV catalog + Claude judge: the same 462 postings, only the ranker swapped for the LinkedIn arm's judge
-       (its 15 highest scores). 5 / 10 / 0, 107 s of judging, USD 0.25.
-     AutoCV rules after #75 with "Where I want to go": re-scored from the saved extractions with main 548e023.
-       0 / 10 / 5; the two ML internships are now #1 and #2; with aim_high on, 0 / 11 / 4. */
+   One job seeker, one day (Dec 6). Each list's top 15 was labelled by Claude as a careful reader (the team's
+   rubric): blind to the scores, not to the source. The experiment's own write-up and data are kept outside the
+   repo with the run (search3).
+   ROWS, top to bottom, in the order the story reveals them. find = getting the postings; rank = reading and
+   ranking them; both are wall time.
+     LinkedIn intern search + judge: a Playwright script, not an AI agent: 3 fixed intern queries, LinkedIn's top
+       30 of 84 read, a Claude Haiku judge kept 15 (apply or maybe). 9 / 6 / 0. Crawl 8.5 min (with deliberate
+       anti-bot pauses), judge 79 s; USD 0.0195, the whole LLM bill (the crawl uses no model).
+     AutoCV rules, as run: 15 big-tech company boards, 462 postings; ~18 s fetching, 48.6 min of one-at-a-time
+       Claude Haiku extraction; gates + weighted scorer. 2 / 8 / 5. USD 0.54.
+     AutoCV + the same judge: the same 462, judged with 6 workers in 107 s (USD 0.25 judging only; 0.79 with
+       AutoCV's extraction). The judge itself kept only 1 (14 of these 15 carry its own "skip"), so this row is
+       its 15 highest scores, not its picks. 5 / 10 / 0.
+     AutoCV rules after #75 (target-title fit): re-scored from the saved extractions. 1 / 9 / 5 (Lyft Data
+       Engineer is a blind yes); 11 of its 15 labels were written after unblinding. ML internships at #1 and #2;
+       with aim_high on, 11 of 15. */
 const ROWS = [
-  { name: "LinkedIn + Claude judge", sub: "AI agent, 30 job pages read", yes: 9, pos: 6, no: 0,
-    time: "10 min", cost: "$0.02", tone: "ref", ci: "80–100%" },
-  { name: "AutoCV rules, as run", sub: "462 postings from 15 boards", yes: 2, pos: 8, no: 5,
-    time: "49 min", cost: "$0.54", tone: "base", ci: "42–85%" },
-  { name: "AutoCV + Claude judge", sub: "same 462, only the ranker swapped", yes: 5, pos: 10, no: 0,
-    time: "107 s", cost: "$0.25", tone: "swap", ci: "80–100%" },
-  { name: "AutoCV rules after #75", sub: "with “Where I want to go”", yes: 0, pos: 10, no: 5,
-    time: "seconds", cost: "$0 extra", tone: "fix", ci: "42–85%", note: "ML internships now #1 and #2 · aim high: 11 of 15" },
+  { name: "LinkedIn intern search", sub: "script, 3 intern queries · judge kept 15", yes: 9, pos: 6, no: 0,
+    find: "8.5 min", rank: "79 s", cost: "$0.02", tone: "ref", ci: "80–100%" },
+  { name: "AutoCV rules, as run", sub: "462 postings, 15 big-tech boards", yes: 2, pos: 8, no: 5,
+    find: "18 s", rank: "48.6 min", cost: "$0.54", tone: "base", ci: "42–85%" },
+  { name: "AutoCV + same judge", sub: "same 462 · top 15 by score", yes: 5, pos: 10, no: 0,
+    find: "18 s", rank: "107 s", cost: "$0.25", tone: "swap", ci: "80–100%", note: "the judge itself kept 1" },
+  { name: "AutoCV rules after #75", sub: "after adding target-title fit", yes: 1, pos: 9, no: 5,
+    find: "saved", rank: "seconds", cost: "$0", tone: "fix", ci: "42–85%", note: "ML internships now #1 and #2" },
 ];
 const NEXT = { h: "Next, Phase 2: optional LLM re-ranking",
-               p: "Rules still block; a judge re-orders the top 50 · about $0.03 a user a day" };
+               p: "Rules block; a judge re-orders the top 50 · ~$0.03 a user a day" };
 </script>
 <!--
   Steps (window.BEATS): 0 title; 1 the LinkedIn row; 2 AutoCV's rules as run; 3 the same catalog with only the
@@ -66,42 +70,42 @@ h1 svg{color:var(--acc)}
 .row.swap{border-color:var(--acc)}
 .row .nm{position:absolute;left:20px;top:14px;font-size:21px;font-weight:800;white-space:nowrap}
 .row .sb{position:absolute;left:20px;top:46px;font-size:16px;font-weight:600;color:var(--mute);white-space:nowrap}
-.dots{position:absolute;left:380px;top:28px;height:28px}
-.dot{position:absolute;top:0;width:22px;height:22px;border-radius:50%;border:2px solid var(--nodot)}
+.dots{position:absolute;left:350px;top:28px;height:28px}
+.dot{position:absolute;top:0;width:20px;height:20px;border-radius:50%;border:2px solid var(--nodot)}
 .dot.yes{background:var(--okdot);border-color:var(--okdot)}
 .dot.pos{background:var(--posdot);border-color:var(--posdot)}
 .dot.no{background:transparent}
-.cnt{position:absolute;left:800px;top:14px;font-size:26px;font-weight:800;white-space:nowrap}
+.cnt{position:absolute;left:730px;top:14px;font-size:26px;font-weight:800;white-space:nowrap}
 .cnt span{font-size:16px;font-weight:700;color:var(--mute)}
-.cnt2{position:absolute;left:800px;top:50px;font-size:15px;font-weight:700;color:var(--ok);white-space:nowrap}
+.cnt2{position:absolute;left:730px;top:50px;font-size:15px;font-weight:700;color:var(--ok);white-space:nowrap}
 .cnt2 .ci{font-size:13px;font-weight:600;color:var(--mute);margin-left:8px}
-.tm{position:absolute;left:1010px;top:14px;font-size:22px;font-weight:800;white-space:nowrap}
-.cs{position:absolute;left:1010px;top:46px;font-size:17px;font-weight:700;color:var(--mute);white-space:nowrap}
-.note{position:absolute;left:380px;top:58px;font-size:14px;font-weight:700;color:var(--warn);white-space:nowrap}
+.num{position:absolute;top:28px;width:96px;text-align:center;font-size:20px;font-weight:800;white-space:nowrap}
+.num.c{color:var(--mute)}
+.note{position:absolute;left:350px;top:58px;font-size:14px;font-weight:700;color:var(--warn);white-space:nowrap}
 #brk{position:absolute;left:12px;width:20px;border:3px solid var(--acc);border-right:none;border-radius:10px 0 0 10px}
-#legend{position:absolute;left:420px;top:112px;display:flex;gap:18px;font-size:15px;font-weight:700;color:var(--mute)}
+#legend{position:absolute;left:350px;top:112px;display:flex;gap:18px;font-size:15px;font-weight:700;color:var(--mute)}
 #legend i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;vertical-align:-2px;border:2px solid var(--nodot)}
 #verdict{position:absolute;left:40px;top:600px;width:1200px;height:92px;background:var(--card);border-left:5px solid var(--acc);
   border-radius:12px;box-shadow:var(--shadow);padding:14px 24px;display:flex;align-items:center;gap:40px}
-#verdict b{font-size:22px;font-weight:800;display:block}
-#verdict .v1{flex:1}
-#verdict .v2{flex:1.25;border-left:1.5px solid var(--line);padding-left:28px}
-#verdict .v2 b{font-size:19px}
-#verdict span{display:block;font-size:16px;font-weight:600;color:var(--mute);margin-top:4px}
+#verdict b{font-size:19px;font-weight:800;display:block}
+#verdict .v1{flex:1.3}
+#verdict .v2{flex:1.1;border-left:1.5px solid var(--line);padding-left:28px}
+#verdict .v2 b{font-size:17px}
+#verdict span{display:block;font-size:15px;font-weight:600;color:var(--mute);margin-top:4px}
 #src{position:absolute;right:40px;top:84px;font-size:14px;font-weight:600;color:var(--mute)}
 </style>
 </head>
 <body>
 <div id="stage">
   <h1><svg class="ic" width="34" height="34" viewBox="0 0 24 24" stroke-width="2.2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
-    <span>AutoCV vs <span class="hl">an AI agent on LinkedIn</span></span></h1>
+    <span>AutoCV vs <span class="hl">a LinkedIn intern search</span></span></h1>
   <div class="sub1">Worth applying to, in each top 15</div>
-  <div id="src">Blind AI careful-reader labels · one person, one day (Dec 6)</div>
+  <div id="src">Labels by Claude (the judge’s family; saw the source) · one person, one day, n = 15</div>
   <div id="legend"><span><i style="background:var(--okdot);border-color:var(--okdot)"></i>yes</span>
     <span><i style="background:var(--posdot);border-color:var(--posdot)"></i>possible</span><span><i></i>no</span><span style="font-weight:600">· % range under each count = 95% CI</span></div>
-  <div class="hdr" style="left:1050px">time · cost</div>
+  <div class="hdr" style="left:960px;width:96px;text-align:center">find</div><div class="hdr" style="left:1052px;width:96px;text-align:center">rank</div><div class="hdr" style="left:1144px;width:96px;text-align:center">cost</div>
   <div id="brk"></div>
-  <div id="verdict"><div class="v1"><b>Points to ranking as the bottleneck</b><span>Same postings, new ranker: 10 → 15 · #75 fixed part</span></div>
+  <div id="verdict"><div class="v1"><b>Same postings, swap the ranker: 10 → 15 worth applying</b><span>Source matters more: LinkedIn’s intern search found 9 clear yes vs AutoCV’s 5</span></div>
     <div class="v2"><b id="nh"></b><span id="np"></span></div></div>
 </div>
 <script>
@@ -114,7 +118,7 @@ h1 svg{color:var(--acc)}
   const stage = $("stage");
   const show = (el, a, dy = 10) => { el.style.opacity = a; el.style.transform = `translateY(${(1 - a) * dy}px)`; };
 
-  const ROW0 = 146, ROWH = 84, GAP = 22, DOT = 26;
+  const ROW0 = 146, ROWH = 84, GAP = 22, DOT = 24;
   // Steps: one row per step (1-4), then the verdict (5).
   const STEP = 1700;
   const S = [0, STEP, 2 * STEP, 3 * STEP, 4 * STEP, 4 * STEP + 1100];
@@ -131,11 +135,12 @@ h1 svg{color:var(--acc)}
       <div class="dots">${kinds.map((k, j) => `<i class="dot ${k}" style="left:${j * DOT}px"></i>`).join("")}</div>
       <div class="cnt">${r.yes + r.pos} <span>of 15 worth it</span></div>
       <div class="cnt2">${r.yes} clear yes<span class="ci">${r.ci}</span></div>
-      <div class="tm">${r.time}</div><div class="cs">${r.cost}</div>
+      <div class="num" style="left:920px">${r.find}</div><div class="num" style="left:1012px">${r.rank}</div>
+      <div class="num c" style="left:1104px">${r.cost}</div>
       ${r.note ? `<div class="note">${r.note}</div>` : ""}`;
     stage.appendChild(el);
     return { el, dots: [...el.querySelectorAll(".dot")], cnt: el.querySelector(".cnt"), cnt2: el.querySelector(".cnt2"),
-             tm: el.querySelector(".tm"), cs: el.querySelector(".cs"), note: el.querySelector(".note") };
+             nums: [...el.querySelectorAll(".num")], note: el.querySelector(".note") };
   });
   // The bracket joins row 2 (rules) and row 3 (judge): same postings, only the ranker changed.
   const y2 = ROW0 + (ROWH + GAP) + 14, y3 = ROW0 + 2 * (ROWH + GAP) + ROWH - 14;
@@ -146,7 +151,7 @@ h1 svg{color:var(--acc)}
     ms = clamp(ms, 0, DURATION);
     const hdr = easeOut(prog(ms, 0, 300)) * (ms > 0 ? 1 : 0);
     ["legend", "src"].forEach(id => $(id).style.opacity = hdr);
-    document.querySelector(".hdr").style.opacity = hdr;
+    document.querySelectorAll(".hdr").forEach(h => h.style.opacity = hdr);
     rows.forEach((r, i) => {
       const s0 = S[i];
       const a = ms > s0 ? easeOut(prog(ms, s0, 350)) : 0;
@@ -156,7 +161,7 @@ h1 svg{color:var(--acc)}
         d.style.opacity = t; d.style.transform = `scale(${.4 + .6 * t})`;
       });
       const c = ms > s0 ? easeOut(prog(ms, s0 + 250 + 15 * 45, 300)) : 0;
-      [r.cnt, r.cnt2, r.tm, r.cs].forEach(e => e.style.opacity = c);
+      [r.cnt, r.cnt2, ...r.nums].forEach(e => e.style.opacity = c);
       if (r.note) r.note.style.opacity = c;
     });
     const b = ms > S[2] ? easeOut(prog(ms, S[2] + 900, 400)) : 0;

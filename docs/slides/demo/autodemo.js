@@ -66,7 +66,8 @@
     closeAssistant: ['[data-testid="assistant-sheet"] button[aria-label^="Close"]', 'button[aria-label="Close assistant"]'],
   };
   const TEXT = {
-    demoLogin: "Continue as Ana",       // fallback for SEL.loginAna
+    demoLogin: "Continue as Ana",       // fallback for SEL.loginAna (the login card on main)
+    demoSectionAna: "Ana",              // fallback for SEL.loginAna in a "Try the demo" section (login redesign)
     jobsChecked: "jobs checked",        // Radar subtitle
     hidden: "Hidden",                   // Radar footnote with hidden counts
     whyHeading: "Why this match",       // drawer section heading (fallback for reasons in the drawer)
@@ -128,6 +129,7 @@
       if (quick()) left = 0;
     }
   }
+  let lastError = null, stage = "start";   // why the last run failed ({stage, message}), for the deck
   async function waitFor(fn, what, timeout = 20000) {
     let waited = 0;
     for (;;) {
@@ -335,12 +337,21 @@
       const r = await fetch("/demo/reset", { method: "POST" }).catch(() => null);
       if (!r || !r.ok) console.warn("auto demo: /demo/reset is not available (not served by serve.py); data not reset");
     }
+    // Sign out only an app that is signed in. The app's logout clears its whole query cache, and clearing it
+    // while the login card is still fetching its sign-in options (/v1/auth/config, slow right after the API
+    // starts) silently cancels that request: the card then shows "Loading…" forever. The deck reloads the
+    // app signed out, so in the deck there is nothing to sign out.
+    const signedIn = !!localStorage.getItem(TOKEN_KEY);
     localStorage.removeItem(TOKEN_KEY);
-    window.dispatchEvent(new Event("calibrada:logout"));
-    const ana = await waitFor(() => q("loginAna") || button(TEXT.demoLogin), "demo login button");
+    if (signedIn) window.dispatchEvent(new Event("calibrada:logout"));
+    stage = "signin";
+    const ana = await waitFor(() => q("loginAna") || button(TEXT.demoLogin)
+      || all('[data-testid="demo-section"] button').find((x) => /\bAna\b/.test(x.textContent)),
+      "the demo sign-in button (the app's login card did not load)", 15000);
     await sleep(600);
     await click(ana);
     await needQ("jobCard");
+    stage = "demo";
     await sleep(500);
   }
 
@@ -593,6 +604,7 @@
     if (running) return false;
     opts = Object.assign({ mode: "step", upTo: 0, reset: true }, options);
     aborted = false; running = true; paused = false; finishStep = false; stopNo = -1; stepNo = 0;
+    lastError = null; stage = "start";
     mountOverlay();
     try {
       fast = opts.upTo > 0;
@@ -614,6 +626,7 @@
     } catch (e) {
       if (!(e instanceof Aborted)) {
         console.error(e);
+        lastError = { stage, message: String(e.message || e) };   // the deck retries a failed sign-in
         if (ui.cap) { fast = false; caption(0, "Auto demo stopped", String(e.message || e)); await tick(3000); }
       }
       return false;
@@ -643,7 +656,7 @@
 
   window.AutoDemo = {
     start, next, pause, stop, STEPS, SEL, TEXT,
-    get running() { return running; }, get paused() { return paused; },
+    get running() { return running; }, get paused() { return paused; }, get lastError() { return lastError; },
     get stop_() { return stopNo; }, get atStop() { return running && advance !== null; },
   };
 })();

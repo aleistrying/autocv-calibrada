@@ -6,14 +6,14 @@
 <!--
   Three columns on the same 173 real postings: the job tracker's own formula, what the person actually
   did, and AutoCV. AutoCV is the same Claude Haiku run (2026-12-06) as the opening funnel, rescored with main at
-  548e023 (#70 calibrated Strong, #73 no-match fixes, #75 direction fit), so its counts agree with slide 1
-  (2 Strong / 42 Possible over all 173; 2 / 39 / 117 over the 158 the tracker scores).
+  785ea62 (#70 calibrated Strong, #73 no-match fixes, #75 direction fit; #76 changes no count), so its counts agree
+  with the opening funnel (2 Strong / 42 Possible over all 173).
   Steps (window.BEATS):
     1 all three column frames; the person's column fills first: 4 applications and 8 saved to apply, and no
-      person-made yes / possible / no labels; the one line under them is the AI-written reader labels' Strong
-      precision (labels written by Claude as a careful reader, blind to the scores; not the person's),
-    2 the tracker formula on those 4 applications (plus its class mix on the 158 it scores),
-    3 AutoCV on the same 4 (same layout),
+      person-made yes / no labels,
+    2 the tracker formula: how many of the 4 applications it put on the shortlist, and how many it missed,
+    3 AutoCV on the same 4 (same layout), then a dashed note marked AI: on AI-written reader labels (Claude as a
+      careful reader, blind to the scores; not the person's) AutoCV's Strong is right 2 of 2,
     4 the 14 postings whose education line asks for a master's or PhD with no bachelor's option:
       each chip flies to "shown" or "kept out" for both scorers, using that posting's real pair of outcomes,
     5 the takeaway.
@@ -45,7 +45,7 @@ h1 .h1sub{margin-left:18px;font-size:18px;font-weight:700;color:var(--mute);lett
 svg.ic{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;flex:none}
 
 /* Columns */
-.col{position:absolute;top:92px;width:380px;height:308px;border-radius:16px;background:var(--card);
+.col{position:absolute;top:92px;width:380px;height:250px;border-radius:16px;background:var(--card);
   border:1.5px solid var(--line);box-shadow:var(--shadow)}
 .col.mid{border-color:var(--acc);border-width:2px}
 .hd{position:absolute;left:18px;top:14px;right:18px;display:flex;align-items:center;gap:10px;height:34px}
@@ -58,19 +58,16 @@ svg.ic{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;
 .big b{font-size:46px;font-weight:800;line-height:1}
 .big span{font-size:18px;font-weight:700;color:var(--mute)}
 .cap{position:absolute;left:18px;top:132px;font-size:16px;font-weight:600;color:var(--mute);white-space:nowrap}
+.miss{position:absolute;left:18px;top:180px;display:flex;align-items:center;gap:8px;font-size:20px;font-weight:800;
+  color:var(--bad);white-space:nowrap}
+.miss span{font-size:16px;font-weight:700;color:var(--mute)}
+.pnone{position:absolute;left:18px;top:204px;font-size:16px;font-weight:600;color:var(--mute);white-space:nowrap}
+#aiNote{position:absolute;left:860px;top:350px;width:380px;height:42px;border:2px dashed var(--mute);border-radius:10px;
+  display:flex;align-items:center;gap:10px;padding:0 12px;font-size:15px;font-weight:700;color:var(--mute);white-space:nowrap}
+#aiNote .ai{flex:none;font-size:12px;font-weight:800;letter-spacing:.06em;padding:2px 7px;border-radius:6px;
+  background:var(--pile);color:var(--ink)}
+#aiNote b{color:var(--ink)}
 
-/* Mini grid: the person's rows x the scorer's classes */
-.grid{position:absolute;left:18px;top:162px;width:344px}
-.grid .r{display:flex;align-items:center;height:28px}
-.grid .k{width:98px;font-size:16px;font-weight:700;white-space:nowrap}
-.grid .c{width:82px;text-align:center;font-size:18px;font-weight:800}
-.grid .hdr .c{font-size:14px;font-weight:700;color:var(--mute);letter-spacing:.04em;text-transform:uppercase}
-.cell{display:inline-flex;align-items:center;justify-content:center;width:44px;height:24px;border-radius:6px}
-.cell.hit{background:var(--warnbg);color:var(--warn)}
-.cell.zero{color:var(--mute);font-weight:600}
-.pend{position:absolute;left:18px;top:226px;width:344px;height:62px;border:2px dashed var(--mute);border-radius:10px;
-  display:flex;align-items:center;gap:10px;padding:0 14px;font-size:16px;font-weight:700;color:var(--mute);line-height:1.3}
-.pend b{color:var(--ink)}
 
 /* Person column rows */
 .prow{position:absolute;left:18px;width:344px;height:40px;display:flex;align-items:center;gap:12px}
@@ -79,13 +76,6 @@ svg.ic{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;
 .prow span{font-size:18px;font-weight:700}
 .prow small{font-size:16px;font-weight:600;color:var(--mute)}
 
-/* Class mix bar (all scored postings) */
-.mix{position:absolute;left:18px;top:206px;width:344px}
-.mix .lbl{font-size:14px;font-weight:700;color:var(--mute);letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px}
-.mix .bar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--line)}
-.mix .bar i{display:block;height:100%}
-.mix .nums{display:flex;gap:14px;margin-top:6px;font-size:16px;font-weight:700;white-space:nowrap}
-.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:1px}
 
 /* Step 4: degree-only postings */
 .band{position:absolute;font-size:18px;font-weight:800;white-space:nowrap;display:flex;align-items:center;gap:8px}
@@ -119,10 +109,9 @@ svg.ic{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;
   <div class="col" id="cTr" style="left:40px">
     <div class="hd"><span class="badge"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16"/></svg></span><span class="nm">Tracker formula</span></div>
     <div class="sub">0.6 × skill + 0.4 × interest</div>
-    <div class="big"><b id="trBig">1 of 4</b><span>applications</span></div>
-    <div class="cap">shown as Strong or Possible</div>
-    <div class="grid" id="trGrid"></div>
-    <div class="mix" id="trMix" style="top:226px"></div>
+    <div class="big"><b id="trBig"></b><span>jobs they applied to</span></div>
+    <div class="cap">made its shortlist (Strong or Possible)</div>
+    <div class="miss" id="trMiss"></div>
   </div>
 
   <!-- Middle: the person -->
@@ -131,18 +120,19 @@ svg.ic{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;
     <div class="sub">what they did, not a score</div>
     <div class="prow" id="p0" style="top:92px"><span class="ico" style="background:var(--okbg);color:var(--ok)"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="2.4"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></span><b>4</b><span>applied</span></div>
     <div class="prow" id="p1" style="top:146px"><span class="ico" style="background:var(--warnbg);color:var(--warn)"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="2.4"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><b>8</b><span>saved to apply</span></div>
-    <div class="pend" id="huPend"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><b>AI-written reader labels:</b><br>Strong right 2 of 2 (was 3 of 8)</span></div>
+    <div class="pnone" id="huNone">No yes / no labels of their own</div>
   </div>
 
   <!-- Right: AutoCV -->
   <div class="col" id="cAc" style="left:860px">
     <div class="hd"><span class="badge app"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></span><span class="nm">AutoCV</span></div>
-    <div class="sub">gates, then a fit score · slide 1’s run</div>
-    <div class="big"><b id="acBig">0 of 4</b><span>applications</span></div>
-    <div class="cap">shown as Strong or Possible</div>
-    <div class="grid" id="acGrid"></div>
-    <div class="mix" id="acMix" style="top:226px"></div>
+    <div class="sub">gates, then a fit score · Dec 6 run</div>
+    <div class="big"><b id="acBig"></b><span>jobs they applied to</span></div>
+    <div class="cap">made its shortlist (Strong or Possible)</div>
+    <div class="miss" id="acMiss"></div>
   </div>
+
+  <div id="aiNote"><span class="ai">AI LABELS</span><span><b>Strong right 2 of 2</b> · not the person’s</span></div>
 
   <!-- Step 4 -->
   <div class="band" id="srcHead" style="left:450px;top:408px;width:380px;justify-content:center">
@@ -170,9 +160,8 @@ svg.ic{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;
 // The 4 postings the person applied to that are in the AutoCV run, as each scorer classes them.
 const TR_APPLIED = {strong: 0, possible: 1, not: 3};
 const AC_APPLIED = {strong: 0, possible: 2, not: 2};
-// Class mix over the 158 postings the tracker formula scores with posting text.
-const TR_MIX = {strong: 3, possible: 57, not: 98};
-const AC_MIX = {strong: 2, possible: 39, not: 117};
+// How picky each scorer is over the 158 postings the formula scores (a different question; speaker notes only):
+// tracker 3 Strong / 57 Possible / 98 Not; AutoCV 2 / 39 / 117.
 // The 14 degree-only postings, one entry per posting: [tracker class, AutoCV class].
 // tracker: possible | not | none (no score);  AutoCV: strong | possible | not | gate (a FAIL gate)
 const DEG = [
@@ -200,24 +189,13 @@ const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const $ = id => document.getElementById(id);
 const stage = $("stage");
 
-const PEND_ICON = '<svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
-function buildGrid(id, row) {
-  const cls = ["strong", "possible", "not"];
-  $(id).innerHTML =
-    `<div class="r hdr"><span class="k"></span>${["Strong", "Possible", "Not"].map(c => `<span class="c">${c}</span>`).join("")}</div>` +
-    `<div class="r" data-r="1"><span class="k">Applied</span>${cls.map(c =>
-      `<span class="c"><span class="cell ${c !== "not" && row[c] ? "hit" : "zero"}">${row[c]}</span></span>`).join("")}</div>`;
-}
-function buildMix(id, m, label) {
-  const n = m.strong + m.possible + m.not;
-  $(id).innerHTML = `<div class="lbl">${label}</div>
-    <div class="bar"><i style="background:var(--ok)" data-w="${m.strong / n}"></i><i style="background:var(--warn)" data-w="${m.possible / n}"></i><i style="background:var(--chipnot)" data-w="${m.not / n}"></i></div>
-    <div class="nums"><span><i class="dot" style="background:var(--ok)"></i>${m.strong} Strong</span><span><i class="dot" style="background:var(--warn)"></i>${m.possible} Possible</span><span><i class="dot" style="background:var(--chipnot)"></i>${m.not} Not</span></div>`;
-}
-buildGrid("trGrid", TR_APPLIED);
-buildGrid("acGrid", AC_APPLIED);
-buildMix("trMix", TR_MIX, "158 the formula scored");
-buildMix("acMix", AC_MIX, "Same 158 postings");
+// Each scorer card says one thing: how many of the 4 applications it put on the shortlist, and how many it missed.
+const APPLIED = TR_APPLIED.strong + TR_APPLIED.possible + TR_APPLIED.not;
+[["tr", TR_APPLIED], ["ac", AC_APPLIED]].forEach(([k, row]) => {
+  const shown = row.strong + row.possible, missed = APPLIED - shown;
+  $(k + "Big").textContent = `${shown} of ${APPLIED}`;
+  $(k + "Miss").innerHTML = `Missed ${missed} of ${APPLIED} <span>(${Math.round(100 * missed / APPLIED)}%)</span>`;
+});
 
 // Bin headers with counts, computed from DEG so the picture and the numbers cannot drift apart.
 const trIn = DEG.filter(d => d[0] === "possible").length, acIn = DEG.filter(d => d[1] === "strong" || d[1] === "possible").length;
@@ -277,24 +255,18 @@ function renderAt(ms) {
   fade("cTr", frames); fade("cHu", frames); fade("cAc", frames);
   fade("p0", easeOut(prog(ms, 400, 350)), 6);
   fade("p1", easeOut(prog(ms, 520, 350)), 6);
-  fade("huPend", easeOut(prog(ms, 800, 400)), 6);
+  fade("huNone", easeOut(prog(ms, 700, 350)), 6);
 
-  // Steps 2 and 3: one scorer column each, same layout.
-  [["cTr", "trBig", "trGrid", "trMix", S1, TR_APPLIED], ["cAc", "acBig", "acGrid", "acMix", S2, AC_APPLIED]]
-    .forEach(([col, big, grid, mix, t0, row]) => {
-      $(col).querySelector(".sub").style.opacity = easeOut(prog(ms, t0 + 50, 400));   // the frame is already there
-      const b = easeOut(prog(ms, t0 + 300, 500));
-      const shown = row.strong + row.possible;
-      $(big).textContent = `${shown} of 4`;   // no count-up: a passing "0 of 4" would be a false number
-      $(big).parentNode.style.opacity = b;
-      $(big).parentNode.style.transform = `translateY(${lerp(8, 0, b)}px)`;
-      $(big).parentNode.nextElementSibling.style.opacity = prog(ms, t0 + 350, 250);
-      const rowsEl = $(grid).children;
-      for (let r = 0; r < rowsEl.length; r++) rowsEl[r].style.opacity = easeOut(prog(ms, t0 + 600 + r * 140, 300));
-      const g = easeOut(prog(ms, t0 + 900, 500));
-      $(mix).style.opacity = prog(ms, t0 + 850, 200);
-      $(mix).querySelectorAll(".bar i").forEach(i => i.style.width = (g * +i.dataset.w * 100) + "%");
-    });
+  // Steps 2 and 3: one scorer column each, same layout: the count, what it means, then what it missed.
+  [["cTr", "trBig", "trMiss", S1], ["cAc", "acBig", "acMiss", S2]].forEach(([col, big, miss, t0]) => {
+    $(col).querySelector(".sub").style.opacity = easeOut(prog(ms, t0 + 50, 400));   // the frame is already there
+    const b = easeOut(prog(ms, t0 + 300, 500));
+    $(big).parentNode.style.opacity = b;
+    $(big).parentNode.style.transform = `translateY(${lerp(8, 0, b)}px)`;
+    $(big).parentNode.nextElementSibling.style.opacity = prog(ms, t0 + 350, 250);
+    fade(miss, easeOut(prog(ms, t0 + 700, 400)), 6);
+  });
+  fade("aiNote", easeOut(prog(ms, S2 + 1000, 400)), 6);
 
   // Step 4: degree-only postings. Source chips drop in, then a copy flies to each scorer's bins.
   const t4 = S3;

@@ -359,6 +359,49 @@ def main() -> None:
         page2.click(".dl-fallback [data-act=video]")
         page2.wait_for_timeout(2000)
         check("fallback button plays the video", page2.evaluate("document.querySelector('.dl-video').currentTime") > 0.3)
+
+        # 10. Slow API: the app's sign-in options (/v1/auth/config) take 3 s, as right after the API starts.
+        # The driver used to sign the app out while that request was in flight; the app's logout clears its
+        # query cache, which cancelled the request and left the login card on "Loading..." forever.
+        slow = browser.new_context(viewport={"width": 1600, "height": 900})
+        slow.add_init_script("""(() => { const f = window.fetch;
+          window.fetch = (u, o) => String(u.url || u).includes('/v1/auth/config')
+            ? new Promise(r => setTimeout(r, 3000)).then(() => f(u, o)) : f(u, o); })();""")
+        page3 = slow.new_page()
+        page3.goto(f"{args.base}/slides/deck.html#{demo}")
+        page3.wait_for_function("document.querySelector('.dl-body').dataset.mode === 'live'", timeout=15000)
+        page3.click("section.demo-live [data-act=auto]")
+        t0 = time.time()
+        signed = False
+        while time.time() - t0 < 45:
+            st = page3.evaluate("document.querySelector('section.demo-live').dataset.demo || 'off'")
+            if st == "stop-0":
+                signed = True
+                break
+            page3.wait_for_timeout(200)
+        page3.screenshot(path=str(SHOTS / "deck-demo-slowapi.png"))
+        err = page3.evaluate("(e => e.hidden ? '' : e.textContent)(document.querySelector('section.demo-live .dl-err'))")
+        check("slow API (sign-in options take 3 s): auto demo still signs in", signed and not err,
+              f"{time.time() - t0:.1f} s" + (f"; {err}" if err else ""))
+        slow.close()
+
+        # 11. Hardest-problem slide: each weight icon sits under the middle of its bar, during the build and after.
+        page4 = ctx.new_page()
+        page4.goto(f"{args.base}/slides/anim/hardest/scene.html?render")
+        page4.wait_for_function("typeof window.renderAt === 'function'")
+        worst = 0.0
+        for t in range(0, int(page4.evaluate("window.DURATION_MS")) + 1, 50):
+            page4.evaluate(f"renderAt({t})")
+            worst = max(worst, page4.evaluate("""() => {
+              const bars = [...document.querySelectorAll('.wbar i')], icons = [...document.querySelectorAll('.wic svg')];
+              return Math.max(0, ...bars.map((b, i) => {
+                const a = b.getBoundingClientRect(), c = icons[i].getBoundingClientRect();
+                const shown = a.width > 0 && +getComputedStyle(icons[i].parentNode).opacity > 0.05;
+                return shown ? Math.abs((a.left + a.width / 2) - (c.left + c.width / 2)) : 0;
+              }));
+            }"""))
+        check("weight icons centred on their bars (within 2 px, every 50 ms)", worst <= 2, f"worst {worst:.2f} px")
+        page4.close()
         browser.close()
 
     real = [e for e in errors if "ERR_FAILED" not in e and "ERR_CONNECTION_REFUSED" not in e]

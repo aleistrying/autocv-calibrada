@@ -134,6 +134,10 @@ a.lnk:hover{text-decoration-color:currentColor;color:var(--ink)}
 .dl-fallback .dl-btn{font-size:20px;padding:12px 24px;background:var(--acc);border-color:var(--acc);color:var(--accInk)}
 .dl-body[data-mode="live"] .dl-app,.dl-body[data-mode="video"] .dl-video{display:block}
 .dl-body[data-mode="down"] .dl-fallback{display:flex}
+.dl-view > .dl-err{inset:auto auto 18px 50%;display:block;transform:translateX(-50%);width:max-content;max-width:80%;
+  padding:10px 18px;border-radius:12px;background:var(--badbg);color:var(--bad);font-size:16px;font-weight:700;
+  box-shadow:0 4px 14px rgba(0,0,0,.15);z-index:5}
+.dl-view > .dl-err[hidden]{display:none}
 .dl-body[data-mode="cards"] .dl-steps,.dl-body[data-mode="cards"] .dl-view{display:none}
 .dl-cards{display:none;flex:1}
 .dl-body[data-mode="cards"] .dl-cards{display:block}
@@ -160,20 +164,13 @@ svg.ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:rou
 .slide.on .mate{animation:rowin var(--dur-3) var(--ease-out) both;animation-delay:calc(var(--i) * 80ms + 120ms)}
 @keyframes rowin{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion: reduce){ .slide.on .mate{animation:none} }
-/* Team closing (build step 1): the closing line, the ask with the three labels popping in turn, then Questions? */
+/* Team closing (build step 1): the closing line, then Questions? */
 .close{display:flex;align-items:center;gap:22px;margin-top:18px;padding:14px 20px;border-radius:16px;background:var(--card);
   border:1px solid var(--line);border-left:5px solid var(--acc)}
 .cl-line{font-size:19px;font-weight:800;line-height:1.25;flex:1}
-.cl-ask{display:flex;align-items:center;gap:8px;white-space:nowrap}
-.cl-help{font-size:17px;font-weight:700;color:var(--mute);margin-right:2px}
-.lab{font-size:16px;font-weight:800;border-radius:999px;padding:3px 12px}
-.lab.yes{background:var(--okbg);color:var(--ok)} .lab.pos{background:var(--warnbg);color:var(--warn)} .lab.no{background:var(--badbg);color:var(--bad)}
 .cl-q{font-size:26px;font-weight:800;color:var(--ink);white-space:nowrap;background:linear-gradient(transparent 78%,var(--acc) 78%);padding:0 2px}
-.close:not(.pre) .lab{animation:labpop var(--dur-3) var(--ease-out) both}
-.close:not(.pre) .lab.yes{animation-delay:250ms} .close:not(.pre) .lab.pos{animation-delay:400ms} .close:not(.pre) .lab.no{animation-delay:550ms}
-.close:not(.pre) .cl-q{animation:rowin var(--dur-3) var(--ease-out) 800ms both}
-@keyframes labpop{from{opacity:0;transform:scale(.6)}60%{transform:scale(1.08)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion: reduce){ .close .lab,.close .cl-q{animation:none!important} }
+.close:not(.pre) .cl-q{animation:rowin var(--dur-3) var(--ease-out) 400ms both}
+@media (prefers-reduced-motion: reduce){ .close .cl-q{animation:none!important} }
 .avw{position:relative}
 .mate .av{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;font-size:24px;font-weight:800;letter-spacing:.02em;
   color:var(--ink);background:color-mix(in srgb,var(--h) 22%,var(--card));border:3px solid var(--h)}
@@ -337,11 +334,12 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <div class="dl-fallback">
         <b>App not running</b>
         <p>Start it with <code>python3 docs/slides/demo/serve.py</code> and open the deck from
-          <code>http://localhost:8765/slides/deck.html</code>. This slide connects by itself once it is up.</p>
+          <code>http://localhost:8765/slides/deck.html</code>. It connects by itself once the app is up.</p>
         <button class="dl-btn" data-act="video">▶ Play backup video</button>
       </div>
       <div class="dl-vhint">Video: ← → seek 5 s · Space pause · Esc back to slides</div>
       <div class="dl-hint">Using the app · Esc or click outside it to return to the slides</div>
+      <div class="dl-err" role="alert" hidden><span></span></div>
     </div>
     <div class="dl-cards">
   <div class="watch">
@@ -398,13 +396,13 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   <aside class="n">
     <ol>
       <li data-beat="0">Title: do the scores agree with a person? 173 real postings from one job search.</li>
-      <li data-beat="1">Three columns. The person first: <b>4</b> applications and <b>8</b> saved to apply. He wrote no yes / possible / no labels. The line under it is AI-written reader labels: Claude read every posting blind, as a careful reader. On those, Strong is right <b>2 of 2</b> times now, <b>3 of 8</b> before calibration. An example, not a rate: with 2 jobs the 95% interval runs from 34% to 100%.</li>
-      <li data-beat="2">Tracker formula (0.6 skill + 0.4 interest): shows <b>1 of 4</b> applications as Possible. Over 158: 3 Strong, 57 Possible, 98 Not.</li>
-      <li data-beat="3">AutoCV, the same run as slide 1: <b>2 of 4</b>. Over the same 158: 2 Strong, 39 Possible, 117 Not.</li>
+      <li data-beat="1">Three columns. The person first: <b>4</b> applications and <b>8</b> saved to apply. He wrote no yes / possible / no labels, so the only thing to compare against is what he applied to.</li>
+      <li data-beat="2">Tracker formula (0.6 skill + 0.4 interest): of the 4 jobs he applied to, it put <b>1</b> on its shortlist (as Possible) and missed <b>3 of 4 (75%)</b>.</li>
+      <li data-beat="3">AutoCV, the same Dec 6 run as the opening funnel: <b>2 of 4</b> on its shortlist (both Possible), missed <b>2 of 4 (50%)</b>. The dashed box is different evidence, AI-written labels, not the person: Claude read every posting blind, as a careful reader; on those, AutoCV’s Strong is right <b>2 of 2</b> (3 of 8 before calibration). An example, not a rate: the 95% interval is 34–100%.</li>
       <li data-beat="4">14 postings need a master’s or PhD. The formula shows <b>6</b>, every one lifted by interest (skill alone says Not). AutoCV keeps <b>12</b> out, 4 behind a gate. He applied to 0; his own rule is “apply anyway”.</li>
       <li data-beat="5">AutoCV filters degree-only jobs; the formula’s interest term lifts them. 4 applications are too few to rank either one.</li>
     </ol>
-    <p class="ask">If asked: the 1–5 numbers came from the tracker’s own scorer, not a person. The team’s 64 pairs are rubric-generated. AI-written reader labels (Claude as a careful reader, one model family, not the person): calibration removed two clear false Strongs, a closed posting page with no text and a PhD-only internship. Overall agreement moved a little: accuracy 0.364 before #70, 0.37 after it, 0.39 after #73, 0.40 now (macro-F1 0.31). The weak point is still recall: AutoCV hides 22 of the 37 postings the reader would apply to (25 before #70, 23 before #73, 19 after it; #75’s direction fit hid 3 software roles outside his target titles). The profile is still thin (13 skills). The search experiment (slide 12) has its own blind labels: 10 of AutoCV’s 15 were worth applying to (2 yes, 8 possible). AutoCV says Not to 74% of these 158. Slide 1 counts all 173; this slide uses the 158 the tracker formula scores, same run. Every number: docs/slides/NUMBERS.md.</p>
+    <p class="ask">If asked: the 1–5 numbers came from the tracker’s own scorer, not a person. The team’s 64 pairs are rubric-generated. AI-written reader labels (Claude as a careful reader, one model family, not the person): calibration removed two clear false Strongs, a closed posting page with no text and a PhD-only internship. Overall agreement moved a little: accuracy 0.364 before #70, 0.37 after it, 0.39 after #73, 0.40 now (macro-F1 0.31). The weak point is still recall: AutoCV hides 22 of the 37 postings the reader would apply to (25 before #70, 23 before #73, 19 after it; #75’s direction fit hid 3 software roles outside his target titles). The profile is still thin (13 skills). The search experiment (slide 12) has its own blind labels: 10 of AutoCV’s 15 were worth applying to (2 yes, 8 possible). With 4 applications the error rates are very uncertain (Wilson 95%): the formula’s miss rate 3 of 4 is 30–95%, AutoCV’s 2 of 4 is 15–85%; shown 1 of 4 is 5–70%, 2 of 4 is 15–85%. A different question, how picky each one is, over the 158 postings the formula scores: the formula says 3 Strong, 57 Possible, 98 Not; AutoCV 2 Strong, 39 Possible, 117 Not (Not for 74%). The opening funnel counts all 173 postings; the 158 are the ones the formula scores, same run. Every number: docs/slides/NUMBERS.md.</p>
   </aside>
 </section>
 
@@ -472,20 +470,20 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   </aside>
 </section>
 
-<!-- 12. AutoCV vs an AI agent on LinkedIn: points to ranking as the bottleneck -->
+<!-- 12. AutoCV vs a scripted LinkedIn intern search: same postings, new ranker; the source matters more -->
 <section class="slide scene" data-title="vs LinkedIn" data-time="25" data-owner="Alejandro">
-  <iframe class="frame" src="anim/vs-linkedin/scene.html" title="AutoCV against an AI agent on LinkedIn: points to ranking as the bottleneck" tabindex="-1"></iframe>
+  <iframe class="frame" src="anim/vs-linkedin/scene.html" title="AutoCV against a scripted LinkedIn intern search: swapping the ranker helps, the source matters more" tabindex="-1"></iframe>
   <aside class="n">
-    <p class="say">“We tested AutoCV against an AI agent searching LinkedIn, for one real job seeker, on one day.”</p>
+    <p class="say">“We compared AutoCV with a scripted LinkedIn intern search, for one real job seeker, on one day.”</p>
     <ol>
-      <li data-beat="0">Title: AutoCV vs an AI agent on LinkedIn. Worth applying to, in each top 15.</li>
-      <li data-beat="1">The agent searched LinkedIn and a Claude judge ranked what it read: <b>15 of 15</b> worth applying to (95% CI 80–100%), <b>9</b> clear yes. <b>10 min</b>, <b>$0.02</b>.</li>
-      <li data-beat="2">AutoCV as it ran: <b>10 of 15</b> (95% CI 42–85%), <b>2</b> yes. It had fetched the right ML internships but ranked them low.</li>
-      <li data-beat="3">Same 462 postings, only the ranker swapped for that judge: <b>15 of 15</b>, <b>5</b> yes, in <b>107 s</b>. That points to ranking as the bottleneck, not search. It does not prove it: at 15 jobs the difference is not statistically significant (exact McNemar, 5 discordant jobs all one way, p = 0.0625).</li>
-      <li data-beat="4">After #75 and “Where I want to go”: still <b>10 of 15</b>, but the two ML internships move to <b>#1 and #2</b>; with aim high, <b>11</b> (95% CI 48–89%). We fixed part of it.</li>
-      <li data-beat="5">Next, in Phase 2: an optional LLM re-ranking mode. Rules still block; the judge only re-orders the top 50, about <b>$0.03</b> a user a day. This is how LinkedIn does it in production: cheap retrieval of the top 1,000, then a small LLM-family model re-ranks the top 250 (+7.73% NDCG@10, their own report, Borisyuk et al. 2026).</li>
+      <li data-beat="0">Title: AutoCV vs a LinkedIn intern search. Worth applying to, in each top 15.</li>
+      <li data-beat="1">LinkedIn: a Playwright script, not an AI agent. Three fixed intern queries, LinkedIn’s top 30 of 84 read, and a Claude Haiku judge kept <b>15</b> as apply or maybe: <b>15 of 15</b> worth applying (95% CI 80–100%), <b>9</b> clear yes. Crawl 8.5 min, with deliberate anti-bot pauses; judging 79 s. <b>$0.02</b> is the whole LLM bill; the crawl uses no model.</li>
+      <li data-beat="2">AutoCV as it ran: <b>10 of 15</b> (42–85%), <b>2</b> yes. 18 s to fetch 462 postings from 15 big-tech boards, then 48.6 min of Claude Haiku extraction, one posting at a time. $0.54.</li>
+      <li data-beat="3">Same 462 postings, only the ranker swapped for the same judge, 6 workers, 107 s, $0.25 for judging (or $0.79 if you count AutoCV’s extraction too). Its <b>15 highest scores</b> are all worth applying, <b>5</b> yes. But this is not the same measure as LinkedIn’s row: by its own rule the judge kept only 1 of the 462, and 14 of these 15 carry its own “skip”. So it points to ranking as a bottleneck; it does not prove it (exact McNemar, 5 discordant jobs all one way, p = 0.0625).</li>
+      <li data-beat="4">After #75, which added target-title fit: still <b>10 of 15</b> (42–85%), <b>1</b> clear yes (Lyft Data Engineer); the two ML internships move to <b>#1 and #2</b>; with aim high, <b>11</b> (48–89%). Only 4 of these 15 have blind labels: 11 were labelled after unblinding.</li>
+      <li data-beat="5">Same postings, swap the ranker: 10 → 15. But the source matters more: LinkedIn’s intern search found 9 clear yes against AutoCV’s 5 at best. Next, Phase 2: an optional LLM re-ranking mode. Rules still block; the judge re-orders the top 50, about <b>$0.03</b> a user a day. LinkedIn does this in production: cheap retrieval of the top 1,000, then a small LLM-family model re-ranks 250 (+7.73% NDCG@10, their own report, Borisyuk et al. 2026).</li>
     </ol>
-    <p class="ask">Limits: one person, one day (Dec 6), 15 jobs a list; the labels were written blind by an AI careful reader (Claude, our rubric), the same model family as the judge, which favours the judge’s lists; Indeed was planned but its connector would not run, so it is missing. LinkedIn searches the whole market with a personal account; AutoCV read 15 company boards with few internships, so the source explains part of the gap. LinkedIn’s postings could not be checked as still open without logging in; all 15 of AutoCV’s were live. Times: LinkedIn 9.9 min (search and judge); AutoCV 49 min, almost all fetching and reading 462 postings with Claude Haiku, which runs overnight; the judge row is 107 s of judging the same 462 ($0.25), on top of that reading; the #75 row is a re-score of the saved readings with main, seconds and no model calls. 10 of 15 for AutoCV as run uses the blind labels (2 yes, 8 possible); an earlier separate labelling gave 12 of 15, and the two agree on 10 of the 15 jobs. The grey ranges are Wilson 95% intervals: with 15 jobs a list they are wide and overlap, so the slide says “points to”, not “proves”. Why rules first and the LLM second: LLM re-rankers do much better from a good starting order (65.8 from a BM25 order vs 25.2 from a random one, Sun et al., EMNLP 2023, on web passages, not jobs); LinkedIn’s 7.73% is self-reported. Every number: docs/slides/NUMBERS.md.</p>
+    <p class="ask">Why the gap is mostly the source: LinkedIn’s queries searched internships across the whole market; AutoCV read 15 big-tech boards with few internships (16 intern, co-op or student titles in 462). The two top-15 lists share no job and no company. Caveats: the labels are Claude’s (careful-reader rubric), the same model family as the judge, which favours the judge’s lists; the source was visible in the labelling text, so labels were blind to the score but not to the arm; one person, one day, n = 15 a list, so the grey 95% ranges are wide and overlap. A real LLM browsing agent instead of the script would cost an estimated $0.2 (Haiku) to $1–7 (Opus). LinkedIn’s postings could not be checked as still open without logging in; all 15 of AutoCV’s were live. Indeed was planned but its connector would not run. Why rules first and the LLM second: LLM re-rankers do much better from a good starting order (65.8 from a BM25 order vs 25.2 from a random one, Sun et al., EMNLP 2023, web passages, not jobs); LinkedIn’s 7.73% is self-reported. An earlier separate labelling of AutoCV’s list gave 12 of 15; the two agree on 10 of the 15. Every number: docs/slides/NUMBERS.md.</p>
   </aside>
 </section>
 
@@ -506,8 +504,6 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   <div class="grow"></div>
   <div class="close" data-step="1">
     <div class="cl-line">Every job checked; only the ones worth your time, each with its reasons.</div>
-    <div class="cl-ask"><span class="cl-help">Help us grade it: label 30 jobs</span>
-      <span class="lab yes">yes</span><span class="lab pos">possible</span><span class="lab no">no</span></div>
     <div class="cl-q">Questions?</div>
   </div>
   <div class="foot"><a class="lnk" href="https://github.com/aleistrying/autocv-calibrada" target="_blank" rel="noopener">github.com/aleistrying/autocv-calibrada</a><span></span></div>
@@ -572,7 +568,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
     <ol>
       <li data-beat="0">Every contribution links to merged pull requests, checked against the Git history.</li>
       <li data-beat="1">Close: “Every job checked; only the ones worth your time, each with its reasons.”</li>
-      <li data-beat="1">The ask: help us grade it. Label 30 jobs yes / possible / no; those become our first person-made labels.</li>
+      <li data-beat="1">Takeaway: every job checked; only the ones worth your time, each with its reasons. Then questions. (If anyone offers to help after: labelling about 30 jobs yes / possible / no would give us our first person-made labels; not on screen.)</li>
       <li data-beat="1">Then: questions?</li>
     </ol>
     <p class="ask">Chips come from <code>gh pr list --state merged --author …</code>; each card shows 3 and “+N more”. Alejandro: 56 merged PRs; on the card #10 (live job boards), #70 (Strong needs skill proof), #73 (fixes for an empty Radar); others include #14 (every eval suite in CI) and #24 (extraction prompts and their eval). Lili, 3 merged: #76 (scorer correctness: BM25 scores clipped to 0–1 instead of going negative, average ranks for ties in hybrid RRF so input order no longer changes the ranking, the TF-IDF cache fixed; 69 regression tests; on X01 the weighted scorer and every other scorer are unchanged, hybrid RRF nDCG@10 0.8716 → 0.8954), #13 (taxonomy and eligibility gates), #5 (synthetic profiles and the annotation set, rubric-generated). David, 7 merged: #51 (assistant retry, feedback and approve flow), #58 (full-journey e2e and 360 px smoke test; Profile fixed on phones), #9 (CV upload and fact review), #7 (Radar cards), #8 (Check a job), #6 (toasts, retry states, mobile nav), #60 (usability check guide and results template, docs/USABILITY.md). Carlos #66 (auth tests: 10 tests for expired, forged and unknown tokens, the 12 h session expiry, Google audience and unverified email, DEMO_LOGIN off, and user B unable to touch user A’s facts), #72 (pasting the same job again no longer returns a 500), plus one direct commit to main, not a PR: 607ba37, CVs longer than the model can read are refused with 422 cv_too_long instead of being cut, with upload-limit tests. Carlos’s open points, from the PR: “DEMO_LOGIN defaults to true”, production should set it to false; “JWT_SECRET has a placeholder default”, it should be refused outside development. Pending, due Dec 8: each member’s remaining PRs, write-up and hardest problem (#45 Lili, #46 David, #47 Brayan, #48 Carlos) and the what-broke notes (#62). Until those land, nobody’s hardest problem is stated for them. Brayan adds his PRs in the TEAM array (built + prs), never with a claim the history doesn’t show. Some of Brayan’s planned AI items were taken over by the lead; each PR body says which. LinkedIn links come from public GitHub profiles or were given to the team. The repo is private, so each PR chip carries its short title. Every AI-assisted change has a row in AI_USE.md.</p>
@@ -879,10 +875,18 @@ go((parseInt(location.hash.slice(1)) || 1) - 1, 1);
   /* ---- auto demo ---- */
   /* Reload the app on fresh data and start the engine at stop k (k > 0: replayed silently). The same path
      serves Start, Restart and Back, so all three always begin from a clean app. */
-  async function rebuild(k) {
+  /* A failed sign-in (the app's login card never loaded, e.g. the API had just restarted) is retried by reloading
+     the app, twice; after that the slide says so instead of leaving a spinner. */
+  const SIGNIN_TRIES = 3;
+  function showErr(msg) {
+    const el = sec.querySelector('.dl-err');
+    el.querySelector('span').textContent = msg || '';
+    el.hidden = !msg;
+  }
+  async function rebuild(k, attempt = 1) {
     if (!served) { location.href = APP + 'slides/deck.html?autodemo#' + (slides.indexOf(sec) + 1); return; }
     if (busy) return;
-    busy = true; live = true; pausedByLeave = false;
+    busy = true; live = true; pausedByLeave = false; showErr('');
     const old = engine(); if (old) old.stop();
     session = { state: { stop: k, running: true, step: k, paused: false } }; sync();
     try {
@@ -903,12 +907,19 @@ go((parseInt(location.hash.slice(1)) || 1) - 1, 1);
       w.AutoDemo.start({
         mode: demoMode, upTo: k, reset: false,
         onState: st => { if (session === mine) { mine.state = st; sync(); } },
-      }).then(() => { if (session === mine && !w.AutoDemo.running) { session = null; sync(); } });
+      }).then(() => {
+        if (session !== mine || w.AutoDemo.running) return;
+        const err = w.AutoDemo.lastError;
+        if (err && err.stage !== 'demo' && attempt < SIGNIN_TRIES) { rebuild(k, attempt + 1); return; }
+        session = null; sync();
+        if (err) showErr(err.stage === 'demo' ? 'Auto demo stopped: ' + err.message
+          : 'Auto demo could not sign in after ' + SIGNIN_TRIES + ' tries. Press Restart, or play the backup video.');
+      });
     } finally {
       busy = false; sync(); focusDeck();
     }
   }
-  function stopAuto() { const e = engine(); if (e) e.stop(); session = null; pausedByLeave = false; sync(); }
+  function stopAuto() { const e = engine(); if (e) e.stop(); session = null; pausedByLeave = false; showErr(''); sync(); }
   const toggleAuto = () => (session ? stopAuto() : rebuild(0));
   /* → and ← while a session is on. Return false to let the deck move instead. */
   function demoNext() {

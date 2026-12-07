@@ -18,6 +18,12 @@ What it does, in order:
        anything else      the built app, with index.html as the fallback for client-side routes.
 
 Plain standard library: no Vite, no websockets, nothing to reload mid-talk. Ctrl+C stops everything.
+
+--db postgres (opt-in; SQLite stays the default) runs the same demo on the production stack: the compose
+Postgres + pgvector container (started if needed, and left running), a template database
+deck_demo_template_<api-port> seeded the same way, and the live database deck_demo_<api-port> recreated from
+it on every reset (CREATE DATABASE ... TEMPLATE, about as fast as the file copy). The scheduler is on in this
+mode, so /health reports it running; INGEST_LIVE stays false, so a scheduled run only re-reads the fixtures.
 """
 
 from __future__ import annotations
@@ -41,6 +47,8 @@ DIST = ROOT / "frontend" / "dist"
 VAR = ROOT / "var"
 TEMPLATE_DB = VAR / "deck-demo-template.db"
 LIVE_DB = VAR / "deck-demo.db"
+# --db postgres: server URL without a database name, and the two database names (set in main()).
+PG = {"on": False, "server": "postgresql+psycopg://calibrada:calibrada@localhost:5432", "template": "", "live": ""}
 
 
 def set_root(root: Path) -> None:
@@ -57,20 +65,50 @@ def venv_python() -> str:
     return sys.executable
 
 
-def api_env(db: Path) -> dict:
-    """Environment for the demo API: its own SQLite file and the offline fake providers."""
+def db_url(which: str) -> str:
+    """DATABASE_URL for the "template" or the "live" demo database, SQLite file or Postgres database."""
+    if PG["on"]:
+        return f"{PG['server']}/{PG[which]}"
+    return f"sqlite:///{(TEMPLATE_DB if which == 'template' else LIVE_DB).as_posix()}"
+
+
+def pg_admin(*statements: str) -> None:
+    """Run CREATE/DROP DATABASE statements on the server's maintenance database (in the .venv, which has psycopg)."""
+    code = ("import sys; from sqlalchemy import create_engine, text\n"
+            "e = create_engine(sys.argv[1], isolation_level='AUTOCOMMIT')\n"
+            "with e.connect() as c:\n"
+            "    for s in sys.argv[2:]: c.execute(text(s))\n")
+    subprocess.run([venv_python(), "-c", code, f"{PG['server']}/postgres", *statements], cwd=ROOT, check=True)
+
+
+def start_postgres() -> None:
+    """The compose db service (pgvector/pgvector:pg16) up and healthy; a no-op when it already runs."""
+    if not shutil.which("docker"):
+        sys.exit("--db postgres needs Docker (the compose db service), or a Postgres at --pg-url.")
+    env_file = ROOT / ".env" if (ROOT / ".env").exists() else ROOT / ".env.example"
+    print("starting Postgres + pgvector (docker compose db) ...", flush=True)
+    subprocess.run(["docker", "compose", "-f", str(ROOT / "infra" / "docker-compose.yml"), "--env-file",
+                    str(env_file), "up", "-d", "--wait", "db"], cwd=ROOT, check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def api_env(url: str) -> dict:
+    """Environment for the demo API: its own database and the offline fake providers."""
     env = dict(os.environ)
     env.update({
-        "DATABASE_URL": f"sqlite:///{db.as_posix()}",
+        "DATABASE_URL": url,
         "LLM_PROVIDER": "fake",
         "JUDGE_PROVIDER": "fake",
         "EMBED_PROVIDER": "fake",
         "SCHEDULER_ENABLED": "false",
         "INGEST_LIVE": "false",
         "DEMO_LOGIN": "true",
+        "PASSWORD_LOGIN": "true",  # the login page's email + password form works in the demo
         "SLACK_WEBHOOK_URL": "",
         "GOOGLE_CLIENT_ID": "",  # no Google button: the login page would load a script from google.com
     })
+    if PG["on"]:
+        env["SCHEDULER_ENABLED"] = "true"  # the production stack includes the scheduler; fixtures only (INGEST_LIVE)
     return env
 
 
@@ -85,8 +123,12 @@ def build_frontend() -> None:
 def make_template() -> None:
     """Fresh database with migrations, Ana and Ben, and the fixture catalog (about 3 s)."""
     VAR.mkdir(exist_ok=True)
-    TEMPLATE_DB.unlink(missing_ok=True)
-    env = api_env(TEMPLATE_DB)
+    if PG["on"]:
+        pg_admin(f'DROP DATABASE IF EXISTS "{PG["template"]}" WITH (FORCE)', f'CREATE DATABASE "{PG["template"]}"')
+    else:
+        TEMPLATE_DB.unlink(missing_ok=True)
+    env = api_env(db_url("template"))
+    env["SCHEDULER_ENABLED"] = "false"
     py = venv_python()
     print("seeding the demo database ...", flush=True)
     subprocess.run([py, "-m", "alembic", "-c", "backend/alembic.ini", "upgrade", "head"], cwd=ROOT, env=env,
@@ -112,11 +154,15 @@ class Api:
             return False
 
     def start(self) -> None:
-        shutil.copyfile(TEMPLATE_DB, LIVE_DB)
+        if PG["on"]:  # a fresh copy of the template database; the old API is stopped, so nothing holds it
+            pg_admin(f'DROP DATABASE IF EXISTS "{PG["live"]}" WITH (FORCE)',
+                     f'CREATE DATABASE "{PG["live"]}" TEMPLATE "{PG["template"]}"')
+        else:
+            shutil.copyfile(TEMPLATE_DB, LIVE_DB)
         out = open(self.log, "ab")
         self.proc = subprocess.Popen(
             [venv_python(), "-m", "uvicorn", "backend.app.main:app", "--host", "127.0.0.1", "--port", str(self.port)],
-            cwd=ROOT, env=api_env(LIVE_DB), stdout=out, stderr=subprocess.STDOUT)
+            cwd=ROOT, env=api_env(db_url("live")), stdout=out, stderr=subprocess.STDOUT)
         for _ in range(150):
             if self.healthy():
                 return
@@ -253,9 +299,17 @@ def main() -> None:
     ap.add_argument("--no-build", action="store_true", help="use the existing frontend/dist")
     ap.add_argument("--root", type=Path, help="run the app (backend, frontend, var/) from another checkout of the "
                     "repo, e.g. a worktree of a branch; the deck is still served from this one")
+    ap.add_argument("--db", choices=["sqlite", "postgres"], default="sqlite",
+                    help="sqlite (default): a file in var/. postgres: the compose Postgres + pgvector container")
+    ap.add_argument("--pg-url", default=PG["server"], help="with --db postgres: the server, without a database name")
     args = ap.parse_args()
     if args.root:
         set_root(args.root.resolve())
+    if args.db == "postgres":
+        PG.update(on=True, server=args.pg_url.rstrip("/"), template=f"deck_demo_template_{args.api_port}",
+                  live=f"deck_demo_{args.api_port}")
+        if args.pg_url == ap.get_default("pg_url"):
+            start_postgres()
 
     if not args.no_build:
         build_frontend()
@@ -263,7 +317,9 @@ def main() -> None:
         sys.exit("frontend/dist is missing: run without --no-build.")
     make_template()
     api = Api(args.api_port, VAR / "deck-demo-api.log")
-    print(f"starting the demo API on :{args.api_port} (fake providers, log in var/deck-demo-api.log) ...", flush=True)
+    where = f"Postgres database {PG['live']}" if PG["on"] else "SQLite var/deck-demo.db"
+    print(f"starting the demo API on :{args.api_port} ({where}, fake providers, log in var/deck-demo-api.log) ...",
+          flush=True)
     api.start()
     server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(api))
     base = f"http://localhost:{args.port}"

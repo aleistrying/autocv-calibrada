@@ -337,10 +337,14 @@ h1 svg{color:var(--acc)}
     qa(".tb").style.color = x1 > .5 ? "var(--mute)" : "var(--ink)";
     const ra = easeOut(prog(ms, s2 + 1050, 350)); set(qa(".ra"), ra, -14 * (1 - ra));
     const c2 = easeOut(prog(ms, s2 + 1350, 300)); set(qa(".ra .mk"), c2, 0, 0, lerp(.4, 1, c2));
+    // Each icon sits under its bar's current midpoint, also while the bars grow (the row is a flex row with 3 px gaps).
+    let bx = 20;
     segs.forEach((g, i) => {
       const t = easeOut(prog(ms, s2 + 1450 + i * 100, 350));
       g.s.style.width = g.w * t + "px"; g.s.style.opacity = t > 0 ? 1 : 0;
       g.s.style.color = t > .8 ? "var(--ink)" : "transparent";
+      Object.assign(g.icn.style, { left: bx + "px", width: g.w * t + "px" });
+      bx += g.w * t + (t > 0 ? 3 : 0);
       set(g.icn, easeOut(prog(ms, s2 + 1600 + i * 100, 300)));
     });
 
