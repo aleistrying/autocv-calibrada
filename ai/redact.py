@@ -66,7 +66,7 @@ SIN = re.compile(r"\b\d{3}[ -]?\d{3}[ -]?\d{3}\b")  # only counted when it passe
 STREET_SUFFIX = (r"(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Dr|Lane|Ln|Way|Crescent|Cres|"
                  r"Court|Ct|Place|Pl|Terrace|Parkway|Pkwy|Circle|Trail|Square|Sq|Highway|Hwy)")
 ADDRESS = re.compile(
-    r"\b(?:(?:Unit|Apt|Suite)\s*\d+[A-Za-z]?,?\s*|\d+[A-Za-z]?-)?\d{1,6}\s+(?:[A-Z][A-Za-z'.-]*\s+){1,4}"
+    r"\b(?:(?:Unit|Apt|Suite)\s*\d+[A-Za-z]?,?\s*|\d+[A-Za-z]?-)?\d{1,6}[A-Za-z]?\s+(?:[A-Z][A-Za-z'.-]*\s+){1,4}"
     + STREET_SUFFIX + r"\b\.?(?:\s+(?:East|West|North|South|E|W|N|S)\b)?"
 )
 UNIT = re.compile(r"\b(?:Apt|Apartment|Unit|Suite)\.?\s*#?\d+[A-Za-z]?(?=\s*,)")  # "Apt 4B," after the street
@@ -86,7 +86,8 @@ HEADINGS = {
 TITLES = {"resume", "résumé", "cv", "curriculum vitae", "curriculum"}
 HONORIFIC = re.compile(r"^(?:Dr|Mr|Mrs|Ms|Miss|Mx|Prof)\.?\s+", re.IGNORECASE)
 NAME_LABEL = re.compile(r"^\s*(?:full\s+)?name\s*[:\-–]\s*(.+)$", re.IGNORECASE)
-PARTICLES = {"de", "da", "del", "della", "der", "di", "do", "dos", "du", "la", "le", "van", "von", "bin", "al"}
+PARTICLES = {"de", "da", "del", "della", "der", "di", "do", "dos", "du", "la", "le", "van", "von", "bin", "al",
+             "los", "las", "dal", "dei", "degli", "ibn", "bint", "ter", "ten", "den", "zu"}
 # Words that end the name: credentials and province codes ("Grace Okafor RN", "Ana Demo ON").
 STOP_TOKENS = {"rn", "bscn", "msw", "rsw", "phd", "md", "mba", "msc", "bsc", "ba", "ma", "cpa", "oct", "eit",
                "p.eng", "peng", "jr", "sr", "ii", "iii", "ccfp", "c.psych", "on", "qc", "bc", "ab", "mb", "sk",
