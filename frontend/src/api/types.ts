@@ -164,3 +164,13 @@ export interface Feed {
   /** The order actually used, and why AI order was not (or only partly) used. */
   rank_mode?: RankMode; rank_note?: string | null;
 }
+
+/*
+ * Email + password sign-in and the "New user (demo)" guest. Interface merge, as above, so AuthConfig keeps its
+ * original line.
+ */
+export type DemoUser = "ana" | "ben" | "new";
+export interface AuthConfig {
+  /** PASSWORD_LOGIN on the server: the login page's email + password form works. */
+  password_login?: boolean;
+}

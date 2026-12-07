@@ -69,7 +69,7 @@ Full component diagram (frontend, API, database, assistant, training):
 ```bash
 git clone <repo-url> autocv-calibrada && cd autocv-calibrada
 python scripts/dev.py up          # copies .env.example -> .env, builds, starts db + api + web + caddy
-# open http://localhost  -> "Continue as Ana (demo)"
+# open http://localhost  -> "Continue as Ana (demo)", or "New user (demo)" to see the first-run setup
 python scripts/dev.py down        # stop (data is kept in Docker volumes)
 ```
 
@@ -97,6 +97,8 @@ All optional; the defaults run offline. Details: [docs/SETUP.md](docs/SETUP.md).
 | `JUDGE_PROVIDER`, `JUDGE_MODEL` | as above | a separate model for LLM-as-judge |
 | `EMBED_PROVIDER` | `fake` (default) · `fastembed` | fastembed = `BAAI/bge-small-en-v1.5` |
 | `GOOGLE_CLIENT_ID` | OAuth Web client ID | the only Google setting; no secret. The button appears when it is set |
+| `PASSWORD_LOGIN` | `false` (default) / `true` | email + password sign-in and "Create account". Off, the login form shows greyed out with the reason. No email verification yet. `dev.py api` / `dev` turn it on |
+| `DEMO_LOGIN` | `true` / `false` | "Try the demo": Ana, Ben, and "New user (demo)", a fresh synthetic account with no CV that shows the first-run setup |
 | `SCHEDULER_ENABLED`, `INGEST_CRON` | `false` / `0 8 * * *` (UTC) | daily ingest → rescore → digest |
 | `SLACK_WEBHOOK_URL` | incoming webhook | without it the digest goes to the API log |
 | `INGEST_LIVE` | `false` / `true` | fetch the real boards instead of fixtures |

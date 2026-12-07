@@ -6,9 +6,10 @@
  * When it shows:
  * - Automatically once per user, the first time the Radar has at least one job card (before that the
  *   steps would have nothing to point at). "Seen" is kept in localStorage per user id.
- * - Never automatically for the seeded demo accounts (`is_demo`): the presentation's auto-demo and the
- *   recorded video sign in as Ana and must not find a tour in the way. They can still replay it.
- * - Any time from the "?" button in the header (`useTour().start()`).
+ * - Never automatically for the seeded demo accounts (Ana and Ben, `isSeededDemo`): the presentation's
+ *   auto-demo and the recorded video sign in as Ana and must not find a tour in the way. They can still replay
+ *   it. "New user (demo)" guests get it, like a real new user.
+ * - Any time from "Take the tour" in the header's help menu (`useTour().start()`).
  *
  * Accessibility: the card is a modal dialog, focus starts on Next, Tab stays inside, Escape skips.
  * Motion: the ring glides between steps with the motion tokens; the global reduced-motion rule in
@@ -17,7 +18,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../auth";
+import { isSeededDemo, useAuth } from "../auth";
 import { Button } from "./ui";
 
 interface Step {
@@ -92,7 +93,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
   // user, or because the user asked for a replay.
   useEffect(() => {
     if (!user || pathname !== "/" || index !== null) return;
-    const auto = !user.is_demo && !localStorage.getItem(seenKey(user.id));
+    const auto = !isSeededDemo(user) && !localStorage.getItem(seenKey(user.id));
     if (!auto && !replay) return;
     const timer = window.setInterval(() => {
       if (!document.querySelector('[data-testid="job-card"]')) return;

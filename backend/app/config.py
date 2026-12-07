@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     # Invite list for Google sign-in: comma-separated emails and/or "@domain" entries. Empty = any verified
     # Google account. Checked at sign-in and on every request, so removing someone takes effect at once.
     ALLOWED_EMAILS: str = ""
+    # Email + password sign-in (/v1/auth/register and /v1/auth/login). Off by default: nobody verifies the email
+    # address yet, so turn it on for class demos and trusted testers. ALLOWED_EMAILS applies here too, and turning
+    # it off signs password accounts out on their next request. `python scripts/dev.py api` / `dev` turn it on.
+    PASSWORD_LOGIN: bool = False
     LLM_RATE_LIMIT_PER_HOUR: int = 0  # AI requests per user per rolling hour (analyze, CV upload, assistant); 0 = off
     LLM_RATE_LIMIT_GLOBAL_PER_DAY: int = 0  # AI requests from everyone per rolling 24 h; 0 = off
     # AI re-rank (beta, opt-in per user with preferences.rank_mode = "ai"). Off = every feed uses the rules order,

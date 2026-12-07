@@ -3,10 +3,10 @@
  * On phones the navigation moves to a bottom tab bar (thumb reach) and the header keeps Ask (and, in dev mode,
  * the Lab button).
  * The job drawer provider wraps every page so any component can open a job. The tour provider adds the
- * first-run spotlight tour; the "?" button in the header replays it.
+ * first-run spotlight tour; the "?" help menu in the header replays it and links to the About page.
  */
-import { useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../auth";
 import { AssistantSheet } from "./AssistantSheet";
 import { DevBadge, useDevMode } from "./DevMode";
@@ -69,13 +69,78 @@ function LabButton() {
   );
 }
 
-/** Replays the spotlight tour (components/Tour.tsx). Icon-only, so it carries a label and a tooltip. */
-function TourButton() {
+const menuItem =
+  "flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left text-[0.9375rem] font-medium hover:bg-sunken focus-visible:bg-sunken";
+
+/**
+ * The "?" help menu: replay the spotlight tour (components/Tour.tsx) or open About. Icon-only, so the button
+ * carries a label and a tooltip. Escape or a click outside closes it and focus goes back to the button.
+ */
+function HelpMenu() {
   const { start } = useTour();
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const first = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    first.current?.focus();
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent) {
+        if (e.key !== "Escape") return;
+        setOpen(false);
+        wrap.current?.querySelector<HTMLButtonElement>("[data-testid=help-menu]")?.focus();
+      } else if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+
   return (
-    <Button variant="ghost" size="icon" onClick={start} aria-label="Take the tour" title="Take the tour" data-testid="tour-open">
-      <Icon name="help" size={18} />
-    </Button>
+    <div ref={wrap} className="relative">
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={() => setOpen((o) => !o)}
+        aria-label="Help"
+        title="Help"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-testid="help-menu"
+      >
+        <Icon name="help" size={18} />
+      </Button>
+      {open && (
+        <div
+          role="menu"
+          aria-label="Help"
+          className="anim-rise absolute right-0 top-full z-30 mt-1 w-52 rounded-lg border border-line bg-card p-1 shadow-card"
+        >
+          <button
+            ref={first}
+            type="button"
+            role="menuitem"
+            className={menuItem}
+            onClick={() => {
+              setOpen(false);
+              start();
+            }}
+            data-testid="tour-open"
+          >
+            <Icon name="radar" size={18} />
+            Take the tour
+          </button>
+          <Link to="/about" role="menuitem" className={menuItem} onClick={() => setOpen(false)} data-testid="about-open">
+            <Icon name="info" size={18} />
+            About AutoCV
+          </Link>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -124,7 +189,7 @@ function Shell() {
               <Icon name="sparkles" size={18} />
               Ask
             </Button>
-            <TourButton />
+            <HelpMenu />
             <span
               className="hidden items-center gap-2 text-sm text-ink-muted md:flex"
               data-testid="current-user"
