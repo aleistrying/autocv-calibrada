@@ -107,7 +107,7 @@ test("assistant: a failing call shows an error with retry; changes need Approve,
   await sheet.getByTestId("assistant-send").click();
   await sheet.getByTestId("approve-button").click();
   await expect(sheet.getByTestId("action-result")).toHaveText("Moved Data Analyst to Applied.");
-  await expect(page.getByTestId("toast").filter({ hasText: "Moved Data Analyst to Applied." })).toBeVisible();
+  await expect(page.getByTestId("toast")).toHaveCount(0); // the result shows once, inline, not again as a toast
   await expect(sheet.getByRole("region", { name: "Proposed action" })).toHaveCount(0);
 });
 

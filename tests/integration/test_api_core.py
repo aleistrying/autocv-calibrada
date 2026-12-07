@@ -111,9 +111,13 @@ def test_upload_validation(client, ana):
     assert up("cv.pdf", b"", "application/pdf").json()["code"] == "empty_file"
     assert up("cv.txt", b"hello", "text/plain").status_code == 415
     assert up("cv.pdf", b"PK fake zip", "application/pdf").status_code == 415  # content != extension
+    # The CV limit is 20 MB (MAX_CV_UPLOAD_BYTES): 15 MB passes the size check (and fails later, on the content),
+    # just over 20 MB is refused.
+    mid = b"%PDF-1.4\n" + b"0" * (15 * 1024 * 1024)
+    assert up("cv.pdf", mid, "application/pdf").json().get("code") != "file_too_large"
     big = b"%PDF-1.4\n" + b"0" * (20 * 1024 * 1024 + 10)
     r = up("cv.pdf", big, "application/pdf")
-    assert r.status_code == 413 and r.json()["code"] == "file_too_large"
+    assert r.status_code == 413 and r.json()["code"] == "file_too_large" and "20 MiB" in r.json()["message"]
 
 
 def test_upload_pdf_and_docx_extract_unconfirmed_redacted_facts(client, ana, seeded):

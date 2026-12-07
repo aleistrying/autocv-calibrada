@@ -154,11 +154,13 @@ def up_pg() -> None:
           "  Stop it (data is kept):         python scripts/dev.py down")
 
 
-# Local development runs in dev mode (the Lab, per-scorer numbers, raw posting text). The server's default is off.
-# A DEV_MODE set in the shell wins, e.g. `DEV_MODE=false python scripts/dev.py api` to see what users see.
-# Demo sign-in ("Continue as Ana") is off by default in the API; local runs and the Playwright e2e suite rely on
-# it, so it is on here unless the shell or .env says DEMO_LOGIN=false.
-DEV_ENV = {"DEV_MODE": os.environ.get("DEV_MODE", "true"), "DEMO_LOGIN": env_value("DEMO_LOGIN", "true")}
+# Local development runs in dev mode (the Lab, per-scorer numbers, raw posting text) with email + password sign-in
+# and demo sign-in on. The server's defaults are off. A value set in the shell (or .env for DEMO_LOGIN) wins, e.g.
+# `DEV_MODE=false python scripts/dev.py api` to see what users see. Local runs and the Playwright e2e suite rely
+# on demo sign-in ("Continue as Ana").
+DEV_ENV = {"DEV_MODE": os.environ.get("DEV_MODE", "true"),
+           "PASSWORD_LOGIN": os.environ.get("PASSWORD_LOGIN", "true"),
+           "DEMO_LOGIN": env_value("DEMO_LOGIN", "true")}
 
 
 def api() -> None:

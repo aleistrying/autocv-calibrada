@@ -54,6 +54,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+/**
+ * Ana and Ben, the seeded demo accounts: the presentation's auto-demo signs in as them and must land on the Radar,
+ * so they never get the onboarding or the tour on their own. "New user (demo)" guests (auth_provider "guest") are
+ * demo accounts too, but they exist to show that first-run path, so they get it like a real new user.
+ */
+export function isSeededDemo(user: User): boolean {
+  return user.is_demo && user.auth_provider !== "guest";
+}
+
 export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");

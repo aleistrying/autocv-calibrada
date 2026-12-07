@@ -101,7 +101,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `db.py` | engine, sessions, `Vector384` (pgvector or JSON), `UTCDateTime` |
 | | `models.py`, `alembic/` | tables (CONTRACTS §3) and migrations |
 | | `schemas.py` | request/response models (CONTRACTS §5) |
-| | `auth.py` | JWT, `current_user`, Google ID-token check, demo users |
+| | `auth.py` | JWT, `current_user`, Google ID-token check, email + password (scrypt), demo users |
 | | `errors.py` | `AppError` -> `{code, message, trace_id}`, `X-Trace-Id` header |
 | | `routers/*.py` | thin HTTP layer: parse, call a service, return a schema |
 | | `services/jobs.py` | ProfileView/PostingView builders, match cache, feed, private analyses |

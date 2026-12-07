@@ -4,11 +4,14 @@
  * and shows a small card with Skip and Next.
  *
  * When it shows:
- * - Automatically once per user, the first time the Radar has at least one job card (before that the
- *   steps would have nothing to point at). "Seen" is kept in localStorage per user id.
- * - Never automatically for the seeded demo accounts (`is_demo`): the presentation's auto-demo and the
- *   recorded video sign in as Ana and must not find a tour in the way. They can still replay it.
- * - Any time from the "?" button in the header (`useTour().start()`).
+ * - Automatically once per account, the first time the Radar has at least one job card (before that the
+ *   steps would have nothing to point at). "Seen" is kept on the server (preferences.tour_seen_at, set by
+ *   POST /v1/preferences/tour-seen), so a second browser does not start it again; this browser also keeps it in
+ *   localStorage per user id, so it knows at once without waiting for the profile.
+ * - Never automatically for the seeded demo accounts (Ana and Ben, `isSeededDemo`): the presentation's
+ *   auto-demo and the recorded video sign in as Ana and must not find a tour in the way. They can still replay
+ *   it. "New user (demo)" guests get it, like a real new user.
+ * - Any time from "Take the tour" in the header's help menu (`useTour().start()`).
  *
  * Accessibility: the card is a modal dialog, focus starts on Next, Tab stays inside, Escape skips.
  * Motion: the ring glides between steps with the motion tokens; the global reduced-motion rule in
@@ -16,8 +19,10 @@
  */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../auth";
+import { api } from "../api/client";
+import { isSeededDemo, useAuth } from "../auth";
 import { Button } from "./ui";
 
 interface Step {
@@ -52,6 +57,23 @@ const STEPS: Step[] = [
 ];
 
 const seenKey = (userId: number) => `autocv.tourSeen.${userId}`;
+
+function seenHere(userId: number): boolean {
+  try {
+    return localStorage.getItem(seenKey(userId)) === "1";
+  } catch {
+    return true; // storage blocked: better no tour than one on every visit
+  }
+}
+
+function rememberHere(userId: number): void {
+  try {
+    localStorage.setItem(seenKey(userId), "1");
+  } catch {
+    /* storage blocked: the server flag still holds */
+  }
+}
+
 const PAD = 6; // space between the element and the ring, in px
 
 function findTarget(step: Step): HTMLElement | null {
@@ -76,9 +98,23 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const [index, setIndex] = useState<number | null>(null);
   const [replay, setReplay] = useState(false);
+  // A real user who has not seen it in this browser: ask the server (same query key as the Profile page).
+  const mayAuto = !!user && !isSeededDemo(user) && !seenHere(user.id);
+  const profile = useQuery({ queryKey: ["profile"], queryFn: api.profile, enabled: mayAuto });
+  const seenElsewhere = !!profile.data?.preferences.tour_seen_at;
+  const auto = mayAuto && !!profile.data && !seenElsewhere;
+
+  // Seen in another browser: remember it here too, so this browser stops asking.
+  useEffect(() => {
+    if (mayAuto && seenElsewhere && user) rememberHere(user.id);
+  }, [mayAuto, seenElsewhere, user]);
 
   const begin = useCallback(() => {
-    if (user) localStorage.setItem(seenKey(user.id), "1"); // "once" means once, even if it is closed mid-way
+    // "Once" means once, even if it is closed mid-way: remembered here and, for the account, on the server.
+    if (user && !seenHere(user.id)) {
+      rememberHere(user.id);
+      if (!isSeededDemo(user)) api.markTourSeen().catch(() => {}); // fire and forget: worst case, once more elsewhere
+    }
     setIndex(0);
   }, [user]);
 
@@ -92,7 +128,6 @@ export function TourProvider({ children }: { children: ReactNode }) {
   // user, or because the user asked for a replay.
   useEffect(() => {
     if (!user || pathname !== "/" || index !== null) return;
-    const auto = !user.is_demo && !localStorage.getItem(seenKey(user.id));
     if (!auto && !replay) return;
     const timer = window.setInterval(() => {
       if (!document.querySelector('[data-testid="job-card"]')) return;
@@ -101,7 +136,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
       begin();
     }, 250);
     return () => window.clearInterval(timer);
-  }, [user, pathname, index, replay, begin]);
+  }, [user, pathname, index, replay, auto, begin]);
 
   // Leaving the Radar ends the tour (its targets are gone).
   useEffect(() => {

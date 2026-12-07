@@ -77,10 +77,16 @@ export function PageTitle({ title, subtitle, actions }: { title: string; subtitl
 }
 
 /** Section heading with an optional count, used inside cards. */
-export function SectionTitle({ id, icon, children }: { id?: string; icon?: IconName; children: ReactNode }) {
+/** `tile` (optional) puts the icon on a small tinted tile, e.g. "bg-... text-..." classes; without it the icon is muted. */
+export function SectionTitle({ id, icon, tile, children }: { id?: string; icon?: IconName; tile?: string; children: ReactNode }) {
   return (
     <h2 id={id} className="mb-2 flex items-center gap-2 text-lg font-semibold">
-      {icon && <Icon name={icon} size={18} className="text-ink-muted" />}
+      {icon && tile && (
+        <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tile}`}>
+          <Icon name={icon} size={18} />
+        </span>
+      )}
+      {icon && !tile && <Icon name={icon} size={18} className="text-ink-muted" />}
       {children}
     </h2>
   );

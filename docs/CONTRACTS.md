@@ -65,7 +65,8 @@ JWT_SECRET=change-me-in-your-env                    # outside dev/test: >= 32 ch
 DEMO_LOGIN=true                                     # shows "Continue as Ana / Ben (demo)"; the code default is false, so set it explicitly
 GOOGLE_CLIENT_ID=                                   # empty hides the Google button
 DEV_MODE=false                                      # developer view (Lab, scorer numbers, raw posting text); dev.py api/dev set true
-ALLOWED_EMAILS=                                     # Google invite list: emails and/or @domain; empty = anyone (2026-12-06)
+ALLOWED_EMAILS=                                     # invite list (Google and password): emails and/or @domain; empty = anyone
+PASSWORD_LOGIN=false                                # email + password sign-in (/v1/auth/register, /login); dev.py api/dev set true
 ADMIN_EMAILS=                                       # who may use /v1/admin; empty = every signed-in user (dev only)
 LLM_RATE_LIMIT_PER_HOUR=0                           # AI requests per user per rolling hour; 0 = off; 429 rate_limited
 LLM_RATE_LIMIT_GLOBAL_PER_DAY=0                     # AI requests from everyone per rolling 24 h; 0 = off
@@ -114,8 +115,8 @@ user. Timestamps are UTC.
 
 | Table | Columns |
 |---|---|
-| users | id, email unique, display_name, auth_provider (google/demo), google_sub null, is_demo, created_at |
-| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, fit_focus str null (skills/mix/direction; null = skills since feat/ml-direction-fit), degree_strictness str="strict" ("strict" \| "aim_high"; migration 0003), rank_mode str="rules" ("rules" \| "ai"; migration 0004_rank_mode), onboarded_at datetime null (onboarding finished or skipped; migration 0005), updated_at |
+| users | id, email unique, display_name, auth_provider (google/password/demo/guest), google_sub null, password_hash null (scrypt, never sent), is_demo, created_at |
+| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, fit_focus str null (skills/mix/direction; null = skills since feat/ml-direction-fit), degree_strictness str="strict" ("strict" \| "aim_high"; migration 0003), rank_mode str="rules" ("rules" \| "ai"; migration 0004_rank_mode), onboarded_at datetime null (onboarding finished or skipped; migration 0005), tour_seen_at datetime null (the Radar tour started once for this account; migration 0007_tour_seen), updated_at |
 | cv_documents | id, user_id, filename, mime, sha256, size_bytes, stored_path, text_chars, uploaded_at |
 | facts | id, user_id, kind (skill/education/experience/domain/language/authorization/licence), value, level int null (0-3), years float null, evidence_quote, source (cv/user/application), confirmed bool, valid_until date null, start_date date null, end_date date null, created_at, updated_at |
 | postings | id, scope (public/private), owner_user_id null, source, source_id, url, title, company, location_text, city, province, country, work_mode (onsite/hybrid/remote/unknown), salary_min, salary_max, salary_currency, salary_unit (hour/year/unknown), description, requirements JSON (§4 `Requirements`) null, quality JSON null, published_at, deadline, first_seen, last_seen, misses int, status (active/gone), content_hash; UNIQUE(source, source_id) |
@@ -175,6 +176,7 @@ class Gate(BaseModel):
 class Reason(BaseModel):
     text: str                             # plain words, <= 90 chars
     source: Literal["cv","posting","preference"]; quote: str | None = None
+    kind: Literal["ok","lower","open","blocked"] | None = None  # set by the matcher; None on rows stored before it
 
 class Explanation(BaseModel):
     feature: str; contribution: float; plain: str
@@ -269,9 +271,11 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | Method | Path | Logic owner | Notes |
 |---|---|---|---|
 | GET | /health | Carlos | db, embedder, llm provider, scheduler status |
-| GET | /v1/auth/config | Carlos | `{google_client_id, demo_login, dev_mode, rerank_enabled}` for the login page; `dev_mode` = `DEV_MODE` (the app shows the Lab and the Dev panels only when true); `rerank_enabled` = `LLM_RERANK_ENABLED` (the Profile's AI re-rank choice is selectable only when true) |
+| GET | /v1/auth/config | Carlos | `{google_client_id, demo_login, dev_mode, rerank_enabled, password_login}` for the login page; `password_login` = `PASSWORD_LOGIN` (the email form works; off = shown greyed out with the reason); `dev_mode` = `DEV_MODE` (the app shows the Lab and the Dev panels only when true); `rerank_enabled` = `LLM_RERANK_ENABLED` (the Profile's AI re-rank choice is selectable only when true) |
 | POST | /v1/auth/google | Carlos | `{id_token}` → verify audience → upsert user → `{access_token, user}` |
-| POST | /v1/auth/demo | Carlos | `{user: "ana" or "ben"}`, only when `DEMO_LOGIN=true` |
+| POST | /v1/auth/demo | Carlos | `{user: "ana", "ben" or "new"}`, only when `DEMO_LOGIN=true`; `"new"` creates a fresh guest (`auth_provider="guest"`, `is_demo`, `guest-<hex>.demo@example.com`, no facts or preferences) each call and deletes guests older than 24 h |
+| POST | /v1/auth/register | Carlos (feat/frontend-login-about) | `PasswordRegisterIn {email, password (10-128), display_name?}` → 201 `TokenOut`; only when `PASSWORD_LOGIN=true` (else 403 `password_disabled`); `ALLOWED_EMAILS` applies (403 `not_invited`); 409 `email_taken` |
+| POST | /v1/auth/login | Carlos (feat/frontend-login-about) | `PasswordLoginIn {email, password}` → `TokenOut`; one answer for a wrong password or an unknown email (401 `invalid_credentials`); 10 failures per email in 15 min → 429 `too_many_attempts`; 403 `password_disabled` when off |
 | GET | /v1/me | Carlos | |
 | GET / PUT | /v1/profile | Carlos | preferences + facts (facts in the "fact order" below, each with `match_uses`) |
 | POST | /v1/profile/cv | Carlos → Alejandro `extract_facts` | multipart PDF/DOCX ≤ 20 MiB (`MAX_CV_UPLOAD_BYTES`), ≤ 20 pages → unconfirmed facts; `redactions` = `ai.redact` counts |
@@ -279,6 +283,7 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit (value, dates, years), remove |
 | GET | /v1/preferences/suggest | Alejandro | prefilled onboarding answers, each `{value, why[, options]}` (read-only) |
 | POST | /v1/preferences/onboarded | Alejandro (fix/frontend-ux-loop) | the user finished or skipped the onboarding: sets `preferences.onboarded_at` once (idempotent), 204; `PreferencesOut.onboarded_at` (read-only, not in `PreferencesIn`) tells every browser not to show it again |
+| POST | /v1/preferences/tour-seen | Alejandro (fix/frontend-ux-leftovers) | the Radar's spotlight tour was shown to this account (finished, skipped or closed): sets `preferences.tour_seen_at` once (idempotent), 204; `PreferencesOut.tour_seen_at` (read-only) stops any other browser starting it on its own; the header's "?" still replays it |
 | GET | /v1/jobs/feed | Carlos → Lili `score` | posted_within_days, city, work_mode, education, sort=fit/date/salary, include_blocked=false; capped and never padded with weak jobs; returns `{items, checked_count, last_checked_at}`; with `preferences.rank_mode="ai"`, `LLM_RERANK_ENABLED` and sort=fit, the top `RERANK_TOP_N` shown jobs are re-ordered by the AI judge (same jobs, same labels) and each judged item has `ai_rerank {score, reason, quote}`; `rank_mode` says which order was used and `rank_note` why AI was not (switch off, limit reached) |
 | GET | /v1/jobs/{id} | Carlos | posting + `MatchOut` (a `MatchResult`; debug fields and `posting.description` only with `DEV_MODE`, see §8 "Dev mode") |
 | POST | /v1/analyze | Carlos → Alejandro extract → Lili score | `{text}` ≤ 20,000 chars; stored with scope=private |
@@ -469,6 +474,20 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
     and above. Deterministic, no LLM. Saving still goes through `PUT /v1/profile`.
 - **DOCX page limit** is approximated (3,000 characters per page); PDFs use the real page count.
 
+### Email + password sign-in, guest demo users, About page (feat/frontend-login-about, 2026-12-07, additive)
+- `PASSWORD_LOGIN` (default false) turns on `POST /v1/auth/register` and `POST /v1/auth/login`. Passwords are
+  hashed with stdlib scrypt (`auth.hash_password`, `scrypt$n$r$p$salt$hash`); unknown emails are checked against a
+  dummy hash so both failures take the same time. Turning the switch off signs password accounts out on their
+  next request (401), like `DEMO_LOGIN` does for demo accounts.
+- Nobody verifies the address at registration, so a Google sign-in for the same email clears the password and
+  makes the account `google` (stops account pre-hijacking). Email verification and password reset are not built.
+- `current_user` refuses a token issued more than 1 s before its user's `created_at`: SQLite reuses the ids of
+  deleted rows, so an old guest's token must not open the next account with that id.
+- Migration `0006` adds `users.password_hash` (nullable).
+- Frontend: `/login` is two columns (product preview | sign-in form + "Try the demo"), `/about` is public, and the
+  header's "?" is a help menu (`help-menu`: `tour-open`, `about-open`). Seeded demo users (Ana, Ben) still skip
+  the onboarding and the tour; guests get them (`isSeededDemo` in `auth.tsx`).
+
 ### Check-a-job intake (feat/frontend-check-job-intake, 2026-12-06, additive)
 
 - `backend/app/schemas.py`: `AnalyzeSourceOut(AnalyzeOut)` adds `source_kind` (`text | markdown | url | pdf |
@@ -539,6 +558,30 @@ No iframe: job sites forbid framing and it would add risk.
   `requirements-extras.txt` pins mlflow's `opentelemetry-sdk`/`-proto` 1.46.1 and `-semantic-conventions`
   0.67b1. Both Dockerfiles install one requirements file in one pip resolution and run `pip check`.
   `pyproject.toml`, `dev.py setup` and `doctor.py` now ask for Python 3.12 (numpy 2.5.5 needs it).
+
+### UX leftovers (fix/frontend-ux-leftovers, 2026-12-07, additive)
+
+- `ml.contracts.Reason.kind: Literal["ok", "lower", "open", "blocked"] | None = None`, set by
+  `ml.score.build_reasons`: the skills line and "a plus here" are "ok"; a reason taken from a gate is "blocked"
+  (FAIL), "open" (UNKNOWN) or "lower" (`ml.gates.is_soft_miss`: a city outside the preferred ones, a work mode the
+  user doesn't prefer, a degree stretch), else "ok"; the direction cap reason is "lower". The frontend reads
+  `kind` and keeps its old word rules (`frontend/src/format.ts`) only for rows stored without it.
+  `LABEL_RULES_VERSION` = "2026-12-07-reason-kind", so stored matches are recomputed with the field.
+- `ml.gates.PREFERRED_CITY_MISS` / `PREFERRED_MODE_MISS`: the words of the two soft-miss reasons, used by
+  `is_soft_miss`; the reason texts are unchanged.
+- `ai.tools.update_application`: when the job already has the asked status it proposes nothing and returns
+  `{"proposed_action": None, "posting_id", "already": "\"<title>\" at <company> is already marked as <status>.
+  Nothing to change."}`; otherwise the summary says "(currently <status>)" instead of "(now <status>)" and the
+  action carries `done` ("Marked ... as <status>."), which `POST /v1/agent/approve` returns as `message`
+  (older runs fall back to the summary). The assistant shows the approved result once, inline (no toast).
+- The Profile page's CV check and copy follow `MAX_CV_UPLOAD_BYTES` (20 MiB, from feat/ai-redact-preview):
+  `MAX_CV_BYTES` in `frontend/src/pages/Profile.tsx`, "PDF or DOCX, up to 20 MB".
+- Frontend: the CV input is a button (`cv-choose`) + file name (`cv-filename`) + drop target (`cv-drop`); the
+  hidden native input keeps the "CV file" label. "See what the AI sees" (`redact-preview-open`) calls
+  `POST /v1/cv/redact-preview` with the chosen file and shows `text` and the non-zero `counts` in a sheet
+  (`redact-preview`, `redact-count`, `redact-text`); it is hidden when the server answers 404 to an empty probe (a server without that endpoint).
+  Radar cards: `data-fit` (strong / possible / weak / blocked) on `job-card`, a 4 px left edge in that colour and
+  the fit as "Strong fit" (`fit-label`, `data-fit`). Profile: `kind-tile`, `level-chip` (`data-level`).
 
 ## 9. Evaluation additions (feat/evals-grounding-experiments)
 

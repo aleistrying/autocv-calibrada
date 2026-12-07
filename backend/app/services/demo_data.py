@@ -1,11 +1,12 @@
-"""Demo users (Ana, Ben) and the fixture catalog. Used by scripts/seed.py, demo login and tests."""
+"""Demo users (Ana, Ben, guests) and the fixture catalog. Used by scripts/seed.py, demo login and tests."""
 
 from __future__ import annotations
 
 import json
-from datetime import date
+import secrets
+from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from backend.app.config import REPO_ROOT
@@ -40,6 +41,22 @@ def ensure_demo_user(session: Session, key: str) -> User:
         session.add(fact)
         session.flush()
         embed_fact(session, fact)
+    session.commit()
+    return user
+
+
+GUEST_TTL = timedelta(hours=24)
+
+
+def create_guest_user(session: Session) -> User:
+    """"New user (demo)": a fresh synthetic account with no CV, facts or preferences, so the first-run path
+    (empty Radar, CV upload, onboarding, tour) can be shown. Guests older than GUEST_TTL are deleted first (with
+    everything they own, by the foreign keys' ON DELETE CASCADE), so the demo cleans up after itself."""
+    session.execute(delete(User).where(User.auth_provider == "guest",
+                                       User.created_at < datetime.now(UTC) - GUEST_TTL))
+    user = User(email=f"guest-{secrets.token_hex(4)}.demo@example.com", display_name="New user (demo)",
+                auth_provider="guest", is_demo=True)
+    session.add(user)
     session.commit()
     return user
 
