@@ -149,6 +149,15 @@ FREE_PUBLIC_TEST.md).
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Expected problems: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
+## Data model
+
+Sixteen tables; the diagram and how to read it are in [docs/diagrams/schema.md](docs/diagrams/schema.md).
+Three choices worth knowing: every user table has `user_id` and every query filters on the caller (postings are
+shared, so private pasted jobs carry an owner and are filtered in `visible_postings`); the raw CV file sits in the
+file store and only short, quoted, user-confirmed `facts` are matched; `matches` is a cache keyed by a hash of
+the facts, the preferences and the scorer, so a profile change rescores. One way the product could mislead a
+user, and what we built against it, is the first row of [Known limits](#known-limits): a wrong "blocked" gate.
+
 ## Evaluation
 
 `python scripts/dev.py eval` runs every suite and records results for the Lab page; CI runs the same
