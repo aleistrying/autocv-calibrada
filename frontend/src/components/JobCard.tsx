@@ -15,6 +15,10 @@ export function JobCard({ item }: { item: FeedItem }) {
   const { open } = useJobDrawer();
   const { posting, match } = item;
   const unknown = match.gates.filter((g) => g.status === "UNKNOWN");
+  // A blocked job shows only "Blocked" and why. A fit label next to it ("Strong" + "Blocked") read as a
+  // contradiction in usability testing, and its fit reasons don't matter while a hard requirement fails.
+  const blocked = match.eligibility === "FAIL";
+  const failed = match.gates.filter((g) => g.status === "FAIL");
   const salary = formatSalary(posting);
   return (
     <li
@@ -23,7 +27,7 @@ export function JobCard({ item }: { item: FeedItem }) {
       data-posting-id={posting.id}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <FitBadge label={match.fit_label} />
+        {!blocked && <FitBadge label={match.fit_label} />}
         {/* Eligible is the normal case on the Radar, so only the exceptions get a chip. */}
         {match.eligibility !== "PASS" && <EligibilityChip status={match.eligibility} />}
         {item.application_status && (
@@ -66,7 +70,17 @@ export function JobCard({ item }: { item: FeedItem }) {
           )}
         </p>
       </div>
-      {match.reasons.length > 0 && (
+      {blocked && failed.length > 0 && (
+        <ul className="flex flex-col gap-1.5 text-[0.9375rem]" aria-label="Why it is blocked">
+          {failed.map((g) => (
+            <li key={g.name} className="flex items-start gap-2" data-testid="blocked-reason">
+              <Icon name="ban" size={16} className="mt-0.5 text-bad" />
+              <span>{g.reason}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!blocked && match.reasons.length > 0 && (
         <ul className="flex flex-col gap-1.5 text-[0.9375rem]" aria-label="Why it fits">
           {match.reasons.slice(0, 3).map((r, i) => (
             <li key={i} className="flex items-start gap-2" data-testid="reason-chip">
