@@ -36,6 +36,8 @@ Dec 6" matters: the deadline gate depends on the date, so blocked counts can dri
 | ~6 s a job, scored in under 1 s | 2 | the 462-posting overnight run: 49 min wall time, USD 0.54 (Claude Haiku); scoring timed on the 173 | Dec 6 |
 | Search effort falls by about a third in 12 weeks | 2 notes | Krueger & Mueller 2011 (Brookings), 6,025 people | published |
 | 14 applications, 2 interviews in two months; offers 20% at 81+ applications vs 31% at 21–80 | 2 notes | US BLS 2018 | published |
+| Ghost jobs may be about 1 in 5 postings (18–22%; "up to 21%") | 2 notes, with caveat | Greenhouse (vendor data, its own undisclosed classification); Ng 2024 preprint, not peer reviewed; via `RESEARCH_2026-12-07.md` | published |
+| 3.1% of LinkedIn and 4.5% of Indeed applications reached an interview | 2 notes, with caveat | Huntr 2025 report, 1.7M applications, self-reported by tracker users (not a random sample); via `RESEARCH_2026-12-07.md` | published |
 
 ## Slide 3 (daily pipeline), slide 4 (CV to facts), slide 6 (gates), slide 8 (assistant)
 
@@ -63,7 +65,7 @@ All four use Ana and the demo catalog, so the numbers are our code's real output
 | "AI-written reader labels: Strong right 2 of 2 (was 3 of 8)" | AI-written reader labels (Claude reading all 173 postings blind to AutoCV): `labels_claude/README.md` and `compare.json`, kept outside the repo with the run | Dec 6 |
 | Accuracy 0.40 (0.399) and macro-F1 0.31 now; 0.364 / 0.27 before #70, 0.37 / 0.273 after it, 0.39 / 0.30 after #73 (notes only) | before #73: `compare.json`; now: the same computation (labels.csv, strong→yes, possible→possible, weak or blocked→no) on the fe2f69c rescore, which reproduces compare.json exactly on the #70 rescore. #75's own measurement gives the same 0.399 | Dec 6 |
 | 22 of the 37 "apply" postings hidden (25 before #70, 23 before #73, 19 after it) (notes, slide 13) | same; matches #75's own 22. #75 hid 3 reader-yes software roles outside his target titles (Software Developer, Software Engineer, Full Stack Developer) | Dec 6 |
-| Strong right 2 of 2 | same; matches #75's own 2/2 | Dec 6 |
+| Strong right 2 of 2; 95% CI 34–100% (notes only, never as a rate) | same; matches #75's own 2/2. Wilson interval (Brown, Cai & DasGupta 2001), recomputed 34.2–100 | Dec 6 |
 | Search experiment, AutoCV as run: 10 of 15 worth applying to (2 yes, 8 possible) (notes) | the experiment's blind labels; see "Slide 12" below (an earlier separate labelling said 12 of 15; the deck now uses only the blind one) | Dec 6 |
 
 ## Slide 9 (AI results)
@@ -122,6 +124,19 @@ Next step: optional LLM re-ranking in Phase 2 (LLM_MODE.md): rules still block, 
 top 50; measured $0.00054 a posting judged with Haiku, about $0.03 for a first run of 50.
 Limits (notes): one person, one day; AI labels from the same model family as the judge; Indeed not run; LinkedIn
 searches the whole market, AutoCV 15 company boards; LinkedIn postings could not be checked as open.
+
+### Uncertainty and outside sources for slide 12 (added Dec 7)
+
+From the research note `RESEARCH_2026-12-07.md` (kept outside the repo); only items it marks as verified.
+
+| Number | Where | Source |
+|---|---|---|
+| 15 of 15 → 95% CI 80–100% (rows 1 and 3) | on screen, grey under each count | Wilson score interval (Brown, Cai & DasGupta 2001, Statistical Science); recomputed Dec 7: 79.6–100 |
+| 10 of 15 → 95% CI 42–85% (rows 2 and 4) | on screen | Wilson; recomputed 41.7–84.8 |
+| 11 of 15 (aim high) → 95% CI 48–89% | notes | Wilson; recomputed 48.0–89.1 |
+| Rules as run vs judge on the same 462: exact McNemar p = 0.0625 (5 discordant jobs, all one way) | notes; the reason the verdict says "points to", not "proves" | research note; 2 × 0.5^5 = 0.0625 |
+| LinkedIn production: retrieve top 1,000, a small distilled LLM-family model re-ranks 250, +7.73% NDCG@10 | notes (Phase 2 line) | Borisyuk et al. 2026, arXiv 2602.07309; self-reported |
+| LLM re-ranking from a BM25 order 65.8 vs from a random order 25.2 | notes (why rules first) | Sun et al., EMNLP 2023 (web passages, not jobs) |
 
 ## Slide 13 (hardest problem)
 

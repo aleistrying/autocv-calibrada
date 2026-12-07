@@ -19,13 +19,13 @@
        0 / 10 / 5; the two ML internships are now #1 and #2; with aim_high on, 0 / 11 / 4. */
 const ROWS = [
   { name: "LinkedIn + Claude judge", sub: "AI agent, 30 job pages read", yes: 9, pos: 6, no: 0,
-    time: "10 min", cost: "$0.02", tone: "ref" },
+    time: "10 min", cost: "$0.02", tone: "ref", ci: "80–100%" },
   { name: "AutoCV rules, as run", sub: "462 postings from 15 boards", yes: 2, pos: 8, no: 5,
-    time: "49 min", cost: "$0.54", tone: "base" },
+    time: "49 min", cost: "$0.54", tone: "base", ci: "42–85%" },
   { name: "AutoCV + Claude judge", sub: "same 462, only the ranker swapped", yes: 5, pos: 10, no: 0,
-    time: "107 s", cost: "$0.25", tone: "swap" },
+    time: "107 s", cost: "$0.25", tone: "swap", ci: "80–100%" },
   { name: "AutoCV rules after #75", sub: "with “Where I want to go”", yes: 0, pos: 10, no: 5,
-    time: "seconds", cost: "$0 extra", tone: "fix", note: "ML internships now #1 and #2 · aim high: 11 of 15" },
+    time: "seconds", cost: "$0 extra", tone: "fix", ci: "42–85%", note: "ML internships now #1 and #2 · aim high: 11 of 15" },
 ];
 const NEXT = { h: "Next, Phase 2: optional LLM re-ranking",
                p: "Rules still block; a judge re-orders the top 50 · about $0.03 a user a day" };
@@ -74,6 +74,7 @@ h1 svg{color:var(--acc)}
 .cnt{position:absolute;left:800px;top:14px;font-size:26px;font-weight:800;white-space:nowrap}
 .cnt span{font-size:16px;font-weight:700;color:var(--mute)}
 .cnt2{position:absolute;left:800px;top:50px;font-size:15px;font-weight:700;color:var(--ok);white-space:nowrap}
+.cnt2 .ci{font-size:13px;font-weight:600;color:var(--mute);margin-left:8px}
 .tm{position:absolute;left:1010px;top:14px;font-size:22px;font-weight:800;white-space:nowrap}
 .cs{position:absolute;left:1010px;top:46px;font-size:17px;font-weight:700;color:var(--mute);white-space:nowrap}
 .note{position:absolute;left:380px;top:58px;font-size:14px;font-weight:700;color:var(--warn);white-space:nowrap}
@@ -97,10 +98,10 @@ h1 svg{color:var(--acc)}
   <div class="sub1">Worth applying to, in each top 15</div>
   <div id="src">Blind AI careful-reader labels · one person, one day (Dec 6)</div>
   <div id="legend"><span><i style="background:var(--okdot);border-color:var(--okdot)"></i>yes</span>
-    <span><i style="background:var(--posdot);border-color:var(--posdot)"></i>possible</span><span><i></i>no</span></div>
+    <span><i style="background:var(--posdot);border-color:var(--posdot)"></i>possible</span><span><i></i>no</span><span style="font-weight:600">· % range under each count = 95% CI</span></div>
   <div class="hdr" style="left:1050px">time · cost</div>
   <div id="brk"></div>
-  <div id="verdict"><div class="v1"><b>Ranking was the bottleneck</b><span>Same postings, new ranker: 10 → 15 · #75 fixed part</span></div>
+  <div id="verdict"><div class="v1"><b>Points to ranking as the bottleneck</b><span>Same postings, new ranker: 10 → 15 · #75 fixed part</span></div>
     <div class="v2"><b id="nh"></b><span id="np"></span></div></div>
 </div>
 <script>
@@ -129,7 +130,7 @@ h1 svg{color:var(--acc)}
     el.innerHTML = `<div class="nm">${r.name}</div><div class="sb">${r.sub}</div>
       <div class="dots">${kinds.map((k, j) => `<i class="dot ${k}" style="left:${j * DOT}px"></i>`).join("")}</div>
       <div class="cnt">${r.yes + r.pos} <span>of 15 worth it</span></div>
-      <div class="cnt2">${r.yes} clear yes</div>
+      <div class="cnt2">${r.yes} clear yes<span class="ci">${r.ci}</span></div>
       <div class="tm">${r.time}</div><div class="cs">${r.cost}</div>
       ${r.note ? `<div class="note">${r.note}</div>` : ""}`;
     stage.appendChild(el);
