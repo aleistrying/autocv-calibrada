@@ -9,45 +9,50 @@
 @import "@fontsource/inter/500.css";
 @import "@fontsource/inter/600.css";
 @import "@fontsource/inter/700.css";
+/* Fraunces (serif, optical-size axis) for page and card titles; self-hosted, no font CDN at runtime. */
+@import "@fontsource-variable/fraunces/opsz.css";
 
 :root {
   color-scheme: light;
-  --bg: #faf7f2; /* warm paper */
-  --card: #ffffff;
-  --sunken: #f3eee6; /* chips, hover, quiet blocks */
-  --ink: #1b2a41; /* 14.4:1 on card */
-  --mute: #4f5b6e; /* 6.9:1 on card, 6.0:1 on sunken */
-  --line: #e5ded3; /* decorative borders only */
-  --line-strong: #8c7e6a; /* input borders, 4.0:1 (UI parts need 3:1) */
-  --acc: #e8a33d; /* marigold: the one primary action and focus accents */
-  --acc-ink: #1b2a41; /* text on marigold, 6.7:1 */
-  --ok: #17683f;
-  --ok-bg: #e3f3e9; /* 5.9:1 */
-  --warn: #8a5a00;
-  --warn-bg: #fcefd6; /* 5.2:1 */
-  --bad: #b42318;
-  --bad-bg: #fde7e4; /* 5.6:1 */
-  --scrim: rgb(27 42 65 / 0.45);
-  --shadow: 0 1px 2px rgb(27 42 65 / 0.06), 0 4px 16px rgb(27 42 65 / 0.06);
-  --chart-1: #1b2a41;
-  --chart-2: #17683f;
-  --chart-3: #8a5a00;
-  --chart-4: #6b7280;
+  /* Theme "Field notes": warm paper, flat cards, ink-brown text, a marigold accent. */
+  --bg: #f5efe3; /* warm paper */
+  --card: #fffcf6;
+  --sunken: #ede4d3; /* chips, hover, quiet blocks */
+  --ink: #1f1b16; /* 16.7:1 on card */
+  --mute: #5c5346; /* 7.4:1 on card, 6.0:1 on sunken */
+  --line: #e2d6c1; /* decorative borders only */
+  --line-strong: #8a7b62; /* input borders, 4.0:1 (UI parts need 3:1) */
+  --acc: #e39b2d; /* marigold: the one primary action */
+  --acc-ink: #1f1b16; /* text on marigold, 7.3:1 */
+  --focus: #9a5a00; /* keyboard focus ring: 4.8:1 on bg, 5.4:1 on card (marigold was 2.0:1) */
+  --ok: #1d6a43;
+  --ok-bg: #e1eedf; /* 5.5:1 */
+  --warn: #875300;
+  --warn-bg: #f7e7c9; /* 5.3:1 */
+  --bad: #a7311d;
+  --bad-bg: #f6e0d6; /* 5.3:1 */
+  --scrim: rgb(31 27 22 / 0.45);
+  /* Flat paper: cards and menus are told apart by their border, not a shadow. Sheets keep shadow-xl. */
+  --shadow: none;
+  --chart-1: #1f1b16;
+  --chart-2: #1d6a43;
+  --chart-3: #875300;
+  --chart-4: #6b6458;
   --chart-5: #7c3aed;
   --chart-6: #0e7490;
-  --chart-7: #b42318;
-  --chart-8: #cb8318;
-  --chart-9: #334155;
+  --chart-7: #a7311d;
+  --chart-8: #b06f0a;
+  --chart-9: #3d4652;
   /* Tints of the chart hues on the card (14%; ink 10%, marigold 22%), for icon tiles and chips. Each chart
      colour is >= 4:1 on its own tint, ink >= 9:1 (Profile kind tiles, level chips). */
-  --tint-6: #ddecef;
-  --tint-5: #ede3fc;
-  --tint-3: #efe8db;
-  --tint-9: #e2e4e7;
-  --tint-2: #dfeae4;
-  --tint-1: #e8eaec;
-  --tint-4: #eaebed;
-  --tint-acc: #faebd4;
+  --tint-6: #dde9e8;
+  --tint-5: #ede1f5;
+  --tint-3: #eee4d4;
+  --tint-9: #e4e3df;
+  --tint-2: #dfe8dd;
+  --tint-1: #e9e6e0;
+  --tint-4: #eae7e0;
+  --tint-acc: #f9e7ca;
 
   /* Motion tokens: animate only to explain a change. */
   --dur-1: 120ms;
@@ -60,42 +65,43 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --bg: #10151f;
-    --card: #18202d;
-    --sunken: #212a39;
-    --ink: #e9edf4; /* 13.9:1 on card */
-    --mute: #a5afc0; /* 7.4:1 on card, 6.5:1 on sunken */
-    --line: #2c3647;
-    --line-strong: #6b7891; /* 3.7:1 */
-    --acc: #e8a33d;
-    --acc-ink: #1b2a41;
-    --ok: #5ccb92;
-    --ok-bg: #13301f; /* 7.1:1 */
-    --warn: #f0b95a;
-    --warn-bg: #33280f; /* 8.1:1 */
-    --bad: #f28b82;
-    --bad-bg: #3a1c1c; /* 6.5:1 */
+    --bg: #15120e;
+    --card: #1d1914;
+    --sunken: #28221b;
+    --ink: #f2ebdf; /* 14.8:1 on card */
+    --mute: #b6ab98; /* 7.7:1 on card, 6.9:1 on sunken */
+    --line: #3a3229;
+    --line-strong: #7f735f; /* 3.8:1 */
+    --acc: #eaa640;
+    --acc-ink: #1f1b16; /* 8.2:1 */
+    --focus: #eaa640; /* 8.9:1 on bg, 8.4:1 on card */
+    --ok: #72cf9a;
+    --ok-bg: #182b1f; /* 7.9:1 */
+    --warn: #f2bd5f;
+    --warn-bg: #33270f; /* 8.5:1 */
+    --bad: #f39182;
+    --bad-bg: #3a1d18; /* 6.7:1 */
     --scrim: rgb(0 0 0 / 0.6);
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.25);
-    --chart-1: #e9edf4;
-    --chart-2: #5ccb92;
-    --chart-3: #f0b95a;
-    --chart-4: #a5afc0;
+    --shadow: none;
+    --chart-1: #f2ebdf;
+    --chart-2: #72cf9a;
+    --chart-3: #f2bd5f;
+    --chart-4: #b6ab98;
     --chart-5: #b49cf7;
     --chart-6: #5ec8e0;
-    --chart-7: #f28b82;
-    --chart-8: #e8a33d;
-    --chart-9: #8fa3bf;
+    --chart-7: #f39182;
+    --chart-8: #eaa640;
+    --chart-9: #a3aebd;
     /* Tints of the chart hues on the card (14%; ink 10%, marigold 22%), for icon tiles and chips. Each chart
        colour is >= 4:1 on its own tint, ink >= 9:1 (Profile kind tiles, level chips). */
-    --tint-6: #223846;
-    --tint-5: #2e3149;
-    --tint-3: #363533;
-    --tint-9: #293241;
-    --tint-2: #22383b;
-    --tint-1: #2d3441;
-    --tint-4: #2c3442;
-    --tint-acc: #463d31;
+    --tint-6: #263231;
+    --tint-5: #322b34;
+    --tint-3: #3b301e;
+    --tint-9: #302e2c;
+    --tint-2: #293227;
+    --tint-1: #322e28;
+    --tint-4: #322d26;
+    --tint-acc: #4a381e;
   }
 }
 
@@ -112,6 +118,7 @@
   --color-accent: var(--acc);
   --color-acc: var(--acc);
   --color-acc-ink: var(--acc-ink);
+  --color-focus: var(--focus);
   --color-ok: var(--ok);
   --color-ok-bg: var(--ok-bg);
   --color-warn: var(--warn);
@@ -122,6 +129,7 @@
   --color-scrim: var(--scrim);
   --shadow-card: var(--shadow);
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Fraunces Variable", Georgia, "Times New Roman", serif;
 }
 
 html {
@@ -145,9 +153,19 @@ input[type="radio"] {
   accent-color: var(--acc);
 }
 
+/* Titles in the serif: page titles (h1) and the headings of sections and cards (h2). Smaller headings stay
+   in Inter, so dense panels read as one block. */
+@layer base {
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+}
+
 /* Visible keyboard focus everywhere. */
 :focus-visible {
-  outline: 3px solid var(--acc);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
   border-radius: 6px;
 }

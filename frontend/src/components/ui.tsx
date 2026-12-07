@@ -1,7 +1,7 @@
 /**
  * Tiny UI primitives styled with Tailwind + the theme tokens (src/index.css). Use <Button
  * variant="primary"> at most once per screen (the marigold action); everything else is "secondary",
- * "ghost" or "danger". <Pill> is the one badge shape: a tinted tone plus an icon and a word.
+ * "ghost" or "danger". <Pill> is the one badge shape: a tinted tag with an icon and a word.
  */
 import { useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
 import { ApiError } from "../api/client";
@@ -39,13 +39,13 @@ export function Button({
 
 export function Card({ children, className = "", ...rest }: HTMLAttributes<HTMLDivElement> & { "data-testid"?: string }) {
   return (
-    <div {...rest} className={`rounded-xl border border-line bg-card p-4 shadow-card ${className}`}>
+    <div {...rest} className={`rounded-md border border-line bg-card p-4 shadow-card ${className}`}>
       {children}
     </div>
   );
 }
 
-/** A status pill: tinted background, ink text, an icon and a word (never colour alone). */
+/** A status tag: tinted background, toned text, an icon and a word (never colour alone). Square-cornered, not a pill. */
 export function Pill({
   tone,
   icon,
@@ -55,7 +55,7 @@ export function Pill({
 }: { tone: Tone; icon?: IconName; children: ReactNode; className?: string; testId?: string }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[0.8125rem] font-semibold leading-none ${toneClass[tone]} ${className}`}
+      className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[0.8125rem] font-semibold leading-none ${toneClass[tone]} ${className}`}
       data-testid={testId}
     >
       {icon && <Icon name={icon} size={14} />}
@@ -68,7 +68,7 @@ export function PageTitle({ title, subtitle, actions }: { title: string; subtitl
   return (
     <header className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
       <div className="min-w-0">
-        <h1 className="text-[1.625rem] font-bold leading-tight tracking-tight">{title}</h1>
+        <h1 className="text-[2rem] font-semibold leading-tight">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>}
       </div>
       {actions}
