@@ -100,7 +100,7 @@ def strong_cap_reason(profile: ProfileView, posting: PostingView) -> str | None:
         return None
     targets = target_levels(profile.target_titles)
     if targets and posting_level(posting.title) - max(targets) >= 2:
-        return f"Senior-level role; your target titles are {LEVEL_WORDS[max(targets)]} level."
+        return f"Senior role; your targets are {LEVEL_WORDS[max(targets)]} level."
     if title[0] < OFF_TARGET:
-        return "Title is unlike your target titles: not the direction you chose."
+        return "Not like your target titles."
     return None

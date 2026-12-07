@@ -1,6 +1,9 @@
-"""Preferences onboarding: prefilled answers for each step. Saving still goes through PUT /v1/profile."""
+"""Preferences onboarding: prefilled answers for each step, and "done" so it shows once per user.
+Saving the answers still goes through PUT /v1/profile."""
 
-from fastapi import APIRouter, Depends
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
 from backend.app.auth import current_user
@@ -8,6 +11,7 @@ from backend.app.db import get_session
 from backend.app.models import User
 from backend.app.schemas import PreferencesSuggestOut
 from backend.app.services import preferences_suggest as svc
+from backend.app.services.jobs import get_preferences
 
 router = APIRouter(prefix="/v1/preferences", tags=["preferences"])
 
@@ -18,3 +22,14 @@ def suggest(user: User = Depends(current_user), session: Session = Depends(get_s
     out = svc.suggest(session, user)
     session.commit()  # get_preferences may have created the empty row
     return out
+
+
+@router.post("/onboarded", status_code=204)
+def onboarded(user: User = Depends(current_user), session: Session = Depends(get_session)) -> Response:
+    """The user finished or skipped the onboarding: remember it on the server, so no other browser shows it again.
+    Idempotent: the first time is kept."""
+    prefs = get_preferences(session, user)
+    if prefs.onboarded_at is None:
+        prefs.onboarded_at = datetime.now(UTC)
+    session.commit()
+    return Response(status_code=204)

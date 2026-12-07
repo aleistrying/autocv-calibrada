@@ -75,10 +75,10 @@ A user can choose `"aim_high"` instead. Only these rows change; everything else,
 
 | id | CV education | Posting says | aim_high result | Reason the user sees (short) |
 |---|---|---|---|---|
-| M1 | bachelor's | master's required | PASS, half education credit, Possible at most | Shown lower: you chose to see jobs above your degree. |
+| M1 | bachelor's | master's required | PASS, half education credit, Possible at most | Shown lower, as you chose. |
 | M2 | bachelor's + graduate certificate | master's required | same as M1 (strict: UNKNOWN, row F1) | same |
 | M3 | bachelor's | master's required, and research experience or publications (thesis, papers) | UNKNOWN | needs your answer |
-| M8 | in a graduate certificate program (dated or "expected") | "currently pursuing a Bachelor's or Master's" | PASS, half education credit, Possible at most, like M1 (strict: UNKNOWN, row H4) | Shown lower: you chose to see jobs above your degree. |
+| M8 | in a graduate certificate program (dated or "expected") | "currently pursuing a Bachelor's or Master's" | PASS, half education credit, Possible at most, like M1 (strict: UNKNOWN, row H4) | Shown lower, as you chose. |
 | M4 | bachelor's | PhD required | **FAIL** | unchanged (C-rows) |
 | M5 | diploma | master's required | **FAIL** | unchanged: two steps below |
 | M6 | bachelor's | regulated title, master's required | **FAIL** | a legal condition for this title (J-rows) |

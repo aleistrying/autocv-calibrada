@@ -3,7 +3,7 @@
  * variant="primary"> at most once per screen (the marigold action); everything else is "secondary",
  * "ghost" or "danger". <Pill> is the one badge shape: a tinted tone plus an icon and a word.
  */
-import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
 import { ApiError } from "../api/client";
 import { toneClass, type Tone } from "../design/tokens";
 import { Icon, type IconName } from "./Icon";
@@ -37,8 +37,12 @@ export function Button({
   );
 }
 
-export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-xl border border-line bg-card p-4 shadow-card ${className}`}>{children}</div>;
+export function Card({ children, className = "", ...rest }: HTMLAttributes<HTMLDivElement> & { "data-testid"?: string }) {
+  return (
+    <div {...rest} className={`rounded-xl border border-line bg-card p-4 shadow-card ${className}`}>
+      {children}
+    </div>
+  );
 }
 
 /** A status pill: tinted background, ink text, an icon and a word (never colour alone). */

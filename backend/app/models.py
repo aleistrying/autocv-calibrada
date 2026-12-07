@@ -55,6 +55,8 @@ class Preferences(Base):
     # "rules" (default): the feed is in the rules order. "ai": an LLM judge re-orders the top jobs (beta, opt-in,
     # and only when the server sets LLM_RERANK_ENABLED). Gates and labels never change (docs/CONTRACTS.md).
     rank_mode: Mapped[str] = mapped_column(String(10), default="rules", server_default="rules")
+    # When the user finished or skipped the preferences onboarding; null = show it (migration 0005).
+    onboarded_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
 
 

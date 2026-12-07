@@ -81,12 +81,31 @@ def test_suggest_for_a_new_user_comes_from_facts_and_the_catalog(client, seeded)
     assert chips[0] == "Reporting Analyst"  # the CV title first
     assert "Data Analyst" in chips  # then the catalog jobs that use these skills
     assert s["target_titles"]["value"] == chips[:2]
-    assert s["locations"]["value"] == ["Ottawa, ON"]  # most of those jobs are in Ottawa
+    # The CV names no city, so the step asks instead of guessing from where the jobs are; they stay as chips.
+    assert s["locations"]["value"] == [] and "names no city" in s["locations"]["why"]
+    assert s["locations"]["options"][0]["value"] == "Ottawa, ON"
     assert s["work_modes"]["value"] == ["onsite", "hybrid", "remote"]
-    # Median of the "Reporting Analyst"/"Data Analyst" jobs in Ottawa, rounded down to 5,000.
+    # Median of the "Reporting Analyst"/"Data Analyst" jobs (no city chosen: all cities), rounded down to 5,000.
     assert s["min_salary_cad"]["value"] % 5000 == 0 and s["min_salary_cad"]["value"] >= 60000
     # Deterministic: the same inputs give the same answer.
     assert client.get("/v1/preferences/suggest", headers=headers).json() == s
+
+
+def test_suggest_city_comes_from_the_cv_not_from_where_the_jobs_are(client, seeded):
+    """The jobs that use these skills are mostly in Ottawa, but the CV says Toronto: Toronto is preselected."""
+    from backend.app.auth import create_token
+
+    user = User(email="toronto.person@example.com", display_name="T", auth_provider="google", is_demo=False)
+    seeded.add(user)
+    seeded.flush()
+    seeded.add(Fact(user_id=user.id, kind="skill", value="sql", source="cv", confirmed=True,
+                    evidence_quote="SQL, Excel, Power BI"))
+    seeded.add(Fact(user_id=user.id, kind="experience", value="Reporting analyst", source="cv", confirmed=True,
+                    evidence_quote="Reporting Analyst | Toronto, ON"))
+    seeded.commit()
+    s = client.get("/v1/preferences/suggest", headers={"Authorization": f"Bearer {create_token(user)}"}).json()
+    assert s["locations"]["value"] == ["Toronto, ON"] and s["locations"]["why"] == "The city on your CV."
+    assert s["locations"]["options"][0] == {"value": "Toronto, ON", "why": "Named on your CV."}
 
 
 def test_suggest_with_no_facts_says_so_instead_of_guessing(client, seeded):
@@ -176,3 +195,53 @@ def test_get_preferences_survives_the_first_load_race(seeded, monkeypatch):
     monkeypatch.setattr(seeded, "get", stale_get)
     prefs = get_preferences(seeded, user)
     assert prefs.feed_cap == 7
+
+
+def test_onboarded_is_kept_per_user_on_the_server(client, seeded):
+    """POST /v1/preferences/onboarded marks the onboarding done for this user (any browser), once, for them only."""
+    from backend.app.auth import create_token
+
+    users = [User(email=f"onb{i}@example.com", display_name="O", auth_provider="google", is_demo=False) for i in (1, 2)]
+    seeded.add_all(users)
+    seeded.commit()
+    first, other = ({"Authorization": f"Bearer {create_token(u)}"} for u in users)
+    assert client.get("/v1/profile", headers=first).json()["preferences"]["onboarded_at"] is None
+    assert client.post("/v1/preferences/onboarded", headers=first).status_code == 204
+    done = client.get("/v1/profile", headers=first).json()["preferences"]["onboarded_at"]
+    assert done is not None
+    assert client.post("/v1/preferences/onboarded", headers=first).status_code == 204
+    assert client.get("/v1/profile", headers=first).json()["preferences"]["onboarded_at"] == done  # first time kept
+    assert client.get("/v1/profile", headers=other).json()["preferences"]["onboarded_at"] is None
+    # Saving preferences (the wizard sends the whole saved object back) does not clear it.
+    prefs = client.get("/v1/profile", headers=first).json()["preferences"]
+    client.put("/v1/profile", headers=first, json={"preferences": {**prefs, "onboarded_at": None}})
+    assert client.get("/v1/profile", headers=first).json()["preferences"]["onboarded_at"] == done
+    assert client.post("/v1/preferences/onboarded").status_code == 401
+
+
+def test_migration_0005_marks_onboarded_rows_and_downgrades(tmp_path: Path):
+    db = tmp_path / "mig4.db"
+    env = {**os.environ, "DATABASE_URL": f"sqlite:///{db}"}
+    root = Path(__file__).resolve().parents[2]
+
+    def alembic(*args):
+        subprocess.run([sys.executable, "-m", "alembic", "-c", "backend/alembic.ini", *args], cwd=root, env=env,
+                       check=True, capture_output=True)
+
+    alembic("upgrade", "0004_rank_mode")
+    engine = create_engine(f"sqlite:///{db}")
+    with engine.begin() as c:
+        for uid, focus in ((1, "mix"), (2, None)):
+            c.exec_driver_sql("INSERT INTO users (id, email, display_name, auth_provider, is_demo, created_at) "
+                              f"VALUES ({uid}, 'u{uid}@example.com', 'U', 'google', 0, '2026-12-01')")
+            c.exec_driver_sql("INSERT INTO preferences (user_id, target_titles, locations, work_modes, "
+                              "hard_constraints, feed_cap, posted_within_days, fit_focus, degree_strictness, "
+                              f"updated_at) VALUES ({uid}, '[]', '[]', '[]', '[]', 10, 30, "
+                              f"{repr(focus) if focus else 'NULL'}, 'strict', '2026-12-02 10:00:00')")
+    alembic("upgrade", "head")
+    with engine.begin() as c:
+        rows = dict(c.exec_driver_sql("SELECT user_id, onboarded_at FROM preferences").all())
+    assert rows[1] is not None and rows[2] is None  # a saved fit_focus means the wizard was done
+    alembic("downgrade", "0004_rank_mode")
+    assert "onboarded_at" not in {col["name"] for col in inspect(engine).get_columns("preferences")}
+    engine.dispose()

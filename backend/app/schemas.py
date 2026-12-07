@@ -78,6 +78,7 @@ class PreferencesIn(BaseModel):
 
 class PreferencesOut(PreferencesIn, ORM):
     updated_at: datetime | None = None
+    onboarded_at: datetime | None = None  # set by POST /v1/preferences/onboarded; null = show the onboarding
 
 
 class FactCreate(BaseModel):
