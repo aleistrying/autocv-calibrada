@@ -1,4 +1,4 @@
-"""Extraction prompts v1 -> v4: version pins, null handling, evidence quotes, and the labelled dataset.
+"""Extraction prompts v1 -> v5: version pins, null handling, evidence quotes, and the labelled dataset.
 
 All offline: the fake provider's extraction rules depend on the prompt version (ai/fake_llm.py).
 """
@@ -48,7 +48,7 @@ def facts(version: int) -> dict:
 
 
 def test_versions_on_disk_and_latest_is_default():
-    assert available("cv_extract")[:4] == [1, 2, 3, 4]
+    assert available("cv_extract")[:5] == [1, 2, 3, 4, 5]
     for name in ("cv_extract", "job_extract"):
         assert available(name)[:3] == [1, 2, 3]
         assert load(name).version == str(available(name)[-1])
@@ -62,7 +62,7 @@ def test_prompt_pins_choose_the_version_sent_to_the_provider(pins):
     assert build_request("cv_extract", {"cv_text": "x"}, CVExtraction).prompt_version == "1"
     assert build_request("job_extract", {"posting_text": "x"}, Requirements).prompt_version == "2"
     pins("")
-    assert build_request("cv_extract", {"cv_text": "x"}, CVExtraction).prompt_version == "4"
+    assert build_request("cv_extract", {"cv_text": "x"}, CVExtraction).prompt_version == "5"
 
 
 def test_pinned_version_changes_the_fake_answer(pins):
@@ -106,7 +106,7 @@ def test_job_v2_nulls_and_v3_examples():
     assert fake_llm.job_extract(no_heading, 2)["must_skills"] == ["sql"]
 
 
-@pytest.mark.parametrize("version", [1, 2, 3, 4])
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 5])
 def test_every_evidence_quote_is_a_substring_of_the_source(version):
     postings, cvs = load_dataset()
     for item in postings:
@@ -161,3 +161,29 @@ def test_extract_facts_still_redacts_before_the_model(monkeypatch):
     monkeypatch.setattr(ai.extract, "complete_json", spy)
     extract_facts(CV)
     assert "sam.placeholder@example.com" not in seen[0] and "613-555-0100" not in seen[0]
+
+
+def test_cv_v5_asks_for_recall_without_copying_the_eval_cvs():
+    """v5 (from a Haiku run that missed skills named only in bullets or titles) asks for every skill the CV shows,
+    wherever it is. Its new text must not copy the eval CVs: a phrase of an eval CV in the prompt would leak the
+    answer. (Example 3, from v3, already shares one line with ex-cv05; v5 adds no other.)"""
+    v4, v5 = load("cv_extract", 4).system, load("cv_extract", 5).system
+    assert "precision matters more than recall" in v4 and "precision matters more than recall" not in v5
+    assert "## Where skills are" in v5 and "experience" in v5 and "job title" in v5
+    assert "kind of employer" in v5 and "abbreviation" in v5
+    assert v4.split("## When you don't know")[1].split("- domain:")[0] in v5  # level/years/licence rules kept
+    new_text = "\n".join(line for line in v5.splitlines() if line not in v4.splitlines())
+    _, cvs = load_dataset()
+    for cv in cvs:
+        for line in cv["text"].splitlines():
+            line = line.strip(" -")
+            if len(line) > 25:
+                assert line not in new_text, (cv["id"], line)
+
+
+def test_cv_v5_fake_rules_equal_v4():
+    """The fake already reads skills from every line, so v5 has no fake rule of its own: same facts as v4."""
+    _, cvs = load_dataset()
+    for cv in cvs:
+        seen = f"<cv>{redact(cv['text'])[0]}</cv>"
+        assert fake_llm.cv_extract(seen, 5) == fake_llm.cv_extract(seen, 4), cv["id"]

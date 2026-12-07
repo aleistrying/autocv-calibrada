@@ -107,12 +107,14 @@ def test_the_fallback_starts_at_v3():
 
 
 # ------------------------------------------------------------------ v1 and v2 unchanged
-EXPECTED_FAILS = {"1": {"q06", "q18"}, "2": set(), "3": set()}
+# v1 has no role filter, so its answer to q17 ("... for more data roles?") lists the top five gaps of every job,
+# none of them a data-role gap: the content check of answer_names_any (2026-12-06) counts that as a miss.
+EXPECTED_FAILS = {"1": {"q06", "q17", "q18"}, "2": set(), "3": set()}
 
 
 @pytest.mark.parametrize("agent_version", ["1", "2", "3"], indirect=True)
 def test_eval_questions_give_the_recorded_results_per_version(seeded, agent_version):
-    """v1 still misses exactly q06 and q18, v2 misses none (prompts/CHANGELOG.md); v3 matches v2."""
+    """v1 misses exactly q06, q17 and q18, v2 misses none (prompts/CHANGELOG.md); v3 matches v2."""
     questions = yaml.safe_load(QUESTIONS.read_text(encoding="utf-8"))
     metrics, rows = evaluate(seeded, questions)
     failed = {r["id"] for r in rows if not (r["tool_ok"] and r["answer_ok"])}

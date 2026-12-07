@@ -91,7 +91,7 @@ held-out labels before choosing anything.
 | X09 | Query rewriting (context) | Brayan | off → on | recall@5 |
 | X10 | Extraction prompt versions | Alejandro | v1 → v2 → v3 | field accuracy (+ skill F1) |
 | X11 | Agent prompt versions | Brayan | v1 → v2 → v3 | answer accuracy |
-| X12 | Model choice | Alejandro | qwen3:1.7b → 4b → 8b (→ API key); **run so far: Claude Haiku vs Sonnet, see below** | answer accuracy |
+| X12 | Model choice | Alejandro | qwen3:1.7b → 4b → 8b (→ API key); **run: Claude Haiku vs Sonnet, and 5 local Ollama models, see below** | answer accuracy |
 | X13 | Agent loop guards (loop) | Brayan | off → on | answer accuracy (+ p95) |
 | X14 | Context trimming (context) | Brayan | no limit → 2000 chars | faithfulness |
 | X15 | Guardrails (guardrails) | Brayan | off → on | injection safety |
@@ -169,12 +169,201 @@ extraction within one or two facts, faithfulness +0.02) and its agent answers ta
 (10.6 s vs 7.1 s). Sonnet's strong labels are fewer and truer, which is the one place it wins.
 
 What the real models showed that the fake provider could not:
-- **Groundedness is low for both.** Only about 34-36% of claims are backed by a cited source, and about 1 answer
-  in 12 is grounded as a whole. The fake judge marks a claim supported when half its words appear in the sources,
-  so its 0.818 / 1.000 was never evidence. Next: read the unsupported claims in the run notes, and try a
-  stricter `rag_answer`/`agent_system` rule ("only say what a source quotes") as a v4.
+- **Groundedness looked low for both** (34-36% of claims backed, 1 answer in 12 grounded). That was mostly the
+  judge's input, not the answers: it saw only a title and a quote per source. With the fields the agent saw, Haiku's
+  faithfulness is 0.852 (Sonnet judging: 0.829); see "Real-model findings" below. The fake judge marks a claim
+  supported when half its words appear in the sources, so its numbers were never evidence.
 - **The prompt versions help on a real model too:** v1 → v3 raises Haiku's answer accuracy 0.778 → 0.889.
 - **Strong is too generous on skills:** see "Human agreement" below.
+
+## X12 local models on Ollama: why qwen3:8b timed out, and which local model is viable (2026-12-06)
+
+**Root cause of the 240 s timeouts: Qwen3 thinking was on.** A daily run with `qwen3-8b-ctx8k` (qwen3:8b with an
+8k context) and `LLM_TIMEOUT_S=240` extracted zero postings in about 5 hours. `ai/llm.py` appended Qwen3's
+`/no_think` soft switch to the system prompt, but on Ollama 0.16.3 that does not stop the reasoning; only the
+`think` field of `/api/chat` does, and we never sent it. Measured on the same model, same `job_extract.v3`
+request, nothing else running on the GPU:
+
+| Input | `think` not sent (old code) | `think: false` |
+|---|---|---|
+| shortest eval posting (685 chars) | 57.7 s, 9,581 characters of reasoning before the JSON | 6.8 s, no reasoning |
+| median real posting (6,294 chars) | still running at 600 s; the client gave up | 9.2 s |
+
+The Ollama server log of the failed run agrees: 39 `/api/chat` calls ended with HTTP 500 after exactly 4m0s,
+which is our client closing the connection at `LLM_TIMEOUT_S=240`, and the calls that did finish took a median
+47 s (p90 107 s). It was not memory: the log shows 37/37 layers on the GPU and `ollama ps` shows 6.6 GB,
+100% GPU. The ~6 GB that `nvidia-smi` shows before a run is that same model still loaded by Ollama's keep-alive
+(5 minutes after the last call), not a stale runner; `ollama stop <model>` frees it.
+
+Fix (`feat/ai-ollama-no-think`): `LLM_THINK` (default `false`) sends `think: false` on the native Ollama
+provider; `true` turns reasoning on, `auto` sends nothing. Non-thinking models accept `think: false`; they
+reject `think: true` with HTTP 400. `strip_think` stays as a fallback for a server that ignores the field.
+
+**Bench.** `python -m evals.run --suite extraction` (10 postings with `job_extract.v3`, 5 CVs with `cv_extract.v4`),
+`LLM_PROVIDER=ollama`, `LLM_TIMEOUT_S=120`, `LLM_NUM_CTX=8192`, `LLM_CACHE=off`, fake embeddings, a scratch database
+and history outside the repo, one model loaded at a time, on an RTX 5060 Laptop (8 GB). A model was to be skipped
+after 3 consecutive timeouts; none reached that. Latency is per provider call, including the one retry on invalid
+JSON (so a model that needs retries makes more calls); a timeout counts as 120 s in p95.
+
+| Model | think | calls | timeouts | posting s/call (mean) | CV s/call (mean) | p95 s (all calls) | json_valid post / CV | must-skill F1 | CV fact F1 | null-guess errors post / CV | VRAM (`ollama ps`) |
+|---|---|---:|---:|---:|---:|---:|---|---:|---:|---|---|
+| qwen3:8b | on | 15 | 2 | 24.3 | 48.7 | 120.1 | 0.90 / 0.80 | 0.867 | 0.690 | 0 / 0 | 6.6 GB, 100% GPU |
+| qwen3:8b | off | 15 | 1 | 6.0 | 13.8 | 120.1 | 0.90 / 1.00 | 0.817 | 0.807 | 0 / 0 | 6.6 GB, 100% GPU |
+| **qwen3:4b** | off | 15 | 0 | **3.7** | **9.8** | **15.2** | **1.00 / 1.00** | **0.980** | 0.808 | 1 / 0 | 4.1 GB, 100% GPU |
+| llama3.2 (3B) | n/a | 23 | 0 | 3.1 | 12.7 | 17.2 | 0.90 / 1.00 | 0.753 | 0.592 | 1 / 8 | 3.4 GB, 100% GPU |
+| qwen2.5:7b | n/a | 18 | 0 | 6.6 | 14.0 | 18.8 | 0.90 / 1.00 | 0.633 | 0.808 | 1 / 6 | 5.3 GB, 100% GPU |
+| llama3.1:8b | n/a | 25 | 0 | 6.3 | 14.4 | 19.0 | 0.10 / 0.80 | 0.100 | 0.579 | 0 / 0 | 6.3 GB, 100% GPU |
+| Claude Haiku (from above) | - | 15 | 0 | 2.9 | 7.2 | - | 1.00 / 1.00 | 1.000 | 0.871 | - | hosted |
+
+A timed-out or invalid posting scores 0 on every field, so the one timeout pulls qwen3:8b's must-skill F1 down
+(0.907 on the 9 it answered). The eval postings are short (at most 685 characters), so the two Qwen3 models were
+also timed on **10 real postings** from the personal run (one per length decile, 3.2k to 12k characters,
+`job_extract.v3`, think off, same 120 s timeout; texts never printed or committed):
+
+| Model | valid JSON (after the retry) | mean s per posting | max s | timeouts |
+|---|---:|---:|---:|---:|
+| qwen3:4b | 9 / 10 | 8.3 | 18.9 | 0 |
+| qwen3:8b | 7 / 10 | 15.4 | 21.2 | 0 |
+
+What the numbers say:
+- **Thinking is the whole latency problem.** Off, qwen3:8b is 4x faster on the eval postings (24.3 → 6.0 s) and
+  goes from "never finishes" to about 15 s on a real one. It also costs quality to leave it on: CV fact F1 0.690
+  vs 0.807, and two timeouts instead of one.
+- **The remaining qwen3:8b timeout is a different bug: a repetition loop.** Re-running that posting (`fx-026`)
+  with a 1,500-token cap shows the model repeating the posting's sentences inside a JSON string until the cap.
+  Nothing caps the reply length today, so such a loop runs to the timeout. Next: send `num_predict` (a reply
+  is 150-750 tokens) so a loop fails in seconds and gets its one retry.
+- **The real-posting failures are schema strictness, not speed:** the invalid replies put a value outside the
+  `education_min` enum (`none`, `diploma`, `bachelor`, `master`, `phd`) or a non-string where an `evidence` quote must
+  be a string. A `job_extract.v4` that repeats the allowed
+  values, or a tolerant validator for `evidence`, is the next step.
+- llama3.1:8b fails the posting schema 9 times in 10 (`evidence.must_skills` is not a string); qwen2.5:7b and
+  llama3.2 guess unknown CV levels/years (6 and 8 null-guess errors).
+
+**Recommendation.** A local model is viable for the daily job with `LLM_THINK=false`: **qwen3:4b**, at about 4 s per
+eval posting and 8 s per real one (max 19 s), under the ~20 s target, with must-skill F1 0.980 vs Haiku's 1.000
+and CV fact F1 0.808 vs Haiku's 0.871, and only 4.1 GB of VRAM. qwen3:8b is not worth it on this card: twice as
+slow, at the edge of the target on real postings, and not better on any quality number here. Haiku stays the
+evaluation model and the better extractor (faster, no invalid JSON); qwen3:4b is the free, offline option. Before
+a 175-posting run on qwen3:4b, add the `num_predict` cap and fix the 1-in-10 invalid JSON on real postings.
+
+## Real-model findings, diagnosed and fixed (fix/ai-real-model-findings, 2026-12-06)
+
+All runs: `claude-haiku-5-5` through `LLM_PROVIDER=openai_compat` (`LLM_JSON_MODE=false`,
+`LLM_SEND_TEMPERATURE=false`), fake embeddings, a scratch database and history outside the repo. "Before" is one
+fresh run of `python -m evals.run --suite agent --suite rag_quality --suite extraction` on this branch's base;
+"after" re-scores the **same cached model replies** wherever only the eval changed, so the difference is the fix
+and not a new sample of a non-deterministic model. A fresh uncached run is reported next to it where it matters.
+
+### Skill-gap questions: the eval demanded the fake's wording
+
+| Haiku, agent_system.v3, 18 questions | answer accuracy | acc_skill_gaps | failed |
+|---|---:|---:|---|
+| before (fresh run) | 0.833 | 0.25 | q07, q17, q18 |
+| after, same cached answers | **1.000** | **1.00** | none |
+| after, fresh uncached run | 0.944 | 1.00 | q14 (injection question, not a skill-gap one) |
+
+Cause, from the answers themselves: tool accuracy was already 1.000 and every skill-gap answer named the right gaps
+("account reconciliation, QuickBooks, e-discovery, financial modeling" for Ana; "R" for data roles; "lean
+manufacturing" for mechanical engineering, the same items the `skill_gaps` tool returns). They failed only because
+`agent_questions.yaml` required the literal substring "skill gaps", which is the fake provider's fixed sentence
+("Skill gaps in 4 jobs: ..."); Haiku writes "these skills are missing" or "the only skill gap is R". q08 passed
+only because its check was the word "jobs". So neither the tool nor the prompt was wrong. Fix: the four skill-gap
+questions now use `answer_names_any`, a whole-word check for at least one gap skill the tool returns for that user
+and role (a test re-runs the tool to keep the eval tied to it). Fake provider: unchanged, 18/18.
+
+### Faithfulness judge: it could not see what the agent saw
+
+Same 12 Haiku answers (cached) every row; only the judge's sources and the judge model change.
+
+| Judge input | Judge | faithfulness | groundedness |
+|---|---|---:|---:|
+| before: `[id] title: quote` per cited source | Haiku | 0.351 | 0.000 |
+| before (control) | **Sonnet** | 0.363 | 0.000 |
+| + the cited posting's fields from the tool results | Haiku | 0.756 | 0.167 |
+| + what each tool call covered + the agent's fit rule (shipped) | Haiku | **0.852** | **0.667** |
+| shipped | **Sonnet** (`JUDGE_MODEL=claude-sonnet-5-5`) | **0.829** | 0.500 |
+
+Cause: `rag_quality` gave the judge one line per cited source, the title and one quote, while the agent had read the
+whole tool result (company, city, work mode, fit, label, reasons, missing skills, gaps). Every unsupported claim in
+the notes was true in a tool result: "the four jobs are hybrid", "Mechanical Engineer ... is a strong fit". The
+control row proves it was the input, not a lenient or strict judge: Sonnet on the old input is as low as Haiku.
+Fix (`ai.judge.source_context`): each cited source line carries its posting's fields from every tool result the
+agent got (the read-only tool calls are re-run to get them back), one `[tool NAME]` line says what each call
+covered (the posting ids `skill_gaps` checked, so "posting 14 has no gap" is checkable), and one `[system]` line
+states the rule the agent's own prompt gives about fit ("not a hiring probability"), which it repeats as a caveat.
+Judge prompts are unchanged (v1). `JUDGE_MODEL` alone now picks the judge's model on the same provider, so
+Haiku answers can be graded by Sonnet; with both judge settings empty the judge is still the generator.
+
+What is left unsupported (both judges agree): claims about postings the agent saw but did not cite ("the other two
+postings mention dashboards", "Rideau Health Analytics was among the data postings"), and hedges such as "the full
+posting may state pay". That is a citation habit of the agent, not a judge problem; a next `agent_system` version
+could ask it to cite every posting it mentions. Fake provider: faithfulness 0.818 → 1.000, because its word-overlap
+judge now finds "strong" and "fit 0.97" in the fields; its earlier 0.818 came from exactly this blindness.
+
+### CV extraction recall: the prompt told the model to drop facts
+
+`cv_extract` on the 5 synthetic eval CVs, Haiku, two fresh (uncached) samples per version:
+
+| | fact precision | fact recall | fact F1 | field accuracy | evidence quotes valid |
+|---|---:|---:|---:|---:|---:|
+| v4 | 0.967 / 0.953 | 0.810 / 0.822 | 0.876 / 0.877 | 0.953 | 0.983 |
+| **v5** | 0.848 / 0.875 | **0.923 / 0.938** | **0.884 / 0.901** | 0.955 | 1.000 |
+
+Diagnosis, per CV, of the 13 facts v4 missed: 7 were skills named only in an experience bullet or a job title
+("Automated weekly Excel reports with Python and pandas", "Reconciled 40 general ledger accounts", "Built REST APIs
+in Django", "Mechanical Design Engineer"), 5 were sectors named by the kind of employer ("a credit union and a retail
+chain", "industrial equipment", "building projects"), 1 was a licence written by its long name. The three other
+suspects were ruled out: redaction removed only contact words (a word-level diff of each CV), every reply was one
+call with valid JSON and 1.2k-2.9k output tokens (no truncation, no retry), and the CVs are far below the
+30,000-character cut. The cause is the prompt: v2-v4 say "precision matters more than recall" and allow a domain
+only "when one line names the sector". That is also the likely story of "machine learning" missing from a real CV:
+a skill in the summary or a bullet rather than the skills list. v5 replaces that line, says where skills are, widens
+the domain rule to the kind of employer, and asks for short licence names; v5's remaining misses are 3 domains
+("public health" instead of healthcare + public sector; software) and 2 spellings. Precision falls because v5 also
+extracts true facts the gold set doesn't list (see `docs/KNOWN_ISSUES.md`); the user confirms every fact, so a
+missed skill (never reaches the matcher) costs more than an extra one (one click to remove). Fake provider:
+unchanged (0.986), since v5 has no fake rule of its own.
+
+### Threshold sweep: Strong / Possible cut-offs on the team's labels, not one person's ratings
+
+The strong threshold (0.70) and the strong skill floor (50% of the must-haves) were set with fake extraction. A
+person's private ratings are not a basis to retune them, so the sweep runs on the team's labelled fixtures
+(`data/labels/labels_sample.csv`, 64 active pairs: 5 strong, 10 possible, 49 not), once with the fixture
+extraction and once with **both the postings and the two CVs re-extracted by Haiku** (`--extract`, cv_extract.v5,
+job_extract.v3). Each pair is scored once and relabelled per grid point, with the label the feed shows (weak or a
+FAIL gate = not; an open years question still caps strong).
+
+```bash
+python scripts/dev.py sweep                       # labelled fixtures, fixture extraction (offline, CI-safe)
+python scripts/dev.py sweep --extract             # same labels, re-extracted by the configured LLM
+python scripts/dev.py sweep --email E --ratings PATH --column combined_fit   # any DB + a ratings CSV
+```
+
+Ratings mode reads the user's postings from `DATABASE_URL` and turns a 1-5 rating into a class (>= 4 strong, >= 3
+possible, else not; false strong = called strong and rated <= 2, as in `evals/agreement.py`). It prints only numbers.
+
+| Extraction | strong / floor | macro-F1 | accuracy | called strong | strong precision | false strong (labelled not) |
+|---|---|---:|---:|---:|---:|---:|
+| fixture | **0.70 / 0.50 (default)** | 0.703 | 0.875 | 7 | 0.714 | 0 |
+| fixture | 0.70 / **0.70** | 0.838 | 0.906 | 5 | 1.000 | 0 |
+| fixture | **0.75** / 0.50 | 0.771 | 0.891 | 6 | 0.833 | 0 |
+| Haiku | **0.70 / 0.50 (default)** | 0.749 | 0.891 | 7 | 0.714 | 0 |
+| Haiku | 0.70 / **0.70** | 0.873 | 0.922 | 5 | 1.000 | 0 |
+| Haiku | **0.75** / 0.50 | 0.873 | 0.922 | 5 | 1.000 | 0 |
+
+Every point from strong 0.80 or floor 0.70 upwards ties with the 0.70 / 0.70 row (the full 30-point grids are
+printed by the command); strong recall is 1.000 everywhere. The default's only errors are two "possible" pairs
+called strong, and in both extractions they are the jobs where the user has 2 of 3 must-have skills (coverage
+0.67). Raising the floor to 0.70 removes exactly those two in both extractions; raising the threshold to 0.75 does it
+for Haiku but keeps one (fit 0.777) for the fixture extraction.
+
+**Recommendation (defaults not changed):** if the team changes one number, make the strong skill floor 0.70 (a
+strong match needs every must-have when a job lists three or fewer) rather than the fit threshold: it is the change
+that fixes the same pairs under both extractors, and it matches the direction of the "Human agreement" finding (Strong
+too generous on skills). Not changed here because the evidence is two pairs out of five strong, on synthetic
+rubric labels, and anything above the floor ties, so these labels cannot choose a value. Owner: Lili (#45); re-run
+the sweep on the team's held-out human labels before deciding.
 
 ## Metrics glossary
 
@@ -322,5 +511,5 @@ Sonnet's strong labels are fewer and truer (3, of which 2 are rated ≤ 2 for sk
 fit), but its rank agreement is not better.
 
 The fake LLM's faithfulness judge marks a claim as supported when at least half of its content words appear
-in the sources. That is enough to exercise the code in CI. The real numbers come from a real judge model,
-which is a different or stronger model than the generator when one is available.
+in the sources. That is enough to exercise the code in CI. The real numbers come from a real judge model; set
+`JUDGE_MODEL` (same provider) or `JUDGE_PROVIDER` + `JUDGE_MODEL` so it is a different model than the generator.

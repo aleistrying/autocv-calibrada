@@ -72,12 +72,13 @@ LLM_API_KEY=
 LLM_CLI_COMMAND=                                    # cli mode, prompt on stdin, answer on stdout, e.g. "claude -p"
 LLM_TIMEOUT_S=60
 LLM_NUM_CTX=8192                                    # ollama context size (native /api/chat), #27
+LLM_THINK=false                                     # ollama: false | true | auto; false = no qwen3 reasoning trace (X12)
 LLM_JSON_MODE=true                                  # openai_compat: send response_format; false for Anthropic's endpoint (#33)
 LLM_SEND_TEMPERATURE=true                           # openai_compat: send temperature 0; false for Anthropic's endpoint (#33)
 LLM_CACHE=on                                        # on | off (response cache in LLM_CACHE_DIR)
 LLM_FAKE_LATENCY_MS=0                               # >0: the fake sleeps and is cached (X19 cache experiment)
-JUDGE_PROVIDER=                                     # optional separate provider/model for LLM-as-judge
-JUDGE_MODEL=
+JUDGE_PROVIDER=                                     # optional separate provider for LLM-as-judge
+JUDGE_MODEL=                                        # judge model; alone = same provider as LLM_PROVIDER (2026-12-06)
 MLFLOW_TRACKING_URI=                                # MLflow store for eval runs; empty = local sqlite:///mlruns/mlflow.db
 MLFLOW_DISABLE=false                                # true = never import or log to mlflow (tests set it)
 
@@ -323,6 +324,13 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   except when `LLM_FAKE_LATENCY_MS` > 0 (default 0): then an unscripted fake sleeps that long per call and is
   cached, standing in for a slow model in `python -m evals.x19_cache`. A cache hit is logged to `llm_calls` with
   `cache_hit=true`, its real read latency and no tokens.
+- **`LLM_THINK`** (`false` | `true` | `auto`, default `false`; feat/ai-ollama-no-think): the `ollama` provider
+  sends Ollama's `think` field on `/api/chat` (`false`/`true`); `auto` omits it so the model's own default
+  applies. Qwen3 on its default writes a long reasoning trace before the JSON (the cause of the 240 s read
+  timeouts in X12); the `/no_think` soft switch does not stop it on Ollama 0.16. `strip_think` stays as the
+  fallback for a server that ignores the field. `false` is accepted by non-thinking models (llama3.x,
+  qwen2.5); `true` makes Ollama answer HTTP 400 "does not support thinking" for them. Any other value raises
+  `LLMError`.
 - **Files added to the layout** (§1): `ai/fake_llm.py` (deterministic rules behind FakeProvider),
   `ai/prompts.py`, `ml/gaps.py`, `ml/fixture_views.py`, `ingest/sources/http.py`,
   `backend/app/services/demo_data.py`, `evals/{run,sandbox,metrics}.py`,
@@ -457,3 +465,19 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `LLM_RETRY_TIMEOUT_S` (default 0 = same as `LLM_TIMEOUT_S`). New helpers `ingest.pipeline.is_transient(exc)`,
   `error_type(exc)`, `retry_provider()`; `ai.extract.extract_requirements(..., provider=None)` and
   `ingest.pipeline.ensure_requirements(..., provider=None)` take an optional provider.
+- **Skill-gap questions checked on content** (fix/ai-real-model-findings, 2026-12-06, additive): `agent_questions.yaml`
+  takes an optional `answer_names_any: [str]`; at least one term must appear in the answer as a whole word
+  (case-insensitive, `evals.suites.agent.names_any`). q07, q08, q17 and q18 use it with the gap skills the
+  `skill_gaps` tool returns for that user (and role) instead of `answer_contains: ["skill gaps"]` / `["jobs"]`,
+  which only the fake provider's fixed wording always met.
+- **Judge sees the agent's context** (fix/ai-real-model-findings, 2026-12-06, additive): `ai.judge.source_context(
+  sources, tool_results) -> list[str]` renders each cited source as `[id] title: "quote" {posting fields}` (the
+  fields of that posting in the tool results: company, city, work_mode, fit, fit_label, eligibility, reasons,
+  missing_skills, gates, quote, and `skill_gaps` items naming it), then one `[tool NAME] {...}` line per tool call
+  with its call-level fields (e.g. the posting ids `skill_gaps` checked); `ai.judge.SYSTEM_FACTS` is the agent
+  prompt's rule about fit. `rag_quality` passes both to `judge_answer` / `judge_faithfulness` (signatures
+  unchanged). `get_provider("judge")` uses `JUDGE_PROVIDER or LLM_PROVIDER` with `JUDGE_MODEL` when either is set.
+- **Threshold sweep** (fix/ai-real-model-findings, 2026-12-06, additive): `ml.score.fit_label(fit, cov, thresholds,
+  elig="PASS", skill_floor=None)`; `skill_floor` replaces `SKILL_FLOOR` for that call (default unchanged).
+  `evals/threshold_sweep.py` (`python scripts/dev.py sweep`) reports macro-F1, accuracy, strong precision /
+  recall and false strong per (strong threshold, strong skill floor); it never changes the defaults.
