@@ -190,3 +190,89 @@ def test_matching_content_survives_a_full_synthetic_cv():
     for gone in ["BLAKE", "jordan@", "604", "jab-demo", "jordanblake.dev", "1991", "046"]:
         assert gone not in out, gone
     assert counts["name"] == 1 and counts["dob"] == 1 and counts["id_number"] == 1
+
+
+# ---- Leak and over-redaction patterns found by running public CV datasets (docs/EXPERIMENTS.md, "Public CV
+# datasets"). Each test rebuilds the SHAPE of a pattern with invented values; no dataset text is used.
+
+def test_job_title_on_the_first_line_is_not_taken_for_a_name():
+    # A name-free CV that starts with its job title lost the title everywhere: "[NAME] with 5 years".
+    for title in ["SALES ASSOCIATE", "EXECUTIVE CHEF", "CUSTOMER SERVICE REPRESENTATIVE", "PATIENT ADVOCATE",
+                  "FITNESS INSTRUCTOR", "HR GENERALIST", "Employment Application"]:
+        cv = f"{title}\nSummary\n{title.title()} with 5 years of experience.\n\nSkills\nTeamwork, Excel"
+        assert detect_name(cv) == [], title
+        out, counts = redact(cv)
+        assert counts["name"] == 0 and title.title() in out, title
+
+
+def test_surnames_that_are_also_jobs_are_still_names():
+    assert detect_name("Grace Baker\nData Analyst | Ottawa, ON") == ["Grace", "Baker"]
+    assert detect_name("Leo Mason\nEXPERIENCE") == ["Leo", "Mason"]
+
+
+def test_name_in_markdown_bold_or_after_a_bullet_is_removed():
+    for header in ["**Grace Okafor**", "# Grace Okafor", "• Grace Okafor •"]:
+        out, counts = redact(f"{header}\nRegistered Nurse | Winnipeg, MB\n\nEXPERIENCE\nNurse, 2019 to present")
+        assert "Okafor" not in out and counts["name"] >= 1, header
+
+
+def test_split_name_fields_of_a_form_are_removed():
+    cv = ("Employment Application\nPosition: Data Analyst\n- **First Name:** Grace\n- **Last Name:** Okafor\n"
+          "| Surname | Okafor |\n\nReferences available from Grace Okafor.")
+    out, counts = redact(cv)
+    assert "Grace" not in out and "Okafor" not in out, out
+    assert "First Name:** [NAME]" in out and "| Surname | [NAME] |" in out
+    assert "Position: Data Analyst" in out
+
+
+def test_email_broken_by_the_pdf_parser_is_removed():
+    for email in ["grace.demo@ example.com", "grace.demo @example.com", "grace.demo@example\n.com",
+                  "grace.demo@example. com"]:
+        out, counts = redact(f"Email: {email}\nSkills: SQL, Python")
+        assert "grace.demo" not in out and counts["email"] == 1, email
+        assert "Skills: SQL, Python" in out
+
+
+def test_long_phone_without_spaces_and_short_labels_are_removed():
+    for line in ["Mob No: 09812345670", "Mobile: 919812345670", "M: 0981-2345670", "Contact No. 98123 45670",
+                 "+919812345670"]:
+        out, counts = redact(f"{line}\nSkills: SQL")
+        assert counts["phone"] == 1 and not any(ch.isdigit() for ch in out), (line, out)
+
+
+def test_numbers_that_matching_needs_are_kept():
+    cv = "Data Analyst 2019-2023\nManaged a $1,200,000 budget for 12 clients.\nBSc 2018, GPA 3.8\nSkills: SQL"
+    out, counts = redact(cv)
+    assert out == cv and sum(counts.values()) == 0
+
+
+def test_numbered_streets_and_short_suffixes_are_addresses():
+    for street in ["124 130th St NE", "45 4th Ave SW", "106 Sample Cir", "56 Park Tree Ter", "271 Example Trl"]:
+        out, counts = redact(f"Ana Demo\n{street}, Calgary, AB\nSkills: SQL")
+        assert counts["address"] == 1 and "Calgary, AB" in out, (street, out)
+
+
+def test_labelled_postal_code_licence_number_and_dob_sentence():
+    cv = ("Ana Demo\nPostcode: 90210\nPIN: 560001\nZIP Code: 10001-1234\n"
+          "Certificate License Number: WA-83721654\nLicence No. ENG-531879\n"
+          "My date of birth is 1990-03-12.\nSkills: SQL")
+    out, counts = redact(cv)
+    for gone in ["90210", "560001", "10001", "83721654", "531879", "1990"]:
+        assert gone not in out, gone
+    assert counts["postal_code"] == 3 and counts["id_number"] == 2 and counts["dob"] == 1
+    assert "Certificate License Number: [ID_NUMBER]" in out and "Postcode: [POSTAL_CODE]" in out
+
+
+def test_a_label_line_is_not_a_name_and_tags_are_never_rewritten():
+    # A public CV began with a label line; its words were taken for a name and "[EMAIL]" became "[[NAME]]".
+    cv = "Email Address\nData Analyst | Toronto, ON\nEmail: ana.demo@example.com\nAddress: 12 Sample Street, Toronto"
+    out, counts = redact(cv)
+    assert counts["name"] == 0 and "[[" not in out and "]]" not in out, out
+    assert "[EMAIL]" in out and "[ADDRESS]" in out
+
+
+def test_name_words_inside_an_existing_tag_are_left_alone():
+    from ai.redact import _redact_name
+
+    out, n = _redact_name("[EMAIL] and [PHONE]\nPhone Email", ["Phone", "Email"])
+    assert out.startswith("[EMAIL] and [PHONE]") and n == 1, out
