@@ -1,4 +1,5 @@
-"""Preferences onboarding: prefilled answers for each step, and "done" so it shows once per user.
+"""Preferences onboarding: prefilled answers for each step, and "done" so it (and the Radar's tour) shows once
+per user.
 Saving the answers still goes through PUT /v1/profile."""
 
 from datetime import UTC, datetime
@@ -31,5 +32,16 @@ def onboarded(user: User = Depends(current_user), session: Session = Depends(get
     prefs = get_preferences(session, user)
     if prefs.onboarded_at is None:
         prefs.onboarded_at = datetime.now(UTC)
+    session.commit()
+    return Response(status_code=204)
+
+
+@router.post("/tour-seen", status_code=204)
+def tour_seen(user: User = Depends(current_user), session: Session = Depends(get_session)) -> Response:
+    """The user saw the Radar's spotlight tour (finished, skipped or closed): no browser starts it on its own again.
+    Replaying it from the header still works. Idempotent: the first time is kept."""
+    prefs = get_preferences(session, user)
+    if prefs.tour_seen_at is None:
+        prefs.tour_seen_at = datetime.now(UTC)
     session.commit()
     return Response(status_code=204)

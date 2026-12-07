@@ -57,6 +57,8 @@ class Preferences(Base):
     rank_mode: Mapped[str] = mapped_column(String(10), default="rules", server_default="rules")
     # When the user finished or skipped the preferences onboarding; null = show it (migration 0005).
     onboarded_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
+    # When the user first saw the Radar's spotlight tour; null = show it once (migration 0006_tour_seen).
+    tour_seen_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
 
 

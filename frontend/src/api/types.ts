@@ -30,7 +30,11 @@ export interface Preferences {
   updated_at?: string | null;
   /** When the user finished or skipped the onboarding (any browser); null = not yet. Read-only. */
   onboarded_at?: string | null;
+  /** When the user first saw the Radar's spotlight tour (any browser); null = not yet. Read-only. */
+  tour_seen_at?: string | null;
 }
+/** POST /v1/cv/redact-preview: the CV text exactly as a model would get it, and how many of each item were removed. */
+export interface RedactPreview { text: string; counts: Record<string, number> }
 export type FitFocus = "skills" | "mix" | "direction";
 export type DegreeStrictness = "strict" | "aim_high";
 /** GET /v1/preferences/suggest: a prefilled answer and a one-line "why" per onboarding step. */
@@ -79,7 +83,11 @@ export interface Posting {
 export interface PostingDetail extends Posting { description?: string; requirements: Requirements | null }
 
 export interface Gate { name: string; status: GateStatus; reason: string; posting_quote: string | null }
-export interface Reason { text: string; source: "cv" | "posting" | "preference"; quote: string | null }
+/** `kind` is set by the matcher (ml/score.py build_reasons); rows stored before it existed have none. */
+export type ReasonKind = "blocked" | "open" | "lower" | "ok";
+export interface Reason {
+  text: string; source: "cv" | "posting" | "preference"; quote: string | null; kind?: ReasonKind | null;
+}
 export interface Explanation { feature: string; contribution: number; plain: string }
 export interface ScorerOutput { name: string; value: number }
 /** The optional fields are scoring internals the API only sends in dev mode (MATCH_DEBUG_FIELDS in schemas.py). */
