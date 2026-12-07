@@ -19,7 +19,7 @@ files per box: [`diagram/index.html`](diagram/index.html).
 
 ```mermaid
 flowchart TB
-  U(["👤 User"]) <--> FE["Frontend · React<br/>Radar · Check a job · Applications · Profile · Ask · Lab"]
+  U(["👤 User"]) <--> FE["Frontend · React<br/>Radar · Check a job · Applications · Profile · Ask · Lab (dev mode)"]
   FE <-->|"REST /v1 + JWT"| API["Backend API · FastAPI<br/>auth · validation · business rules · /health"]
   API <--> DB[("PostgreSQL + pgvector<br/>users · facts · postings · chunks · matches<br/>applications · agent_runs · llm_calls · eval_runs")]
   API --- FS[("File store<br/>raw CVs")]
@@ -87,7 +87,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | Package | Files | Responsibility |
 |---|---|---|
 | `backend/app` | `main.py` | app factory, CORS, error handlers, `ROUTERS` list, scheduler start |
-| | `config.py` | every setting (`Settings`), read from env / `.env` |
+| | `config.py` | every setting (`Settings`), read from env / `.env`; `DEV_MODE` gates the Lab and the debug fields in responses |
 | | `db.py` | engine, sessions, `Vector384` (pgvector or JSON), `UTCDateTime` |
 | | `models.py`, `alembic/` | tables (CONTRACTS §3) and migrations |
 | | `schemas.py` | request/response models (CONTRACTS §5) |
