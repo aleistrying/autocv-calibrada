@@ -78,6 +78,8 @@
   baseline: {name: floor-0.6, env: {EMBED_PROVIDER: fastembed, RAG_MIN_SCORE: "0.6"}}
   candidates:
     - {name: floor-0.5, env: {EMBED_PROVIDER: fastembed, RAG_MIN_SCORE: "0.5"}}
+    - {name: floor-0.55, env: {EMBED_PROVIDER: fastembed, RAG_MIN_SCORE: "0.55"}}
+    - {name: floor-0.65, env: {EMBED_PROVIDER: fastembed, RAG_MIN_SCORE: "0.65"}}
     - {name: floor-0.7, env: {EMBED_PROVIDER: fastembed, RAG_MIN_SCORE: "0.7"}}
   primary_metric: no_match_accuracy
   metrics: [recall_at_5, no_match_accuracy, false_no_match_rate]

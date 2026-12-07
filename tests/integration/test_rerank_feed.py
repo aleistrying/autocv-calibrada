@@ -142,3 +142,33 @@ def test_sorting_by_date_or_salary_is_never_reranked(client, ana, settings_env):
     _set_mode(client, ana, "ai")
     body = _feed(client, ana, sort="date")
     assert body["rank_mode"] == "rules" and all(it.get("ai_rerank") is None for it in body["items"])
+
+
+def test_wide_scope_shows_only_weak_jobs_the_judge_scores_high_and_never_a_fail(client, ana, seeded, settings_env):
+    """RERANK_SCOPE=wide (experimental): on-target weak jobs are judged too; one joins the list only with a score of
+    RERANK_WIDE_MIN_SCORE or more, keeps its weak label, and FAIL jobs stay hidden."""
+    settings_env(LLM_RERANK_ENABLED="true", RERANK_SCOPE="wide", RERANK_WIDE_MIN_DIRECTION="0",
+                 RERANK_WIDE_MIN_SCORE="0")
+    _set_mode(client, ana, "rules", feed_cap=50)
+    rules = _feed(client, ana)
+    fail_ids = {it["posting"]["id"] for it in _feed(client, ana, include_blocked="true")["items"]
+                if it["match"]["eligibility"] == "FAIL"}
+    _set_mode(client, ana, "ai", feed_cap=50)
+    wide = _feed(client, ana)
+    rules_ids = {it["posting"]["id"] for it in rules["items"]}
+    extra = [it for it in wide["items"] if it["posting"]["id"] not in rules_ids]
+    assert wide["rank_mode"] == "ai" and rules_ids <= {it["posting"]["id"] for it in wide["items"]}
+    assert extra and all(it["match"]["fit_label"] == "weak" and it["ai_rerank"] for it in extra)
+    assert not {it["posting"]["id"] for it in wide["items"]} & fail_ids
+    assert wide["hidden_weak"] == rules["hidden_weak"] - len(extra)
+
+    settings_env(RERANK_WIDE_MIN_SCORE="101")  # no score reaches it: the list is the visible one again
+    strict = _feed(client, ana)
+    assert {it["posting"]["id"] for it in strict["items"]} == rules_ids
+
+
+def test_visible_scope_is_the_default_and_ignores_weak_jobs(client, ana, seeded, settings_env):
+    settings_env(LLM_RERANK_ENABLED="true")
+    assert get_settings().RERANK_SCOPE == "visible"
+    _set_mode(client, ana, "ai", feed_cap=50)
+    assert all(it["match"]["fit_label"] != "weak" for it in _feed(client, ana)["items"])

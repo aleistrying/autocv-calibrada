@@ -14,8 +14,12 @@ Given a role and an area ("psychometrist", Toronto), it:
    Glassdoor, no logins) and classifies the page as a posting, a listing or neither: JSON-LD first, the local
    model second (`pages.classify_page`).
 
+5. optionally (`--headless`), pages that need JavaScript are rendered by headless Chromium as a fallback
+   (`headless.py`), and Workday and Oracle Recruiting career sites are read through the public job-list endpoint
+   their own pages call (`ats.read_workday`, `ats.read_oracle`); a bot check or captcha is recorded and skipped.
+
 Every request goes through `net.Web`: https only, robots.txt obeyed, at most one request per second per host,
 the host resolved once and refused if any address is private (the same check as Check a job's link intake),
-timeouts, a size cap, and a stop on HTTP 429. No paid API is called. Nothing here is imported by the app;
+timeouts, a size cap, a stop on HTTP 429 and on bot checks. No paid API is called. Nothing here is imported by the app;
 it runs from the command line only (`python -m ingest.discovery.run`) and writes its raw data outside the repo.
 """

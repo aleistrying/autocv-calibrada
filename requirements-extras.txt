@@ -11,3 +11,7 @@ mlflow==3.18.0
 opentelemetry-sdk==1.46.1
 opentelemetry-proto==1.46.1
 opentelemetry-semantic-conventions==0.67b1
+#   playwright -> `python -m ingest.discovery.run --headless` (company discovery experiment): headless Chromium
+#                 as a fallback for careers pages that need JavaScript; then run `python -m playwright install
+#                 chromium` once. Tests use a fake browser and never need it.
+playwright==1.63.0

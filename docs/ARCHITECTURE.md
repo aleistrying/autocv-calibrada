@@ -115,7 +115,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | `ingest` | `contracts.py` | `RawPosting`, `SourceAdapter`, `Requirements`, `NormalizedPosting` |
 | | `sources/{fixture,greenhouse,lever,ashby,smartrecruiters}.py`, `sources/http.py` | adapters; polite HTTP (1 req/s, 10 s, UA) |
 | | `sources.yaml`, `canada_boards.yaml` | the daily catalog's boards; the wider Canadian board list (off until `canada_boards.enabled`) |
-| | `discovery/` (experiment, CLI only: `python -m ingest.discovery.run`) | company discovery: employers for a role + area (local Ollama model, DuckDuckGo HTML search, catalog) -> ATS probes and careers pages -> JSON-LD / adapter postings; search-and-click page classifier; `net.Web` = https, robots.txt, 1 req/s per host, SSRF check + pinned IP, stop on 429. Not imported by the app; raw data outside the repo |
+| | `discovery/` (experiment, CLI only: `python -m ingest.discovery.run`) | company discovery: employers for a role + area (local Ollama model, DuckDuckGo HTML search, catalog) -> ATS probes and careers pages -> JSON-LD / adapter postings; search-and-click page classifier; `net.Web` = https, robots.txt, 1 req/s per host, SSRF check + pinned IP, stop on 429 and on bot checks. `--headless`: `headless.py` renders JavaScript-only careers pages in headless Chromium (Playwright extra) as a fallback, the browser offline behind a dead proxy and every request it makes fetched through `net.Web`; Workday / Oracle Recruiting read through their public job-list endpoints. Not imported by the app; raw data outside the repo |
 | | `canada.py` (+ `scripts/fetch_canada.py`) | catalog size by board, province, city, work mode and profession group; fetch and normalize only, no DB, no LLM |
 | | `normalize.py`, `dedupe.py`, `lifecycle.py` | HTML->text, location/mode/salary; content-hash dedupe + reposts; 2 misses -> gone |
 | | `pipeline.py`, `scheduler.py`, `alerts/slack.py` | orchestration + CLI; daily job; digest |
@@ -152,6 +152,9 @@ sorted shown jobs (after gates and labels), reads `rerank_cache` for the top `RE
 uncached ones (`rerank_judge` prompt, one call per job, parallel on a real provider, one `LLM_RATE_LIMIT_*` request
 per feed load) and re-orders them by score; a failed judgment keeps its rules slot. Then the cap. The jobs and
 their labels are the same as in the rules order; each judged item carries its AI line (`ai_rerank`).
+With `RERANK_SCOPE=wide` (experimental, off by default) the judge also sees on-target weak jobs (direction fit
+>= `RERANK_WIDE_MIN_DIRECTION`, at most `RERANK_WIDE_CAP` jobs in all) and a weak job scored
+`RERANK_WIDE_MIN_SCORE` or more joins the list with its weak label; FAIL jobs never do.
 
 **Ingest** `ingest.pipeline.run_source(session, adapter)`: fetch → for each posting, inside a savepoint:
 normalize → upsert (dedupe) → `job_extract` (skipped when a posting with the same content hash already has
