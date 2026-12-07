@@ -2,41 +2,44 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Runs every morning, keeps your CV private</title>
+<title>Deployment and the daily run</title>
 <!--
-  The "Backend" slide (Carlos + Alejandro), one step per press:
-    1. the clock runs to 08:00, when the daily job starts (ingest/daily.py: idempotent, alerts on failure)
-    2. fetch the 15 public job boards
-    3. re-check every hard gate and re-score
-    4. the Slack digest arrives like a notification, with a soft two-note chime
-    5. its cards appear one by one; each Strong one gets a pass check
-    6. what keeps it safe: the stack, CV redaction, and "fit is not a hiring chance"
-  The digest is a mock of the Block Kit message in ingest/alerts/slack.py (until the webhook exists); the
-  jobs and companies in it are invented.
+  The "Backend" slide (Carlos + Alejandro): the daily job, from the job boards to one Slack message.
+  Step 0 is the title alone; then one step per press:
+    1. 08:00: the daily job starts on the 15 public boards (Greenhouse 14, Lever 1)
+    2. postings flow in from the boards; new ones are tagged, gone ones (missing twice) drop out
+    3. every posting is re-checked against the 9 gates and re-scored, and sorts into Strong / Possible /
+       Blocked (the rest is low fit and never shown)
+    4. only the new matches go out, as one Slack message (with the chime)
+    5. what runs it: React -> FastAPI /v1 -> Postgres + pgvector; the job is idempotent and alerts on failure
+  Two datasets, kept apart on purpose. The daily product reads 15 job boards every morning (that fetch gave
+  463 postings on Dec 6), so step 2 shows no count. The bin counts in step 3 are the measured run: 173 real
+  postings Alejandro collected, scored Dec 6 against one CV with Claude Haiku extraction (8 Strong / 26
+  Possible / 26 Blocked / 113 low fit; the same counts as the opening funnel), labelled as such on the slide.
+  Never call the 173 "open". The posting chips are illustrative (24 drawn).
+  The Slack message is a mock of the Block Kit message ingest/alerts/slack.py
+  sends, until the webhook exists; the jobs in it are invented.
 
-  Sound: the chime is synthesized with WebAudio (two sine notes), never a recorded file. It is off in ?render
-  mode and with ?mute, and only plays when the step plays forward through the moment the card lands. Inside
-  the deck the scene asks the deck to play it ({type:"sound"}), because the deck is the frame that got the key
-  press; browsers only allow audio after a user gesture.
+  Sound: a two-note chime synthesized with WebAudio when the message lands, only while playing forward. Inside
+  the deck the scene asks the deck to play it ({type:"sound"}), because browsers allow audio only after a
+  gesture in that frame. Off with ?render and ?mute.
 
   Pure function of time: window.renderAt(ms); window.BEATS = stops; ../player.js plays one step per press.
 -->
 <style>
 :root{
-  --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3; --acc:#E8A33D;
+  --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3; --acc:#E8A33D; --accInk:#1B2A41;
   --accbg:#FBEBD0; --ok:#17683F; --okbg:#E3F3E9; --warn:#8A5A00; --warnbg:#FCEFD6; --bad:#B42318; --badbg:#FDE7E4;
-  --wire:#B9AE9C;
-  /* Slack's own look (the mock the presenter liked): light and dark like the Slack app */
+  --wire:#B9AE9C; --chip:#EFE8DC; --chipLine:#D6CCBC;
   --sk-bg:#FFFFFF; --sk-ink:#1D1C1D; --sk-mute:#616061; --sk-line:#DDDDDD; --sk-tag:#E8E8E8; --sk-tagInk:#454245;
-  --sk-green:#2E7D32; --sk-amber:#E8A33D;   /* the attachment colours ingest/alerts/slack.py sends */ --sk-sq:#E1E1E1; --sk-ok:#007A5A;
+  --sk-green:#2E7D32; --sk-amber:#E8A33D;
   --shadow:0 6px 20px rgba(27,42,65,.10), 0 1px 3px rgba(27,42,65,.08);
 }
 @media (prefers-color-scheme: dark){
-  :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647; --acc:#E8A33D;
+  :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647;
          --accbg:#3A2E17; --ok:#5CCB92; --okbg:#13301F; --warn:#F0B95A; --warnbg:#33280F; --bad:#F28B82; --badbg:#3A1C1C;
-         --wire:#56627F;
+         --wire:#56627F; --chip:#26314A; --chipLine:#3A4763;
          --sk-bg:#1A1D21; --sk-ink:#D1D2D3; --sk-mute:#ABABAD; --sk-line:#35373B; --sk-tag:#35373B; --sk-tagInk:#D1D2D3;
-         --sk-sq:#3A3D42; --sk-ok:#3DD39A;
          --shadow:0 6px 20px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.3); }
 }
 *{box-sizing:border-box;margin:0;padding:0}
@@ -50,111 +53,136 @@ h1 .hl{background:linear-gradient(transparent 62%,var(--acc) 62%);padding:0 4px}
 @media (prefers-color-scheme: dark){h1 .hl{background:linear-gradient(transparent 88%,var(--acc) 88%);padding:0 0 6px}}
 h1 svg{color:var(--acc)}
 .box{position:absolute;background:var(--card);border:1.5px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+.lbl{font-size:15px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
 
-/* Clock */
-#clock{left:40px;top:100px;width:540px;height:132px;display:flex;align-items:center;gap:22px;padding:0 22px}
-#clock .t{font-size:48px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1}
-#clock .s{font-size:19px;font-weight:600;color:var(--mute);margin-top:6px}
-#clock .go{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:19px;font-weight:800;color:var(--ink);
-  background:var(--accbg);border-radius:999px;padding:6px 14px;white-space:nowrap}
+/* 1. When and where from */
+#clock{left:40px;top:104px;width:250px;height:56px;display:flex;align-items:center;gap:12px;padding:0 16px;font-size:20px;font-weight:800}
+#clock .t{font-size:28px;font-variant-numeric:tabular-nums}
+#clock svg{color:var(--acc)}
+.src{left:40px;width:250px;height:96px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.src .nm{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:800}
+.src .nm svg{color:var(--mute)}
+.src .n{font-size:17px;font-weight:700;color:var(--mute)}
+.src .n b{color:var(--ink);font-variant-numeric:tabular-nums}
+#runNote{position:absolute;left:744px;top:506px;font-size:15px;font-weight:700;color:var(--mute);white-space:nowrap}
+#srcNote{position:absolute;left:40px;top:410px;width:250px;font-size:17px;font-weight:700;color:var(--mute)}
 
-/* Pipeline steps */
-.step{left:40px;width:540px;height:64px;display:flex;align-items:center;gap:14px;padding:0 18px;font-size:22px;font-weight:800;
-  white-space:nowrap;overflow:hidden}
-.step .i{color:var(--mute);display:flex}
-.step .fill{position:absolute;left:0;top:0;bottom:0;background:var(--okbg);z-index:-1}
-.step .sub{font-size:18px;font-weight:600;color:var(--mute)}
-.step .st{margin-left:auto;width:32px;height:32px;position:relative}
-.step .st > svg{position:absolute;inset:0}
-.step .done{border-radius:50%;background:var(--ok);color:var(--card);display:flex;align-items:center;justify-content:center;
-  position:absolute;inset:0}
+/* 2. Postings flow in */
+#pool{left:330px;top:104px;width:290px;height:400px;padding:14px 16px}
+#pool .hd{display:flex;align-items:baseline;justify-content:space-between}
+#legend{position:absolute;left:16px;right:16px;bottom:12px;display:flex;gap:14px;font-size:15px;font-weight:700;color:var(--mute);white-space:nowrap}
+#legend span{display:flex;align-items:center;gap:6px}
+#legend i{width:10px;height:10px;border-radius:50%;background:var(--ok);display:inline-block}
+#legend s{text-decoration-thickness:2px}
+.chip{position:absolute;width:56px;height:24px;transform-origin:0 0;border-radius:6px;background:var(--chip);border:1.5px solid var(--chipLine);z-index:3}
+.chip::after{content:"";position:absolute;left:8px;right:14px;top:9px;height:3px;border-radius:2px;background:var(--chipLine)}
+.chip .nw{position:absolute;right:-4px;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--ok);border:2px solid var(--card)}
+.chip.st{background:var(--okbg);border-color:var(--ok)} .chip.st::after{background:var(--ok)}
+.chip.po{background:var(--warnbg);border-color:var(--warn)} .chip.po::after{background:var(--warn)}
+.chip.bl{background:var(--badbg);border-color:var(--bad)} .chip.bl::after{background:var(--bad)}
+.chip .x{position:absolute;left:-3px;right:-3px;top:10px;height:2.5px;background:var(--mute);transform-origin:left center}
 
-/* Bottom: stack and trust */
-#stack{position:absolute;left:40px;top:500px;width:540px;display:flex;align-items:center;gap:8px;font-size:18px;font-weight:700;white-space:nowrap}
-#stack span{display:flex;align-items:center;gap:6px;background:var(--card);border:1.5px solid var(--line);border-radius:999px;padding:6px 12px}
-#stack span svg{color:var(--mute)}
-#stack em{color:var(--mute);display:flex}
-.trust{position:absolute;top:580px;height:96px;display:flex;align-items:center;gap:14px;padding:0 18px;font-size:21px;font-weight:800;line-height:1.25}
-.trust .ib{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none}
+/* 3. Gates and the three outcomes */
+#gate{left:650px;top:104px;width:64px;height:400px;display:flex;flex-direction:column;align-items:center;padding-top:14px;gap:8px;
+  overflow:hidden}
+#gate svg{color:var(--ok)}
+#gate .v{font-size:15px;font-weight:800;color:var(--mute);writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;margin-top:6px}
+#scan{position:absolute;left:0;right:0;height:3px;background:var(--acc)}
+.bin{left:744px;width:150px;height:112px;padding:12px 14px}
+.bin .nm{display:flex;align-items:center;gap:8px;font-size:20px;font-weight:800}
+.bin .n{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin-top:2px}
+.bin.st{background:var(--okbg);border-color:transparent} .bin.st .nm,.bin.st .n{color:var(--ok)}
+.bin.po{background:var(--warnbg);border-color:transparent} .bin.po .nm,.bin.po .n{color:var(--warn)}
+.bin.bl{background:var(--badbg);border-color:transparent} .bin.bl .nm,.bin.bl .n{color:var(--bad)}
+#low{position:absolute;left:744px;top:478px;width:170px;font-size:16px;font-weight:700;color:var(--mute);white-space:nowrap}
 
-/* Slack mock */
-#slack{position:absolute;left:630px;top:100px;width:610px;background:var(--sk-bg);color:var(--sk-ink);border:1px solid var(--sk-line);
-  border-radius:14px;padding:18px 22px 20px;box-shadow:0 10px 30px rgba(0,0,0,.14);font-family:Lato,system-ui,-apple-system,"Segoe UI",sans-serif;z-index:3}
-.from{display:flex;align-items:center;gap:10px}
-.av{width:40px;height:40px;border-radius:8px;background:#1B2A41;color:#E8A33D;display:flex;align-items:center;justify-content:center}
-.nm{font-size:20px;font-weight:800}
-.app{font-size:13px;font-weight:700;background:var(--sk-tag);color:var(--sk-tagInk);border-radius:3px;padding:1px 4px}
-.tm{font-size:16px;color:var(--sk-mute)}
-.mock{font-size:14px;font-weight:700;color:var(--sk-mute);border:1px dashed var(--sk-mute);border-radius:6px;padding:1px 6px;margin-left:auto}
-.hdr{display:flex;align-items:center;gap:10px;font-size:24px;font-weight:800;margin:14px 0 6px}
-.hdr svg{color:#E01E5A}
-.att{position:relative;border-left:5px solid var(--sk-green);padding:8px 0 8px 16px;margin-top:12px;border-radius:2px}
+/* 4. One Slack message, new matches only */
+#slack{position:absolute;left:936px;top:104px;width:304px;background:var(--sk-bg);color:var(--sk-ink);border:1px solid var(--sk-line);
+  border-radius:14px;padding:14px 16px 16px;box-shadow:0 10px 30px rgba(0,0,0,.14);font-family:Lato,system-ui,-apple-system,"Segoe UI",sans-serif;z-index:4}
+.skbar{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:800;color:var(--sk-mute);padding-bottom:10px;border-bottom:1px solid var(--sk-line)}
+.skbar .mock{margin-left:auto;font-size:13px;border:1px dashed var(--sk-mute);border-radius:6px;padding:0 6px}
+.from{display:flex;align-items:center;gap:8px;margin-top:12px}
+.logo{width:30px;height:30px;border-radius:8px;background:var(--acc);color:var(--accInk);display:flex;align-items:center;justify-content:center;flex:none}
+.from .nm{font-size:18px;font-weight:800}
+.from .app{font-size:12px;font-weight:700;background:var(--sk-tag);color:var(--sk-tagInk);border-radius:3px;padding:1px 4px}
+.from .tm{font-size:14px;color:var(--sk-mute)}
+.msg{font-size:18px;font-weight:700;margin:10px 0 2px}
+.att{border-left:4px solid var(--sk-green);padding:6px 0 6px 12px;margin-top:10px;border-radius:2px}
 .att.amber{border-left-color:var(--sk-amber)}
-.att b{font-size:21px;display:block}
-.att .m{display:flex;align-items:center;gap:10px;font-size:18px;color:var(--sk-mute);margin-top:4px;white-space:nowrap}
-.att .lv{font-weight:800;color:var(--sk-ink)}
-.sq{display:flex;gap:3px}
-.sq i{width:14px;height:14px;border-radius:3px;background:var(--sk-sq)}
-.pass{position:absolute;right:4px;top:12px;width:40px;height:40px;border-radius:50%;border:2.5px solid var(--sk-ok);color:var(--sk-ok);
-  display:flex;align-items:center;justify-content:center}
-.open{position:absolute;right:52px;top:16px;font-size:16px;font-weight:800;border:1px solid var(--sk-line);border-radius:6px;padding:4px 10px;color:var(--sk-ink)}
-#toast{position:absolute;left:630px;top:100px;width:610px;height:6px;border-radius:3px;background:var(--acc);z-index:4}
-#wires{position:absolute;left:0;top:0;z-index:1;overflow:visible}
+.att b{font-size:17px;display:block;white-space:nowrap}
+.att .m{font-size:15px;color:var(--sk-mute);margin-top:2px;white-space:nowrap}
+.att .m em{font-style:normal;font-weight:800;color:var(--sk-ink)}
+#pulse{position:absolute;left:936px;top:104px;width:304px;height:6px;border-radius:3px;background:var(--acc);z-index:5}
+
+/* 5. What runs it */
+#stack{position:absolute;left:40px;right:40px;top:556px;display:flex;align-items:center;justify-content:center;gap:10px;
+  font-size:19px;font-weight:700;white-space:nowrap}
+#stack .pill{display:flex;align-items:center;gap:8px;background:var(--card);border:1.5px solid var(--line);border-radius:999px;padding:8px 16px;
+  box-shadow:var(--shadow)}
+#stack .pill svg{color:var(--mute)}
+#stack em{color:var(--mute);display:flex}
+#ops{position:absolute;left:40px;right:40px;top:622px;text-align:center;font-size:18px;font-weight:700;color:var(--mute)}
+#wires{position:absolute;left:0;top:0;z-index:2;overflow:visible;pointer-events:none}
 #wires path{fill:none;stroke:var(--wire);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+#wires path.hd{fill:var(--wire);stroke:none}
 </style>
 </head>
 <body>
 <div id="stage">
-  <h1><svg class="ic" width="34" height="34" viewBox="0 0 24 24" stroke-width="2.2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
-    <span>Runs every morning. <span class="hl">Keeps your CV private.</span></span></h1>
+  <h1><svg class="ic" width="34" height="34" viewBox="0 0 24 24" stroke-width="2.2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>
+    <span>Deployment and the daily run</span></h1>
 
-  <svg id="wires" width="1280" height="720" viewBox="0 0 1280 720">
-    <path id="wOut" d="M582 410H600Q606 410 606 404V206Q606 200 612 200H628" pathLength="1" stroke-dasharray="1 1"/>
-  </svg>
+  <svg id="wires" width="1280" height="720" viewBox="0 0 1280 720"></svg>
 
-  <div class="box" id="clock">
-    <svg width="96" height="96" viewBox="0 0 96 96" aria-hidden="true">
-      <circle cx="48" cy="48" r="44" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/>
-      <g stroke="var(--mute)" stroke-width="3" stroke-linecap="round" id="ticks"></g>
-      <line id="hh" x1="48" y1="48" x2="48" y2="26" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/>
-      <line id="mh" x1="48" y1="48" x2="48" y2="14" stroke="var(--acc)" stroke-width="3.5" stroke-linecap="round"/>
-      <circle cx="48" cy="48" r="4.5" fill="var(--ink)"/>
-    </svg>
-    <div><div class="t" id="clk">06:30</div><div class="s">every day</div></div>
-    <span class="go" id="go"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="2.6"><path d="M7 4l12 8-12 8z"/></svg>daily job starts</span>
+  <div class="box" id="clock"><svg class="ic" width="26" height="26" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    <span class="t" id="clk">06:30</span><span>daily job</span></div>
+  <div class="box src" id="gh" style="top:178px">
+    <span class="nm"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/></svg>Greenhouse</span>
+    <span class="n"><b>14</b> public boards</span></div>
+  <div class="box src" id="lv" style="top:290px">
+    <span class="nm"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/></svg>Lever</span>
+    <span class="n"><b>1</b> public board</span></div>
+  <div id="srcNote">15 job boards, every morning</div>
+
+  <div class="box" id="pool">
+    <div class="hd"><span class="lbl">Today’s postings</span></div>
+    <div id="legend"><span><i></i>new today</span><span><s>gone</s> after 2 misses</span></div>
   </div>
 
-  <div class="box step" id="p0" style="top:254px"><div class="fill"></div>
-    <span class="i"><svg class="ic" width="28" height="28" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg></span>
-    Fetch 15 job boards<span class="sub">Greenhouse, Lever</span><span class="st"></span></div>
-  <div class="box step" id="p1" style="top:330px"><div class="fill"></div>
-    <span class="i"><svg class="ic" width="28" height="28" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg></span>
-    Re-check gates, re-score<span class="sub">your facts</span><span class="st"></span></div>
-  <div class="box step" id="p2" style="top:406px"><div class="fill"></div>
-    <span class="i"><svg class="ic" width="28" height="28" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.2-4.6A8 8 0 1 1 21 12z"/></svg></span>
-    Slack: new matches only<span class="st"></span></div>
+  <div class="box" id="gate" title="9 hard gates, then the score">
+    <svg class="ic" width="30" height="30" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+    <span class="v">9 gates + score</span>
+    <div id="scan"></div>
+  </div>
+
+  <div class="box bin st" id="bS" style="top:104px"><span class="nm"><svg class="ic" width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>Strong</span><div class="n" id="nS">0</div></div>
+  <div class="box bin po" id="bP" style="top:232px"><span class="nm"><svg class="ic" width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>Possible</span><div class="n" id="nP">0</div></div>
+  <div class="box bin bl" id="bB" style="top:360px"><span class="nm"><svg class="ic" width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>Blocked</span><div class="n" id="nB">0</div></div>
+  <div id="low"><b id="nL">0</b> low fit, never shown</div>
+  <div id="runNote">Counts: 173 real postings, scored Dec 6 (one CV)</div>
+
+  <div id="slack" aria-label="Slack message mock">
+    <div class="skbar">
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+        <!-- The Slack mark, drawn in its brand colours: four pills and four nubs around the centre. -->
+        <g id="sk"></g>
+      </svg>Slack<span class="mock">mock</span></div>
+    <div class="from"><span class="logo"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></span>
+      <span class="nm">AutoCV</span><span class="app">APP</span><span class="tm">8:00 AM</span></div>
+    <div class="msg">2 new matches since yesterday</div>
+    <div class="att" id="a0"><b>Data Analyst · Northwind</b><div class="m"><em>Strong</em> · Python, SQL, Ottawa</div></div>
+    <div class="att amber" id="a1"><b>Data Scientist · Bluefin</b><div class="m"><em>Possible</em> · work permit?</div></div>
+  </div>
+  <div id="pulse"></div>
 
   <div id="stack">
-    <span><svg class="ic" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)"/></svg>React</span>
-    <em><svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg></em>
-    <span><svg class="ic" width="18" height="18" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>FastAPI /v1</span>
-    <em><svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg></em>
-    <span><svg class="ic" width="18" height="18" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Postgres + pgvector</span>
+    <span class="pill"><svg class="ic" width="20" height="20" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>React app</span>
+    <em><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg></em>
+    <span class="pill"><svg class="ic" width="20" height="20" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>FastAPI /v1</span>
+    <em><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg></em>
+    <span class="pill"><svg class="ic" width="20" height="20" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Postgres + pgvector</span>
   </div>
-  <div class="box trust" id="tr0" style="left:40px;width:590px">
-    <span class="ib" style="background:var(--okbg);color:var(--ok)"><svg class="ic" width="28" height="28" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span>
-    CV redacted before any model</div>
-  <div class="box trust" id="tr1" style="left:650px;width:590px">
-    <span class="ib" style="background:var(--warnbg);color:var(--warn)"><svg class="ic" width="28" height="28" viewBox="0 0 24 24"><path d="M12 3v18M7 21h10M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></svg></span>
-    Fit is not a hiring probability</div>
-
-  <div id="slack" aria-label="Slack digest mock">
-    <div class="from"><span class="av"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg></span>
-      <span class="nm">AutoCV</span><span class="app">APP</span><span class="tm">8:00 AM</span><span class="mock">mock</span></div>
-    <div class="hdr"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>3 new jobs worth a look</div>
-    <div id="atts"></div>
-  </div>
-  <div id="toast"></div>
+  <div id="ops">The daily job is idempotent and alerts on failure.</div>
 </div>
 
 <script>
@@ -167,48 +195,71 @@ h1 svg{color:var(--acc)}
   const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   const $ = id => document.getElementById(id);
   const show = (el, a, dy = 10) => { el.style.opacity = a; el.style.transform = `translateY(${(1 - a) * dy}px)`; };
+  const NS = "http://www.w3.org/2000/svg";
 
-  // Steps: 1 clock to 08:00, 2 fetch, 3 re-check + re-score, 4 Slack arrives (chime), 5 cards, 6 trust.
-  const S = [0, 2200, 3900, 5600, 7200, 9600, 11000];
+  // Real counts (Dec 6 run, one CV): see the comment at the top.
+  const N = { scored: 173, strong: 8, possible: 26, blocked: 26, low: 113 };
+
+  // Stops: 0 title, 1 clock + boards, 2 postings flow in, 3 gates sort them, 4 Slack, 5 the stack.
+  const S = [0, 1500, 4300, 7400, 9300, 10700];
   window.BEATS = S.slice(1);
   const DURATION = S[S.length - 1];
   window.DURATION_MS = DURATION;
-  const CHIME_AT = S[3] + 450;  // the card lands
+  const CHIME_AT = S[3] + 650;   // the message lands
 
-  // Clock ticks
-  for (let i = 0; i < 12; i++){
-    const a = i / 12 * Math.PI * 2, r1 = i % 3 ? 37 : 33;
-    const l = document.createElementNS("http://www.w3.org/2000/svg", "line");
-    l.setAttribute("x1", 48 + Math.sin(a) * r1); l.setAttribute("y1", 48 - Math.cos(a) * r1);
-    l.setAttribute("x2", 48 + Math.sin(a) * 40); l.setAttribute("y2", 48 - Math.cos(a) * 40);
-    $("ticks").appendChild(l);
+  // ---- the Slack mark: one quadrant (a pill and a nub), rotated four times, in Slack's four colours ----
+  [["#36C5F0", 0], ["#2EB67D", 90], ["#ECB22E", 180], ["#E01E5A", 270]].forEach(([c, a]) => {
+    const g = document.createElementNS(NS, "g");
+    g.setAttribute("transform", `rotate(${a} 12 12)`);
+    g.innerHTML = `<rect x="8.6" y="1.5" width="4.2" height="9.2" rx="2.1" fill="${c}"/>` +
+                  `<rect x="1.5" y="8.6" width="4.2" height="4.2" rx="2.1" fill="${c}"/>`;
+    $("sk").appendChild(g);
+  });
+
+  // ---- wires (pathLength=1, drawn with a dashoffset), each at least 30 px long ----
+  function wire(d, head){
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", d); p.setAttribute("pathLength", "1"); p.setAttribute("stroke-dasharray", "1 1");
+    const h = document.createElementNS(NS, "path"); h.setAttribute("d", head); h.setAttribute("class", "hd");
+    $("wires").append(p, h);
+    return { p, h };
+  }
+  const right = (x, y) => `M${x - 10} ${y - 7}L${x} ${y}L${x - 10} ${y + 7}z`;
+  const W = {
+    gh:   wire("M292 226H328", right(328, 226)),
+    lv:   wire("M292 338H328", right(328, 338)),
+    gate: wire("M622 304H648", right(648, 304)),
+    out:  wire("M716 304H742", right(742, 304)),
+    sk:   wire("M896 160H934", right(934, 160)),
+  };
+  function drawWire(w, t){
+    w.p.setAttribute("stroke-dashoffset", String(1 - t));
+    w.p.style.opacity = t > 0 ? 1 : 0;
+    w.h.style.opacity = t >= 1 ? 1 : 0;
   }
 
-  const RING = '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="none" stroke="var(--line)" stroke-width="3.5"/><circle class="arc" cx="16" cy="16" r="12" fill="none" stroke="var(--acc)" stroke-width="3.5" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 16 16)"/></svg>';
-  const DONE = '<div class="done"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="3.4"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>';
-  const steps = ["p0", "p1", "p2"].map(id => {
-    const el = $(id); el.querySelector(".st").innerHTML = RING + DONE;
-    return { el, fill: el.querySelector(".fill"), arc: el.querySelector(".arc"), done: el.querySelector(".done") };
+  // ---- 24 posting chips (illustrative): where they sit in the pool, and where they end up ----
+  // Outcome per chip, in proportion to the real counts: 1 Strong, 4 Possible, 3 Blocked, the rest low fit.
+  // Chips 20 and 23 are "gone" (missing twice): they drop out in step 2. Five are "new today".
+  const OUT = ["low","po","low","bl","low","low","st","low","po","low","bl","low","low","po","low","low","bl","low","po","low","gone","low","low","gone"];
+  const NEW = new Set([2, 6, 9, 13, 18]);
+  const BIN = { st: [744, 104], po: [744, 232], bl: [744, 360] };
+  const binCount = { st: 0, po: 0, bl: 0 };
+  const chips = OUT.map((out, k) => {
+    const el = document.createElement("div");
+    el.className = "chip";
+    el.innerHTML = (NEW.has(k) ? '<span class="nw"></span>' : "") + (out === "gone" ? '<span class="x"></span>' : "");
+    $("stage").appendChild(el);
+    const col = k % 4, row = Math.floor(k / 4);
+    const cell = [346 + col * 66, 170 + row * 46];
+    const from = k % 5 === 4 ? [230, 338] : [230, 226];         // most from Greenhouse, some from Lever
+    const slot = out in BIN ? binCount[out]++ : 0;
+    // In a bin the chips sit to the right of the count, two per row, at 60 % size.
+    const to = out in BIN ? [BIN[out][0] + 66 + (slot % 2) * 38, BIN[out][1] + 44 + Math.floor(slot / 2) * 24] : null;
+    return { el, out, k, cell, from, to, nw: el.querySelector(".nw"), x: el.querySelector(".x") };
   });
 
-  // Invented jobs; levels and squares as the Block Kit card shows them.
-  const JOBS = [
-    { t: "Data Analyst · Northwind", lv: "Strong", sq: 5, why: "Python, SQL, Ottawa", strong: true },
-    { t: "BI Developer · Maple Labs", lv: "Strong", sq: 4, why: "Power BI, 3 years", strong: true },
-    { t: "Data Scientist · Bluefin", lv: "Possible", sq: 3, why: "Work permit?", strong: false },
-  ];
-  const atts = JOBS.map(j => {
-    const el = document.createElement("div"); el.className = "att" + (j.strong ? "" : " amber");
-    el.innerHTML = `<b>${j.t}</b><div class="m"><span class="lv">${j.lv}</span>
-      <span class="sq">${[0,1,2,3,4].map(() => "<i></i>").join("")}</span><span>${j.why}</span></div>
-      <span class="open">Open</span>
-      ${j.strong ? '<span class="pass"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" stroke-width="3.2"><path d="M5 12.5l4.5 4.5L19 7" pathLength="1" stroke-dasharray="1 1"/></svg></span>' : ""}`;
-    $("atts").appendChild(el);
-    return { ...j, el, sq: [...el.querySelectorAll(".sq i")], pass: el.querySelector(".pass"),
-             tick: el.querySelector(".pass path") };
-  });
-
-  // ---- sound: a soft two-note chime, synthesized (never a recorded file) ------------------------------
+  // ---- sound: a soft two-note chime, synthesized ----
   const Q = new URLSearchParams(location.search);
   const MUTED = Q.has("render") || Q.has("mute");
   const EMBEDDED = window.parent !== window;
@@ -225,65 +276,76 @@ h1 svg{color:var(--acc)}
         g.gain.exponentialRampToValueAtTime(.0001, t + .55);
         o.connect(g).connect(actx.destination); o.start(t); o.stop(t + .6);
       });
-    } catch (e) { /* no audio: the card still arrives */ }
+    } catch (e) { /* no audio: the message still arrives */ }
   }
 
   function draw(ms){
-    // 1. The clock runs from 06:30 to 08:00, then the job starts.
-    const c = easeInOut(prog(ms, 200, 1600));
+    // 1. 08:00, and the two job boards.
+    show($("clock"), easeOut(prog(ms, S[0], 350)));
+    const c = easeInOut(prog(ms, 150, 900));
     const mins = Math.round(lerp(6 * 60 + 30, 8 * 60, c));
-    const hh = Math.floor(mins / 60), mm = mins % 60;
-    $("clk").textContent = String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
-    $("mh").setAttribute("transform", `rotate(${(mm / 60) * 360} 48 48)`);
-    $("hh").setAttribute("transform", `rotate(${((hh % 12) + mm / 60) / 12 * 360} 48 48)`);
-    show($("clock"), easeOut(prog(ms, 0, 400)));
-    const go = easeOut(prog(ms, 1850, 300));
-    $("go").style.opacity = go; $("go").style.transform = `scale(${.85 + .15 * go})`;
-    // The three steps wait half-faded until their turn.
-    steps.forEach((s, i) => {
-      const a = easeOut(prog(ms, 600 + i * 150, 400)), on = easeOut(prog(ms, S[i + 1], 250));
-      s.el.style.opacity = a * (.45 + .55 * on);
-      s.el.style.transform = `translateY(${(1 - a) * 8}px)`;
-    });
+    $("clk").textContent = String(Math.floor(mins / 60)).padStart(2, "0") + ":" + String(mins % 60).padStart(2, "0");
+    show($("gh"), easeOut(prog(ms, 600, 400)));
+    show($("lv"), easeOut(prog(ms, 780, 400)));
+    show($("srcNote"), easeOut(prog(ms, 1000, 400)), 6);
+    if (ms <= S[0]) { ["clock", "gh", "lv", "srcNote"].forEach(id => $(id).style.opacity = 0); }
 
-    // 2-3. Each step: the ring turns, the row fills, a check replaces the ring.
-    [[S[1], 1400], [S[2], 1400], [S[3], 500]].forEach(([at, dur], i) => {
-      const s = steps[i], p = prog(ms, at, dur);
-      s.arc.setAttribute("stroke-dasharray", `${p * 100} 100`);
-      s.fill.style.width = (p * 100) + "%";
-      const d = easeOut(prog(ms, at + dur, 250));
-      s.done.style.opacity = d; s.done.style.transform = `scale(${.5 + .5 * d})`;
-      s.el.querySelector(".st svg").style.opacity = 1 - d;
-      s.el.querySelector(".i").style.color = p > 0 ? "var(--ink)" : "";
-    });
+    // 2. Postings flow from the boards into the pool; two go, five are new. No count here: see the top comment.
+    show($("pool"), easeOut(prog(ms, S[1], 350)));
+    drawWire(W.gh, easeOut(prog(ms, S[1] + 100, 350)));
+    drawWire(W.lv, easeOut(prog(ms, S[1] + 200, 350)));
+    $("legend").style.opacity = easeOut(prog(ms, S[1] + 2000, 400));
 
-    // 4. The digest arrives like a notification: a slide in from the right, a short accent pulse, a chime.
-    const w = easeOut(prog(ms, S[3], 350));
-    $("wOut").setAttribute("stroke-dashoffset", String(1 - w)); $("wOut").style.opacity = w > 0 ? 1 : 0;
-    const n = easeOut(prog(ms, S[3] + 150, 380));
-    $("slack").style.opacity = n;
-    $("slack").style.transform = `translateX(${(1 - n) * 70}px)`;
-    const pulse = prog(ms, CHIME_AT, 700);
-    $("toast").style.opacity = pulse > 0 && pulse < 1 ? 1 - pulse : 0;
-    $("toast").style.transform = `scaleX(${1 - pulse})`;
+    // 3. Gates: a scan line runs down the gate bar while chips pass through it into the outcomes.
+    show($("gate"), easeOut(prog(ms, S[2], 300)));
+    drawWire(W.gate, easeOut(prog(ms, S[2] + 100, 300)));
+    drawWire(W.out, easeOut(prog(ms, S[2] + 200, 300)));
+    const sc = prog(ms, S[2] + 300, 1500);
+    $("scan").style.top = (14 + sc * 370) + "px";
+    $("scan").style.opacity = sc > 0 && sc < 1 ? 1 : 0;
+    [["bS", 0], ["bP", 1], ["bB", 2]].forEach(([id, i]) => show($(id), easeOut(prog(ms, S[2] + 300 + i * 120, 350))));
+    const cnt = easeOut(prog(ms, S[2] + 700, 1500));
+    $("nS").textContent = Math.round(N.strong * cnt);
+    $("nP").textContent = Math.round(N.possible * cnt);
+    $("nB").textContent = Math.round(N.blocked * cnt);
+    $("nL").textContent = Math.round(N.low * cnt);
+    show($("low"), easeOut(prog(ms, S[2] + 1500, 400)), 6);
+    show($("runNote"), easeOut(prog(ms, S[2] + 1700, 400)), 6);
 
-    // 5. Cards one by one; a Strong one passes with a drawn check.
-    atts.forEach((a, i) => {
-      const st = S[4] + 100 + i * 650;
-      show(a.el, easeOut(prog(ms, st, 350)), 12);
-      a.sq.forEach((q, k) => q.style.background =
-        k < a.sq.length && k < JOBS[i].sq && ms >= st + 250 + k * 60 ? (a.strong ? "var(--sk-green)" : "var(--sk-amber)") : "");
-      if (a.pass){
-        const pp = easeOut(prog(ms, st + 450, 250));
-        a.pass.style.opacity = pp; a.pass.style.transform = `scale(${.6 + .4 * pp})`;
-        a.tick.setAttribute("stroke-dashoffset", String(1 - easeOut(prog(ms, st + 550, 300))));
+    chips.forEach(ch => {
+      // In: from its board to its cell, staggered.
+      const at = S[1] + 300 + ch.k * 70, a = easeOut(prog(ms, at, 550));
+      let x = lerp(ch.from[0], ch.cell[0], a), y = lerp(ch.from[1], ch.cell[1], a), op = a > 0 ? Math.min(1, a * 2) : 0, sc2 = 1;
+      if (ch.nw) ch.nw.style.opacity = easeOut(prog(ms, S[1] + 2000 + ch.k * 20, 300));
+      if (ch.out === "gone") {                                   // struck through, then drops out
+        const g = easeOut(prog(ms, S[1] + 2300, 300)), d = easeOut(prog(ms, S[1] + 2650, 350));
+        ch.x.style.transform = `scaleX(${g})`;
+        op *= 1 - d; y += d * 14;
       }
+      // Sort: each chip goes to its outcome or fades (low fit), in grid order.
+      const s0 = S[2] + 400 + ch.k * 50, m = easeInOut(prog(ms, s0, 650));
+      ch.el.className = "chip" + (ms >= s0 + 300 && ch.to ? " " + ch.out : "");
+      if (ch.to) { x = lerp(x, ch.to[0], m); y = lerp(y, ch.to[1], m); sc2 = 1 - .4 * m; }
+      else if (ch.out === "low") { op *= 1 - .75 * easeOut(prog(ms, s0 + 250, 350)); }   // low fit stays, faded: never shown
+      ch.el.style.opacity = op;
+      ch.el.style.transform = `translate(${x}px, ${y}px) scale(${sc2})`;
+      ch.el.style.left = "0"; ch.el.style.top = "0";
     });
 
-    // 6. The stack and the two trust rules.
-    show($("stack"), easeOut(prog(ms, S[5], 350)), 8);
-    show($("tr0"), easeOut(prog(ms, S[5] + 300, 350)), 10);
-    show($("tr1"), easeOut(prog(ms, S[5] + 550, 350)), 10);
+    // 4. Only what's new and worth a look goes to Slack: one message, a pulse and the chime.
+    drawWire(W.sk, easeOut(prog(ms, S[3], 350)));
+    const n = easeOut(prog(ms, S[3] + 250, 400));
+    $("slack").style.opacity = n;
+    $("slack").style.transform = `translateX(${(1 - n) * 50}px)`;
+    show($("a0"), easeOut(prog(ms, S[3] + 800, 350)), 8);
+    show($("a1"), easeOut(prog(ms, S[3] + 1050, 350)), 8);
+    const pulse = prog(ms, CHIME_AT, 700);
+    $("pulse").style.opacity = pulse > 0 && pulse < 1 ? 1 - pulse : 0;
+    $("pulse").style.transform = `scaleX(${1 - pulse})`;
+
+    // 5. What runs it.
+    show($("stack"), easeOut(prog(ms, S[4], 400)), 10);
+    show($("ops"), easeOut(prog(ms, S[4] + 400, 400)), 6);
   }
 
   window.renderAt = function(ms){

@@ -28,6 +28,7 @@ html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:v
 .abs{position:absolute}
 h1{position:absolute;left:40px;top:26px;font-size:34px;font-weight:800;letter-spacing:-.01em}
 h1 .hl{background:linear-gradient(transparent 62%,var(--acc) 62%);padding:0 4px}
+h1 .h1sub{margin-left:18px;font-size:18px;font-weight:700;color:var(--mute);letter-spacing:0}
 @media (prefers-color-scheme: dark){h1 .hl{background:linear-gradient(transparent 88%,var(--acc) 88%);padding:0 0 6px}}
 
 /* Gate column */
@@ -86,7 +87,7 @@ h1 .hl{background:linear-gradient(transparent 62%,var(--acc) 62%);padding:0 4px}
 </head>
 <body>
 <div id="stage">
-  <h1>Hard requirements first. <span class="hl">Unknown is never a silent no.</span></h1>
+  <h1>Hard requirements are checked first<span class="h1sub">Missing information becomes a question, not a rejection</span></h1>
   <div class="colhead" id="colhead">9 gates, before any score</div>
   <div class="srchead" id="srchead">Job listings</div>
   <div class="post" id="post2" style="left:56px;top:124px"><i style="width:60%"></i><i style="width:85%"></i><i style="width:40%"></i></div>
@@ -181,8 +182,7 @@ const cards = JOBS.map(j => {
 });
 
 function renderAt(ms) {
-  const intro = easeOut(prog(ms, 0, 400));
-  stage.querySelector("h1").style.opacity = intro;
+  stage.querySelector("h1").style.opacity = 1;   // step 0 is the title alone; step 1 brings the rest
 
   // Step 1: the listings pile drops in, posting by posting, then its source note.
   ["post2", "post1", "post0"].forEach((id, i) => {

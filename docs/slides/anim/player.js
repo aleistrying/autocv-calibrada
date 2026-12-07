@@ -6,15 +6,17 @@
      window.BEATS = [t1, ..., tn]  where each step STOPS (ms, increasing, last = DURATION_MS).
                                  Without BEATS the whole timeline is one step.
 
-   Step 0 is the frame at 0 ms. Step k is the frame at BEATS[k-1]. "Next" plays the motion from the
-   current stop to the next one, then waits; "back" jumps to the previous stop at once, like a slide.
+   Step 0 is the frame at 0 ms: the scene's title, fully drawn, and nothing else. Arriving on a slide shows
+   step 0 and waits, so the audience reads the title first; the first press plays step 1. Step k is the frame
+   at BEATS[k-1]. "Next" plays the motion from the current stop to the next one, then waits; "back" jumps to
+   the previous stop at once, like a slide.
 
    Keys when the scene is opened on its own: → / Space / PageDown / click = next, ← / PageUp = back,
    R = replay the current step, Home = start, End = last step.
    URL options: ?speed=0.7 slower, ?end opens on the last step, ?render keeps the player off (render.py).
 
-   Inside the deck (an <iframe>) the deck sends postMessage({cmd}) with cmd = "enter" (start from step 0
-   and play step 1), "enterEnd" (show the last step, when coming back from the next slide), "next",
+   Inside the deck (an <iframe>) the deck sends postMessage({cmd}) with cmd = "enter" (show step 0, the
+   title, and wait), "enterEnd" (show the last step, when coming back from the next slide), "next",
    "back", "replay". After every change the scene posts {type: "beat", beat, total, playing} to the
    parent, so the deck knows whether → still belongs to the animation or moves to the next slide.
    With reduced motion every step jumps straight to its stop. */
@@ -52,15 +54,14 @@
   const next = () => (playing ? (show(beat), true) : playTo(beat + 1));
   const back = () => (playing ? (show(beat - 1), true) : beat > 0 ? (show(beat - 1), true) : false);
   const replay = () => (beat > 0 ? playTo(beat) : playTo(1));
-  const api = { next, back, replay, enter: () => { show(0); playTo(1); }, enterEnd: () => show(total) };
+  const api = { next, back, replay, enter: () => show(0), enterEnd: () => show(total) };
 
   window.addEventListener("load", () => {
     speed = parseFloat(q.get("speed") || window.PLAY_SPEED || 1);
     stops = (window.BEATS && window.BEATS.length ? window.BEATS : [window.DURATION_MS]).slice();
     total = stops.length;
     if (q.has("end")) return show(total);
-    show(0);
-    if (!embedded) playTo(1);
+    show(0);   // the title only; the first press plays step 1 (on its own as well as inside the deck)
   });
   window.addEventListener("message", (e) => {
     const cmd = e.data && e.data.cmd;

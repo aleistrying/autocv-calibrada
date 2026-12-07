@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hardest problem: scoring a job the way a person would</title>
+<script>
+/* ==== EDIT HERE: everything this scene says. Keep labels to a few words; the presenter says the rest. ====
+   Sources: the old "Hardest problem" slide and its notes, and docs/PLAN.md (section 1 "Phases" for the
+   roadmap, section 4 "Matching" for the weights and the 6 Strong labels). Nothing here is new. */
+const INPUTS = [["pay", "pay"], ["location", "pin"], ["taste", "heart"], ["skills", "wrench"], ["where you want to go", "sign"]];
+const ONE_NUMBER = ["Five inputs, combined", "into one fit score"];
+const TRIED = { h: "What didn't work, what did",
+  before: "Real models scored low, Sonnet too",
+  after: "A plain weighted formula ranked better" };
+/* The weighted formula's category weights (PLAN.md section 4): skills/duties, experience, location,
+   education, domain, preferences. */
+const WEIGHTS = [[40, "wrench"], [15, "case"], [15, "pin"], [10, "cap"], [10, "building"], [10, "sliders"]];
+const HARD = { h: "Still hard", labels: "Our labels are unbalanced",
+  strong: "Strong is too generous", strongWhy: "All 6 Strong: tracker skill score ≤ 2" };
+const RISKS = [["Data leaks", "lock"], ["Too few jobs found", "search"], ["One wrong match, user leaves", "userx"]];
+/* Roadmap: phase names and order exactly as docs/PLAN.md section 1. No dates (the plan gives none after Dec 10). */
+const PHASES = [
+  { n: 1, name: "Career Radar", status: "Built", done: true, chips: [["Job feed", "list"], ["Hard gates", "filter"],
+    ["Explainable score", "gauge"], ["Assistant", "chat"], ["Daily digest", "bell"]] },
+  { n: 2, name: "Apply faster", status: "Not built", chips: [["Tailored CV", "doc"], ["Auto-apply, you approve", "send"],
+    ["Learned ranker", "trend"]] },
+  { n: 3, name: "Always on (cloud)", status: "Not built", chips: [["Cloud workers", "cloud"], ["Per-user schedules", "clock"],
+    ["Profiles for others", "users"]] },
+  { n: 4, name: "Grow", status: "Hardest, last", chips: [["Skill roadmap", "route"], ["Resources and tutor", "book"],
+    ["Career-path agent", "compass"]] },
+];
+const TITLE_A = ["The hardest problem:", "scoring like a person"];
+const TITLE_B = ["What's next:", "the phases"];
+</script>
+<!--
+  Replaces the plain-text "Hardest problem" slide. Six stops (window.BEATS), one idea per press:
+    0  title only, static (arrival animates nothing else)
+    1  five inputs flow along wires and merge into one number (the problem, shown)
+    2  what didn't work (real models) vs what did (the plain weighted formula, with its weights)
+    3  still hard: unbalanced labels, and Strong is too generous (all 6 Strong scored <= 2 on skills by the tracker formula)
+    4  top 3 risks land
+    5  everything clears, the fit disc shrinks into the Phase 1 node, and the phase timeline draws left to right
+  renderAt(ms) is a pure function of time: no CSS transitions, timers or animation frames.
+-->
+<style>
+:root{
+  --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3; --acc:#E8A33D;
+  --accbg:#FBEBD0; --ok:#17683F; --okbg:#E3F3E9; --warn:#8A5A00; --warnbg:#FCEFD6; --bad:#B42318; --badbg:#FDE7E4;
+  --okbar:#2E9461; --wire:#C9BFAF; --seg1:#F3D29A; --seg2:#F8E4C1;
+  --shadow:0 6px 20px rgba(27,42,65,.10), 0 1px 3px rgba(27,42,65,.08);
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647; --acc:#E8A33D;
+         --accbg:#3A2E17; --ok:#5CCB92; --okbg:#13301F; --warn:#F0B95A; --warnbg:#33280F; --bad:#F28B82; --badbg:#3A1C1C;
+         --okbar:#3FAF7B; --wire:#56627F; --seg1:#5A4420; --seg2:#3A2E17;
+         --shadow:0 6px 20px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.3); }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#stage{position:absolute;inset:0}
+.abs{position:absolute}
+svg.ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;
+  display:flex;align-items:center;gap:12px}
+h1 .hl{background:linear-gradient(transparent 62%,var(--acc) 62%);padding:0 4px}
+@media (prefers-color-scheme: dark){h1 .hl{background:linear-gradient(transparent 88%,var(--acc) 88%);padding:0 0 6px}}
+h1 svg{color:var(--acc)}
+.card{position:absolute;background:var(--card);border:1.5px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}
+.chip{position:absolute;display:flex;align-items:center;gap:10px;background:var(--card);border:1.5px solid var(--line);
+  border-radius:999px;padding:0 16px 0 12px;font-size:19px;font-weight:700;white-space:nowrap;box-shadow:var(--shadow)}
+.chip svg{color:var(--acc)}
+#wires{position:absolute;left:0;top:0;overflow:visible}
+/* The fit disc: one number */
+#disc{position:absolute;width:180px;height:180px;transform-origin:50% 50%}
+#disc .in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#disc b{font-size:46px;font-weight:800;letter-spacing:-.02em;line-height:1}
+#disc span{font-size:17px;font-weight:700;color:var(--mute);margin-top:4px}
+.cap1{position:absolute;left:890px;top:156px;line-height:1.25}
+.cap1 b{display:block;font-size:25px;font-weight:800}
+.cap1 span{display:block;font-size:22px;font-weight:600;color:var(--mute)}
+/* Cards for steps 2 and 3 */
+.ch{position:absolute;left:20px;top:14px;display:flex;align-items:center;gap:10px;font-size:21px;font-weight:800}
+.ch svg{color:var(--acc)}
+.row{position:absolute;left:20px;right:20px;height:44px;display:flex;align-items:center;gap:12px;font-size:19px;font-weight:700}
+.ibox{width:40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex:none}
+.ibox.bad{background:var(--badbg);color:var(--bad)} .ibox.ok{background:var(--okbg);color:var(--ok)}
+.mk{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;margin-left:auto}
+.mk.bad{background:var(--badbg);color:var(--bad);border:1.5px solid var(--bad)}
+.mk.ok{background:var(--okbg);color:var(--ok);border:1.5px solid var(--ok)}
+.strike{position:absolute;height:2.5px;background:var(--bad);border-radius:2px}
+.wbar{position:absolute;left:20px;height:26px;display:flex;gap:3px}
+.wbar i{display:flex;align-items:center;justify-content:center;font-style:normal;font-size:15px;font-weight:800;color:var(--ink);
+  border-radius:6px;overflow:hidden;white-space:nowrap}
+.wic{position:absolute;display:flex;justify-content:center;color:var(--mute)}
+.pill{position:absolute;width:84px;height:32px;border-radius:999px;display:flex;align-items:center;justify-content:center;
+  font-size:16px;font-weight:800;border:1.5px solid var(--ok);background:var(--okbg);color:var(--ok)}
+.pill .r2{position:absolute;right:-10px;top:-10px;height:22px;padding:0 6px;border-radius:999px;background:var(--bad);color:var(--card);
+  font-size:14px;font-weight:800;display:flex;align-items:center}
+.lbl{position:absolute;font-size:19px;font-weight:800;white-space:nowrap}
+.lbl.m{font-weight:600;color:var(--mute);font-size:17px}
+/* Risks */
+.rk-h{position:absolute;left:40px;top:596px;display:flex;align-items:center;gap:10px;font-size:22px;font-weight:800;color:var(--bad)}
+.risk{position:absolute;height:84px;width:322px;display:flex;align-items:center;gap:14px;padding:0 16px;font-size:20px;font-weight:800;line-height:1.2}
+.risk .ibox{width:50px;height:50px;border-radius:14px;background:var(--badbg);color:var(--bad)}
+/* Roadmap */
+#road{position:absolute;left:0;top:0;overflow:visible}
+.node{position:absolute;width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:24px;font-weight:800;background:var(--card);border:3px solid var(--mute);color:var(--ink)}
+.node.done{background:var(--ok);border-color:var(--ok);color:var(--card)}
+.ph{position:absolute;width:285px;text-align:center}
+.ph small{display:block;font-size:15px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.ph b{display:block;font-size:24px;font-weight:800;margin-top:2px;white-space:nowrap}
+.st{position:absolute;height:28px;border-radius:999px;padding:0 12px;display:flex;align-items:center;gap:6px;font-size:15px;font-weight:800;
+  white-space:nowrap;border:1.5px dashed var(--mute);color:var(--mute)}
+.st.done{border:1.5px solid var(--ok);background:var(--okbg);color:var(--ok)}
+.rchip{position:absolute;width:276px;height:40px;border-radius:12px;display:flex;align-items:center;gap:10px;padding:0 12px;
+  font-size:18px;font-weight:700;white-space:nowrap;background:var(--card);border:1.5px dashed var(--wire)}
+.rchip svg{color:var(--mute)}
+.rchip.done{border:1.5px solid var(--line);box-shadow:var(--shadow)}
+.rchip.done svg{color:var(--ok)}
+.here{position:absolute;height:34px;border-radius:999px;padding:0 14px 0 10px;display:flex;align-items:center;gap:6px;
+  font-size:17px;font-weight:800;background:var(--acc);color:#1B2A41;white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="wires" width="1280" height="720"></svg>
+  <svg id="road" width="1280" height="720"></svg>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const prog = (ms, start, dur) => clamp((ms - start) / dur);
+  const easeOut = t => 1 - Math.pow(1 - t, 3);
+  const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  const back = t => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);   // ease-out with a small overshoot
+  const esc = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const stage = document.getElementById("stage");
+  const NS = "http://www.w3.org/2000/svg";
+
+  const IC = {
+    person: '<circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+    pay: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h.01M18 12h.01"/>',
+    pin: '<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+    heart: '<path d="M12 20s-7.5-4.6-9.2-9.4A5 5 0 0 1 12 6.5a5 5 0 0 1 9.2 4.1C19.5 15.4 12 20 12 20z"/>',
+    wrench: '<path d="M14.7 6.3a4 4 0 0 0-5.3 5.3L3.5 17.5a1.8 1.8 0 0 0 3 3l5.9-5.9a4 4 0 0 0 5.3-5.3l-2.4 2.4-2.6-.4-.4-2.6z"/>',
+    sign: '<path d="M12 3v18M9 21h6"/><path d="M6 5h11l2.5 2.5L17 10H6zM18 12H7l-2.5 2.5L7 17h11z"/>',
+    flask: '<path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7 15h10"/>',
+    cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+    sigma: '<path d="M18 5H6l6 7-6 7h12"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+    case: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
+    cap: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5M22 9v5"/>',
+    building: '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/>',
+    sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    warn: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5h.01"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+    userx: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 8l4 4M21 8l-4 4"/>',
+    list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+    filter: '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>',
+    gauge: '<path d="M3.5 17a9 9 0 1 1 17 0"/><path d="M12 17l4-5"/>',
+    chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
+    bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+    doc: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+    send: '<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>',
+    trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+    cloud: '<path d="M7 19a5 5 0 1 1 .9-9.9A6 6 0 0 1 19.5 10.5 4.3 4.3 0 0 1 18 19z"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18.5 20a7 7 0 0 0-2.5-5.4"/>',
+    route: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16"/>',
+    book: '<path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2 2 2 0 0 0 2 2h14"/>',
+    compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+  };
+  const svg = (k, s, w = 2) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" stroke-width="${w}">${IC[k]}</svg>`;
+  const el = (cls, html, css) => { const d = document.createElement("div"); d.className = cls; d.innerHTML = html;
+    Object.assign(d.style, css || {}); stage.appendChild(d); return d; };
+  const set = (e, o, x = 0, y = 0, s = 1) => { e.style.opacity = o; e.style.transform = `translate(${x}px,${y}px) scale(${s})`;
+    e.style.visibility = o < .005 ? "hidden" : "visible"; };
+  const mk = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]); parent.appendChild(n); return n; };
+
+  // ---- timeline: one stop per idea -------------------------------------------------------------------
+  const S = [0, 2600, 4900, 7200, 8800, 12400];
+  window.BEATS = S.slice(1);
+  const DURATION = S[S.length - 1];
+  window.DURATION_MS = DURATION;
+
+  // ---- titles: A for steps 0-4, B for the roadmap ------------------------------------------------------
+  const mkTitle = (t, ic) => { const h = document.createElement("h1");
+    h.innerHTML = `${svg(ic, 34, 2.2)}<span>${esc(t[0])} <span class="hl">${esc(t[1])}</span></span>`; stage.appendChild(h); return h; };
+  const titleA = mkTitle(TITLE_A, "person"), titleB = mkTitle(TITLE_B, "map");
+
+  // ---- step 1: five inputs flow into one number ----------------------------------------------------------
+  const wires = document.getElementById("wires");
+  const CH_X = 40, CH_W = 278, CH_H = 34, MX = 612, MY = 197, DISC_C = [780, 197];
+  const chips = INPUTS.map(([t, ic], i) => {
+    const top = 98 + i * 41;
+    const c = el("chip", `${svg(ic, 22)}${esc(t)}`, { left: CH_X + "px", top: top + "px", height: CH_H + "px" });
+    const y = top + CH_H / 2, x0 = CH_X + CH_W + 6;
+    const p = mk("path", { d: `M${x0} ${y} C${x0 + 150} ${y} ${MX - 150} ${MY} ${MX} ${MY}`, fill: "none", stroke: "var(--wire)",
+      "stroke-width": 3, "stroke-linecap": "round", pathLength: 1, "stroke-dasharray": "1 1" }, wires);
+    const dots = [0, 1, 2].map(() => mk("circle", { r: 5.5, fill: "var(--acc)" }, wires));
+    return { c, p, dots, len: p.getTotalLength() };
+  });
+  // a fixed-width chip so every wire starts at the same x
+  chips.forEach(ch => ch.c.style.width = CH_W + "px");
+  const merge = mk("path", { d: `M${MX} ${MY} H${DISC_C[0] - 104}`, fill: "none", stroke: "var(--acc)", "stroke-width": 4,
+    "stroke-linecap": "round", pathLength: 1, "stroke-dasharray": "1 1" }, wires);
+  const mergeHead = mk("path", { d: `M${DISC_C[0] - 114} ${MY - 9} L${DISC_C[0] - 103} ${MY} L${DISC_C[0] - 114} ${MY + 9}`, fill: "none",
+    stroke: "var(--acc)", "stroke-width": 4, "stroke-linecap": "round", "stroke-linejoin": "round" }, wires);
+  const disc = el("", `<svg width="180" height="180" viewBox="0 0 180 180" style="position:absolute;inset:0">
+      <circle cx="90" cy="90" r="84" fill="var(--card)" stroke="var(--line)" stroke-width="10"/>
+      <circle class="ring" cx="90" cy="90" r="84" fill="none" stroke="var(--acc)" stroke-width="10" stroke-linecap="round"
+        pathLength="1" stroke-dasharray="1 1" transform="rotate(-90 90 90)"/></svg>
+    <div class="in"><b>Fit</b><span>score</span></div>`, { left: DISC_C[0] - 90 + "px", top: DISC_C[1] - 90 + "px" });
+  disc.id = "disc";
+  const ring = disc.querySelector(".ring"), discIn = disc.querySelector(".in");
+  const cap1 = el("cap1", `<b>${esc(ONE_NUMBER[0])}</b><span>${esc(ONE_NUMBER[1])}</span>`);
+
+  // ---- step 2: what didn't work, what did ------------------------------------------------------------------
+  const CT = 318, CHh = 236;
+  const cardA = el("card", "", { left: "40px", top: CT + "px", width: "590px", height: CHh + "px" });
+  cardA.innerHTML = `<div class="ch">${svg("flask", 24)}${esc(TRIED.h)}</div>
+    <div class="row rb" style="top:54px"><span class="ibox bad">${svg("cpu", 24)}</span><span class="tb">${esc(TRIED.before)}</span>
+      <span class="mk bad">${svg("x", 16, 3)}</span></div>
+    <div class="row ra" style="top:106px"><span class="ibox ok">${svg("sigma", 24, 2.4)}</span><span>${esc(TRIED.after)}</span>
+      <span class="mk ok">${svg("check", 16, 3.2)}</span></div>`;
+  const WB_W = 550, WB_TOP = 164;
+  const wbar = document.createElement("div"); wbar.className = "wbar"; wbar.style.top = WB_TOP + "px"; cardA.appendChild(wbar);
+  const gapsW = (WEIGHTS.length - 1) * 3, unit = (WB_W - gapsW) / 100;
+  let wx = 20;
+  const segs = WEIGHTS.map(([w, ic], i) => {
+    const s = document.createElement("i"); s.textContent = w; s.style.width = w * unit + "px";
+    s.style.background = i % 2 ? "var(--seg2)" : "var(--seg1)"; wbar.appendChild(s);
+    const icn = document.createElement("div"); icn.className = "wic"; icn.innerHTML = svg(ic, 20);
+    Object.assign(icn.style, { left: wx + "px", top: WB_TOP + 32 + "px", width: w * unit + "px" }); cardA.appendChild(icn);
+    wx += w * unit + 3;
+    return { s, icn, w: w * unit };
+  });
+  const qa = c => cardA.querySelector(c);
+  const strike = document.createElement("div"); strike.className = "strike"; qa(".rb").appendChild(strike);
+
+  // ---- step 3: still hard ------------------------------------------------------------------------------------
+  const cardB = el("card", "", { left: "650px", top: CT + "px", width: "590px", height: CHh + "px" });
+  cardB.innerHTML = `<div class="ch">${svg("warn", 24)}${esc(HARD.h)}</div>
+    <svg class="scale" width="230" height="120" viewBox="0 0 230 120" style="position:absolute;left:24px;top:56px;overflow:visible">
+      <path d="M115 30v78M80 112h70" stroke="var(--mute)" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+      <circle cx="115" cy="26" r="6" fill="var(--mute)"/>
+      <g class="beam">
+        <path d="M30 30h170" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/>
+        <g class="panL"><path d="M30 30l-22 38h44z" fill="none" stroke="var(--mute)" stroke-width="2"/>
+          <path d="M6 68h48" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/>
+          <g class="many"></g></g>
+        <g class="panR"><path d="M200 30l-22 38h44z" fill="none" stroke="var(--mute)" stroke-width="2"/>
+          <path d="M176 68h48" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/>
+          <circle class="few" cx="200" cy="60" r="6" fill="var(--ok)"/></g>
+      </g></svg>
+    <div class="lbl" style="left:20px;top:192px">${esc(HARD.labels)}</div>
+    <div class="lbl" style="left:296px;top:170px">${esc(HARD.strong)}</div>
+    <div class="lbl m" style="left:296px;top:196px">${esc(HARD.strongWhy)}</div>`;
+  const qb = c => cardB.querySelector(c);
+  // the heavy pan: many label dots (a picture of "unbalanced", not a count)
+  const manyG = qb(".many"), manyDots = [];
+  [[16, 60], [28, 60], [40, 60], [22, 50], [34, 50], [28, 40], [10, 60], [46, 60]].forEach(([x, y]) =>
+    manyDots.push(mk("circle", { cx: x + 2, cy: y, r: 5.5, fill: "var(--mute)" }, manyG)));
+  const pills = [0, 1, 2, 3, 4, 5].map(i => {
+    const p = document.createElement("div"); p.className = "pill";
+    p.innerHTML = `Strong<span class="r2">≤ 2</span>`;
+    Object.assign(p.style, { left: 296 + (i % 3) * 96 + "px", top: 64 + Math.floor(i / 3) * 46 + "px" });
+    cardB.appendChild(p); return p;
+  });
+
+  // ---- step 4: top risks land -------------------------------------------------------------------------------
+  const rkH = el("rk-h", `${svg("warn", 26, 2.2)}Top risks`);
+  const risks = RISKS.map(([t, ic], i) => el("card risk", `<span class="ibox">${svg(ic, 28)}</span><span>${esc(t)}</span>`,
+    { left: 218 + i * 340 + "px", top: "574px" }));
+
+  // ---- step 5: the roadmap ------------------------------------------------------------------------------------
+  const road = document.getElementById("road");
+  const CX = PHASES.map((_, k) => 40 + 142.5 + k * 305), NY = 226;
+  const line = mk("path", { d: `M${CX[0]} ${NY} H${CX[CX.length - 1]}`, stroke: "var(--wire)", "stroke-width": 4, fill: "none",
+    "stroke-linecap": "round", pathLength: 1, "stroke-dasharray": "1 1" }, road);
+  const here = el("here", `${svg("pin", 20, 2.4)}You are here`);
+  const hereCaret = mk("path", { d: `M${CX[0]} 174 V194`, stroke: "var(--acc)", "stroke-width": 3, "stroke-linecap": "round", fill: "none" }, road);
+  const phs = PHASES.map((p, k) => {
+    const node = el("node" + (p.done ? " done" : ""), p.done ? svg("check", 28, 3.2) : p.n,
+      { left: CX[k] - 28 + "px", top: NY - 28 + "px" });
+    const lab = el("ph", `<small>Phase ${p.n}</small><b>${esc(p.name)}</b>`, { left: CX[k] - 142.5 + "px", top: "266px" });
+    const st = el("st" + (p.done ? " done" : ""), (p.done ? svg("check", 15, 3) : "") + esc(p.status), { top: "326px" });
+    const chipsK = p.chips.map(([t, ic], j) => el("rchip" + (p.done ? " done" : ""), `${svg(ic, 22)}${esc(t)}`,
+      { left: CX[k] - 138 + "px", top: 374 + j * 54 + "px" }));
+    return { node, lab, st, chips: chipsK };
+  });
+  // centre the status pills and the "you are here" tag once their widths are known
+  phs.forEach((p, k) => p.st.style.left = CX[k] - p.st.offsetWidth / 2 + "px");
+  here.style.left = CX[0] - here.offsetWidth / 2 + "px"; here.style.top = "140px";
+
+  window.renderAt = function(ms){
+    ms = clamp(ms, 0, DURATION);
+    const s1 = S[0], s2 = S[1], s3 = S[2], s4 = S[3], s5 = S[4];
+    // step 5 clears the earlier steps first
+    const out = easeInOut(prog(ms, s5, 450)), keep = 1 - out;
+
+    // titles: A until the roadmap, then B
+    const tb = easeOut(prog(ms, s5 + 250, 450));
+    set(titleA, keep, 0, -8 * out);
+    set(titleB, tb, 0, 8 * (1 - tb));
+
+    // step 1 ------------------------------------------------------------------------------------------
+    chips.forEach((ch, i) => {
+      const a = easeOut(prog(ms, s1 + i * 110, 380));
+      set(ch.c, a * keep, -18 * (1 - a));
+      const w = easeInOut(prog(ms, s1 + 320 + i * 110, 650));
+      ch.p.setAttribute("stroke-dashoffset", 1 - w); ch.p.style.opacity = keep;
+      ch.dots.forEach((d, j) => {
+        const t = prog(ms, s1 + 700 + i * 90 + j * 220, 750);
+        const vis = t > 0 && t < 1 ? 1 : 0;
+        const pt = ch.p.getPointAtLength(easeInOut(t) * ch.len);
+        d.setAttribute("cx", pt.x); d.setAttribute("cy", pt.y); d.style.opacity = vis * keep;
+      });
+    });
+    const m = easeInOut(prog(ms, s1 + 1350, 380));
+    merge.setAttribute("stroke-dashoffset", 1 - m); merge.style.opacity = keep;
+    mergeHead.style.opacity = (m > .95 ? 1 : 0) * keep;
+    const dA = easeOut(prog(ms, s1 + 1450, 350));
+    const rg = easeInOut(prog(ms, s1 + 1550, 700));
+    ring.setAttribute("stroke-dashoffset", 1 - rg);
+    // the disc travels into the Phase 1 node, shrinking to its size, then hands over to the node
+    const mv = easeInOut(prog(ms, s5 + 300, 900));
+    const dx = (CX[0] - DISC_C[0]) * mv, dy = (NY - DISC_C[1]) * mv, sc = lerp(1, 56 / 180, mv);
+    const handoff = prog(ms, s5 + 1150, 150);
+    set(disc, dA * (1 - handoff), dx, dy, lerp(.85, 1, dA) * sc);
+    discIn.style.opacity = easeOut(prog(ms, s1 + 1850, 350)) * (1 - prog(ms, s5 + 300, 250));
+    const c1 = easeOut(prog(ms, s1 + 2050, 400));
+    set(cap1, c1 * keep, 14 * (1 - c1));
+
+    // step 2 ------------------------------------------------------------------------------------------
+    const a2 = easeOut(prog(ms, s2, 400));
+    set(cardA, a2 * keep, 0, 16 * (1 - a2) + 10 * out);
+    const rb = easeOut(prog(ms, s2 + 250, 350)); set(qa(".rb"), rb, -14 * (1 - rb));
+    const x1 = easeOut(prog(ms, s2 + 700, 300)); set(qa(".rb .mk"), x1, 0, 0, lerp(.4, 1, x1));
+    const tbW = qa(".tb").offsetWidth;
+    Object.assign(strike.style, { left: "52px", top: "21px", width: tbW * easeInOut(prog(ms, s2 + 800, 350)) + "px" });
+    qa(".tb").style.color = x1 > .5 ? "var(--mute)" : "var(--ink)";
+    const ra = easeOut(prog(ms, s2 + 1050, 350)); set(qa(".ra"), ra, -14 * (1 - ra));
+    const c2 = easeOut(prog(ms, s2 + 1350, 300)); set(qa(".ra .mk"), c2, 0, 0, lerp(.4, 1, c2));
+    segs.forEach((g, i) => {
+      const t = easeOut(prog(ms, s2 + 1450 + i * 100, 350));
+      g.s.style.width = g.w * t + "px"; g.s.style.opacity = t > 0 ? 1 : 0;
+      g.s.style.color = t > .8 ? "var(--ink)" : "transparent";
+      set(g.icn, easeOut(prog(ms, s2 + 1600 + i * 100, 300)));
+    });
+
+    // step 3 ------------------------------------------------------------------------------------------
+    const a3 = easeOut(prog(ms, s3, 400));
+    set(cardB, a3 * keep, 0, 16 * (1 - a3) + 10 * out);
+    const tilt = -13 * back(prog(ms, s3 + 450, 700));
+    qb(".beam").setAttribute("transform", `rotate(${tilt} 115 30)`);
+    // pans stay level while the beam tilts
+    qb(".panL").setAttribute("transform", `rotate(${-tilt} 30 30)`);
+    qb(".panR").setAttribute("transform", `rotate(${-tilt} 200 30)`);
+    manyDots.forEach((d, i) => d.style.opacity = easeOut(prog(ms, s3 + 250 + i * 25, 200)));
+    qb(".few").style.opacity = easeOut(prog(ms, s3 + 300, 200));
+    cardB.querySelectorAll(".lbl")[0].style.opacity = easeOut(prog(ms, s3 + 700, 300));
+    pills.forEach((p, i) => {
+      const t = easeOut(prog(ms, s3 + 500 + i * 90, 300)); set(p, t, 0, 0, lerp(.6, 1, t));
+      const f = easeOut(prog(ms, s3 + 1250 + i * 90, 260));
+      p.style.background = f > .5 ? "var(--badbg)" : "var(--okbg)";
+      p.style.borderColor = f > .5 ? "var(--bad)" : "var(--ok)";
+      p.style.color = f > .5 ? "var(--bad)" : "var(--ok)";
+      set(p.querySelector(".r2"), f, 0, 0, lerp(.4, 1, f));
+    });
+    cardB.querySelectorAll(".lbl")[1].style.opacity = easeOut(prog(ms, s3 + 1000, 300));
+    cardB.querySelectorAll(".lbl")[2].style.opacity = easeOut(prog(ms, s3 + 1800, 300));
+
+    // step 4 ------------------------------------------------------------------------------------------
+    const h4 = easeOut(prog(ms, s4, 300)); set(rkH, h4 * keep, -12 * (1 - h4));
+    risks.forEach((r, i) => {
+      const t = prog(ms, s4 + 200 + i * 260, 480);
+      set(r, Math.min(1, t * 3) * keep, 0, -26 * (1 - easeOut(t)) + 10 * out, lerp(.92, 1, back(t)));
+    });
+
+    // step 5 ------------------------------------------------------------------------------------------
+    const ln = easeInOut(prog(ms, s5 + 1200, 1300));
+    line.setAttribute("stroke-dashoffset", 1 - ln); line.style.opacity = ln > 0 ? 1 : 0;
+    phs.forEach((p, k) => {
+      const at = s5 + 1150 + k * 420;                    // each node pops as the line reaches it
+      const n = prog(ms, at, 380);
+      set(p.node, k === 0 ? (ms >= s5 + 1150 ? 1 : 0) : Math.min(1, n * 2.5), 0, 0, k === 0 ? 1 : lerp(.5, 1, back(n)));
+      const l = easeOut(prog(ms, at + 150, 350)); set(p.lab, l, 0, 10 * (1 - l));
+      const s = easeOut(prog(ms, at + 250, 300)); set(p.st, s, 0, 8 * (1 - s));
+      p.chips.forEach((c, j) => { const t = easeOut(prog(ms, at + 380 + j * 110, 320)); set(c, t, 0, 12 * (1 - t)); });
+    });
+    const hr = easeOut(prog(ms, s5 + 2900, 420));
+    set(here, hr, 0, -14 * (1 - hr)); hereCaret.style.opacity = hr;
+  };
+
+  window.renderAt(DURATION);
+})();
+</script>
+<script src="../player.js"></script>
+</body>
+</html>

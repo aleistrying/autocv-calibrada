@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>What broke, and how we fixed it</title>
+<title>Problems we hit</title>
 <script>
 /* ==== EDIT HERE: one entry per difficulty. ================================================================
    Each teammate adds theirs by filling `problem`, `cause` and `fix` (a few words each) and `pr` (the PR
@@ -13,7 +13,7 @@
 const ITEMS = [
   { who: "Alejandro", viz: "cut",   problem: "Prompts cut at 4,096 tokens", cause: "Ollama /v1 ignored the context size",
     fix: "Native API, 8k context", pr: 27 },
-  { who: "Alejandro", viz: "drop",  problem: "Our fix made ranking worse",  cause: "Agreement with a human (Spearman)",
+  { who: "Alejandro", viz: "drop",  problem: "Our fix made ranking worse",  cause: "Agreement with the tracker scores (Spearman)",
     fix: "Caught, shipped 0.22", pr: 30 },
   { who: "Alejandro", viz: "timer", problem: "Local model timed out",       cause: "Hidden reasoning left on",
     fix: "Thinking off: 8 s", pr: 59 },
@@ -32,7 +32,7 @@ const PEOPLE = { Alejandro: ["AP", "#E8A33D", "../../media/team/alejandro.jpg"],
   that brings in the teammates' row. Facts behind the three filled items:
     1. Ollama's OpenAI-compatible /v1 ignored num_ctx, so prompts were cut at 4,096 tokens; fix: native
        /api/chat with num_ctx 8192 and a warning when a prompt fills it (#27). The bar is a picture, not a length.
-    2. The first scoring fix dropped Spearman with a human's ratings from 0.21 to 0.05; caught before merging,
+    2. The first scoring fix dropped Spearman with the job tracker's formula scores from 0.21 to 0.05; caught before merging,
        shipped 0.22 (#30).
     3. qwen3:8b hit the 240 s timeout on about 23% of real postings even on the GPU: Ollama ignored the /no_think
        text, so the model reasoned before every answer. Fix (#59): send think:false; qwen3:4b then reads a posting in about 8 s.
@@ -108,7 +108,7 @@ h1 svg{color:var(--acc)}
 <body>
 <div id="stage">
   <h1><svg class="ic" width="34" height="34" viewBox="0 0 24 24" stroke-width="2.2"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5h.01"/></svg>
-    <span>What broke, <span class="hl">and how we fixed it</span></span></h1>
+    <span>Problems we hit</span></h1>
 </div>
 
 <script>

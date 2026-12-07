@@ -2,17 +2,22 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>The hook question, then 173 real postings to the few worth applying to</title>
+<title>Which jobs are worth applying to? 173 real postings filtered to 34</title>
 <!-- Slide 1 of the deck (hook + "we did" in one): step 1 asks the hook question with the team's names; step 2
      moves it out and the funnel starts at full size; then one funnel step per press. -->
 <script>
-/* Funnel numbers: real run of Dec 6. One real CV against 173 real postings open on the live boards, extraction
-   by Claude Haiku, scored with the current main code. 8 Strong = 7 that pass every gate + 1 that still needs
-   the user's answer. blocked + weak + strong + possible must equal total. These are the boards' open
-   listings, not one week, so no copy says "this week". The five example cards below are illustrative. */
+/* Funnel numbers: the Dec 6 Claude Haiku run of docs/EXPERIMENTS.md ("Ranking real public postings vs one team
+   member's own ratings"), rescored on Dec 6 with the code now on main. One team member's CV against the 173
+   public postings that person had collected (175 fetched, 2 duplicates). They are NOT the 15 live boards (that
+   live fetch gave 463 postings), and "open" was never checked for them, so the copy says "real postings", never
+   "open" or "this week". Blocked = eligibility FAIL (language 15, deadline passed or closed 8, degree 3,
+   experience 2; some fail two). Not a fit = label weak, not blocked. 8 Strong = 7 that pass every gate + 1 with
+   an open education question. The status gate compares deadlines with "now", so a later rescore moves postings
+   into Blocked; the slide says "scored Dec 6". blocked + weak + strong + possible must equal total. The five
+   cards below are illustrative and labelled "examples" on screen. */
 const N = { total: 173, blocked: 26, weak: 113, strong: 8, possible: 26, placeholder: false };
 
-/* The survivor cards shown in full (strong first, then possible). Synthetic titles, not real postings. */
+/* The example cards (strong first, then possible). Made-up titles, not real postings. */
 const CARDS = [
   { title: "Data Analyst · Ottawa",        reason: "3 of 3 must-have skills", fit: "strong" },
   { title: "ML Engineer · Remote",         reason: "Python, SQL, ML match",   fit: "strong" },
@@ -81,6 +86,9 @@ html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:v
 .chip.possible{color:var(--warn);background:var(--warnbg)}
 #more{left:848px;top:632px;font-size:22px;color:var(--mute);font-weight:600;white-space:nowrap}
 #more b{color:var(--ink)}
+#colHead .ex{font-size:16px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--mute);
+  border:1.5px dashed var(--mute);border-radius:999px;padding:0 10px;margin-left:6px}
+#src{left:64px;bottom:40px;font-size:18px;color:var(--mute);white-space:nowrap}
 
 /* Final line */
 #big{left:64px;top:270px;width:474px;white-space:nowrap}
@@ -88,15 +96,15 @@ html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:v
 #big .from{color:var(--mute)}
 #big .to{color:var(--ok)}
 #big .l2{font-size:30px;font-weight:700;margin-top:16px}
-#big .l3{font-size:26px;font-weight:700;color:var(--mute);margin-top:12px}
-#big .l3 b{color:var(--ok)}
+#big .l3{font-size:24px;font-weight:700;color:var(--mute);margin-top:12px}
+#big .l3 b{color:var(--ok)} #big .l3 b.p{color:var(--warn)}
 #big .l2 span{background:linear-gradient(transparent 84%,var(--acc) 84%);padding:0 4px}
 
 /* Hook (step 1): the question, then it moves up and out for the funnel */
 #hook{position:absolute;inset:0;z-index:5;pointer-events:none}
 #hook .top{position:absolute;left:88px;right:88px;top:40px;display:flex;justify-content:space-between}
 #hook .kicker{font-size:18px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
-#hook h1{position:absolute;left:88px;top:150px;width:560px;font-size:62px;line-height:1.1;font-weight:800;letter-spacing:-.02em}
+#hook h1{position:absolute;left:88px;top:150px;width:600px;font-size:62px;line-height:1.1;font-weight:800;letter-spacing:-.02em}
 #hook h1 .w{display:inline-block;white-space:pre}
 #hook h1 .num{color:var(--ok)}
 #hook h1 .fit{background:linear-gradient(transparent 64%,var(--acc) 64%)}
@@ -119,28 +127,29 @@ svg.ic{flex:none}
 </head>
 <body>
 <div id="stage">
-  <div id="head" class="abs"><span class="num" id="cnt">0</span><span class="lbl">postings read</span></div>
+  <div id="head" class="abs"><span class="num" id="cnt">0</span><span class="lbl">real postings</span></div>
 
   <div id="binB" class="bin abs">
     <div class="hd"><span class="name"><svg class="ic" width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M6.5 6.5l7 7M13.5 6.5l-7 7" stroke="var(--bg)" stroke-width="2.4" stroke-linecap="round"/></svg>Blocked</span><span class="cnt" id="cB">0</span></div>
-    <div class="cap">fails a must-have</div>
+    <div class="cap">fails a hard rule</div>
   </div>
   <div id="binW" class="bin abs">
     <div class="hd"><span class="name"><svg class="ic" width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M5.5 10h9" stroke="var(--bg)" stroke-width="2.4" stroke-linecap="round"/></svg>Not a fit</span><span class="cnt" id="cW">0</span></div>
     <div class="cap">low fit score</div>
   </div>
 
-  <div id="colHead" class="abs"><svg class="ic" width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="var(--ok)"/><path d="M5.8 10.3l2.8 2.8 5.6-5.8" stroke="var(--bg)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Worth applying</div>
+  <div id="colHead" class="abs"><svg class="ic" width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="var(--ok)"/><path d="M5.8 10.3l2.8 2.8 5.6-5.8" stroke="var(--bg)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Worth applying<span class="ex">examples</span></div>
 
   <div id="big" class="abs">
     <div class="l1"><span class="from" id="bigFrom"></span>
       <svg class="ic" width="76" height="48" viewBox="0 0 64 40"><path d="M4 20h50M40 6l15 14-15 14" stroke="var(--acc)" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span class="to" id="bigTo">15</span></div>
+      <span class="to" id="bigTo"></span></div>
     <div class="l2"><span>worth applying to</span></div>
     <div class="l3" id="bigStrong"></div>
   </div>
 
   <div id="more" class="abs"></div>
+  <div id="src" class="abs">One CV · scored Dec 6 · example titles made up</div>
   <div id="pileLbl"><span class="n" id="pileN">0</span><span class="s">real postings</span></div>
   <div id="hook">
     <div class="top"><div class="kicker">AutoCV Calibrada</div><div class="kicker">Final demo · Dec 10, 2026</div></div>
@@ -239,8 +248,8 @@ svg.ic{flex:none}
     return { el, bg: el.querySelector(".bgc"), txt: el.querySelector(".txt"), x: CX, y: CY + i * (CH + CG) };
   });
   const moreEl = document.getElementById("more");
-  const moreStrong = N.strong - cardsUsed.filter(c => c.fit === "strong").length;
-  moreEl.innerHTML = moreN > 0 ? `<b>+${moreN} more</b> · ${moreStrong} Strong, ${moreN - moreStrong} Possible` : "";
+  // Real totals, so nobody has to subtract the examples: "34 in all · 8 Strong, 26 Possible".
+  moreEl.innerHTML = `<b>${N.strong + N.possible} in all</b> · ${N.strong} Strong, ${N.possible} Possible`;
   moreEl.style.top = (CY + cardsUsed.length * (CH + CG) + 8) + "px";
   document.getElementById("bigFrom").textContent = N.total;
   document.getElementById("bigTo").textContent = N.strong + N.possible;
@@ -264,11 +273,12 @@ svg.ic{flex:none}
 
   // ---- render --------------------------------------------------------------------------------
   // Hook words, built once.
-  // The number in the question is the funnel's own Strong count, so the two can never disagree.
-  const Q = ["Found", `<span class="num">${N.strong}</span>`, "jobs", "that", '<span class="fit">really fit</span>', "you?"];
-  $("hs").textContent = `out of ${N.total} real postings, each one explained`;
-  $("hq").innerHTML = Q.map(w => `<span class="w">${w} </span>`).join("");
-  $("bigStrong").innerHTML = `<b>${N.strong} Strong</b> · ${N.possible} Possible`;
+  // The question uses the funnel's own words ("worth applying to") and claims no number: the answer is the
+  // funnel. "Found 8 jobs that really fit you?" was dropped: the rater scored the Strong ones low on skill fit.
+  const Q = ["Which jobs are", '<span class="fit">worth applying to?</span>'];   // one line each
+  $("hs").textContent = `We scored ${N.total} real postings against one CV, and say why for each.`;
+  $("hq").innerHTML = Q.map(w => `<span class="w">${w}</span>`).join("<br>");
+  $("bigStrong").innerHTML = `<b>Strong</b> high fit · <b class="p">Possible</b> medium fit`;
   const words = [...document.querySelectorAll("#hq .w")];
   const initials = [...document.querySelectorAll("#hook .names b")];
 
@@ -278,18 +288,17 @@ svg.ic{flex:none}
     hook.style.opacity = 1 - out;
     hook.style.transform = `translateY(${-60 * out}px)`;
     hook.style.display = out >= 1 ? "none" : "";
-    const k = easeOut(prog(ms, 0, 350));
-    document.querySelectorAll("#hook .kicker").forEach(el => el.style.opacity = k);
-    words.forEach((w, i) => {
-      const a = easeOut(prog(ms, 250 + i * 90, 380));
-      w.style.opacity = a; w.style.transform = `translateY(${(1 - a) * 22}px)`;
-    });
+    // Step 0 is the title: the kicker and the hook question are already drawn when the slide arrives.
+    document.querySelectorAll("#hook .kicker").forEach(el => el.style.opacity = 1);
+    words.forEach(w => { w.style.opacity = 1; w.style.transform = "none"; });
     const s = easeOut(prog(ms, 1150, 350));
     $("hs").style.opacity = s; $("hs").style.transform = `translateY(${(1 - s) * 10}px)`;
     const b = easeOut(prog(ms, 1400, 350));
     $("hb").style.opacity = b;
     $("pileLbl").style.opacity = easeOut(prog(ms, 300, 350)) * (1 - out);
-    $("pileN").textContent = Math.round(N.total * easeOut(prog(ms, 300, 1100)));
+    // The pile's count is the number of tiles that have landed, so it can't run ahead of the picture.
+    let landed = 0; for (let i = 0; i < N.total; i++) if (ms >= 300 + i * 6 + 190) landed++;
+    $("pileN").textContent = landed;
     // The five initials light up one by one, then spell the name.
     initials.forEach((el, i) => {
       const on = i < 5 ? ms >= 1450 + i * 80 : ms >= 1900;
@@ -299,16 +308,14 @@ svg.ic{flex:none}
 
   const renderFunnel = function(ms){
     // Tiles appear and the counter ticks.
-    let shown = 0;
     // Hook: the postings drop onto a pile. Step 2: the pile flows into the grid, one by one.
     tiles.forEach((t, i) => {
       const drop = easeOut(prog(GMS, 300 + i * 6, 380));
       const g = easeInOut(prog(ms, i * 1000 / N.total, 650));
-      if (g >= .5) shown++;
       t.cur = { x: lerp(t.px, t.x, g), y: lerp(t.py - (1 - drop) * 80, t.y, g), s: lerp(1.5, 1, g), r: t.pr * (1 - g),
                 o: drop, ov: 0, z: 1 };
     });
-    $("cnt").textContent = Math.min(N.total, shown);
+    $("cnt").textContent = N.total;   // the same pile as the hook: no second count from zero
 
     // Stage 1 and 2: tint, then fly into a bin slot, shrinking.
     let inB = 0, inW = 0;
@@ -364,6 +371,7 @@ svg.ic{flex:none}
     $("big").style.opacity = b;
     $("big").style.transform = `translateY(${(1 - b) * 16}px)`;
     $("head").style.opacity = 1 - 0.55 * b;
+    $("src").style.opacity = b;
   };
 
   window.renderAt = function(ms){

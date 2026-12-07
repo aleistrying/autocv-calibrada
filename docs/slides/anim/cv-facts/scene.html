@@ -317,9 +317,8 @@ svg.box rect{fill:none}
   window.renderAt = function(ms){
     ms = clamp(ms, 0, DURATION);
 
-    // Step 1: title and CV enter.
-    const tIn = easeOut(prog(ms, 0, 500));
-    $("title").style.opacity = tIn; $("title").style.transform = `translateY(${(1 - tIn) * 12}px)`;
+    // Step 0 is the title alone (drawn from the first frame); step 1 brings the CV in.
+    $("title").style.opacity = 1; $("title").style.transform = "none";
     const cvIn = easeOut(prog(ms, 200, 700));
     cv.style.opacity = cvIn; cv.style.transform = `translateY(${(1 - cvIn) * 18}px)`;
 

@@ -69,31 +69,6 @@ a.lnk:hover{text-decoration-color:currentColor;color:var(--ink)}
 .badge.warn{background:var(--warnbg);color:var(--warn)}
 .badge.bad{background:var(--badbg);color:var(--bad)}
 
-/* 2. Problem: job board list vs AutoCV feed */
-.vs{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:34px}
-.col{border-radius:18px;padding:22px 24px;border:1px solid var(--line)}
-.col.bad{background:var(--badbg)} .col.good{background:var(--okbg)}
-.col .hd{display:flex;justify-content:space-between;align-items:baseline}
-.col h3{font-size:27px}
-.col.bad h3{color:var(--bad)} .col.good h3{color:var(--ok)}
-.col h3.ih{display:flex;align-items:center;gap:8px}
-.col .meta{font-size:17px;color:var(--mute);font-weight:600}
-.rows{list-style:none;margin-top:14px;display:flex;flex-direction:column;gap:8px}
-.rows li{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card);
-  border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:20px;font-weight:600;min-height:52px}
-.rows li .t{white-space:nowrap}
-.col.bad .rows li .t{color:var(--mute)}
-.feed{display:flex;flex-direction:column;gap:10px;margin-top:14px}
-.job{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
-.job .r1{display:flex;justify-content:space-between;align-items:center;font-size:21px;font-weight:700}
-.job .why{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
-.job .why{gap:4px 14px}
-.job .why span{display:inline-flex;align-items:center;gap:5px;font-size:16px;font-weight:600;color:var(--ink)}
-.job .why span svg{color:var(--ok)}
-.job .why span.ask{border:1.5px dashed var(--warn);background:var(--warnbg);color:var(--warn);border-radius:999px;padding:1px 10px 1px 7px}
-.job .why span.ask svg{color:var(--warn)}
-.col .none{margin-top:12px;font-size:19px;font-weight:700;color:var(--ok)}
-
 /* 5. Demo: four things to watch */
 .watch{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:38px}
 .w{display:flex;align-items:center;gap:20px;background:var(--card);border:1px solid var(--line);
@@ -174,42 +149,9 @@ a.lnk:hover{text-decoration-color:currentColor;color:var(--ink)}
 .dl-sink{position:absolute;width:1px;height:1px;overflow:hidden;outline:none}
 /* ==== Live demo slide (end) ==== */
 
-/* Pending result box: a real-model number that is not ready. Never filled with an invented value. */
-.pending{border:2px dashed var(--warn);border-radius:14px;background:transparent;color:var(--warn);
-  font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center}
-
-/* 7. Agreement with a human */
-.agree{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:16px}
-.who2{display:flex;align-items:center;gap:22px;margin-top:30px;font-size:24px;font-weight:700}
-.who2 .side{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 22px;display:flex;
-  gap:14px;align-items:center}
-.who2 .side small{display:block;font-size:17px;color:var(--mute);font-weight:600}
-.who2 .vsx{font-size:22px;color:var(--mute);font-weight:800}
-.metric{margin-top:28px;display:flex;align-items:baseline;gap:14px;font-size:18px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
-.metric .hint{text-transform:none;letter-spacing:0;font-size:17px;font-weight:600}
-/* One tile per model, drawn from the AGREE array in the slide. The bar is the value on a 0..1 scale. */
-.m{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;min-height:178px}
-.m h3{font-size:23px;white-space:nowrap}
-.m .sub{font-size:17px;color:var(--mute);font-weight:600;margin-top:-6px}
-.m .val{font-size:50px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1;margin-top:auto}
-.m .track{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
-.m .track i{display:block;height:100%;width:calc(var(--v) * 100%);border-radius:5px;background:var(--ok)}
-.slide.on .m .track i{animation:grow 700ms var(--ease-out) both;animation-delay:calc(var(--k) * 120ms + 200ms)}
-@keyframes grow{from{width:0}}
-@media (prefers-reduced-motion: reduce){ .slide.on .m .track i{animation:none} }
-.m.wait{background:transparent;border:2px dashed var(--warn);box-shadow:none}
-.m .state{margin-top:auto;display:flex;align-items:center;gap:8px;font-size:20px;font-weight:800;color:var(--warn)}
-.m .state small{display:block;font-size:16px;font-weight:600;color:var(--mute)}
-.m .strong{font-size:16px;font-weight:700}
-.m .strong.bad{color:var(--warn)} .m .strong.good{color:var(--ok)}
-.findings{margin-top:16px;display:flex;flex-direction:column;gap:8px}
-.finding{display:flex;align-items:center;gap:12px;color:var(--ink);border-radius:14px;padding:10px 18px;font-size:21px;font-weight:700}
-.finding.warn{background:var(--warnbg)} .finding.warn svg{color:var(--warn)}
-.finding.ok{background:var(--okbg)} .finding.ok svg{color:var(--ok)}
 
 /* Inline SVG icons: one stroke style everywhere (no emoji) */
 svg.ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.who2 .side svg{color:var(--mute)}
 
 /* Team: one card per person, drawn from the TEAM array in the slide. Cards rise in one by one. */
 .crew{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin-top:24px}
@@ -276,23 +218,6 @@ body.shownotes #help,body.shownotes #count{display:none}
 aside.n{display:none}
 @media (max-width:700px){#help{display:none}}
 body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint only until the first key press */
-/* Hardest problem slide (hp-*) */
-.hp-sub{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;font-size:20px;font-weight:700;color:var(--mute)}
-.hp-sub .f{background:var(--card);border:1.5px solid var(--line);border-radius:999px;padding:4px 14px;color:var(--ink)}
-.hp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:24px}
-.hp-card{background:var(--card);border:1.5px solid var(--line);border-radius:18px;padding:16px 20px;display:flex;flex-direction:column;gap:10px}
-.hp-card h3{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:800;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
-.hp-line{display:flex;align-items:flex-start;gap:10px;font-size:21px;font-weight:700;line-height:1.3;border-radius:12px;padding:6px 10px}
-.hp-line svg{margin-top:3px}
-.hp-line.ok{background:var(--okbg)} .hp-line.ok svg{color:var(--ok)}
-.hp-line.warn{background:var(--warnbg)} .hp-line.warn svg{color:var(--warn)}
-.hp-line.bad svg{color:var(--bad)} .hp-line.plain svg{color:var(--mute)}
-.hp-risks{display:flex;align-items:center;gap:14px;margin-top:20px}
-.hp-risks .lbl{font-size:18px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--bad);display:flex;align-items:center;gap:8px}
-.hp-risks .r{display:flex;align-items:center;gap:8px;background:var(--badbg);border-radius:999px;padding:7px 16px;font-size:20px;font-weight:700}
-.hp-risks .r svg{color:var(--bad)}
-.hp-next{margin-top:16px;display:flex;align-items:center;gap:12px;font-size:24px;font-weight:800;background:var(--okbg);border-radius:16px;padding:12px 20px}
-.hp-next svg{color:var(--ok)}
 </style>
 </head>
 <body>
@@ -305,54 +230,30 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   <aside class="n">
     <p class="say">“We are Team Latin Mafia. Calibrada is our five names: Carlos, Lili, Brayan, Alejandro, David. It also means calibrated.”</p>
     <ol>
-      <li data-beat="1">Ask the room the question. Wait <b>two seconds</b>.</li>
-      <li data-beat="2">“We did”: <b>173</b> real open postings, one real CV.</li>
-      <li data-beat="3"><b>26</b> blocked by a hard requirement.</li>
-      <li data-beat="4"><b>113</b> low fit.</li>
-      <li data-beat="5"><b>34</b> worth applying to: <b>8</b> Strong, <b>26</b> Possible.</li>
-      <li data-beat="6">Of the 8 Strong: <b>7</b> pass every gate, <b>1</b> needs your answer.</li>
+      <li data-beat="0">Read the question. Wait <b>two seconds</b>.</li>
+      <li data-beat="1">Our five names. The pile: <b>173</b> real job postings I collected.</li>
+      <li data-beat="2">Each one scored against one CV.</li>
+      <li data-beat="3"><b>26</b> blocked: a hard rule fails. Mostly a language requirement or a passed deadline.</li>
+      <li data-beat="4"><b>113</b> not a fit: low fit score.</li>
+      <li data-beat="5"><b>34</b> worth applying to: <b>8</b> Strong, <b>26</b> Possible. The cards are examples.</li>
+      <li data-beat="6">173 down to 34. Of the 8 Strong, <b>7</b> pass every check; <b>1</b> waits on your answer.</li>
     </ol>
-    <p class="ask">Real numbers: one CV, Claude Haiku extraction, Dec 6 run. Say “open postings”, not “this week”: everything the boards had open. The five example cards are illustrative; the counts are real.</p>
+    <p class="ask">If asked: Dec 6 run, my CV, Claude Haiku extraction. 175 fetched, 2 duplicates. Blocked: language 15, deadline 8, degree 3, experience 2 (some fail two). Not the live 15 boards (that fetch gave 463). Card titles are made up. Numbers drift with deadlines: say "scored Dec 6".</p>
   </aside>
 </section>
 
 <!-- 2. Problem -->
-<section class="slide" data-title="Problem" data-time="30" data-owner="Alejandro">
-  <div class="kicker">The problem</div>
-  <h2>Job boards pad. You do the filtering.</h2>
-  <div class="vs">
-    <div class="col bad">
-      <div class="hd"><h3 class="ih"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" stroke-width="3"><path d="M6 6l12 12M18 6L6 18"/></svg>A job board</h3><span class="meta">50 results · newest first</span></div>
-      <ul class="rows">
-        <li><span class="t">Senior Mechanical Engineer</span><span class="badge bad"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3"><path d="M6 6l12 12M18 6L6 18"/></svg>Needs P.Eng</span></li>
-        <li><span class="t">Software Developer III</span><span class="badge bad"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3"><path d="M6 6l12 12M18 6L6 18"/></svg>10+ years</span></li>
-        <li><span class="t">Registered Nurse</span><span class="badge bad"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3"><path d="M6 6l12 12M18 6L6 18"/></svg>Not your field</span></li>
-        <li><span class="t">Data Analyst</span><span class="badge bad"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3"><path d="M6 6l12 12M18 6L6 18"/></svg>Vancouver only</span></li>
-        <li><span class="t">Data Analyst Intern</span><span class="badge bad"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3"><path d="M6 6l12 12M18 6L6 18"/></svg>Students only</span></li>
-      </ul>
-    </div>
-    <div class="col good" data-step="1">
-      <div class="hd"><h3 class="ih"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg>AutoCV</h3><span class="meta">3 worth a look</span></div>
-      <div class="feed">
-        <div class="job"><div class="r1"><span>Data Analyst · Ottawa</span><span class="badge ok"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>Strong</span></div>
-          <div class="why"><span><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Python</span><span><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>SQL</span><span><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Ottawa</span></div></div>
-        <div class="job"><div class="r1"><span>BI Developer · Toronto</span><span class="badge ok"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>Strong</span></div>
-          <div class="why"><span><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Power BI</span><span><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>3 years</span><span><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Hybrid</span></div></div>
-        <div class="job"><div class="r1"><span>Data Scientist · Montreal</span><span class="badge warn"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>Possible</span></div>
-          <div class="why"><span><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>2 of 3 skills</span><span class="ask"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.2a3 3 0 0 1 5.7 1c0 2-2.9 2.8-2.9 2.8M12 17h.01"/></svg>Work permit?</span></div></div>
-      </div>
-      <div class="none">Nothing fits today? We say so.</div>
-    </div>
-  </div>
+<section class="slide scene" data-title="Problem" data-time="30" data-owner="Alejandro">
+  <iframe class="frame" src="anim/problem/scene.html" title="Job boards show everything; AutoCV checks hard requirements first" tabindex="-1"></iframe>
   <aside class="n">
+    <p class="say">“Job boards show everything. You filter by hand.”</p>
     <ol>
-      <li data-beat="0">Job boards rank by date and keywords: you read everything.</li>
-      <li data-beat="0">Only then: needs a licence, ten years, another city.</li>
-      <li data-beat="0">Strict keyword filters hide jobs a career changer could get.</li>
-      <li data-beat="1">AutoCV checks hard requirements apart from the score.</li>
-      <li data-beat="1"><b>3</b> plain reasons per job; “No strong matches today” instead of padding.</li>
+      <li data-beat="0">Title: job boards rank by date and keywords.</li>
+      <li data-beat="1">You read everything, then find out: a licence, ten years, another city. <b>5 of 50</b> read, <b>0</b> fit.</li>
+      <li data-beat="2">AutoCV checks hard requirements apart from the score. <b>3</b> worth a look, <b>3</b> plain reasons each; unknowns become a question.</li>
+      <li data-beat="3">If nothing fits, it says “No strong matches today” instead of padding.</li>
     </ol>
-    <p class="ask">Hard requirements: licence, education, location, work mode. The job titles are illustrative, not real postings.</p>
+    <p class="ask">If asked: hard requirements are licence, education, location, work mode. Strict keyword filters hide jobs a career changer could get. The job titles are illustrative, not real postings.</p>
   </aside>
 </section>
 
@@ -360,8 +261,9 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
 <section class="slide scene" data-title="How it works" data-time="60" data-owner="Alejandro">
   <iframe class="frame" src="anim/daily-flow/scene.html" title="How AutoCV works every day" tabindex="-1"></iframe>
   <aside class="n">
-    <p class="say">“Say it straight: the live ranking is the weighted scorer.”</p>
+    <p class="say">“The live ranking uses the weighted scorer.”</p>
     <ol>
+      <li data-beat="0">Title: The daily pipeline.</li>
       <li data-beat="1">Every morning: <b>15</b> public job boards (Greenhouse, Lever).</li>
       <li data-beat="2">Normalize, dedupe; raw payloads archived so a run can be replayed.</li>
       <li data-beat="3">The model reads each posting into requirements.</li>
@@ -380,6 +282,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   <iframe class="frame" src="anim/cv-facts/scene.html" title="Your CV becomes facts you confirm" tabindex="-1"></iframe>
   <aside class="n">
     <ol>
+      <li data-beat="0">Title: Your CV → facts you confirm.</li>
       <li data-beat="1">The CV comes in.</li>
       <li data-beat="2">Name and contact details are found …</li>
       <li data-beat="3">… and redacted before any model sees them.</li>
@@ -395,7 +298,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
 <!-- 5. Demo -->
 <section class="slide demo-live" data-title="Live demo" data-time="360" data-owner="David + Brayan" data-app-port="8765">
   <div class="dl-head">
-    <div><div class="kicker">Live demo · 6 min</div><h2>Watch for four things.</h2></div>
+    <div><div class="kicker">Live demo · 6 min</div><h2>Live demo</h2></div>
     <div class="dl-tools">
       <button class="dl-btn" data-act="live" aria-pressed="true" title="Show the running app (L)">● Live</button>
       <button class="dl-btn" data-act="auto" aria-pressed="false" title="The app drives itself as Ana (A)">▶ Auto demo</button>
@@ -465,6 +368,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   <iframe class="frame" src="anim/gates/scene.html" title="Hard requirements first, then a score" tabindex="-1"></iframe>
   <aside class="n">
     <ol>
+      <li data-beat="0">Title: Hard requirements are checked first; missing information becomes a question.</li>
       <li data-beat="1">Every hard requirement is its own gate, quoting the posting.</li>
       <li data-beat="2">Data Analyst: <b>9 of 9</b> pass, then scored: Strong.</li>
       <li data-beat="3">Data Analyst II: years not on the CV → UNKNOWN → Possible. It stays and asks you.</li>
@@ -475,61 +379,19 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   </aside>
 </section>
 
-<!-- 7. Agreement with a human -->
-<section class="slide" data-title="Agreement" data-time="30" data-owner="Lili">
-  <div class="kicker">Matching results</div>
-  <h2>Does it agree with a human?</h2>
-  <div class="who2">
-    <div class="side"><svg class="ic" width="30" height="30" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><div>158 real postings<small>rated 1–5 by one of us</small></div></div>
-    <span class="vsx">vs</span>
-    <div class="side"><svg class="ic" width="30" height="30" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg><div>AutoCV's ranking<small>same postings, same CV</small></div></div>
-  </div>
-  <div class="metric">Rank agreement (Spearman)<span class="hint">1 = same order as the human</span></div>
-  <div class="agree" id="agree"></div>
-  <div class="findings" id="agreeFinding"></div>
-  <div class="grow"></div>
-  <script>
-  /* ==== EDIT HERE: the Agreement slide is drawn from this array. =========================================
-     value: Spearman on the 158 rated postings (0..1), or null. state: "done", "running" or "pending".
-     Never type a number that no run produced. */
-  const AGREE = [
-    { name: "Test stand-in", sub: "rules, no model", value: 0.43, state: "done", strong: "84 Strong · many false", bad: true },
-    { name: "Claude Haiku",  sub: "API",             value: 0.33, state: "done", strong: "6 Strong · 3 rated ≤2 overall", bad: true },
-    { name: "Claude Sonnet", sub: "API",             value: 0.29, state: "done", strong: "3 Strong · 0 rated ≤2 overall", bad: false },
-    /* qwen3:8b was dropped (reasoning left on, 23% timeouts); qwen3:4b with LLM_THINK=false is the local option
-       (#59: 8 s per real posting, must-skill F1 0.98). Its ranking run fills this tile when it finishes. */
-    { name: "qwen3:4b",      sub: "local GPU, free", value: null, state: "running", note: "8 s per posting · skills F1 0.98" },
-  ];
-  /* Findings under the tiles: [text, kind] with kind "ok" (good news) or "warn". */
-  const AGREE_FINDINGS = [
-    ["Bigger model, fewer but truer Strongs", "ok"],
-    ["Haiku's Strongs: the human rated all 6 low on skills (Sonnet: 2 of 3)", "warn"],
-  ];
-  (function () {
-    const WAIT = '<svg class="ic" width="22" height="22" viewBox="0 0 24 24" stroke-width="2.2"><path d="M6 2h12M6 22h12M7 2c0 5 10 5 10 10S7 17 7 22M17 2c0 5-10 5-10 10s10 5 10 10"/></svg>';
-    const RUN = '<svg class="ic" width="22" height="22" viewBox="0 0 24 24" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>';
-    document.getElementById("agree").innerHTML = AGREE.map((a, k) => a.state === "done" && a.value != null
-      ? `<div class="m"><h3>${a.name}</h3><div class="sub">${a.sub}</div><div class="val">${a.value.toFixed(2)}</div>
-           <div class="track" style="--v:${a.value};--k:${k}"><i></i></div>
-           ${a.strong ? `<div class="strong ${a.bad ? "bad" : "good"}">${a.strong}</div>` : ""}</div>`
-      : `<div class="m wait"><h3>${a.name}</h3><div class="sub">${a.sub}</div>
-           <div class="state">${a.state === "running" ? RUN : WAIT}<span>${a.state === "running" ? "Still running" : "Pending"}
-           <small>${a.note || "no number yet"}</small></span></div></div>`).join("");
-    const ICON = { warn: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5h.01"/>', ok: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>' };
-    document.getElementById("agreeFinding").innerHTML = AGREE_FINDINGS.map(([t, kind]) =>
-      `<div class="finding ${kind}"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" stroke-width="2.2">${ICON[kind]}</svg>${t}</div>`).join("");
-  })();
-  </script>
+<!-- 7. Agreement: tracker formula vs the person vs AutoCV -->
+<section class="slide scene" data-title="Agreement" data-time="30" data-owner="Lili">
+  <iframe class="frame" src="anim/agreement/scene.html" title="Tracker formula, the person and AutoCV on 173 real postings" tabindex="-1"></iframe>
   <aside class="n">
-    <p class="say">“The honest test: one team member rated 158 real postings from 1 to 5.”</p>
     <ol>
-      <li>Spearman: <b>1</b> = same order as the human, <b>0</b> = no relation.</li>
-      <li>Test stand-in (rules, no model): <b>0.43</b>, but <b>84</b> Strong, many wrong.</li>
-      <li>Haiku: <b>0.33</b>, <b>6</b> Strong, <b>3</b> rated 2 or lower.</li>
-      <li>Sonnet: <b>0.29</b>; its <b>3</b> Strong were never wrong.</li>
-      <li>A bigger model gives fewer but truer Strongs.</li>
+      <li data-beat="0">Title: do the scores agree with a person? 173 real postings from one job search.</li>
+      <li data-beat="1">The person: no yes / possible / no labels exist yet. What exists: <b>4</b> applications and <b>8</b> bookings in this set.</li>
+      <li data-beat="2">Tracker formula (0.6 skill + 0.4 interest): shows <b>1 of 4</b> applications as Possible. Over 158: 3 Strong, 57 Possible, 98 Not.</li>
+      <li data-beat="3">AutoCV (Haiku): <b>0 of 4</b>. Over the same 158: 6 Strong, 22 Possible, 130 Not. (Sonnet: 1 of 4.)</li>
+      <li data-beat="4">14 postings need a master's or PhD. Formula shows <b>6</b>, every one lifted by interest (skill alone says Not). AutoCV keeps <b>13</b> out, 6 behind a gate. I applied to 0, but my own rule is "apply anyway".</li>
+      <li data-beat="5">AutoCV filters degree-only jobs; the formula's interest term lifts them. Neither can be graded against a person until someone labels jobs yes / possible / no.</li>
     </ol>
-    <p class="ask">Ratings came from their own job tracker (a combined rating); all three scored with the current main code. Haiku’s Strong is too generous on skills: all 6 were rated 2 or lower for skills (Sonnet 2 of 3). qwen3:8b’s tile holds no number until a run produces one. The postings and ratings stay outside the repo: never show them.</p>
+    <p class="ask">If asked: the 1–5 numbers came from the tracker's own scorer, not a person. The team's 64 pairs are rubric-generated too. AutoCV says Not to 82% of all postings, so filtering degree-only jobs is partly general strictness. 4 applications is too few to rank either scorer. Scoring is being recalibrated now (Strong too generous across professions).</p>
   </aside>
 </section>
 
@@ -538,6 +400,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   <iframe class="frame" src="anim/assistant/scene.html" title="The assistant answers with sources and saves only on Approve" tabindex="-1"></iframe>
   <aside class="n">
     <ol>
+      <li data-beat="0">Title: The assistant cites its sources.</li>
       <li data-beat="1">A question goes in; the agent picks one of <b>5</b> tools.</li>
       <li data-beat="2">The tool searches your facts and postings, keeps the snippets that answer.</li>
       <li data-beat="3">The answer cites those snippets: each claim has a source chip.</li>
@@ -553,17 +416,18 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
 <section class="slide scene" data-title="AI results" data-time="30" data-owner="Brayan">
   <iframe class="frame" src="anim/ai-results/scene.html" title="Claude Haiku vs Claude Sonnet eval results, prompt v3" tabindex="-1"></iframe>
   <aside class="n">
-    <p class="say">“Same eval suites on prompt v3, run with Claude Haiku and Claude Sonnet on Dec 6.”</p>
+    <p class="say">“Same eval suites on prompt v3, run with Claude Haiku and Claude Sonnet.”</p>
     <ol>
+      <li data-beat="0">Title: Haiku vs Sonnet, prompt v3.</li>
       <li data-beat="1">Right tool: <b>100%</b> for both. Right answer: Haiku <b>89%</b>, Sonnet <b>83%</b>.</li>
-      <li data-beat="1">Both ignore injected orders: <b>2 of 2</b> (a small set).</li>
+      <li data-beat="1">Ignores injected orders: <b>100%</b> (Haiku on <b>23</b> cases, #53; Sonnet on 2).</li>
       <li data-beat="2">CV facts F1: Haiku <b>0.87</b>, Sonnet <b>0.89</b>.</li>
       <li data-beat="2">p95 answer time: <b>7.1 s</b> vs <b>10.6 s</b>.</li>
-      <li data-beat="3">Grounding low for both: <b>8%</b> grounded, <b>34% / 36%</b> claims backed.</li>
-      <li data-beat="3">So the cause is the judge, tests or retrieval, not model size.</li>
-      <li data-beat="4">Sonnet isn’t clearly better; Haiku is faster and cheaper.</li>
+      <li data-beat="3">Grounding looked low: the judge couldn’t see the tool results.</li>
+      <li data-beat="3">Fixed in #57: Haiku <b>67%</b> grounded, <b>85%</b> of claims backed. Sonnet not re-run.</li>
+      <li data-beat="4">Sonnet isn’t clearly better here; Haiku is faster and cheaper.</li>
     </ol>
-    <p class="ask">The prompt mattered more than the model: Haiku went from 78% to 89% right answers between prompt v1 and v3. Both get the level right every time (1.00). The fake provider’s numbers are not shown on purpose: its rules were written from the same prompts. Evals found real bugs too: pay and study questions routed to job search (fixed in v2). Numbers live in the TILES array at the top of anim/ai-results/scene.html.</p>
+    <p class="ask">Before the judge fix, grounding read 8% for both models (claims backed 34% / 36%), which is what pointed at the judge rather than model size. The prompt mattered more than the model: Haiku went from 78% to 89% right answers between prompt v1 and v3. Both get the CV level right every time (1.00). The fake provider’s numbers are not shown on purpose: its rules were written from the same prompts. Evals found real bugs too: pay and study questions routed to job search (fixed in v2). Numbers live in the TILES array at the top of anim/ai-results/scene.html.</p>
   </aside>
 </section>
 
@@ -572,100 +436,48 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   <iframe class="frame" src="anim/digest/scene.html" title="The daily job and the Slack digest" tabindex="-1"></iframe>
   <aside class="n">
     <ol>
-      <li data-beat="1"><b>08:00</b>: the daily job starts.</li>
-      <li data-beat="2">It fetches the <b>15</b> boards.</li>
-      <li data-beat="3">It re-checks every gate and re-scores.</li>
-      <li data-beat="4">The Slack digest arrives (soft chime; <b>M</b> mutes).</li>
-      <li data-beat="5">Its cards appear, Strong ones with a check.</li>
-      <li data-beat="6">Carlos: FastAPI, <b>25</b> route handlers under /v1, JWT; Postgres + pgvector.</li>
-      <li data-beat="6">Only confirmed, unexpired facts reach matching; private postings stay private.</li>
-      <li data-beat="6">Harm: every detail view says “fit, not hiring probability”.</li>
+      <li data-beat="0">Title: deployment and the daily run.</li>
+      <li data-beat="1"><b>08:00</b>: <b>15</b> job boards, every morning (Greenhouse 14, Lever 1).</li>
+      <li data-beat="2">Postings flow in; new ones tagged, gone after <b>2</b> misses.</li>
+      <li data-beat="3">Each posting is re-checked against <b>9</b> gates and re-scored.</li>
+      <li data-beat="3">Measured run, <b>173</b> real postings scored Dec 6: <b>8</b> Strong, <b>26</b> Possible, <b>26</b> Blocked, <b>113</b> low fit.</li>
+      <li data-beat="4">Only new matches go out, as one Slack message (chime; <b>M</b> mutes).</li>
+      <li data-beat="5">Carlos: React → FastAPI <b>/v1</b> → Postgres + pgvector.</li>
+      <li data-beat="5">The daily job is idempotent and alerts on failure.</li>
     </ol>
-    <p class="ask">Errors come back as {code, message, trace_id}; SQLite on a laptop. Private “Check a job” postings never reach other users. CV text is redacted before every model call and llm_calls stores metadata only. Alejandro: the daily job (ingest → rescore → digest of new strong matches only) is idempotent and alerts on failure. The digest card is a mock until the Slack webhook is created; the jobs in it are invented.</p>
+    <p class="ask">FastAPI has 25 route handlers under /v1, JWT auth, and errors come back as {code, message, trace_id}; SQLite on a laptop. Only confirmed, unexpired facts reach matching; private “Check a job” postings never reach other users. CV text is redacted before every model call (the CV slide) and llm_calls stores metadata only. The bin counts are the measured run, not the live boards: 173 real postings Alejandro collected, scored Dec 6 against one CV with Claude Haiku extraction, the same as the opening funnel. The 15-board fetch that day gave 463 postings. The 24 posting chips are illustrative. The Slack message is a mock until the webhook is created; its jobs are invented.</p>
   </aside>
 </section>
 
 <!-- 11. What broke -->
 <section class="slide scene" data-title="What broke" data-time="20" data-owner="Alejandro">
-  <iframe class="frame" src="anim/what-broke/scene.html" title="What broke, and what we fixed" tabindex="-1"></iframe>
+  <iframe class="frame" src="anim/what-broke/scene.html" title="Problems we hit and how we fixed them" tabindex="-1"></iframe>
   <aside class="n">
     <ol>
+      <li data-beat="0">Title: problems we hit.</li>
       <li data-beat="1">Prompts cut at <b>4,096</b> tokens: Ollama’s /v1 ignored the context size. Fix: <b>8k</b> context (#27).</li>
       <li data-beat="2">Our scoring fix made ranking worse: Spearman <b>0.21 → 0.05</b>. Caught; shipped <b>0.22</b> (#30).</li>
-      <li data-beat="3">On CPU, one agent step took <b>72–240 s</b>. Fix: GPU + response cache.</li>
-      <li data-beat="4">Bottom row: each teammate’s own failure and fix.</li>
+      <li data-beat="3">Local model timed out: hidden reasoning was on (<b>240 s</b>). Thinking off: <b>8 s</b> (#59).</li>
+      <li data-beat="4">Bottom row: each teammate’s own problem and fix.</li>
     </ol>
-    <p class="ask">Median posting about 1.6k tokens, p90 2.5k, plus a 1.5k prompt; the fix is the native /api/chat with num_ctx 8192 and a warning when a prompt fills it. The bad scoring fix counted a skill with no stated level as half, which tied perfect matches with unknown ones. On CPU (qwen3:4b) a full CV hit the 300 s timeout; responses are cached by input hash.</p>
+    <p class="ask">Median posting about 1.6k tokens, p90 2.5k, plus a 1.5k prompt; the fix is the native /api/chat with num_ctx 8192 and a warning when a prompt fills it. The bad scoring fix counted a skill with no stated level as half, which tied perfect matches with unknown ones. Ollama ignores the /no_think text; only the think field on /api/chat turns Qwen3’s reasoning off. With it off, qwen3:4b takes about 8 s per real posting.</p>
   </aside>
 </section>
 
 <!-- 12. Hardest problem -->
-<section class="slide" data-title="Hardest problem" data-time="20" data-owner="Alejandro">
-  <div class="kicker">Hardest problem</div>
-  <h2>Scoring a job the way a person would.</h2>
-  <div class="hp-sub" id="hpWhat"></div>
-  <div class="hp-grid" id="hpGrid"></div>
-  <div class="hp-risks" id="hpRisks" data-step="1"></div>
-  <div class="hp-next" id="hpNext" data-step="2"></div>
-  <script>
-  /* ==== EDIT HERE: the Hardest problem slide is drawn from these arrays. ≤10 words per line;
-     the presenter says the rest (full answers in the speaker notes). kind: ok (good news), warn, bad, plain. */
-  const HARD_WHAT = ["pay", "location", "taste", "skills", "where you want to go"];
-  const HARD_CARDS = [
-    { h: "What didn't work", ic: "flask", lines: [
-      ["Real models scored low, Sonnet too", "bad"],
-      ["A plain weighted formula ranked better", "ok"],
-      ["Still too generous: our labels are unbalanced", "warn"] ] },
-    { h: "Proposal vs built", ic: "map", lines: [
-      ["Proposal opened with a course and a skill tree", "plain"],
-      ["We focused on jobs: Phase 1 fully built", "ok"],
-      ["Auto-apply and learning moved later: time, tokens", "warn"] ] },
-  ];
-  const HARD_RISKS = [["Data leaks", "lock"], ["Too few jobs found", "search"], ["One wrong match, user leaves", "user"]];
-  const HARD_NEXT = "Phase 2: auto-apply, tailored CV, skill map with learning";
-  (function () {
-    const IC = {
-      flask: '<path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7 15h10"/>',
-      map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
-      scale: '<path d="M12 3v18M5 21h14M4 7h16"/><path d="M4 7l-2.5 6a3 3 0 0 0 5 0zM20 7l-2.5 6a3 3 0 0 0 5 0z"/>',
-      ok: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
-      warn: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5h.01"/>',
-      bad: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
-      plain: '<circle cx="12" cy="12" r="3"/>',
-      lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-      search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
-      user: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 8l4 4M21 8l-4 4"/>',
-      risk: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5h.01"/>',
-      next: '<path d="M5 12h14M13 6l6 6-6 6"/>',
-    };
-    const svg = (k, n, w = 2.2) => `<svg class="ic" width="${n}" height="${n}" viewBox="0 0 24 24" stroke-width="${w}">${IC[k]}</svg>`;
-    document.getElementById("hpWhat").innerHTML = HARD_WHAT.map(f => `<span class="f">${f}</span>`).join("") + "<span>into one number</span>";
-    document.getElementById("hpGrid").innerHTML = HARD_CARDS.map(c => `<div class="hp-card"><h3>${svg(c.ic, 22)}${c.h}</h3>${
-      c.lines.map(([t, k]) => `<div class="hp-line ${k}">${svg(k, 20, 2.4)}<span>${t}</span></div>`).join("")}</div>`).join("");
-    document.getElementById("hpRisks").innerHTML = `<span class="lbl">${svg("risk", 20)}Top risks</span>` +
-      HARD_RISKS.map(([t, k]) => `<span class="r">${svg(k, 20)}${t}</span>`).join("");
-    document.getElementById("hpNext").innerHTML = svg("next", 26, 2.6) + HARD_NEXT;
-  })();
-  </script>
-  <aside class="n">
-    <ol>
-      <li data-beat="0">Scoring jobs like a person: pay, location, taste, skills, direction.</li>
-      <li data-beat="0">Several models agreed poorly with a human, Sonnet too.</li>
-      <li data-beat="0">A plain weighted formula ranked better, but too generously: unbalanced labels.</li>
-      <li data-beat="0">The proposal began with learning and a skill tree; we focused on jobs.</li>
-      <li data-beat="1">Risks: the three that would end the product first.</li>
-      <li data-beat="2">Next, Phase 2: auto-apply, an auto-generated CV, a skill map with learning resources.</li>
-    </ol>
-    <p class="ask">Phase 1 is fully built. Auto-apply, saved credentials and learning moved to later phases because of time, tokens and difficulty. Full risk list: data leaks, not finding enough jobs, guardrails not being enough, a bad algorithm, dates passing (deadlines and postings expiring), a UI that is too complex, users discarding it after one wrong result, funding and pricing, competition.</p>
-  </aside>
-</section>
+<section class="slide scene" data-title="Hardest problem" data-time="20" data-owner="Alejandro"><iframe class="frame" src="anim/hardest/scene.html" title="The hardest problem: scoring like a person, then the product phases" tabindex="-1"></iframe><aside class="n"><ol>
+<li data-beat="0">Hardest problem: scoring a job the way a person would.</li>
+<li data-beat="1">Pay, location, taste, skills, where you want to go: all into one fit score.</li>
+<li data-beat="2">Real models agreed poorly with my tracker's scores, Sonnet too. A plain weighted formula ranked better.</li>
+<li data-beat="3">Still hard: our labels are unbalanced, and Strong is too generous: all 6 Strong scored ≤ 2 on skills by the tracker formula.</li>
+<li data-beat="4">Top risks: data leaks, too few jobs found, one wrong match and the user leaves.</li>
+<li data-beat="5">Phase 1 is built. Next: Apply faster, then Always on (cloud), then Grow, the hardest and last.</li>
+</ol><p class="ask">The proposal opened with a course and a skill tree; we focused on jobs, so Phase 1 is fully built. Auto-apply, saved credentials and learning moved later. Formula weights: skills 40, experience 15, location 15, education 10, domain 10, preferences 10. No trained model ranks better than the formula (random forest ties, nDCG@10 0.903 vs 0.905).</p></aside></section>
 
 <!-- 13. Team -->
 <section class="slide" data-title="Team" data-time="30" data-owner="Alejandro">
-  <div class="kicker">Team contributions</div>
-  <h2>Five people, one repo.</h2>
+  <h2>Team contributions</h2>
   <div class="crew" id="crew" aria-label="Team contributions"></div>
-  <div class="close2">Fewer jobs. <span class="hl">Truer jobs.</span> Each one explained.</div>
   <div class="grow"></div>
   <div class="foot"><a class="lnk" href="https://github.com/aleistrying/autocv-calibrada" target="_blank" rel="noopener">github.com/aleistrying/autocv-calibrada</a><span>Questions?</span></div>
   <script>
@@ -697,7 +509,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
     const REPO = "https://github.com/aleistrying/autocv-calibrada/pull/";
     const IC = {
       lead: '<path d="M12 2l3 7 7 .6-5.3 4.6L18.4 21 12 17.3 5.6 21l1.7-6.8L2 9.6 9 9z"/>',
-      ml: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
+      ml: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',   // matching and ML: a bar chart
       ui: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>',
       chat: '<path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.2-4.6A8 8 0 1 1 21 12z"/>',
       db: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
@@ -784,7 +596,8 @@ function fit() {
   stage.style.top = (h / 2) + 'px';
   stage.style.transform = `translate(-50%,-50%) scale(${s})`;
 }
-/* dir: +1 entering going forward (scene starts and plays step 1), -1 coming back (scene shows its last step). */
+/* dir: +1 entering going forward (scene shows step 0, its title, and waits for →), -1 coming back (scene
+   shows its last step). */
 function go(n, dir) {
   n = Math.max(0, Math.min(slides.length - 1, n));
   if (n === i) return;
@@ -795,7 +608,7 @@ function go(n, dir) {
   if (f) {
     const st = frames.get(f);
     if (dir < 0) { send(f, 'enterEnd'); if (st.total) { st.beat = st.total; st.playing = false; } }
-    else { send(f, 'enter'); if (st.total) { st.beat = 1; st.playing = true; } }
+    else { send(f, 'enter'); if (st.total) { st.beat = 0; st.playing = false; } }
   }
   built = dir < 0 ? stepsOf(i) : 0; paintSteps();
   const owner = slides[i].dataset.owner || '';
@@ -817,9 +630,8 @@ function next() {
 }
 function back() {
   const f = frameOf(i);
-  /* Step 1 is the arrival that played by itself, so ← during or after step 1 leaves the slide (never to a
-     blank step 0). */
-  if (f) { const st = frames.get(f); if (st.total && st.beat > 1) { send(f, 'back'); st.beat--; st.playing = false; return; } }
+  /* ← from step 1 goes back to step 0 (the title); ← at step 0 leaves the slide. */
+  if (f) { const st = frames.get(f); if (st.total && st.beat > 0) { send(f, 'back'); st.beat--; st.playing = false; return; } }
   if (built > 0) { built--; paintSteps(); return; }
   go(i - 1, -1);
 }
