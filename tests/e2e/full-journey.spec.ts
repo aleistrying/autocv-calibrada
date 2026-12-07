@@ -71,7 +71,8 @@ async function journey(page: Page, info: TestInfo, added: string[]) {
 
   // 1. Upload the CV. The facts it finds wait for review, nothing is trusted yet.
   await page.getByRole("link", { name: "Profile" }).click();
-  await expect(page.getByRole("heading", { name: "Your facts" })).toBeAttached();
+  // The profile can take a few seconds right after the desktop run restored Ben's facts.
+  await expect(page.getByRole("heading", { name: "Your facts" })).toBeAttached({ timeout: 15_000 });
   await page.getByLabel("CV file").setInputFiles(CV);
   // Contact details are removed before any AI sees the text, and the page says so.
   await expect(page.getByText(/Read cv_ben_synthetic\.docx: \d+ facts to review\. Removed before AI: .*email/)).toBeVisible();

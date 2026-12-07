@@ -80,7 +80,7 @@ export function RedactPreviewLink({ file, onChoose }: { file: File | null; onCho
         ref={pickRef}
         type="file"
         hidden
-        aria-label="CV file to preview"
+        aria-label="Choose a file to preview" // not "CV file ...": getByLabel("CV file") must stay the upload input
         accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         onChange={(e) => {
           const f = e.target.files?.[0];

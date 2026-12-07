@@ -3,6 +3,7 @@
  * The demo DB keeps state between runs, so each test puts back what it changes.
  */
 import { expect, test, type Page } from "@playwright/test";
+import path from "node:path";
 
 async function signIn(page: Page) {
   await page.goto("/login");
@@ -144,4 +145,32 @@ test("applications: deadlines and only the allowed status moves", async ({ page 
   const deadlines = page.locator("section", { has: page.getByRole("heading", { name: "Coming deadlines" }) });
   await expect(deadlines.getByText("Closes in 5 days", { exact: false }).first()).toBeVisible();
   await noSideScroll(page);
+});
+
+test("profile: 'See what the AI sees' shows the redacted CV and what was removed, and stores nothing", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/profile");
+  await expect(page.getByTestId("fact-row").first()).toBeVisible();
+  const before = await page.getByTestId("fact-row").count();
+  const link = page.getByTestId("redact-preview-open");
+  await expect(link).toBeVisible(); // the server has POST /v1/cv/redact-preview
+  const chooser = page.waitForEvent("filechooser");
+  await link.click();
+  await (await chooser).setFiles(path.join(__dirname, "fixtures", "cv_ben_synthetic.docx"));
+  const sheet = page.getByTestId("redact-preview");
+  await expect(sheet.getByTestId("redact-text")).toContainText("[EMAIL]");
+  await expect(sheet.getByTestId("redact-count").filter({ hasText: "1 email" })).toBeVisible();
+  for (const chip of await sheet.getByTestId("redact-count").allTextContents()) expect(chip).not.toMatch(/^0 /); // zeros get no chip
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId("fact-row")).toHaveCount(before); // nothing was added
+});
+
+test("profile: the preview link stays hidden on a server without the endpoint", async ({ page }) => {
+  await page.route("**/v1/cv/redact-preview", (route) => route.fulfill({ status: 404, json: { code: "not_found", message: "Not Found" } }));
+  await signIn(page);
+  await page.goto("/profile");
+  await expect(page.getByTestId("cv-choose")).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId("redact-preview-open")).toHaveCount(0);
 });
