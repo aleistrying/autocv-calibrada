@@ -5,11 +5,13 @@ onboarding already stores: the target titles and the "what should rank first?" c
 Every rule is one sentence:
 
 1. No target titles: no direction, and the fit is exactly the weighted fit (nothing changes).
-2. Title: the best similarity between the job title and any target title (`ml.scorers.title_preference`).
+2. Title: the best similarity between the job title and any target title (`ml.scorers.title_preference`); a
+   target title that names a level only counts for jobs within one level of it.
 3. Level: the levels the target titles name (intern / co-op / junior = entry, senior / staff / lead = senior);
    a job title with no level word counts as mid. Same level 1.0, one level away 0.5, two levels away 0.
 4. direction = 0.6 x title + 0.4 x level; title only when the target titles name no level.
-5. fit = w x weighted fit + (1 - w) x direction, w = 0.8 / 0.6 / 0.4 for skills / mix / direction (default mix).
+5. fit = w x weighted fit + (1 - w) x direction, w = 0.8 / 0.6 / 0.4 for skills / mix / direction; no answer
+   (fit_focus None) counts as skills.
 6. Caps (never gates; the job stays visible): a job two levels above the level you target can't be Strong, and
    neither can a job whose title is unlike every target title.
 """
@@ -23,7 +25,7 @@ LEVELS = {"entry": 0, "mid": 1, "senior": 2}
 NO_LEVEL = LEVELS["mid"]  # "Data Engineer", "Account Executive": a regular job, neither entry nor senior
 # Share of the fit that stays the weighted (skill) fit, per onboarding answer. The rest is direction.
 SKILL_WEIGHT = {"skills": 0.8, "mix": 0.6, "direction": 0.4}
-DEFAULT_FOCUS = "mix"
+DEFAULT_FOCUS = "skills"  # no answer yet: skill fit leads (owner's decision, 2026-12-07)
 TITLE_SHARE = 0.6  # direction = TITLE_SHARE x title + (1 - TITLE_SHARE) x level
 # Below this best-title similarity the job is "off target" (no role word in common, not close in meaning).
 OFF_TARGET = 0.25
@@ -50,9 +52,17 @@ def level_match(targets: set[int], title: str) -> float | None:
 
 
 def title_match(profile: ProfileView, posting: PostingView) -> tuple[float, str] | None:
+    """Best target title for this job, counting only target titles whose own level (if they name one) is within
+    one level of the job's: "AI Intern" can't match "Staff Engineer, Secures AI" through the word AI alone."""
     from ml.scorers import title_preference  # ml.scorers imports this module
 
-    return title_preference(profile, posting)
+    if not profile.target_titles:
+        return None
+    level = posting_level(posting.title)
+    usable = [t for t in profile.target_titles if not (named := target_levels([t])) or abs(min(named) - level) < 2]
+    if not usable:
+        return 0.0, "title unlike your target titles"
+    return title_preference(profile.model_copy(update={"target_titles": usable}), posting)
 
 
 def direction_fit(profile: ProfileView, posting: PostingView) -> tuple[float, str] | None:
@@ -70,7 +80,7 @@ def direction_fit(profile: ProfileView, posting: PostingView) -> tuple[float, st
 
 
 def skill_weight(profile: ProfileView) -> float:
-    """w in fit = w x weighted fit + (1 - w) x direction, from the onboarding answer (None = mix)."""
+    """w in fit = w x weighted fit + (1 - w) x direction, from the onboarding answer (None = skills)."""
     return SKILL_WEIGHT[profile.fit_focus or DEFAULT_FOCUS]
 
 

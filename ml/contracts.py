@@ -81,7 +81,7 @@ class ProfileView(BaseModel):
     # "strict": a required degree above yours blocks the job. "aim_high": a master's asked of a bachelor's holder
     # is shown lower (Possible at most) instead of blocked; see docs/EDUCATION_RULES.md, rows M1-M6.
     degree_strictness: Literal["strict", "aim_high"] = "strict"
-    # Onboarding's "what should rank first?" (skills / mix / direction); None means "mix". Only used when the
+    # Onboarding's "what should rank first?" (skills / mix / direction); None means "skills". Only used when the
     # user has target titles: see ml/direction.py.
     fit_focus: Literal["skills", "mix", "direction"] | None = None
 

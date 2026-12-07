@@ -66,7 +66,7 @@ function fromSaved(p: Preferences): Answers {
   return {
     degree: p.degree_strictness ?? "strict",
     titles: p.target_titles,
-    focus: p.fit_focus ?? "mix",
+    focus: p.fit_focus ?? "skills",
     locations: p.locations,
     modes: p.work_modes,
     hard: p.hard_constraints,

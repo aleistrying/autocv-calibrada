@@ -23,7 +23,7 @@ export interface Health {
 export interface Preferences {
   target_titles: string[]; locations: string[]; work_modes: WorkMode[]; min_salary_cad: number | null;
   education_level: Education | null; hard_constraints: string[]; feed_cap: number; posted_within_days: number;
-  /** The onboarding's "what should rank first?" choice; null = the default, "mix". */
+  /** The onboarding's "what should rank first?" choice; null = the default, "skills". */
   fit_focus?: FitFocus | null;
   /** Jobs that ask for a degree above the user's: "strict" hides them (blocked), "aim_high" shows them lower. */
   degree_strictness?: DegreeStrictness;

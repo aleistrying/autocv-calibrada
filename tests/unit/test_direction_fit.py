@@ -79,8 +79,9 @@ def test_on_target_internship_beats_senior_same_field_beats_off_target():
     assert intern > senior > sales
 
 
-def test_skill_weight_follows_the_onboarding_choice_and_defaults_to_mix():
-    assert direction.skill_weight(profile(TARGETS)) == 0.6
+def test_skill_weight_follows_the_onboarding_choice_and_defaults_to_skills():
+    assert direction.skill_weight(profile(TARGETS)) == 0.8  # no answer: skills (owner's decision, 2026-12-07)
+    assert direction.skill_weight(profile(TARGETS, "mix")) == 0.6
     assert direction.skill_weight(profile(TARGETS, "skills")) == 0.8
     assert direction.skill_weight(profile(TARGETS, "direction")) == 0.4
 
@@ -131,3 +132,31 @@ def test_an_off_target_title_ranks_below_the_same_job_on_target_with_every_skill
 def test_explanations_name_the_direction_part():
     res = score_many(profile(TARGETS), [posting("Machine Learning Intern")], now=NOW, active="weighted")[0]
     assert any(e.feature == "direction" for e in res.explanations)
+
+
+# ------------------------------------------------------------------ a target's level word must fit too
+def test_a_target_with_a_level_does_not_match_a_job_two_levels_away():
+    """"AI Intern" must not match "Staff Fullstack Engineer, Okta Secures AI" through the word AI alone."""
+    p = profile(TARGETS)
+    title = direction.title_match(p, posting("Staff Fullstack Engineer, Okta Secures AI"))[0]
+    assert title < 0.5
+    staff_ai = direction.direction_fit(p, posting("Staff Fullstack Engineer, Okta Secures AI"))[0]
+    ml_intern = direction.direction_fit(p, posting("Machine Learning Intern 2027"))[0]
+    assert ml_intern > staff_ai
+
+
+def test_a_target_without_a_level_still_matches_any_level():
+    p = profile(TARGETS)  # "Machine Learning Engineer" names no level
+    assert direction.title_match(p, posting("Senior Machine Learning Engineer"))[0] == 1.0
+
+
+def test_with_only_levelled_targets_a_far_job_has_no_title_match():
+    p = profile(["AI Intern"])
+    value, text = direction.title_match(p, posting("Staff Security Engineer, Enterprise AI"))
+    assert value == 0.0 and "unlike" in text
+
+
+def test_staff_with_any_one_or_two_words_before_engineer_is_senior():
+    assert direction.posting_level("Staff Fullstack Engineer, Okta Secures AI") == 2
+    assert direction.posting_level("Staff FullStack Engineer, Secures AI") == 2
+    assert direction.posting_level("Staff Accountant") == 1  # not an engineering ladder title

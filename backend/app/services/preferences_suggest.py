@@ -114,8 +114,9 @@ def suggest(session: Session, user: User) -> PreferencesSuggestOut:
     locations = _suggest_locations(prefs.locations, fitting)
     return PreferencesSuggestOut(
         target_titles=titles,
-        fit_focus=FocusSuggestion(value=prefs.fit_focus or "mix",
-                                  why="Your saved choice." if prefs.fit_focus else "Most people start with a mix."),
+        fit_focus=FocusSuggestion(value=prefs.fit_focus or "skills",
+                                  why="Your saved choice." if prefs.fit_focus
+                                  else "We start with your strongest skills. Pick a mix to lean toward your targets."),
         locations=locations,
         work_modes=ListSuggestion(
             value=list(prefs.work_modes) or ALL_MODES,
