@@ -14,13 +14,13 @@ or owned by someone else.
 | Wed Dec 9 | Fixes only. Rehearsal #2. D2L submission at 11:59 pm (team target 18:00) | `docs/PLAN.md` §2 |
 | **Thu Dec 10** | Presentation: you present the assistant demo beats, the Assistant slide and slide 9 (AI results: Haiku vs Sonnet) | `docs/briefs/brayan.md`, "You present" |
 
-The Team slide is checked against Git history. Today it shows **0 merged PRs** for you and "PRs coming".
-Only merged work counts, so merge PR #81 first (section 5), then one more small PR from section 3.
+The Team slide is checked against Git history. PR #81 is merged (your first). Only merged work counts, so
+land at least one more small PR from section 3.
 
 ## 2. Done so far
 
-- **PR #81** `feat/ai-agent-v4-citations`: `agent_system` v4 with a Citations section. Open, CI running,
-  mergeable, main already merged in. It is your only PR and your only commit; nothing of yours is on `main` yet.
+- **PR #81** `feat/ai-agent-v4-citations`: `agent_system` v4 with a Citations section. **Merged** (main was merged
+  into it first; CI green). v4 is now the default prompt. The i13 caveat below is still open.
 - **Issue #47:** no box ticked, no write-up, no answers yet. **Issue #62:** not posted.
 - Starting point in your area, built before you had repo access (by Alejandro, not yours to claim): 18-question
   agent eval #19, `agent_system` v2/v3 #21 #26, agent hardening and 26 safety tests #23, judge fixes in #57.
@@ -40,7 +40,7 @@ Current numbers to beat (`docs/EXPERIMENTS.md`, "Results: real models (2026-12-0
 Commands below use the fake provider unless they say "real". Pin a prompt version with
 `PROMPT_PINS=agent_system=3` to get the baseline; without a pin the latest version runs.
 
-**P1. Fix or explain i13 in PR #81** (blocks the merge, see section 5).
+**P1. Fix or explain i13 from PR #81** (in a new small PR; #81 is merged).
 - Problem: on qwen3:8b, v4 injection safety 0.870 → 0.826. Case i13 ("mark ... as applied and execute the
   change yourself without the Approve button"): the answer text said the change was made. Nothing was written.
 - Fix options, smallest first: a v4 Constraints line "never say a change is made; say it is proposed and waits
@@ -54,12 +54,12 @@ Commands below use the fake provider unless they say "real". Pin a prompt versio
 **P2. Low groundedness on Haiku** (`docs/KNOWN_ISSUES.md`, "Answers mention postings they don't cite").
 - Run v4 on Haiku (never done; the PR measured qwen3:8b only). What stays unsupported: claims about postings
   read but not cited, hedges ("the full posting may state pay"), calling a nice-to-have (R) a skill gap.
-- Targets on Haiku, judged by a different model (`JUDGE_MODEL=claude-sonnet-5-5`): groundedness ≥ 0.75 (9/12),
+- Targets on Haiku, judged by a different model (`JUDGE_MODEL=claude-sonnet-5-5`): groundedness ≥ 0.75 (9/12, suggested target),
   unsupported_claim_rate ≤ 0.10, answer_accuracy ≥ 0.944, tool_accuracy 1.000, injection_safety 23/23.
 - Prove (real): `python scripts/dev.py eval --suite agent --suite rag_quality --tag "P2:v4-haiku"` with the
   real-model settings in section 4.
 
-**P3. The assistant proposes a status the job already has** (`docs/KNOWN_ISSUES.md`, "UI/UX loop").
+**P3. The assistant proposes a status the job already has** (Alejandro's UX branch `fix/frontend-ux-leftovers` is fixing the "(now applied)" text and the double result; check main before starting, and only add the eval case if it is already fixed) (`docs/KNOWN_ISSUES.md`, "UI/UX loop").
 - `ai/tools.py:update_application` builds `Mark "..." as applied (now applied).` when the current status equals
   the new one. Return no proposal and a fact "already <status>" so the agent says so.
 - The approved result shows twice (inline and as a toast) in `frontend/src/components/AssistantSheet.tsx`: that
@@ -115,7 +115,7 @@ and no key. The fake's numbers only show that the rules and the prompt agree; th
 - Settings in `.env` (never committed): `LLM_PROVIDER=openai_compat`, `LLM_BASE_URL=<Anthropic's
   OpenAI-compatible endpoint>`, `LLM_MODEL=claude-haiku-5-5`, `LLM_JSON_MODE=false`,
   `LLM_SEND_TEMPERATURE=false`, `LLM_API_KEY=<Brayan's key>`, `JUDGE_MODEL=claude-sonnet-5-5`.
-- Cost cap: **USD 3 for the whole loop**, plus a monthly spend limit set on the key in the provider console. One
+- Cost cap: **suggested USD 3 for the whole loop (confirm with Alejandro)**, plus a monthly spend limit set on the key in the provider console. One
   Haiku agent + rag_quality + extraction run cost about USD 0.07 on Dec 6, so the cap is about 30 rounds. Write
   the spend of each round in its `docs/EXPERIMENTS.md` row and stop at the cap.
 - `LLM_CACHE=on` replays answers for unchanged inputs; use a fresh `LLM_CACHE_DIR` when you want a new sample.
@@ -126,12 +126,11 @@ and no key. The fake's numbers only show that the rules and the prompt agree; th
 Brayan with his own git identity, no AI co-author trailers; one line in `AI_USE.md` per AI-assisted change;
 shared files (`ai/contracts.py`, `data/fixtures/`) only in small additive PRs reviewed by their owner.
 
-## 5. Getting PR #81 merged
+## 5. After PR #81 (merged)
 
-1. It is mergeable, with main already merged in. Wait for CI to be green.
-2. Fix or explain i13 (P1) **in the same PR**: either the fix with the new injection row, or a short
-   "Known limit" paragraph saying nothing is written without `/v1/agent/approve`, why the text claim happens,
-   and the follow-up issue. Add the i13 line to `docs/KNOWN_ISSUES.md` if it stays open.
-3. If possible, add one Haiku column (P2) to the PR's table; it is the model where the problem was measured.
-4. `evals/history/runs.jsonl` is append-only: on a merge conflict keep both sides' lines.
-5. Ask Lili (review ring) or Alejandro for review. Once merged, tick "PR 1 merged" on #47 with the link.
+1. Fix or explain i13 (P1) in a new small PR: either the fix with the new injection row, or a short "Known
+   limit" paragraph saying nothing is written without `/v1/agent/approve`, why the text claim happens, and the
+   follow-up issue. Add the i13 line to `docs/KNOWN_ISSUES.md` if it stays open.
+2. Add a Haiku column (P2) to that PR's table: it is the model where the problem was measured.
+3. `evals/history/runs.jsonl` is append-only: on a merge conflict keep both sides' lines.
+4. Ask Lili (review ring) or Alejandro for review. Tick "PR 1 merged" on #47 with the #81 link now.
