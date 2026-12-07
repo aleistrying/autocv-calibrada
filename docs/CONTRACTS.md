@@ -112,7 +112,7 @@ user. Timestamps are UTC.
 | Table | Columns |
 |---|---|
 | users | id, email unique, display_name, auth_provider (google/demo), google_sub null, is_demo, created_at |
-| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, fit_focus str null (skills/mix/direction; null = mix), degree_strictness str="strict" ("strict" \| "aim_high"; migration 0003), updated_at |
+| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, fit_focus str null (skills/mix/direction; null = skills since feat/ml-direction-fit), degree_strictness str="strict" ("strict" \| "aim_high"; migration 0003), updated_at |
 | cv_documents | id, user_id, filename, mime, sha256, size_bytes, stored_path, text_chars, uploaded_at |
 | facts | id, user_id, kind (skill/education/experience/domain/language/authorization/licence), value, level int null (0-3), years float null, evidence_quote, source (cv/user/application), confirmed bool, valid_until date null, start_date date null, end_date date null, created_at, updated_at |
 | postings | id, scope (public/private), owner_user_id null, source, source_id, url, title, company, location_text, city, province, country, work_mode (onsite/hybrid/remote/unknown), salary_min, salary_max, salary_currency, salary_unit (hour/year/unknown), description, requirements JSON (§4 `Requirements`) null, quality JSON null, published_at, deadline, first_seen, last_seen, misses int, status (active/gone), content_hash; UNIQUE(source, source_id) |
@@ -563,12 +563,15 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   - `FactView.end_date: date | None = None`, filled by `services.jobs.profile_view` from `facts.end_date`, else
     from the evidence quote (`services.jobs.fact_end_date`, using `services.fact_dates.dates_from_quote`).
   - `ProfileView.fit_focus: Literal["skills", "mix", "direction"] | None = None`, from `preferences.fit_focus`
-    (None = mix).
+    (None = skills, owner's decision 2026-12-07; `/v1/preferences/suggest` also suggests "skills").
   - `ml.gates.gate_education(profile, posting, today=None)` and `education_profile(profile, today=None)`:
     an education fact with an end date after `today` is in progress (a 1 January date counts to 31 December).
-    `evaluate_gates` passes `now.date()`. Row H4 changed to PASS; rows H4b, H9-H13 added
+    `evaluate_gates` passes `now.date()`. Row H4 passes only with `degree_strictness="aim_high"` (new row M8; strict still asks); rows H4b, H9-H13 added
     (`docs/EDUCATION_RULES.md`).
-  - New `ml/direction.py`: `target_levels`, `posting_level`, `level_match`, `direction_fit(profile, posting) ->
+  - `ml.gates.SENIOR_TITLE`: "Staff" followed by up to two words and Engineer/Developer/Scientist is senior
+    ("Staff Fullstack Engineer"); "Staff Accountant" is still not.
+  - New `ml/direction.py` (`title_match` uses only target titles whose own level, if named, is within one level of
+    the job's): `target_levels`, `posting_level`, `level_match`, `direction_fit(profile, posting) ->
     (value, words) | None`, `skill_weight`, `blend`, `strong_cap_reason`. `WeightedScorer.breakdown(...,
     with_direction=True)` returns the blended fit; `with_direction=False` the skill side alone. Without target
     titles every value is unchanged.

@@ -50,16 +50,16 @@ it). Since fix/ml-no-match-causes, `ai/extract.py` also stores such a fact as "d
 | H1 | graduated, not studying | "currently pursuing a Bachelor's or Master's" | UNKNOWN | ask if graduates are considered (*) |
 | H2 | studying at a named level | same | PASS | you are one |
 | H3 | studying below every named level | "enrolled in an MS or PhD program" | **FAIL** | |
-| H4 | in a graduate certificate program | "pursuing a Bachelor's or Master's" | PASS | a current post-secondary student; was UNKNOWN until feat/ml-direction-fit (*) |
+| H4 | in a graduate certificate program | "pursuing a Bachelor's or Master's" | UNKNOWN | ask if it counts (*); PASS with aim_high (row M8) |
 | H4b | in a graduate certificate program | "pursuing a Master's or PhD" | UNKNOWN | ask if it counts (*) |
 | H5 | graduated | "MS/PhD in progress" | UNKNOWN | as H1 (*) |
 | H5b | in a graduate certificate program | "enrolled in a PhD program" | **FAIL** | |
 | H6-H8 | has it / studying / neither | "X, or you are currently working towards one" | PASS / PASS / **FAIL** | students are one option |
-| H9 | graduate certificate, end date after today (no "expected" in the quote) | "currently pursuing a Bachelor's or Master's" | PASS | same as H4 |
+| H9 | graduate certificate, end date after today (no "expected" in the quote) | "currently pursuing a Bachelor's or Master's" | UNKNOWN | a current student, as H4: ask if the certificate counts (aim_high: PASS, M8) |
 | H10 | graduate certificate, end date in the past | same | UNKNOWN | a graduate: as H1 |
 | H11 | bachelor's, end date after today | "Bachelor's required" | UNKNOWN | in progress: as E2 |
 | H12 | graduate certificate ending before the gate's "now" | "currently pursuing ..." | UNKNOWN | the gate uses its own `now`, so status lapses after the end date |
-| H13 | end date stored as a year only ("expected 2027" = 1 Jan 2027) | same as H4 | PASS until 31 Dec 2027 | a graduation year means "some time that year" |
+| H13 | end date stored as a year only ("expected 2027" = 1 Jan 2027) | same as H4 | a student until 31 Dec 2027 | a graduation year means "some time that year" |
 | I1 | not a student | "only open to students of the X program" | **FAIL** | |
 | I2 | a student | same | UNKNOWN | check that your program qualifies |
 | J1-J2 | below, even if studying | regulated title (RN, lawyer, P.Eng., intern/licensed architect) | **FAIL** | a legal condition for this title |
@@ -78,6 +78,7 @@ A user can choose `"aim_high"` instead. Only these rows change; everything else,
 | M1 | bachelor's | master's required | PASS, half education credit, Possible at most | Shown lower: you chose to see jobs above your degree. |
 | M2 | bachelor's + graduate certificate | master's required | same as M1 (strict: UNKNOWN, row F1) | same |
 | M3 | bachelor's | master's required, and research experience or publications (thesis, papers) | UNKNOWN | needs your answer |
+| M8 | in a graduate certificate program (dated or "expected") | "currently pursuing a Bachelor's or Master's" | PASS (strict: UNKNOWN, row H4) | Asks for current students; you're a current student (graduate certificate). |
 | M4 | bachelor's | PhD required | **FAIL** | unchanged (C-rows) |
 | M5 | diploma | master's required | **FAIL** | unchanged: two steps below |
 | M6 | bachelor's | regulated title, master's required | **FAIL** | a legal condition for this title (J-rows) |
@@ -102,10 +103,11 @@ choice is the lead's rule plus "unknown is never a silent no". They are the cell
   graduate from a student whose CV doesn't say "expected" or give a future end date, so it asks. Since
   feat/ml-direction-fit a dated education fact (rows H9-H13) settles it; the rest of the student-status gate in
   `docs/PLAN.md` (graduation windows, terms left, co-op only) is not built.
-- **H4, a graduate-certificate student on "pursuing a Bachelor's or Master's".** Lead's decision, 2026-12-07: a
-  postgraduate certificate is entered after a diploma or a degree, so its students are current post-secondary
-  students at least at the lowest level the line names; the line screens for being a student. "Master's or PhD"
-  only (H4b) still asks, and PhD only (H5b) still fails. Tests: `tests/unit/test_student_status.py`.
+- **H4, a graduate-certificate student on "pursuing a Bachelor's or Master's".** Owner's decision, 2026-12-07:
+  under the default `strict` it asks (the line names degree programs, and a certificate is not one on paper);
+  with `aim_high` it passes (row M8), because a postgraduate certificate is entered after a diploma or a degree and
+  the line mostly screens for being a student. "Master's or PhD" only (H4b) asks under both, and PhD only (H5b)
+  fails under both. Tests: `tests/unit/test_student_status.py`.
 - **G-rows.** Years use the experience gate's tolerance: short by 2+ years is a FAIL, closer asks.
   "Bachelor's + 5 years or Master's + 3 years" uses the first number on the line.
 

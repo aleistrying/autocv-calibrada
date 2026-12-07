@@ -152,24 +152,28 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 `ml/direction.py` reads only target titles and their level words. Measured limits (numbers in
 `docs/EXPERIMENTS.md`, "Direction fit"):
 
-- **An abbreviation target matches any title that contains it.** A target "AI Intern" has one role word set,
-  "artificial intelligence", so "Staff Fullstack Engineer, Okta Secures AI" matches it fully. The level part
-  (staff = senior) and the Strong cap still apply, but such jobs rank in the top 15. Next: count how much of the job
-  title the target covers too, not only how much of the target the job title covers.
+- **A one-word role target still matches loosely within one level.** "AI Intern" no longer matches a staff role
+  (a target title that names a level only counts for jobs within one level of it), but it still matches any mid
+  title containing "AI", and "Data Science Intern" matches "Measurement Science Manager" by half through
+  "science". Next: count how much of the job title the target covers too.
 - **Level comes from the title only.** "Data Science, Metrics" (3+ years) has no level word, so it counts as mid;
   stated years are the experience gate's job. A target title with no level word ("Machine Learning Engineer")
-  adds no level, so the levels come from the other targets.
-- **Skill-led matches off the target titles drop.** On the 173 reader labels, three "yes" software roles
-  (full-stack and LLM-feature developer jobs on the seeker's core stack) fell from Possible to Not under the default
-  "mix"; reader-labelled "yes" hidden went 19 -> 22 while accuracy and macro-F1 rose. Choosing "Jobs I'm good
-  at" (`fit_focus=skills`) keeps more skill weight.
+  matches any level and adds no target level.
+- **Skill-led matches off the target titles drop.** On the 173 reader labels, three "yes" developer roles on the
+  seeker's core stack fell from Possible to Not even with the default (skills, w = 0.8): reader-labelled "yes"
+  hidden went 19 -> 22 (24 with "Where I want to go") while accuracy and macro-F1 rose slightly.
+- **The default keeps some off-target jobs.** With no `fit_focus` (skills), the executive business partner stays
+  in that seeker's top 15 (#11); "Where I want to go" removes it but lets two "Measurement Science Manager" roles in.
 - **Same-profession jobs with other titles lose a little.** On the cross-profession set, same-group Strong or
-  Possible went 79 -> 69 of 642 (cross-group 27 -> 5 of 3458): a "Staff Accountant" for a "Data Analyst" target,
-  or a physician job titled differently from the persona's targets, sit lower. The committed fixture eval moved
-  the same way (feed macro-F1 0.838 -> 0.798: Ana's Staff Accountant, labelled possible, is now Not).
-- **Student status needs a date or a word.** An education fact counts as current only if its quote says
-  "expected/in progress/..." or its end date is after today. A profile saved before cv_extract v6 has neither until
-  the user adds the graduation date on the Profile. Graduation windows ("Dec 2027 to Summer 2028") are not read.
+  Possible went 79 -> 75 of 642 (cross-group 27 -> 20 of 3458). The committed fixture eval: feed macro-F1
+  0.838 -> 0.798 (Ana's Staff Accountant, labelled possible, is now Not).
+- **Student status needs a date or a word, and a certificate needs aim_high.** An education fact counts as current
+  only if its quote says "expected/in progress/..." or its end date is after today; a profile saved before
+  cv_extract v6 has neither until the user adds the date. A graduate-certificate student passes "pursuing a
+  Bachelor's or Master's" only with `degree_strictness="aim_high"` (row M8). Graduation windows ("Dec 2027 to Summer
+  2028") are not read.
+- **e2e against the slides' demo server:** `radar.spec.ts` "drawer ... dev data" expects a dev-mode API; serve.py
+  runs without `DEV_MODE`, so that one test fails there (it passes against `python scripts/dev.py api`).
 
 ## Product/logic caveats already known
 
