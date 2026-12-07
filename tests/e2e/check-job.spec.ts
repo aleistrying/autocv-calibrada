@@ -128,3 +128,15 @@ test("an image or a LinkedIn link gets a plain error with a way forward", async 
   await expect(page.getByTestId("intake-input")).toBeFocused();
   await expect(page.getByTestId("intake-input")).toHaveValue("");
 });
+
+test("a job off the user's target titles says so with an amber 'lower' mark, never a green check", async ({ page }) => {
+  await signIn(page);
+  await page.getByTestId("intake-input").fill(
+    `Office Coordinator at Example Logistics (fictional), Toronto, ON. On-site.\nRequirements: Excel, scheduling, customer service. High school diploma. 2+ years of experience. Ref ${Date.now()}.`,
+  );
+  await page.getByTestId("intake-submit").click();
+  await expect(page.getByTestId("intake-result")).toBeVisible();
+  const reason = page.getByTestId("reason-chip").filter({ hasText: "Not like your target titles." });
+  await expect(reason).toHaveAttribute("data-kind", "lower");
+  await expect(page.locator('[data-testid="reason-chip"][data-kind="ok"]').filter({ hasText: "target titles" })).toHaveCount(0);
+});

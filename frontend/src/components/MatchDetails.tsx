@@ -26,6 +26,7 @@ const sourceLabel = { cv: "Your CV", posting: "Posting", preference: "Your prefe
 const REASON_LOOK: Record<ReasonKind, { icon: IconName; tile: string }> = {
   blocked: { icon: "x", tile: "bg-bad-bg text-bad" },
   open: { icon: "help", tile: "bg-warn-bg text-warn" },
+  lower: { icon: "chevronDown", tile: "bg-warn-bg text-warn" },
   ok: { icon: "check", tile: "bg-ok-bg text-ok" },
 };
 

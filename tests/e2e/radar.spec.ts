@@ -22,13 +22,15 @@ test("cards open the drawer, empty filters can be cleared, nothing overflows", a
   await expect(drawer.getByRole("button", { name: "Thumbs up" })).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
 
-  // On-site in a city with no jobs gives the empty state (the filters sit behind one click).
+  // On-site in a city with no jobs gives the empty state (the filters sit behind one click). The filters left
+  // no job at all, so it says that, not "We checked 0 jobs".
   await page.getByTestId("filters-toggle").click();
   await page.getByLabel("City").fill("Nowhereville");
   await page.getByRole("radiogroup", { name: "Work mode" }).getByRole("radio", { name: "On-site" }).click();
   await page.keyboard.press("Escape");
-  await expect(page.getByText(/No strong matches today\. We checked \d+ jobs\./)).toBeVisible();
-  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByText("No jobs match these filters.")).toBeVisible();
+  await expect(page.getByText(/checked 0 jobs/)).toHaveCount(0);
+  await page.getByTestId("feed-clear-filters").click();
   await expect(cards.first()).toBeVisible();
 });
 
@@ -233,4 +235,51 @@ test("a blocked job shows Blocked only, and its failed requirement as the blocke
   await expect(reason).toHaveAttribute("data-kind", "blocked");
   await expect(reason).toContainText("Blocks this job");
   await expect(drawer.getByTestId("gate-row").first()).toHaveAttribute("data-status", "FAIL");
+});
+
+test("empty with filters on: says what was checked, how many were weak or blocked, and offers Show blocked", async ({ page }) => {
+  await signIn(page);
+  await page.getByTestId("filters-toggle").click();
+  // Ana's on-site jobs are all weak or blocked (her cities must match, and she prefers hybrid or remote).
+  await page.getByRole("radiogroup", { name: "Work mode" }).getByRole("radio", { name: "On-site" }).click();
+  await page.keyboard.press("Escape");
+  const empty = page.getByTestId("feed-empty");
+  await expect(empty).toContainText("No matches today.");
+  // "We checked N filtered jobs: W weak, B blocked." with the real counts from the API.
+  const detail = await page.getByTestId("feed-empty-detail").innerText();
+  const m = /We checked (\d+) filtered jobs: (?:(\d+) weak)?(?:, )?(?:(\d+) blocked)?\./.exec(detail);
+  expect(m, detail).not.toBeNull();
+  expect(Number(m![1])).toBeGreaterThan(0);
+  const blocked = Number(m![3] ?? 0);
+  expect(blocked).toBeGreaterThan(0);
+  await expect(page.getByTestId("feed-show-blocked")).toBeVisible();
+  await expect(page.getByTestId("feed-clear-filters")).toBeVisible();
+  // Show blocked adds its chip; the blocked jobs that fit show (marked Blocked), and the rest are counted as weak.
+  await page.getByTestId("feed-show-blocked").click();
+  await expect(page.getByTestId("active-filter").filter({ hasText: "Blocked shown" })).toBeVisible();
+  await expect(page.getByTestId("job-card").first().or(page.getByTestId("feed-empty"))).toBeVisible();
+  if (await page.getByTestId("feed-empty").isVisible()) {
+    await expect(page.getByTestId("feed-empty-detail")).not.toContainText("blocked");
+    await expect(page.getByTestId("feed-show-blocked")).toHaveCount(0);
+  } else {
+    await expect(page.getByTestId("job-card").first().getByTestId("fit-label")).toBeVisible();
+  }
+});
+
+test("reasons that only rank a job lower get an amber mark, never the green check", async ({ page }) => {
+  // The matcher's own words (ml/gates.py, ml/direction.py) put on Ana's first card, so all three kinds show.
+  const lower = ["In Windsor, outside your preferred cities.", "Not like your target titles."];
+  await page.route("**/v1/jobs/feed*", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const reasons = body.items[0].match.reasons;
+    reasons.splice(1, 2, ...lower.map((text) => ({ text, source: "preference", quote: null })));
+    await route.fulfill({ response, json: body });
+  });
+  await signIn(page);
+  const card = page.getByTestId("job-card").first();
+  for (const text of lower) {
+    await expect(card.getByTestId("reason-chip").filter({ hasText: text })).toHaveAttribute("data-kind", "lower");
+  }
+  await expect(card.getByTestId("reason-chip").first()).toHaveAttribute("data-kind", "ok"); // the skills reason
 });

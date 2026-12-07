@@ -401,10 +401,10 @@ REGULATED_TITLE = re.compile(r"\b(registered nurse|nurse practitioner|rn|lawyer|
 # the posting asks for research experience or publications, which only the user can answer (UNKNOWN).
 RESEARCH = re.compile(r"\b(research (experience|track record|background)|publications?|published|peer-reviewed|"
                       r"first-author|thesis|research papers?)\b", re.I)
-STRETCH_REASON = "Asks for a master's; you have a bachelor's. Shown lower: you chose to see jobs above your degree."
+# Reasons are cut at 90 characters on the cards (ml/score.py _short), so these stay shorter than that.
+STRETCH_REASON = "Asks for a master's; you have a bachelor's. Shown lower, as you chose."
 # aim_high, row M8: a graduate-certificate student on "currently pursuing a Bachelor's or Master's" is a stretch too.
-STUDENT_STRETCH_REASON = ("Asks for degree students; you're a current student in a graduate certificate program. "
-                          "Shown lower: you chose to see jobs above your degree.")
+STUDENT_STRETCH_REASON = "For degree students; you're a current student in a certificate. Shown lower, as you chose."
 # A profile education line like "MSc, expected 2027" or "BSc (in progress)" means the user is studying for it.
 STUDENT_FACT = re.compile(r"\b(expected|in progress|ongoing|currently|candidate|present)\b", re.I)
 HELD_WORDS = {0: "no degree", 1: "a diploma", 2: "a bachelor's", 3: "a master's", 4: "a PhD"}
@@ -521,8 +521,8 @@ def gate_education(profile: ProfileView, posting: PostingView, today: date | Non
         if cert_studying and min(named) <= 2 and profile.degree_strictness == "aim_high":
             return result("PASS", STUDENT_STRETCH_REASON)
         if cert_studying:
-            return result("UNKNOWN", "Asks for students in a degree program; you're in a graduate certificate "
-                                     "program. Ask if it counts.")
+            return result("UNKNOWN", "Asks for degree students; you're in a graduate certificate program. "
+                                     "Ask if it counts.")
         return result("UNKNOWN", "Asks for current students; ask the recruiter if graduates are considered.")
 
     if PREFERRED_ONLY.search(line) and not SAYS_REQUIRED.search(line):

@@ -73,6 +73,7 @@ export function JobCard({ item }: { item: FeedItem }) {
             <li key={i} className="flex items-start gap-2" data-testid="reason-chip" data-kind={kind}>
               {kind === "blocked" && <Icon name="x" size={16} className="mt-0.5 text-bad" />}
               {kind === "open" && <Icon name="help" size={16} className="mt-0.5 text-warn" />}
+              {kind === "lower" && <Icon name="chevronDown" size={16} className="mt-0.5 text-warn" />}
               {kind === "ok" && <Icon name="check" size={16} className="mt-0.5 text-ok" />}
               <span className={kind === "blocked" ? "font-medium text-bad" : ""}>{r.text}</span>
             </li>

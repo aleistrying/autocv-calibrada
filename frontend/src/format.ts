@@ -28,18 +28,29 @@ export const isOpenQuestion = (text: string) => text.startsWith("Needs your answ
  * never get the green check: it is the blocker. A reason is "blocked" when its text is a FAIL gate's reason
  * (the matcher may cut long reasons to 90 characters with "…"), "open" when it is an open question.
  */
-export type ReasonKind = "blocked" | "open" | "ok";
+export type ReasonKind = "blocked" | "open" | "lower" | "ok";
+
+/**
+ * True for a reason that explains why a job is ranked lower than its skills alone would put it: a degree above
+ * the user's that they chose to see ("... Shown lower, as you chose."), the direction cap (ml/direction.py:
+ * "Senior role; your targets are ..." / "Not like your target titles."), or a soft preference it misses
+ * (ml/gates.py: "In Windsor, outside your preferred cities.", "Onsite; you prefer remote."). It passes, but it
+ * is not a reason the job fits, so it gets an amber down mark instead of the green check.
+ */
+const LOWER = /shown lower|^senior role; your targets are|^not like your target titles|outside your preferred cities|; you prefer /i;
+export const isLowerReason = (text: string) => LOWER.test(text);
 
 export function reasonKind(text: string, gates: Gate[]): ReasonKind {
   const cut = text.endsWith("…") ? text.slice(0, -1) : null;
   const failed = gates.some((g) => g.status === "FAIL" && (g.reason === text || (cut !== null && g.reason.startsWith(cut))));
   if (failed) return "blocked";
-  return isOpenQuestion(text) ? "open" : "ok";
+  if (isOpenQuestion(text)) return "open";
+  return isLowerReason(text) ? "lower" : "ok";
 }
 
 /** The first three reasons with their kind, blockers first (why a job is blocked is read before why it fits). */
 export function rankedReasons(reasons: Reason[], gates: Gate[]): { reason: Reason; kind: ReasonKind }[] {
-  const order: Record<ReasonKind, number> = { blocked: 0, open: 1, ok: 2 };
+  const order: Record<ReasonKind, number> = { blocked: 0, open: 1, lower: 2, ok: 3 };
   return reasons
     .slice(0, 3)
     .map((reason) => ({ reason, kind: reasonKind(reason.text, gates) }))

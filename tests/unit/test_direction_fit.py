@@ -115,7 +115,7 @@ def test_the_same_senior_role_can_be_strong_without_targets():
 
 
 def test_an_off_target_title_is_capped_and_says_why():
-    assert "unlike your target titles" in direction.strong_cap_reason(profile(["Data Analyst"]),
+    assert "Not like your target titles" in direction.strong_cap_reason(profile(["Data Analyst"]),
                                                                        posting("Account Executive"))
     assert direction.strong_cap_reason(profile(["Data Analyst"]), posting("Senior Data Analyst")) is None
     assert direction.strong_cap_reason(profile(), posting("Account Executive")) is None  # no targets, no cap
@@ -126,7 +126,7 @@ def test_an_off_target_title_ranks_below_the_same_job_on_target_with_every_skill
     sales, analyst = score_many(p, [posting("Account Executive", 1), posting("Data Analyst", 2)], now=NOW,
                                 active="weighted")
     assert sales.fit_label == "possible" and analyst.fit_label == "strong"
-    assert any("unlike your target titles" in r.text for r in sales.reasons)
+    assert any("Not like your target titles" in r.text for r in sales.reasons)
 
 
 def test_explanations_name_the_direction_part():
