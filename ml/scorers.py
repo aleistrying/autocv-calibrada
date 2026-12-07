@@ -473,9 +473,17 @@ class BM25Scorer:
 
 
 class HybridRRFScorer:
-    """Reciprocal rank fusion with average ranks for tied scores."""
+    """Reciprocal rank fusion of BM25 and dense cosine, with average ranks for tied scores, scaled so the best
+    possible fusion (first on both) is 1.0.
+
+    Ranks alone say nothing when there is nothing to rank against, so (QA review, Dec 7):
+    - an empty profile (no target titles and no scoring facts) gives 0.0 for every posting;
+    - a posting with no evidence on either side (BM25 0 and dense cosine 0) gives 0.0 instead of a tied rank;
+    - a single candidate gives NEUTRAL (0.5): it is first by default, which is not a fit.
+    """
 
     name = "hybrid_rrf"
+    NEUTRAL = 0.5
 
     def __init__(
         self,
@@ -513,15 +521,20 @@ class HybridRRFScorer:
 
             return result
 
-        r_bm25 = ranks({
-            p.id: bm25.score(profile, p)
-            for p in candidates
-        })
+        if not profile_text(profile).strip():
+            self.values = {p.id: 0.0 for p in candidates}
+            return
 
-        r_dense = ranks({
-            p.id: dense.score(profile, p)
-            for p in candidates
-        })
+        v_bm25 = {p.id: bm25.score(profile, p) for p in candidates}
+        v_dense = {p.id: dense.score(profile, p) for p in candidates}
+
+        if len(candidates) == 1:
+            self.values = {p.id: self.NEUTRAL if v_bm25[p.id] > 0 or v_dense[p.id] > 0 else 0.0
+                           for p in candidates}
+            return
+
+        r_bm25 = ranks(v_bm25)
+        r_dense = ranks(v_dense)
 
         best = 2 / (RRF_K + 1)
 
@@ -530,6 +543,7 @@ class HybridRRFScorer:
                 1 / (RRF_K + r_bm25[pid])
                 + 1 / (RRF_K + r_dense[pid])
             ) / best
+            if v_bm25[pid] > 0 or v_dense[pid] > 0 else 0.0
             for pid in r_bm25
         }
 

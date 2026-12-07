@@ -215,6 +215,9 @@ def test_linkedin_is_not_supported_with_its_own_message(url):
     ["::ffff:127.0.0.1"],
     ["fd00::1"],  # unique local IPv6
     ["fe80::1%eth0"],
+    ["64:ff9b::7f00:1"],  # NAT64 of 127.0.0.1 (QA review 2026-12-07)
+    ["64:ff9b::a9fe:a9fe"],  # NAT64 of the cloud metadata address
+    ["64:ff9b:1::a00:1"],  # local-use NAT64 prefix
     ["93.184.215.14", "10.0.0.1"],  # one bad address is enough to refuse
 ])
 def test_an_allowlisted_name_that_resolves_to_a_private_address_is_refused(dns):

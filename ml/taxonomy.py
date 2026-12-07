@@ -8,12 +8,28 @@ from backend.app.config import REPO_ROOT
 
 TAXONOMY_CSV = REPO_ROOT / "data" / "taxonomy" / "skills.csv"
 
-CASE_SENSITIVE_TERMS = {
-    "go": "Go",
-    "rust": "Rust",
-    "swift": "Swift",
-    "ruby": "Ruby",
+# Skills that are also everyday English words ("you excel at", "a go-to person", "spring season", "a network
+# node"). In free text they count only with context, see `_ambiguous_ok`. Each maps to the words that, right
+# before or after it, say it is not the skill.
+AMBIGUOUS_TERMS = {
+    "go": r"-to\b|\s+(to|ahead|above|beyond|live|over|through|back|out|for it)\b",
+    "excel": r"\s+at\b",
+    "spring": r"\s+(season|semester|term|break|session|intake|hiring|event|cleaning|co-?op|intern(ship)?s?|"
+              r"\d{2,4})\b",
+    "rust": r"\s+(proofing|prevention|stains?|removal)\b",
+    "swift": r"\s+(response|action|reply|turnaround|resolution)\b",
+    "ruby": r"\s+(red|ring|wedding|anniversary)\b",
+    "rails": r"\s+and (posts|guards)\b",
+    "node": r"\s+of\b",
 }
+# A word next to an ambiguous term that says it is the skill (within two words before or after it).
+SKILL_CUES = re.compile(r"\b(programming|programmer|language|languages|developers?|development|engineers?|"
+                        r"frameworks?|backend|back-end|code|coding|spreadsheets?|pivot|vlookup|macros|formulas|"
+                        r"microsoft|ms|office|boot|mvc|java|kotlin|js|javascript|typescript|npm|express|ios|"
+                        r"xcode|cargo|golang)\b", re.I)
+# Acronyms that are only the skill when written in capitals ("SAS", not "sas").
+UPPERCASE_TERMS = {"sas"}
+NEIGHBOUR_WINDOW = 60  # characters around an ambiguous term searched for another skill
 
 def _normalize(text: str) -> str:
     """Normalize whitespace and letter case."""
@@ -67,8 +83,8 @@ def category_of(skill: str) -> str | None:
 
 
 @lru_cache
-def _patterns() -> list[tuple[re.Pattern, str]]:
-    """Compile skill patterns while preserving ambiguous terms."""
+def _patterns() -> list[tuple[re.Pattern, str, str]]:
+    """(pattern, canonical, alias) for every alias, longest first."""
     patterns = []
 
     aliases = sorted(
@@ -77,11 +93,10 @@ def _patterns() -> list[tuple[re.Pattern, str]]:
     )
 
     for alias, canonical in aliases:
-        if alias in CASE_SENSITIVE_TERMS:
-            term = CASE_SENSITIVE_TERMS[alias]
-            pattern = re.compile(
-                rf"(?<![\w&]){re.escape(term)}(?![\w&+#])"
-            )
+        if alias in AMBIGUOUS_TERMS:  # any case here; `_ambiguous_ok` decides from the context
+            pattern = re.compile(rf"(?<![\w&.]){re.escape(alias)}(?![\w&+#]|\.\w)", re.IGNORECASE)
+        elif alias in UPPERCASE_TERMS:
+            pattern = re.compile(rf"(?<![\w&]){re.escape(alias.upper())}(?![\w&+#])")
         elif len(alias) <= 2:
             pattern = re.compile(
                 rf"(?<![\w&]){re.escape(alias.upper())}(?![\w&+#])"
@@ -92,22 +107,57 @@ def _patterns() -> list[tuple[re.Pattern, str]]:
                 re.IGNORECASE,
             )
 
-        patterns.append((pattern, canonical))
+        patterns.append((pattern, canonical, alias))
 
     return patterns
+
+
+def _sentence_start(text: str, start: int) -> bool:
+    """True when nothing but a sentence end or a list bullet comes before `start`."""
+    before = text[:start].rstrip()
+    return not before or before[-1] in ".!?-*\u2022"
+
+
+def _ambiguous_ok(text: str, start: int, end: int, alias: str, others: list[tuple[int, int]]) -> bool:
+    """Whether an everyday-word skill (AMBIGUOUS_TERMS) is meant as the skill here. In order:
+    a "not the skill" word after it ("go-to", "excel at", "spring season") says no; a cue word within two words
+    ("Go programming", "Node developer", "Excel spreadsheets") says yes; lower case says no; capitalised in the
+    middle of a sentence ("experience with Excel") says yes; a list item that is only the skill ("Excel (advanced)")
+    says yes; capitalised at the start of a sentence, where every word is capitalised, needs another skill within
+    NEIGHBOUR_WINDOW characters ("Excel and SQL")."""
+    if re.match(AMBIGUOUS_TERMS[alias], text[end:], re.I):
+        return False
+    near = " ".join(text[:start].split()[-2:] + text[end:].split()[:2])
+    if SKILL_CUES.search(near):
+        return True
+    word = text[start:end]
+    if word.islower():
+        return False
+    if not _sentence_start(text, start):
+        return True
+    if not text[:start].strip(" -*\u2022") and re.fullmatch(r"(\([^)]*\))?[.,;]?", text[end:].strip()):
+        return True  # a list item that is only the skill, maybe with a level: "Excel (advanced)"
+    return any(s < end + NEIGHBOUR_WINDOW and e > start - NEIGHBOUR_WINDOW for s, e in others)
 
 
 def find_skills(text: str) -> list[str]:
     """Extract unique skills in their order of appearance."""
     text = re.sub(r"\s+", " ", text.strip())
 
-    matches = []
+    plain = []
+    ambiguous = []
 
-    for pattern, canonical in _patterns():
+    for pattern, canonical, alias in _patterns():
         for match in pattern.finditer(text):
-            matches.append(
-                (match.start(), match.end(), canonical)
-            )
+            item = (match.start(), match.end(), canonical)
+            (ambiguous if alias in AMBIGUOUS_TERMS else plain).append((*item, alias))
+
+    # Everyday-word skills count only with context; the plain skills and the other ambiguous ones are the
+    # neighbours that can give it.
+    spans = [(s, e) for s, e, _, _ in plain + ambiguous]
+    matches = [(s, e, c) for s, e, c, _ in plain]
+    matches += [(s, e, c) for s, e, c, alias in ambiguous
+                if _ambiguous_ok(text, s, e, alias, [x for x in spans if x != (s, e)])]
 
     # Prefer longer matches when text spans overlap.
     matches.sort(
