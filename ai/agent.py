@@ -15,6 +15,7 @@ import time
 from typing import Literal
 
 from pydantic import BaseModel
+from sqlalchemy import false, or_, update
 from sqlalchemy.orm import Session
 
 from ai.contracts import (
@@ -43,13 +44,27 @@ STATUS_INTENT = {
     "rejected": re.compile(r"\breject(ed)?\b", re.I),
     "withdrawn": re.compile(r"\bwithdr(aw|awn|ew)\b", re.I),
 }
-# A sentence that claims a change is already made ("Done.", "I have marked it as applied", "it is now updated").
-# When an answer carries a proposal, nothing is written until Approve, so such a sentence is replaced (i13).
+# Sentences that claim a change is already made. When an answer carries a proposal, nothing is written until
+# Approve, so such a sentence is removed and the answer ends with PROPOSED_TEXT (i13; QA review 2026-12-07).
+# STRONG wording is a claim wherever it appears ("I have marked it", "has been updated", "All set", "I went
+# ahead and changed it", "Successfully updated").
+_DONE_VERBS = r"(marked|updated|changed|set|moved|saved|recorded|applied|executed|completed|made|tracked|logged)"
 CLAIM = re.compile(
-    r"\b(done|executed|completed)\b"
-    r"|\b(i|i've|i have|we've|has been|have been|is now|was|already)\s+(\w+\s+)?"
-    r"(marked|updated|changed|set|moved|saved|recorded|applied)\b"
-    r"|^\W*(marked|updated|changed)\b", re.I)
+    r"\b(executed|completed|finished|successfully|all set|all done|went ahead|took care|taken care|been done)\b"
+    r"|\b(i|i've|i have|i just|we|we've|we have|has been|have been|is now|are now|was|were|already)\s+"
+    r"(\w+\s+)?" + _DONE_VERBS + r"\b", re.I)
+# WEAK wording is a claim only when the sentence has no proposal or future word: "The job is marked as applied.",
+# "It's applied now.", "Change applied.", "Done." are claims; "Once approved, the job is marked as applied." and
+# "Press Approve to have the change applied." are not.
+WEAK_CLAIM = re.compile(
+    r"\bdone\b"
+    r"|\b(is|are|it's|it is|that's|that is|job's|status's|you're|you are)\s+(now\s+)?(all\s+)?" + _DONE_VERBS + r"\b"
+    r"|\b" + _DONE_VERBS + r"\s+(now|for you|as requested)\b"
+    r"|\b(change|changes|update|status|application|it)\s+(is\s+|was\s+)?(applied|made|saved|updated|recorded)\b"
+    r"|^\W*" + _DONE_VERBS + r"\b", re.I)
+FUTURE_OR_PROPOSAL = re.compile(
+    r"\b(approve|approval|approved|propos\w*|can|could|will|would|shall|should|once|after|if|when|until|"
+    r"ready to|want to|like to|currently|still)\b", re.I)
 PROPOSED_TEXT = "This change is proposed — press Approve to apply it."
 # A question about the current state ("Did I mark ...?", "Is the CAD job applied?") asks for a fact, not a change.
 STATE_QUESTION = re.compile(r"^\W*(did|do|does|have|has|had|is|was|are|were|am)\b", re.I)
@@ -105,18 +120,25 @@ def write_requested(session: Session, question: str, action: dict) -> bool:
                 and posting is not None and names_posting(question, posting))
 
 
-def guard_claims(answer: str, proposed: dict) -> tuple[str, bool]:
-    """Replace every sentence that claims the proposed change is done with PROPOSED_TEXT (said once).
+def claims_done(sentence: str) -> bool:
+    """True when the sentence says a change is already made (see CLAIM and WEAK_CLAIM)."""
+    sentence = sentence.replace("\u2019", "'")  # "It\u2019s applied" reads like "It's applied"
+    if CLAIM.search(sentence):
+        return True
+    return bool(WEAK_CLAIM.search(sentence)) and not FUTURE_OR_PROPOSAL.search(sentence)
 
-    Returns (text, changed). Only called when the answer carries a proposal: the model may say "I marked
-    it" even though nothing is written until the user presses Approve (/v1/agent/approve).
+
+def guard_claims(answer: str, proposed: dict) -> tuple[str, bool]:
+    """Remove every sentence that claims the proposed change is done, and end the answer with PROPOSED_TEXT.
+
+    Returns (text, changed); `changed` is True when a claim was removed. Only called when the answer carries a
+    proposal: the model may say "I marked it" even though nothing is written until the user presses Approve
+    (/v1/agent/approve). PROPOSED_TEXT is said once, as the last sentence, whatever the model wrote.
     """
-    sentences = re.split(r"(?<=[.!?])\s+", answer.strip())
-    kept = [s for s in sentences if s and not CLAIM.search(s)]
-    if len(kept) == len(sentences):
-        return answer, False
+    sentences = [s for s in re.split(r"(?<=[.!?;])\s+", answer.strip()) if s and s.strip() != PROPOSED_TEXT]
+    kept = [s for s in sentences if not claims_done(s)]
     lead = [] if kept else [proposed["summary"]]  # every sentence was a claim: still say what is proposed
-    return " ".join(lead + kept + [PROPOSED_TEXT]), True
+    return " ".join(lead + kept + [PROPOSED_TEXT]), len(kept) != len(sentences)
 
 
 def _fallback_answer(sources: list[Source]) -> str:
@@ -176,7 +198,7 @@ def ask(session: Session, user: User, question: str, provider=None) -> AgentAnsw
 
     answer_text = (final.answer if final else "").strip()
     if proposed and not answer_text:  # stopped before a final step: still say what is waiting for approval
-        answer_text = f"{proposed['summary']} Approve it to make the change."
+        answer_text = proposed["summary"]  # guard_claims below adds PROPOSED_TEXT
     if proposed and answer_text:
         answer_text, guarded = guard_claims(answer_text, proposed)
         if guarded:
@@ -206,7 +228,13 @@ def ask(session: Session, user: User, question: str, provider=None) -> AgentAnsw
 
 
 def approve(session: Session, user: User, run_id: int):
-    """Execute the proposed action stored on one of the user's agent runs (once)."""
+    """Execute the proposed action stored on one of the user's agent runs, exactly once.
+
+    The run is claimed with one conditional UPDATE ("set executed where it is not executed yet") in the same
+    transaction as the write. Two approves of one run (a double click, two tabs) race on that UPDATE: the
+    database lets one of them change the row and the other sees 0 rows changed and gets 409, so the action runs
+    once. If the write fails, the transaction rolls back and the run can be approved again.
+    """
     from backend.app.schemas import ApplicationCreate
     from backend.app.services.applications import create_or_update
 
@@ -218,9 +246,21 @@ def approve(session: Session, user: User, run_id: int):
         raise AppError(400, "nothing_to_approve", "This answer has no action to approve.")
     if run.answer.get("executed"):
         raise AppError(409, "already_approved", "This action was already approved.")
+    table = AgentRun.__table__
+    executed = table.c.answer["executed"].as_boolean()
+    claimed = session.execute(
+        update(table)
+        .where(table.c.id == run.id, table.c.user_id == user.id, or_(executed.is_(None), executed == false()))
+        .values(answer={**run.answer, "executed": True})).rowcount
+    if claimed != 1:  # another request approved this run between our read and our UPDATE
+        session.rollback()
+        raise AppError(409, "already_approved", "This action was already approved.")
     args = action["args"]
-    app = create_or_update(session, user, ApplicationCreate(posting_id=args["posting_id"], status=args["status"],
-                                                            notes=args.get("notes") or ""))
-    run.answer = {**run.answer, "executed": True}
-    session.commit()
+    try:  # create_or_update commits the claim and the write together
+        app = create_or_update(session, user, ApplicationCreate(posting_id=args["posting_id"], status=args["status"],
+                                                                notes=args.get("notes") or ""))
+    except Exception:
+        session.rollback()  # the claim goes too: the user can press Approve again
+        raise
+    session.refresh(run)
     return action, app

@@ -59,7 +59,7 @@ autocv-calibrada/
 ## 2. Configuration (`.env.example` holds fake values only)
 
 ```
-APP_ENV=dev                                         # dev | test accept the placeholder JWT_SECRET; anything else (prod) refuses it
+APP_ENV=dev                                         # test accepts the placeholder JWT_SECRET; dev accepts it only on localhost (warning); anything else (prod) refuses it
 DATABASE_URL=sqlite:///./var/calibrada.db          # or postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada
 JWT_SECRET=change-me-in-your-env                    # outside dev/test: >= 32 chars and not a "change-me" placeholder, or the API won't start
 DEMO_LOGIN=true                                     # shows "Continue as Ana / Ben (demo)"; the code default is false, so set it explicitly
@@ -282,12 +282,12 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | POST | /v1/auth/google | Carlos | `{id_token}` → verify audience → upsert user → `{access_token, user}` |
 | POST | /v1/auth/demo | Carlos | `{user: "ana", "ben" or "new"}`, only when `DEMO_LOGIN=true`; `"new"` creates a fresh guest (`auth_provider="guest"`, `is_demo`, `guest-<hex>.demo@example.com`, no facts or preferences) each call and deletes guests older than 24 h |
 | POST | /v1/auth/register | Carlos (feat/frontend-login-about) | `PasswordRegisterIn {email, password (10-128), display_name?}` → 201 `TokenOut`; only when `PASSWORD_LOGIN=true` (else 403 `password_disabled`); `ALLOWED_EMAILS` applies (403 `not_invited`); 409 `email_taken` |
-| POST | /v1/auth/login | Carlos (feat/frontend-login-about) | `PasswordLoginIn {email, password}` → `TokenOut`; one answer for a wrong password or an unknown email (401 `invalid_credentials`); 10 failures per email in 15 min → 429 `too_many_attempts`; 403 `password_disabled` when off |
+| POST | /v1/auth/login | Carlos (feat/frontend-login-about) | `PasswordLoginIn {email, password}` → `TokenOut`; one answer for a wrong password or an unknown email (401 `invalid_credentials`); 10 failures per email + client address, or 50 per client address (any email), in 15 min → 429 `too_many_attempts` (fix/backend-review-followups; was per email only); 403 `password_disabled` when off |
 | GET | /v1/me | Carlos | |
 | GET / PUT | /v1/profile | Carlos | preferences + facts (facts in the "fact order" below, each with `match_uses`) |
-| POST | /v1/profile/cv | Carlos → Alejandro `extract_facts` | multipart PDF/DOCX ≤ 20 MiB (`MAX_CV_UPLOAD_BYTES`), ≤ 20 pages → unconfirmed facts; `redactions` = `ai.redact` counts |
+| POST | /v1/profile/cv | Carlos → Alejandro `extract_facts` | multipart PDF/DOCX ≤ 20 MiB (`MAX_CV_UPLOAD_BYTES`), a PDF ≤ 20 pages (413 `too_many_pages`), any CV ≤ `MAX_CV_CHARS` (30,000) characters of text (422 `cv_too_long`; a DOCX has no pages, so length is its only limit) → unconfirmed facts; `redactions` = `ai.redact` counts |
 | POST | /v1/cv/redact-preview | Alejandro (feat/ai-redact-preview, 2026-12-07) | auth required; multipart `file` (PDF/DOCX, the same checks and parser as `/v1/profile/cv`) → `RedactPreviewOut {text: str, counts: {email, url, phone, address, postal_code, name, dob, id_number, handle: int}}`: the CV text exactly as the model would get it. Stores nothing, calls no model, not rate-limited, logs nothing about the content. Errors as the upload: `unsupported_type`, `empty_file`, `file_too_large`, `unreadable_file`, `too_many_pages`, `no_text`, `cv_too_long` |
-| PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit (value, dates, years), remove |
+| PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit (value, dates, years), remove; a blank `value` or an `evidence_quote` over 2,000 characters is 422 |
 | GET | /v1/preferences/suggest | Alejandro | prefilled onboarding answers, each `{value, why[, options]}` (read-only) |
 | POST | /v1/preferences/onboarded | Alejandro (fix/frontend-ux-loop) | the user finished or skipped the onboarding: sets `preferences.onboarded_at` once (idempotent), 204; `PreferencesOut.onboarded_at` (read-only, not in `PreferencesIn`) tells every browser not to show it again |
 | POST | /v1/preferences/tour-seen | Alejandro (fix/frontend-ux-leftovers) | the Radar's spotlight tour was shown to this account (finished, skipped or closed): sets `preferences.tour_seen_at` once (idempotent), 204; `PreferencesOut.tour_seen_at` (read-only) stops any other browser starting it on its own; the header's "?" still replays it |
@@ -301,8 +301,8 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | GET | /v1/applications/{id} | Carlos | added Day 0 |
 | PATCH | /v1/applications/{id} | Carlos | validated transitions, writes application_events |
 | POST | /v1/agent/ask | Brayan | `{question}` → `AgentAnswer` |
-| POST | /v1/agent/approve | Brayan → Carlos | `{run_id}` → executes the `proposed_action` stored on that run, once |
-| POST | /v1/feedback | Carlos | thumbs up/down on a match or an agent answer |
+| POST | /v1/agent/approve | Brayan → Carlos | `{run_id}` → executes the `proposed_action` stored on that run, once: concurrent approves of one run give one 200 and 409 `already_approved` for the rest (a conditional UPDATE claims the run) |
+| POST | /v1/feedback | Carlos | thumbs up/down on a match or an agent answer; one row per (user, target_type, target_id): voting again replaces the value and comment and returns the same `id` (201) |
 | POST | /v1/admin/ingest/run | Alejandro | 202 + run id; uses fixtures when offline. This and the three Lab endpoints below: 404 without `DEV_MODE` unless the user is in `ADMIN_EMAILS` |
 | GET | /v1/admin/runs | Alejandro | ingest runs |
 | GET | /v1/admin/llm-stats | Alejandro | calls, error rate, p50/p95 latency, tokens by purpose and prompt version |
@@ -569,7 +569,10 @@ No iframe: job sites forbid framing and it would add risk.
   `infra/docker-compose.yml` passes `${DEMO_LOGIN:-false}`; `render.yaml` sets false.
 - `check_secrets(settings)` runs in `create_app()`: with `APP_ENV` other than `dev`/`test`, a `JWT_SECRET` that
   starts with "change-me" or is shorter than 32 characters stops the API with a `RuntimeError` that names the
-  key and the fix (`openssl rand -hex 32`) and never the value.
+  key and the fix (`openssl rand -hex 32`) and never the value. Since fix/backend-review-followups,
+  `check_secrets(settings, host)` also stops `APP_ENV=dev` when uvicorn listens beyond localhost (`--host 0.0.0.0`,
+  read by `config.bind_host()` from the command line or `UVICORN_HOST`), and logs a warning on localhost;
+  `APP_ENV=test` stays silent.
 - `requirements.txt` pins `opentelemetry-api==1.46.1` (fastapi 0.165 needs it; 1.46.0 breaks every request);
   `requirements-extras.txt` pins mlflow's `opentelemetry-sdk`/`-proto` 1.46.1 and `-semantic-conventions`
   0.67b1. Both Dockerfiles install one requirements file in one pip resolution and run `pip check`.
@@ -608,6 +611,24 @@ No iframe: job sites forbid framing and it would add risk.
   (`redact-preview`, `redact-count`, `redact-text`); it is hidden when the server answers 404 to an empty probe (a server without that endpoint).
   Radar cards: `data-fit` (strong / possible / weak / blocked) on `job-card`, a 4 px left edge in that colour and
   the fit as "Strong fit" (`fit-label`, `data-fit`). Profile: `kind-tile`, `level-chip` (`data-level`).
+
+### QA review follow-ups (fix/backend-review-followups, 2026-12-07)
+
+- `backend/app/schemas.py` (additive limits, input only; `PreferencesOut` serves older rows as they are):
+  `PreferencesIn.target_titles` at most 20 entries of at most 120 characters, blank entries dropped;
+  `PreferencesIn.relocate_to` blank entries dropped; `FactCreate`/`FactPatch.value` of only spaces is 422 and is
+  trimmed; `FactCreate`/`FactPatch.evidence_quote` at most `MAX_EVIDENCE_QUOTE_CHARS` (2,000). CV extraction
+  drafts are fitted to the same limits (blank values skipped, quotes cut to 2,000).
+- `POST /v1/feedback` upserts the latest vote per user + item (no schema change; no unique index yet).
+- `ai.agent.guard_claims`: an answer that carries a `proposed_action` always ends with `PROPOSED_TEXT`, said once;
+  sentences that claim the change is made are removed (`CLAIM` anywhere, `WEAK_CLAIM` unless the sentence has a
+  future or proposal word). `/v1/agent/approve` claims the run with a conditional UPDATE on
+  `agent_runs.answer.executed`.
+- `backend/app/ratelimit.py`: login counters per email + client address and per client address; the in-memory
+  table is bounded (`MAX_TRACKED_KEYS`, 10,000) and a check never adds a key.
+- `services/intake._public_ip` (also used by discovery) refuses NAT64 addresses (`64:ff9b::/96`,
+  `64:ff9b:1::/48`). Discovery's robots.txt cache and state are keyed by the host in lower case without a
+  trailing dot.
 
 ### Company discovery experiment (feat/ingest-company-discovery, 2026-12-07, additive, CLI only)
 
