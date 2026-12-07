@@ -12,7 +12,6 @@ Positive class = label "strong" or "possible". XGBoost/SHAP are optional extras 
 from __future__ import annotations
 
 import argparse
-import csv
 import hashlib
 import json
 from pathlib import Path
@@ -29,6 +28,7 @@ from backend.app.config import REPO_ROOT, get_settings
 from ml.features import FEATURE_NAMES, feature_dict, to_row
 from ml.fixture_views import REFERENCE_NOW, posting_views, profile_view, source_id_to_view_id
 from ml.gates import evaluate_gates
+from ml.labels import read_label_rows
 from ml.score import LEARNED_FILE, score_many
 
 DEFAULT_LABELS = REPO_ROOT / "data" / "labels" / "labels_sample.csv"
@@ -36,8 +36,7 @@ DEFAULT_LABELS = REPO_ROOT / "data" / "labels" / "labels_sample.csv"
 
 def build_dataset(labels_path: Path) -> tuple[np.ndarray, np.ndarray, list[dict]]:
     """Feature matrix X, binary target y and the label rows, scored with the weighted scorer."""
-    with open(labels_path, encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
+    rows = read_label_rows(labels_path)
     id_map = source_id_to_view_id()
     views = {v.id: v for v in posting_views()}
     X, y, kept = [], [], []

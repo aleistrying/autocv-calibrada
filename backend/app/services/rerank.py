@@ -52,6 +52,8 @@ def wide_extras(profile, weak: list, room: int, min_direction: float) -> list:
         return []
     scored = []
     for p, r in weak:
+        if r.eligibility == "FAIL":  # include_blocked=true puts FAIL rows in the feed; they are never extras
+            continue
         found = direction_fit(profile, posting_view(p))
         if found is not None and found[0] >= min_direction:
             scored.append((found[0], r.fit, p, r))

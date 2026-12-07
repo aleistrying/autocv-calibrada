@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections import defaultdict, deque
+from collections import OrderedDict, deque
 
 from fastapi import Depends
 
@@ -26,15 +26,36 @@ HOUR = 3600
 DAY = 24 * HOUR
 
 _lock = threading.Lock()
-_hits: dict[str, deque[float]] = defaultdict(deque)
+# key -> timestamps, least recently used first. Bounded: a sign-in attempt for every made-up email adds a key, so
+# past MAX_TRACKED_KEYS the keys with nothing left in the longest window go first, then the least recently used.
+_hits: OrderedDict[str, deque[float]] = OrderedDict()
+MAX_TRACKED_KEYS = 10_000
 
 
 def _allow(key: str, limit: int, window_s: int, now: float) -> bool:
-    """Sliding window: drop timestamps older than the window, then compare the count with the limit."""
-    q = _hits[key]
+    """Sliding window: drop timestamps older than the window, then compare the count with the limit.
+
+    Reading never adds a key, so checking an unknown email costs no memory."""
+    q = _hits.get(key)
+    if q is None:
+        return limit > 0
     while q and q[0] <= now - window_s:
         q.popleft()
     return len(q) < limit
+
+
+def _record(key: str, now: float) -> None:
+    """Count one hit for `key` (caller holds _lock) and keep the table under MAX_TRACKED_KEYS."""
+    q = _hits.get(key)
+    if q is None:
+        q = _hits[key] = deque()
+    _hits.move_to_end(key)
+    q.append(now)
+    if len(_hits) > MAX_TRACKED_KEYS:
+        for stale in [k for k, v in _hits.items() if not v or v[-1] <= now - DAY]:
+            del _hits[stale]
+        while len(_hits) > MAX_TRACKED_KEYS:
+            _hits.popitem(last=False)
 
 
 def check_llm_quota(user: User, now: float | None = None) -> None:
@@ -55,7 +76,7 @@ def check_llm_quota(user: User, now: float | None = None) -> None:
                           limit=limit, window_s=window)
                 raise AppError(429, "rate_limited", message)
         for key, _, _, _ in checks:
-            _hits[key].append(now)
+            _record(key, now)
 
 
 def llm_quota(user: User = Depends(current_user)) -> User:
@@ -71,20 +92,38 @@ def reset() -> None:
 
 
 # ---------------------------------------------------------------------------------------- password sign-in
-# Failed password attempts per email in a rolling 15 minutes. Always on (PASSWORD_LOGIN has no key to burn, but
-# a guessable password does). Same in-memory caveat as above.
+# Failed password attempts in a rolling 15 minutes, always on (PASSWORD_LOGIN has no key to burn, but a guessable
+# password does). Two counters, so a stranger can't lock someone else out (QA review 2026-12-07: the old counter
+# was per email only, so 10 wrong passwords from anywhere locked the owner out for 15 minutes):
+# - per email AND client address: 10 failures stop guessing one account from one address;
+# - per client address: 50 failures stop one address trying many accounts (password spraying).
+# The client address is the TCP peer, or X-Forwarded-For behind the proxy (uvicorn --proxy-headers in
+# infra/api-entrypoint.sh). Same in-memory caveat as above.
 LOGIN_FAILURES_LIMIT = 10
+LOGIN_IP_FAILURES_LIMIT = 50
 LOGIN_WINDOW_S = 15 * 60
+TOO_MANY = "Too many sign-in attempts. Wait 15 minutes, then try again."
 
 
-def check_login_attempts(email: str, now: float | None = None) -> None:
-    """Raise 429 once an email has LOGIN_FAILURES_LIMIT failures in the window, even for the right password."""
+def _login_keys(email: str, ip: str) -> tuple[str, str]:
+    address = ip.strip() or "unknown"
+    return f"login:{email.strip().lower()}|{address}", f"login-ip:{address}"
+
+
+def check_login_attempts(email: str, ip: str = "", now: float | None = None) -> None:
+    """Raise 429 once this email from this address, or this address for any email, used up its failures.
+
+    Checked before the password, so the right password is refused too while the window is full."""
+    now = time.time() if now is None else now
+    per_account, per_address = _login_keys(email, ip)
+    with _lock:
+        if not (_allow(per_account, LOGIN_FAILURES_LIMIT, LOGIN_WINDOW_S, now)
+                and _allow(per_address, LOGIN_IP_FAILURES_LIMIT, LOGIN_WINDOW_S, now)):
+            raise AppError(429, "too_many_attempts", TOO_MANY)
+
+
+def record_login_failure(email: str, ip: str = "", now: float | None = None) -> None:
     now = time.time() if now is None else now
     with _lock:
-        if not _allow(f"login:{email.strip().lower()}", LOGIN_FAILURES_LIMIT, LOGIN_WINDOW_S, now):
-            raise AppError(429, "too_many_attempts", "Too many sign-in attempts. Wait 15 minutes, then try again.")
-
-
-def record_login_failure(email: str, now: float | None = None) -> None:
-    with _lock:
-        _hits[f"login:{email.strip().lower()}"].append(time.time() if now is None else now)
+        for key in _login_keys(email, ip):
+            _record(key, now)

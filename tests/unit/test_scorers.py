@@ -564,3 +564,30 @@ def test_maxsim_preserves_positive_skill_evidence(
     scorer = MaxSimScorer()
 
     assert scorer.score(profile, posting) == pytest.approx(1.0)
+
+def test_rrf_empty_profile_scores_zero():
+    """QA review: rank-only fusion gave the first posting 1.0 even for a profile with nothing in it."""
+    postings = [_posting(1, "Python developer"), _posting(2, "Mechanical engineer")]
+    bm25 = _FixedScorer({1: 0.0, 2: 0.0})
+    dense = _FixedScorer({1: 0.0, 2: 0.0})
+
+    scorer = HybridRRFScorer(ProfileView(user_id=1), postings, bm25, dense)
+
+    assert scorer.values == {1: 0.0, 2: 0.0}
+
+
+def test_rrf_single_candidate_is_neutral_not_a_perfect_fit():
+    postings = [_posting(1, "Python developer")]
+
+    scorer = HybridRRFScorer(_profile(["python"]), postings, _FixedScorer({1: 0.3}), _FixedScorer({1: 0.2}))
+
+    assert scorer.values[1] == HybridRRFScorer.NEUTRAL == 0.5
+
+
+def test_rrf_posting_with_no_evidence_on_either_side_scores_zero():
+    postings = [_posting(1, "Python developer"), _posting(2, "Mechanical engineer")]
+
+    scorer = HybridRRFScorer(_profile(["python"]), postings, _FixedScorer({1: 0.9, 2: 0.0}),
+                             _FixedScorer({1: 0.8, 2: 0.0}))
+
+    assert scorer.values[1] == pytest.approx(1.0) and scorer.values[2] == 0.0

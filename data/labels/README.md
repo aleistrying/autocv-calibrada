@@ -14,6 +14,8 @@ next to Ana and Ben, so the suite can score every pair in `pairs_unlabelled.csv`
 1. Put the adjudicated labels in one CSV with at least `user`, `posting_source_id` and `label` (`strong`,
    `possible` or `not`), **one row per pair**: the suite refuses a pair labelled twice, so resolve the
    double-annotated pairs first. Labels come from people only, never from a scorer or an LLM.
+   A file saved by Excel ("CSV UTF-8", with a byte-order mark) or Google Sheets reads as is; labels are
+   compared trimmed and in lower case (" Strong " is `strong`).
 2. Run on everything, or on one side of the posting split:
    ```bash
    MATCHING_LABELS=data/labels/<file>.csv python scripts/dev.py eval --suite matching

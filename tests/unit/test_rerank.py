@@ -123,13 +123,13 @@ def test_wide_extras_keeps_on_target_weak_jobs_best_direction_first_and_respects
 
     from backend.app.services.rerank import wide_extras
 
-    def row(pid, title, fit):
+    def row(pid, title, fit, eligibility="PASS"):
         p = SimpleNamespace(id=pid, title=title, company="Acme", description="x", city=None, province=None,
                             country="CA", location_text=None, work_mode="unknown", salary_min=None, salary_max=None,
                             salary_unit="unknown", salary_currency=None, published_at=None, deadline=None,
                             status="active",
                             requirements=None, content_hash=str(pid))
-        return p, SimpleNamespace(fit=fit)
+        return p, SimpleNamespace(fit=fit, eligibility=eligibility)
 
     profile = _profile().model_copy(update={"target_titles": ["Machine Learning Intern"]})
     weak = [row(1, "Account Executive", 0.4), row(2, "Machine Learning Intern", 0.1), row(3, "ML Engineer Intern", 0.3)]
@@ -138,3 +138,7 @@ def test_wide_extras_keeps_on_target_weak_jobs_best_direction_first_and_respects
     assert set(ids) == {2, 3}  # the two ML internships; the account executive is off target
     assert len(wide_extras(profile, weak, room=1, min_direction=0.0)) == 1
     assert wide_extras(profile.model_copy(update={"target_titles": []}), weak, room=5, min_direction=0.0) == []
+    # A FAIL row (include_blocked=true puts them in the feed) is never an extra, however on target.
+    blocked = [row(4, "Machine Learning Intern", 0.9, eligibility="FAIL")]
+    assert wide_extras(profile, blocked + weak, room=5, min_direction=0.0)[0][0].id != 4
+    assert 4 not in {p.id for p, _ in wide_extras(profile, blocked + weak, room=5, min_direction=0.0)}
