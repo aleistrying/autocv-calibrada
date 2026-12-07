@@ -706,6 +706,46 @@ small n (one job is about 7 points of a top 15); the graduation year was added b
 Raw outputs stay outside the repo (`~/autocv-local/experiments/search3/rescore/direction-fit/`,
 `~/autocv-local/evals/labels_claude/scoring/direction-fit/`).
 
+## AI re-rank: rules order vs an LLM judge's order (feat/ai-rerank-mode, 2026-12-07)
+
+**Question.** If an LLM judge re-orders the jobs the rules already show (same jobs, same labels), is the top of the
+list better? Background: in search3 (one seeker, 462 live postings) a Claude Haiku judge's 15 highest scores held
+15 jobs worth applying to (5 yes / 10 possible / 0 no), against 10 for the rules as run. That judge saw every
+posting; the beta mode only re-orders what the rules show, so it was measured again.
+
+**CI numbers (fake provider).** `python scripts/dev.py eval`, matching suite, 64 rubric pairs. The "AI" here is
+`ai.fake_llm.rerank_judge` (skill coverage + title overlap), not a model: these rows test the plumbing.
+
+| Variant | n | P@5 | P@10 | nDCG@10 | MRR |
+|---|---:|---:|---:|---:|---:|
+| rerank:rules (feed-visible) | 8 | 0.800 | 0.400 | 1.000 | 1.000 |
+| rerank:ai (feed-visible) | 8 | 0.800 | 0.400 | 1.000 | 1.000 |
+| rerank_passing:rules (no FAIL gate, weak included) | 32 | 1.000 | 0.600 | 0.994 | 1.000 |
+| rerank_passing:ai | 32 | 0.900 | 0.600 | 0.989 | 1.000 |
+
+On the fixtures the feed shows only 8 labelled jobs, all relevant, so any order scores the same; on the wider
+gate-passing pool the fake rule is slightly worse than the weighted formula. Every existing matching, agent,
+extraction, retrieval and RAG metric is unchanged against main's last run (only timing columns moved).
+
+**Real numbers come from the experiment, not CI.** One run (2026-12-07) of this branch's code on search3's
+saved arm-3 data (the direction-fit re-score DB, saved extractions, no new extraction), feed cap 50 so the
+re-rank sees every shown job, `rerank_judge.v1` on Claude Haiku 5.5, labels = search3's blind labels joined by
+title and company:
+
+| Top 15 | Yes | Possible | No | Unlabelled | Worth applying |
+|---|---:|---:|---:|---:|---:|
+| Rules order | 1 | 10 | 3 | 1 | 11 |
+| AI re-rank (top 24 shown, all judged) | 1 | 12 | 1 | 1 | 13 |
+
+24 calls, 0 failures (every quote found in its posting), 56,201 input / 12,195 output tokens, about $0.012 at
+the search3 price constants ($0.10 / $0.50 per Mtok), 12.2 s first load with 6 workers; the reload took 0.09 s
+with 0 calls and the same order. The judge's first pick was a "no" (a senior ML engineer role, score 70); two
+"no" manager roles left the top 15 and two "possible" developer roles came in; the one "yes" in the rules' top 15
+(#13) fell out and another "yes" came in at #15. **Reading:** a small gain inside what the rules show (11 -> 13),
+nowhere near search3's 15/15, because the rules showed only 24 jobs here and the judge never sees the others.
+Caveats: one profile, one day, the labeller is the owner and the judge is the same model family as search3's
+judge, so this is a smoke test, not a result.
+
 ## Metrics glossary
 
 Every number in this repo's eval tables is one of these. The code is `evals/metrics.py` unless another file
