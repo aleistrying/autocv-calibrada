@@ -52,6 +52,8 @@ class Preferences(Base):
     fit_focus: Mapped[str | None] = mapped_column(String(10), nullable=True)
     # "strict" (default): a required degree above yours blocks; "aim_high": shown lower instead (EDUCATION_RULES M)
     degree_strictness: Mapped[str] = mapped_column(String(20), default="strict", server_default="strict")
+    # When the user finished or skipped the preferences onboarding; null = show it (migration 0004).
+    onboarded_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
 
 
