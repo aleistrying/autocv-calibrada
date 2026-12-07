@@ -5,9 +5,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.app.config import get_settings
 from ingest.contracts import Requirements
-from ml.contracts import MatchResult
+from ml.contracts import Explanation, MatchResult, ScorerOutput
 
+FitFocus = Literal["skills", "mix", "direction"]
 FactKind = Literal["skill", "education", "experience", "domain", "language", "authorization", "licence"]
 WorkMode = Literal["onsite", "hybrid", "remote", "unknown"]
 AppStatus = Literal["saved", "applied", "interview", "offer", "rejected", "withdrawn"]
@@ -31,6 +33,7 @@ class HealthOut(BaseModel):
 class AuthConfigOut(BaseModel):
     google_client_id: str
     demo_login: bool
+    dev_mode: bool = False  # DEV_MODE: the frontend shows the Lab and the developer panels only when true
 
 
 class GoogleLoginIn(BaseModel):
@@ -65,6 +68,8 @@ class PreferencesIn(BaseModel):
     hard_constraints: list[str] = []
     feed_cap: int = Field(default=10, ge=1, le=50)
     posted_within_days: int = Field(default=30, ge=1, le=365)
+    # The onboarding's "what should rank first?" choice. None (or left out) keeps the saved value.
+    fit_focus: FitFocus | None = None
 
 
 class PreferencesOut(PreferencesIn, ORM):
@@ -78,6 +83,8 @@ class FactCreate(BaseModel):
     years: float | None = Field(default=None, ge=0, le=60)
     evidence_quote: str | None = None
     valid_until: date | None = None
+    start_date: date | None = None  # filled from the evidence quote when left out (services/fact_dates.py)
+    end_date: date | None = None
 
 
 class FactPatch(BaseModel):
@@ -88,6 +95,8 @@ class FactPatch(BaseModel):
     evidence_quote: str | None = None
     confirmed: bool | None = None
     valid_until: date | None = None
+    start_date: date | None = None
+    end_date: date | None = None
 
 
 class FactOut(ORM):
@@ -100,7 +109,11 @@ class FactOut(ORM):
     source: str
     confirmed: bool
     valid_until: date | None
+    start_date: date | None = None
+    end_date: date | None = None
     created_at: datetime
+    # How many of the user's scored jobs ask for this fact; one input of the sort rule (services/fact_order.py).
+    match_uses: int = 0
 
 
 class CVDocumentOut(ORM):
@@ -122,6 +135,40 @@ class ProfileOut(BaseModel):
 class ProfilePut(BaseModel):
     preferences: PreferencesIn | None = None
     new_facts: list[FactCreate] = []  # facts the user types by hand (source=user, confirmed)
+
+
+class SuggestOption(BaseModel):
+    value: str
+    why: str  # one plain line: where the suggestion came from
+
+
+class ListSuggestion(BaseModel):
+    value: list[str]  # what the wizard preselects
+    why: str
+    options: list[SuggestOption] = []  # chips the user can tap, preselected ones included
+
+
+class IntSuggestion(BaseModel):
+    value: int | None
+    why: str
+    options: list[int] = []
+
+
+class FocusSuggestion(BaseModel):
+    value: FitFocus
+    why: str
+
+
+class PreferencesSuggestOut(BaseModel):
+    """GET /v1/preferences/suggest: a prefilled answer, and a one-line why, for each onboarding step."""
+
+    target_titles: ListSuggestion
+    fit_focus: FocusSuggestion
+    locations: ListSuggestion
+    work_modes: ListSuggestion
+    hard_constraints: ListSuggestion
+    min_salary_cad: IntSuggestion
+    feed_cap: IntSuggestion
 
 
 class CVUploadOut(BaseModel):
@@ -152,14 +199,45 @@ class PostingOut(ORM):
     last_seen: datetime
 
 
+# ---------- dev mode: what only developers get ----------
+# Scoring internals a user cannot act on: the raw fit number, the per-scorer table and the contribution lines.
+# They stay in the match cache and in the agent's tools; only the HTTP response leaves them out.
+MATCH_DEBUG_FIELDS = ("fit", "active_scorer", "scorers", "coverage", "explanations", "scorer_version")
+
+
+def _users_view(_value: object) -> bool:
+    """exclude_if hook: True (= leave the field out of the JSON) unless DEV_MODE is on. Read per response."""
+    return not get_settings().DEV_MODE
+
+
+def _dev_only(default=None):
+    return Field(default=default, exclude_if=_users_view)
+
+
+class MatchOut(MatchResult):
+    """A MatchResult as the API sends it. Without DEV_MODE the MATCH_DEBUG_FIELDS are left out of the JSON
+    (not just hidden in the UI), so a user's browser never receives them. They are optional here so the
+    OpenAPI schema says they may be absent. from_attributes lets the services pass a plain MatchResult."""
+
+    model_config = ConfigDict(from_attributes=True)
+    fit: float | None = _dev_only()
+    active_scorer: str | None = _dev_only()
+    scorers: list[ScorerOutput] | None = _dev_only()
+    coverage: float | None = _dev_only()
+    explanations: list[Explanation] | None = _dev_only()
+    scorer_version: str | None = _dev_only()
+
+
 class PostingDetailOut(PostingOut):
-    description: str
+    """`description` (the raw posting text) is sent only with DEV_MODE; users follow `url` to the employer."""
+
+    description: str | None = _dev_only()
     requirements: Requirements | None
 
 
 class FeedItem(BaseModel):
     posting: PostingOut
-    match: MatchResult
+    match: MatchOut
     application_status: AppStatus | None = None
 
 
@@ -174,7 +252,7 @@ class FeedOut(BaseModel):
 
 class JobDetailOut(BaseModel):
     posting: PostingDetailOut
-    match: MatchResult | None
+    match: MatchOut | None
     application: "ApplicationOut | None" = None
 
 
@@ -186,7 +264,22 @@ class AnalyzeIn(BaseModel):
 
 class AnalyzeOut(BaseModel):
     posting: PostingDetailOut
-    match: MatchResult
+    match: MatchOut
+
+
+class AnalyzeSourceOut(AnalyzeOut):
+    """POST /v1/analyze/source: the same private result plus how the input was read (additive)."""
+
+    source_kind: str  # text | markdown | url | pdf | docx | txt | md | html
+    truncated: bool = False  # the document was longer than 20,000 characters and was cut
+    chars: int  # characters of posting text that were scored
+
+
+class AnalyzeLabelsIn(BaseModel):
+    """PATCH /v1/analyze/{posting_id}: fix the title/company the intake guessed. Omit a field to keep it."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    company: str | None = Field(default=None, min_length=1, max_length=300)
 
 
 class SkillGapItem(BaseModel):

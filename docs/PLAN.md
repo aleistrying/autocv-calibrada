@@ -20,7 +20,7 @@ Status words used below: **Done (#PR)** = merged into `main`; **Open** = still P
 | Feature | What the user sees | Done when | Status |
 |---|---|---|---|
 | Sign-in | Google sign-in for each of us; "Continue as Ana/Ben (demo)" for testing and agents | two users can't see each other's data (tests) | Done in the Day-0 skeleton (demo login, Google ID-token check, isolation tests in `tests/integration/`). **Open:** the Google OAuth client ID is not created yet (Alejandro), so the Google button stays hidden |
-| Profile | upload CV → extracted facts with the quote they came from → confirm / edit / remove; preferences with "hard" vs "nice to have" | only confirmed, unexpired facts are used for matching | Done: UI #9; `cv_extract` v1 → v4 (#24, #34) |
+| Profile | upload CV → extracted facts with the quote they came from → confirm / edit / remove; preferences with "hard" vs "nice to have" | only confirmed, unexpired facts are used for matching | Done: UI #9; `cv_extract` v1 → v4 (#24, #34); facts grouped and sorted by importance with dates, and a prefilled preferences onboarding (feat/frontend-profile-onboarding) |
 | **Radar (core)** | a short, ranked feed of jobs that pass the hard gates; 3 plain reasons per card; "Needs your answer" for unknowns; filters (posted window, city, work mode, education, sort); "No strong matches today" instead of padding | cross-profession test suite passes; evaluation numbers in the Lab | Done: UI #7; taxonomy and gates #13; scoring realism #30, #34; education matrix #40; graded preferences #43. **Open:** matching numbers on the team's blind labels (they are not in `data/labels/` yet) |
 | **Check a job (core)** | paste any job description → same gates, score and reasons, marked "Private, source not verified" | private jobs never reach other users, the shared catalog or RAG for others | Done: skeleton + UI #8 |
 | Assistant | ask about your jobs; shows the tool it used, why, and the sources; says "I couldn't find that…" when it can't; write actions need Approve | 18-question suite reported per prompt version | Done: 18 questions #19, `agent_system` v2/v3 #21, #26, safety #23; real-model run (Claude Haiku and Sonnet, `docs/EXPERIMENTS.md` X12). **Open (Brayan):** RAG floor tuning, the LLM judge vs human labels, low groundedness on a real model |
@@ -28,7 +28,7 @@ Status words used below: **Done (#PR)** = merged into `main`; **Open** = still P
 | Daily automation | scheduled ingest + rescore + Slack digest of new strong matches; "Run now" button | idempotent: running twice adds no duplicates | Done: 15 live boards #10, normalization #11, daily job + alert #12, Block Kit digest #35. **Open:** the Slack webhook is not created (Alejandro); the scheduler is off by default |
 | Lab (internal) | charts of evaluation metrics over time per scorer / prompt / model; LLM call stats; ingest runs | every eval run is recorded and visible | Done: CI eval job #14, #15; X19 cache tracing #37; MLflow logging for every eval command #44. **Open (David):** rag_quality and retrieval charts (`docs/briefs/david.md`) |
 | Skill gaps (lite) | "skills missing across the jobs you saved" with checkboxes to pick the ones you care about | gaps cite which jobs they came from | Done: skeleton + UI #9 |
-| **Cloud deployment** | a public HTTPS link the professor and classmates can open on demo day, running the same Docker images we run locally | `docker compose up -d` on one EC2 instance; stays up through Dec 10 | **Open (Alejandro):** runbook and images ready (`infra/deploy/README.md`); no instance launched yet, because it needs the lead's AWS account |
+| **Cloud deployment** | a public HTTPS link the professor and classmates can open on demo day, running the same Docker images we run locally | `docker compose up -d` on one EC2 instance; stays up through Dec 10 | **Open (Alejandro):** runbook, images and `infra/deploy/demo_day.sh` ready (its `plan` dry-run passes); no instance launched yet. Free public test (Render + Neon) and the Phase 3 AWS plan (`docs/CLOUD_PLAN.md`) written, not deployed |
 
 Built in Phase 1 beyond the table above (all Done):
 - Human agreement eval: AutoCV's fit against a person's own 1-5 ratings, `python scripts/dev.py agree` (#36),
@@ -38,6 +38,12 @@ Built in Phase 1 beyond the table above (all Done):
 - Frontend UI/UX pass (#50): light/dark theme tokens, one SVG icon set instead of emojis, 2-column Radar
   cards with filters behind one button, unknown chips that open their question in the drawer, Assistant
   sources as cards with Approve under the answer, `data-testid`s for the auto-demo. Area owner: David.
+- Profile and preferences onboarding (feat/frontend-profile-onboarding): facts grouped by kind with icons, one
+  compact row each, sorted by a documented importance rule (`backend/app/services/fact_order.py`), with dates
+  (start/end spans and durations, issue/expiry, graduation year) read from the evidence quote and editable;
+  a first-run wizard at `/welcome` (one question per screen, "Guess for me" or "I'll choose", every answer
+  prefilled by `GET /v1/preferences/suggest`), opened once for real users with confirmed facts and never for
+  the demo accounts; Profile keeps a short preferences summary with "Edit preferences".
 - Graded preferences (#43): the title preference is abbreviation-aware word overlap or the titles' embedding
   cosine, whichever is higher; salary is a curve on the posting's yearly max ÷ the user's minimum.
 - Education rules as a documented matrix (`docs/EDUCATION_RULES.md`, #40); experience gate and soft skills
@@ -134,6 +140,10 @@ web dev, not AI". This sits next to two items above: career-switch mode decides 
 Stretch tab, and the target seniority preference covers level; this choice covers field and kind of work inside
 the normal ranking. Measured with the human agreement eval (`evals/agreement.py`, `python scripts/dev.py agree`):
 `combined_fit` Spearman before and after, plus the false-strong count.
+**Status:** the onboarding wizard asks the three-button question and stores the answer
+(`preferences.fit_focus`); the target-titles step offers suggested chips from the fact sheet and the catalog.
+The `direction_fit` score, theme chips, "Never show" chips and assistant-suggested chips are not built, so the
+ranking does not use the choice yet (the screen says so).
 
 UI rules for this and every AutoCV onboarding screen (`docs/UI_PRINCIPLES.md`): one decision per screen; at most
 3-4 options (G5, Hick's law); big tinted buttons (G3) with short labels whose first word carries the meaning (G7);
@@ -215,7 +225,7 @@ reference.
 ### Phase 3 — Always on (cloud)
 Same code, different adapters: Docker images on EC2/ECS, managed Postgres, S3 for raw CVs, a
 queue with workers for ingest and browser runs, per-user schedules, budgets and usage limits, hosted
-for a few real users.
+for a few real users. Target architecture and cost: [CLOUD_PLAN.md](CLOUD_PLAN.md).
 
 **Profiles for other people (#28).** One account manages several people, for a career counsellor, a family member or a
 co-op office. Each profile has its own CV, facts, preferences and consent; a profile switcher picks the active one.

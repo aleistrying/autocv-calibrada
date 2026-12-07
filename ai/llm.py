@@ -257,6 +257,9 @@ def make_provider(kind: str, model: str = ""):
     if kind == "ollama":
         return OllamaProvider(s.LLM_BASE_URL, model or "qwen3:4b", s.LLM_TIMEOUT_S, s.LLM_NUM_CTX, s.LLM_THINK)
     if kind == "openai_compat":
+        if not s.LLM_API_KEY and s.LLM_FAKE_WITHOUT_KEY:
+            log.warning("LLM_API_KEY is empty and LLM_FAKE_WITHOUT_KEY=true: using the fake provider")
+            return FakeProvider(latency_ms=s.LLM_FAKE_LATENCY_MS)
         return OpenAICompatProvider(s.LLM_BASE_URL, s.LLM_API_KEY, model, s.LLM_TIMEOUT_S, s.LLM_JSON_MODE,
                                     s.LLM_SEND_TEMPERATURE)
     if kind == "cli":

@@ -27,6 +27,7 @@ os.environ.update({
     "LLM_CACHE_DIR": str(_TMP / "llm_cache"), "FILE_STORE_DIR": str(_TMP / "files"),
     "EVAL_HISTORY_PATH": str(_TMP / "runs.jsonl"), "SLACK_WEBHOOK_URL": "", "SCHEDULER_ENABLED": "false",
     "PROMPT_PINS": "", "ADMIN_EMAILS": "", "MLFLOW_DISABLE": "1", "MLFLOW_TRACKING_URI": "",
+    "DEV_MODE": "false",  # what users get; tests that need the developer view use the dev_mode fixture
 })
 
 from sqlalchemy import create_engine, make_url, text  # noqa: E402
@@ -65,6 +66,16 @@ def recreate_schema() -> None:
             conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
+
+
+@pytest.fixture
+def dev_mode(monkeypatch):
+    """DEV_MODE=true for one test: Lab endpoints open, debug fields and raw posting text in responses."""
+    monkeypatch.setenv("DEV_MODE", "true")
+    get_settings.cache_clear()
+    yield
+    monkeypatch.setenv("DEV_MODE", "false")
+    get_settings.cache_clear()
 
 
 @pytest.fixture

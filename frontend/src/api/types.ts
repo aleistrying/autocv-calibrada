@@ -11,7 +11,8 @@ export type Education = "none" | "diploma" | "bachelor" | "master" | "phd";
 
 export interface ApiErrorBody { code: string; message: string; trace_id: string }
 
-export interface AuthConfig { google_client_id: string; demo_login: boolean }
+/** dev_mode: the server runs with DEV_MODE (Lab, scorer numbers and raw posting text are served). */
+export interface AuthConfig { google_client_id: string; demo_login: boolean; dev_mode: boolean }
 export interface User { id: number; email: string; display_name: string; auth_provider: string; is_demo: boolean }
 export interface TokenOut { access_token: string; token_type: "bearer"; user: User }
 export interface Health {
@@ -22,15 +23,31 @@ export interface Health {
 export interface Preferences {
   target_titles: string[]; locations: string[]; work_modes: WorkMode[]; min_salary_cad: number | null;
   education_level: Education | null; hard_constraints: string[]; feed_cap: number; posted_within_days: number;
+  /** The onboarding's "what should rank first?" choice; null = the default, "mix". */
+  fit_focus?: FitFocus | null;
   updated_at?: string | null;
+}
+export type FitFocus = "skills" | "mix" | "direction";
+/** GET /v1/preferences/suggest: a prefilled answer and a one-line "why" per onboarding step. */
+export interface SuggestOption { value: string; why: string }
+export interface ListSuggestion { value: string[]; why: string; options: SuggestOption[] }
+export interface IntSuggestion { value: number | null; why: string; options: number[] }
+export interface PreferencesSuggest {
+  target_titles: ListSuggestion; fit_focus: { value: FitFocus; why: string }; locations: ListSuggestion;
+  work_modes: ListSuggestion; hard_constraints: ListSuggestion; min_salary_cad: IntSuggestion; feed_cap: IntSuggestion;
 }
 export interface Fact {
   id: number; kind: string; value: string; level: number | null; years: number | null;
   evidence_quote: string | null; source: string; confirmed: boolean; valid_until: string | null; created_at: string;
+  /** ISO dates (YYYY-MM-DD). A date on 1 January means "that year"; a start with no end means ongoing. */
+  start_date?: string | null; end_date?: string | null;
+  /** How many of the user's jobs ask for this fact (one input of the server's sort rule). */
+  match_uses?: number;
 }
 export interface FactPatch {
   kind?: string; value?: string; level?: number | null; years?: number | null;
   evidence_quote?: string | null; confirmed?: boolean; valid_until?: string | null;
+  start_date?: string | null; end_date?: string | null;
 }
 export interface FactCreate {
   kind: string; value: string; level?: number | null; years?: number | null;
@@ -53,16 +70,19 @@ export interface Posting {
   salary_min: number | null; salary_max: number | null; salary_currency: string | null; salary_unit: string;
   published_at: string | null; deadline: string | null; status: string; last_seen: string;
 }
-export interface PostingDetail extends Posting { description: string; requirements: Requirements | null }
+/** description (raw posting text) is only sent in dev mode. */
+export interface PostingDetail extends Posting { description?: string; requirements: Requirements | null }
 
 export interface Gate { name: string; status: GateStatus; reason: string; posting_quote: string | null }
 export interface Reason { text: string; source: "cv" | "posting" | "preference"; quote: string | null }
 export interface Explanation { feature: string; contribution: number; plain: string }
 export interface ScorerOutput { name: string; value: number }
+/** The optional fields are scoring internals the API only sends in dev mode (MATCH_DEBUG_FIELDS in schemas.py). */
 export interface MatchResult {
-  posting_id: number; eligibility: GateStatus; gates: Gate[]; fit: number; fit_label: FitLabel;
-  active_scorer: string; scorers: ScorerOutput[]; coverage: number; reasons: Reason[];
-  missing_skills: string[]; explanations: Explanation[]; scorer_version: string;
+  posting_id: number; eligibility: GateStatus; gates: Gate[]; fit_label: FitLabel;
+  reasons: Reason[]; missing_skills: string[];
+  fit?: number; active_scorer?: string; scorers?: ScorerOutput[]; coverage?: number;
+  explanations?: Explanation[]; scorer_version?: string;
 }
 export interface FeedItem { posting: Posting; match: MatchResult; application_status: AppStatus | null }
 export interface Feed {
@@ -80,6 +100,12 @@ export interface Application {
 }
 export interface JobDetail { posting: PostingDetail; match: MatchResult | null; application: Application | null }
 export interface AnalyzeOut { posting: PostingDetail; match: MatchResult }
+/** How POST /v1/analyze/source read the input (Check a job's smart input). */
+export type SourceKind = "text" | "markdown" | "url" | "pdf" | "docx" | "txt" | "md" | "html";
+export interface AnalyzeSourceOut extends AnalyzeOut { source_kind: SourceKind; truncated: boolean; chars: number }
+/** Exactly one of these goes to POST /v1/analyze/source. */
+export type AnalyzeSourceIn = { text: string } | { url: string } | { file: File };
+export interface AnalyzeLabelsIn { title?: string; company?: string }
 export interface SkillGapItem { skill: string; job_count: number; required_count: number; nice_count: number; posting_ids: number[] }
 export interface SkillGaps { items: SkillGapItem[]; posting_ids: number[] }
 

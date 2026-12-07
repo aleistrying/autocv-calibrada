@@ -90,11 +90,23 @@ export const api = {
   },
   patchFact: (id: number, body: T.FactPatch) => request<T.Fact>("PATCH", `/v1/profile/facts/${id}`, body),
   deleteFact: (id: number) => request<void>("DELETE", `/v1/profile/facts/${id}`),
+  suggestPreferences: () => request<T.PreferencesSuggest>("GET", "/v1/preferences/suggest"),
 
   feed: (params: T.FeedParams) => request<T.Feed>("GET", `/v1/jobs/feed${query(params)}`),
   job: (id: number) => request<T.JobDetail>("GET", `/v1/jobs/${id}`),
   analyze: (text: string, title?: string, company?: string) =>
     request<T.AnalyzeOut>("POST", "/v1/analyze", { text, title: title || null, company: company || null }),
+  // Check a job's smart input: pasted text/Markdown, a link, or a file, sent as one multipart form.
+  analyzeSource: (input: T.AnalyzeSourceIn) => {
+    const form = new FormData();
+    if ("file" in input) form.append("file", input.file);
+    else if ("url" in input) form.append("url", input.url);
+    else form.append("text", input.text);
+    return request<T.AnalyzeSourceOut>("POST", "/v1/analyze/source", form);
+  },
+  // Fix the title/company the intake guessed for one of your own checked jobs (it is rescored).
+  relabelCheckedJob: (postingId: number, body: T.AnalyzeLabelsIn) =>
+    request<T.AnalyzeOut>("PATCH", `/v1/analyze/${postingId}`, body),
   skillGaps: (postingIds?: number[]) =>
     request<T.SkillGaps>("GET", `/v1/skills/gaps${query({ posting_ids: postingIds?.join(",") })}`),
 
