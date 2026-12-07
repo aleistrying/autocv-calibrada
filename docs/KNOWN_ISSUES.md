@@ -140,7 +140,7 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
   tier as 1, coursework skills now count half where v5 left them unknown (full): on the 173 labels the v6 levels
   moved some possible <-> not both ways (accuracy 0.451 -> 0.416 with the same gates, yes hidden 18 -> 16).
 - **Remote "select locations" and remote-in-another-city stay UNKNOWN** ("Remote - Canada: Select locations",
-  a remote job listed in Vancouver for an Ottawa user): we can't tell from the text.
+  a remote job listed in a city the user did not choose): we can't tell from the text.
 - **Big-company boards are mostly senior.** 137 of the 462 live postings FAIL on stated years (7+ for a CV
   showing 5) and 17 on required French: those blocks are correct; more boards with junior roles is the fix.
 
