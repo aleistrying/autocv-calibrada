@@ -86,6 +86,11 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
   skill floor 0.50-0.75, with fixture or Haiku re-extraction: the default's two wrong strongs are both 2-of-3
   must-have jobs, and a 0.70 strong floor removes them under both extractions (macro-F1 0.703 -> 0.838 fixture,
   0.749 -> 0.873 Haiku). Recommended in `docs/EXPERIMENTS.md`, not applied: 2 pairs on synthetic labels.
+- **Non-tech professions: no Strong without must-haves, and almost no same-profession match.** The cross-profession
+  eval (`python scripts/dev.py crossdomain --data DIR`, docs/EXPERIMENTS.md "Cross-profession eval") finds a 0.4%
+  false strong rate across professions but only 2.8% same-profession recall: real non-tech must-haves are phrases the
+  exact skill match never covers, and 12 of 13 cross strongs are postings with no must-have skill (no skill floor).
+  Owner: Lili (#45), with the threshold work on `feat/ml-strong-calibration`.
 - **Real-model latency.** Agent p95 is about 7 s on Haiku and 10.6 s on Sonnet for the 18 questions (fake: 50 ms).
   The UI's loading state has to cover that; the response cache only helps on repeated questions.
 - **The prompt versions still matter on a real model:** Haiku's agent answer accuracy is 0.778 (v1), 0.833 (v2),
