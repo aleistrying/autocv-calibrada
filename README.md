@@ -56,7 +56,7 @@ flowchart LR
 | CV facts | `services/profile.py` → `ai/redact.py` → `cv_extract` | on upload; only confirmed facts reach matching |
 | Gates + scoring | `ml/gates.py`, `ml/score.py` | after each ingest (rescore) and when the profile changes |
 | Feed + digest | `services/jobs.py`, `ingest/alerts/slack.py` | feed on request; digest after each daily run, new matches only |
-| Eval loop | `evals/run.py`, `evals/suites/` | on demand, and in CI on every PR |
+| Eval loop | `evals/run.py`, `evals/suites/` | on demand, locally before every push (GitHub Actions is paused; `.github/workflows/ci.yml` is kept for later) |
 
 Full component diagram (frontend, API, database, assistant, training):
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#component-diagram). Interactive version:

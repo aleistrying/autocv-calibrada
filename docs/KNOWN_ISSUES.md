@@ -425,3 +425,9 @@ nothing else changed and every eval number stayed the same. It is still a heuris
   and footers is not read at all by the upload parser, so it is neither sent nor checked.
 - **Real-model effect not measured.** The eval runs use the fake provider, where removing the name changes no
   number; a run on Haiku after this change has not been done.
+
+## CI paused (Dec 7)
+
+GitHub Actions is disabled to save the month's Actions minutes. Nothing checks a PR automatically: run
+`python scripts/dev.py test` (and `npm run lint && npm run build` plus the Playwright specs for frontend changes)
+before every push and paste the output in the PR. Re-enable with `gh workflow enable CI` when minutes reset.
