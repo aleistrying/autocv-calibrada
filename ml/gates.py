@@ -14,7 +14,7 @@ from datetime import UTC, date, datetime
 
 from ingest.normalize import CITY_PROVINCE, PROVINCES
 from ml.contracts import Gate, GateStatus, PostingView, ProfileView
-from ml.qualifications import education_rank, licences_match, normalize_language
+from ml.qualifications import education_rank, licence_label, licences_match, normalize_language
 
 EDU_WORDS = {"diploma": "a college diploma", "bachelor": "a bachelor's degree", "master": "a master's degree",
              "phd": "a PhD"}
@@ -715,7 +715,7 @@ def gate_licence(profile: ProfileView, posting: PostingView) -> Gate:
     return Gate(
         name="licence",
         status="UNKNOWN",
-        reason=f"Needs your answer: do you hold {missing[0]}?",
+        reason=f"Needs your answer: do you hold {licence_label(missing[0])}?",
         posting_quote=quote,
     )
 

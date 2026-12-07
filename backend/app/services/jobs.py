@@ -145,6 +145,15 @@ def match_for(session: Session, user: User, posting: Posting) -> MatchResult:
     m = session.scalar(select(Match).where(Match.user_id == user.id, Match.posting_id == posting.id))
     if m is not None and m.profile_hash == profile_hash(profile_view(session, user)):
         return MatchResult(**m.result)
+    if posting.status == "active":
+        # Stale after a profile change (e.g. an answer from the job drawer): rescore the whole feed once and
+        # keep it, instead of scoring the catalog for this one job and throwing it away. On a catalog of 2,000
+        # postings that cost about 8 s on every open of the drawer until the next feed load.
+        rescore_user(session, user)
+        session.commit()
+        m = session.scalar(select(Match).where(Match.user_id == user.id, Match.posting_id == posting.id))
+        if m is not None:
+            return MatchResult(**m.result)
     context = [posting_view(p) for p in session.scalars(visible_postings(session, user)).all()]
     return score_one(session, user, posting, context)
 
