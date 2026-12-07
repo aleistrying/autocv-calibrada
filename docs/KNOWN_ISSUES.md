@@ -2,7 +2,7 @@
 
 Started on Day 0 as a list of predicted problems; since then every entry comes from something we hit or
 measured. An item is removed once it is fixed **and** the fix is written down elsewhere (the PR, `prompts/CHANGELOG.md`,
-`docs/CONTRACTS.md` or a test); open caveats stay here. Last checked against `main` after #44 (2026-12-06).
+`docs/CONTRACTS.md` or a test); open caveats stay here. Last checked against `main` after #44 (2026-12-06); UI/UX loop notes added 2026-12-07.
 
 ## Setup and platforms
 
@@ -172,6 +172,15 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
   cv_extract v6 has neither until the user adds the date. A graduate-certificate student passes "pursuing a
   Bachelor's or Master's" only with `degree_strictness="aim_high"` (row M8). Graduation windows ("Dec 2027 to Summer
   2028") are not read.
+- **UI/UX loop (fix/frontend-ux-loop, 2026-12-07), left open (Low):**
+  - The assistant's proposal for a job that is already applied reads "Mark ... as applied (now applied)"
+    (the agent's own text); the approved result also shows twice, inline and as a toast.
+  - The Profile's CV input is a styled native file input: the browser still writes "No file chosen" next to it.
+  - Soft preference misses ("In Windsor, outside your preferred cities.", "Onsite; you prefer hybrid") and the
+    direction/degree "shown lower" reasons are recognised in `frontend/src/format.ts` by their words, like the
+    open-question reasons. A reworded matcher reason falls back to the green check; a `kind` on `Reason` would fix it.
+  - A user signing in from the deck's demo server as a rewritten "new" Ana (as `onboarding.spec.ts` does) shares
+    Ana's server flag: the specs answer `POST /v1/preferences/onboarded` themselves so Ana's real flag stays unset.
 - **e2e against the slides' demo server:** `radar.spec.ts` "drawer ... dev data" expects a dev-mode API; serve.py
   runs without `DEV_MODE`, so that one test fails there (it passes against `python scripts/dev.py api`).
 
@@ -216,8 +225,10 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
   consistent; the real-model runs above are the evidence that v2/v3 help. See `prompts/CHANGELOG.md`.
 - q13 still cites the Full-Stack Developer intro sentence instead of its React requirement: the quote
   comes from `ai.rag.best_sentence`, which scores the intro highest because it repeats the job title.
-- Profile and onboarding (feat/frontend-profile-onboarding): "onboarding seen" is kept per user in the browser's
-  localStorage, like the tour, so a second browser shows the wizard once more. The skills / mix / direction answer
+- Profile and onboarding (feat/frontend-profile-onboarding): "onboarding seen" is kept on the server since
+  fix/frontend-ux-loop (`preferences.onboarded_at`), so a second browser no longer shows it; the spotlight tour's
+  flag is still per browser. A user who skipped the wizard before migration 0004 has no `fit_focus`, so they see it
+  once more. The skills / mix / direction answer
   is scored together with the target titles since feat/ml-direction-fit (docs/PLAN.md, #39). Fact dates come from the evidence quote only: a CV whose
   dates sit on a different line than the quoted one gets no dates until the user adds them, and a real
   "Jan 2021" start is shown as "2021" (a date on 1 January means "that year"). Postgres runs the same migration

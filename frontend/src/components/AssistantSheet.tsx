@@ -53,7 +53,12 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
       setAnswer(null);
       setActionResult(null);
     },
-    onSuccess: (a) => setAnswer(a),
+    onSuccess: (a) => {
+      setAnswer(a);
+      // The question now shows as a bubble above the answer; an empty box is ready for the next one. On an
+      // error the text stays, so the user can send it again.
+      setQuestion("");
+    },
   });
   const approve = useMutation({
     mutationFn: (runId: number) => api.approve(runId),
