@@ -5,9 +5,9 @@
 <title>Do the scores agree with a person?</title>
 <!--
   Three columns on the same 173 real postings: the job tracker's own formula, what the person actually
-  did, and AutoCV. AutoCV is the same Claude Haiku run (2026-12-06) as the opening funnel, rescored with the calibrated
-  scorer of PR #70, so its counts agree with slide 1 (3 Strong / 34 Possible over all 173; 3 / 31 / 124 over
-  the 158 the tracker scores).
+  did, and AutoCV. AutoCV is the same Claude Haiku run (2026-12-06) as the opening funnel, rescored with main at
+  fe2f69c (calibrated Strong of PR #70 plus the no-match fixes of PR #73), so its counts agree with slide 1
+  (3 Strong / 46 Possible over all 173; 3 / 43 / 112 over the 158 the tracker scores).
   Steps (window.BEATS):
     1 all three column frames; the person's column fills first: 4 applications and 8 saved to apply, and no
       person-made yes / possible / no labels; the one line under them is the AI-written reader labels' Strong
@@ -160,30 +160,33 @@ svg.ic{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;
   <div class="binh" id="hAcOut" style="left:1025px;color:var(--mute)"></div>
   <div class="bin" id="bAcIn" style="left:860px;width:150px"></div>
   <div class="bin out" id="bAcOut" style="left:1025px;width:215px"></div>
-  <div class="bcap" id="capAc" style="left:860px;color:var(--bad)">4 blocked by a gate, 9 by score</div>
+  <div class="bcap" id="capAc" style="left:860px;color:var(--bad)"></div>
 
-  <div id="take"><b>AutoCV keeps 13 of 14 degree-only jobs out; the formula shows 6, all lifted by interest.</b>
+  <div id="take"><b>AutoCV keeps 12 of 14 degree-only jobs out; the formula shows 6, all lifted by interest.</b>
     <span>4 applications are too few to rank either scorer.</span></div>
 </div>
 <script>
 // ---------------------------------------------------------------- EDIT HERE (real numbers only)
 // The 4 postings the person applied to that are in the AutoCV run, as each scorer classes them.
 const TR_APPLIED = {strong: 0, possible: 1, not: 3};
-const AC_APPLIED = {strong: 0, possible: 1, not: 3};
+const AC_APPLIED = {strong: 0, possible: 2, not: 2};
 // Class mix over the 158 postings the tracker formula scores with posting text.
 const TR_MIX = {strong: 3, possible: 57, not: 98};
-const AC_MIX = {strong: 3, possible: 31, not: 124};
+const AC_MIX = {strong: 3, possible: 43, not: 112};
 // The 14 degree-only postings, one entry per posting: [tracker class, AutoCV class].
 // tracker: possible | not | none (no score);  AutoCV: strong | possible | not | gate (a FAIL gate)
 const DEG = [
   ["possible","not"],["possible","not"],
-  ["possible","not"],["possible","not"],["possible","not"],["possible","not"],
+  ["possible","not"],["possible","not"],["possible","not"],["possible","possible"],
   ["not","gate"],["not","gate"],["not","gate"],
   ["not","not"],["not","not"],
   ["not","possible"],
   ["none","gate"],["none","not"],
 ];
 // ----------------------------------------------------------------
+// The AutoCV caption is counted from DEG, so it cannot drift from the chips.
+document.getElementById("capAc").textContent =
+  `${DEG.filter(d => d[1] === "gate").length} blocked by a gate, ${DEG.filter(d => d[1] === "not").length} by score`;
 
 const S1 = 1400, S2 = S1 + 1500, S3 = S2 + 1500, S4 = S3 + 3900, S5 = S4 + 900;
 window.DURATION_MS = S5;

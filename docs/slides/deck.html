@@ -247,12 +247,12 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="0">Read the question. Wait <b>two seconds</b>.</li>
       <li data-beat="1">Our five names. The pile: <b>173</b> real job postings I collected.</li>
       <li data-beat="2">Each one scored against one CV.</li>
-      <li data-beat="3"><b>28</b> blocked: a hard rule fails. Mostly a language requirement or a passed deadline.</li>
-      <li data-beat="4"><b>108</b> not a fit: low fit score.</li>
-      <li data-beat="5"><b>37</b> worth applying to: <b>3</b> Strong, <b>34</b> Possible. The cards are real postings from that run.</li>
-      <li data-beat="6">173 down to 37. Of the 3 Strong, <b>2</b> pass every check; <b>1</b> waits on your answer.</li>
+      <li data-beat="3"><b>26</b> blocked: a hard rule fails. Mostly a language requirement or a passed deadline.</li>
+      <li data-beat="4"><b>98</b> not a fit: low fit score.</li>
+      <li data-beat="5"><b>49</b> worth applying to: <b>3</b> Strong, <b>46</b> Possible. The cards are real postings from that run.</li>
+      <li data-beat="6">173 down to 49. Of the 3 Strong, <b>2</b> pass every check; <b>1</b> waits on your answer.</li>
     </ol>
-    <p class="ask">If asked: Dec 6 run, my CV, Claude Haiku extraction. 175 fetched, 2 duplicates. Scored with the calibrated rule (#70: Strong needs skill evidence, 70% of the must-haves); before it the same run read 8 Strong, 25 Possible. Blocked: language 15, deadline 10, degree 3, experience 2 (some fail two). Not the live job boards (that fetch gave 463). The five cards are real postings with their real label; two titles are shortened to fit. Numbers drift with deadlines: say "scored Dec 6". Every number: docs/slides/NUMBERS.md.</p>
+    <p class="ask">If asked: Dec 6 run, my CV, Claude Haiku extraction. 175 fetched, 2 duplicates. Scored with current main: the calibrated rule (#70: Strong needs skill evidence, 70% of the must-haves) and the no-match fixes (#73: “X or Y” must-haves, PL/SQL as SQL, new work-mode, right-to-work and province-remote gates). Before #70 the same run read 8 Strong, 25 Possible; before #73, 3 Strong, 34 Possible. Blocked: language 15, deadline 10, experience 2, degree 1 (some fail two). Not the live job boards (that fetch gave 463). The five cards are real postings with their real label; two titles are shortened to fit. Numbers drift with deadlines: say "scored Dec 6". Every number: docs/slides/NUMBERS.md.</p>
   </aside>
 </section>
 
@@ -399,11 +399,11 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="0">Title: do the scores agree with a person? 173 real postings from one job search.</li>
       <li data-beat="1">Three columns. The person first: <b>4</b> applications and <b>8</b> saved to apply. He wrote no yes / possible / no labels. The line under it is AI-written reader labels: Claude read every posting blind, as a careful reader. On those, Strong was right <b>2 of 3</b> times after calibration, <b>3 of 8</b> before. An example, not a rate.</li>
       <li data-beat="2">Tracker formula (0.6 skill + 0.4 interest): shows <b>1 of 4</b> applications as Possible. Over 158: 3 Strong, 57 Possible, 98 Not.</li>
-      <li data-beat="3">AutoCV, the same run as slide 1, calibrated: also <b>1 of 4</b>. Over the same 158: 3 Strong, 31 Possible, 124 Not.</li>
-      <li data-beat="4">14 postings need a master’s or PhD. The formula shows <b>6</b>, every one lifted by interest (skill alone says Not). AutoCV keeps <b>13</b> out, 4 behind a gate. He applied to 0; his own rule is “apply anyway”.</li>
+      <li data-beat="3">AutoCV, the same run as slide 1: <b>2 of 4</b>. Over the same 158: 3 Strong, 43 Possible, 112 Not.</li>
+      <li data-beat="4">14 postings need a master’s or PhD. The formula shows <b>6</b>, every one lifted by interest (skill alone says Not). AutoCV keeps <b>12</b> out, 4 behind a gate. He applied to 0; his own rule is “apply anyway”.</li>
       <li data-beat="5">AutoCV filters degree-only jobs; the formula’s interest term lifts them. 4 applications are too few to rank either one.</li>
     </ol>
-    <p class="ask">If asked: the 1–5 numbers came from the tracker’s own scorer, not a person. The team’s 64 pairs are rubric-generated. AI-written reader labels (Claude as a careful reader, one model family, not the person): calibration removed two clear false Strongs, a closed posting page with no text and a PhD-only internship. Overall agreement did not improve: accuracy about 0.37 and macro-F1 about 0.27 on both rules. The weak point is recall: AutoCV hides 23 of the 37 postings the reader would apply to (25 before calibration), because the profile is thin (13 skills) and “any of” skill lists are extracted as “all of”, not because of the threshold; a fix is in progress. Of the 15 jobs AutoCV returned in the search experiment, the reader would apply to 12 (5 yes, 7 possible); 2 are clearly outside his field. AutoCV says Not to 78% of these 158. Slide 1 counts all 173; this slide uses the 158 the tracker formula scores, same run. Every number: docs/slides/NUMBERS.md.</p>
+    <p class="ask">If asked: the 1–5 numbers came from the tracker’s own scorer, not a person. The team’s 64 pairs are rubric-generated. AI-written reader labels (Claude as a careful reader, one model family, not the person): calibration removed two clear false Strongs, a closed posting page with no text and a PhD-only internship. Calibration alone did not improve overall agreement (accuracy 0.364 → 0.37); the no-match fixes of #73 moved it a little: accuracy 0.39, macro-F1 0.30. The weak point is still recall: AutoCV hides 19 of the 37 postings the reader would apply to (25 before #70, 23 before #73). #73 fixed “X or Y” skill lists read as “all of”; the profile is still thin (13 skills). Of the 15 jobs AutoCV returned in the search experiment, the reader would apply to 12 (5 yes, 7 possible); 2 are clearly outside his field. AutoCV says Not to 71% of these 158. Slide 1 counts all 173; this slide uses the 158 the tracker formula scores, same run. Every number: docs/slides/NUMBERS.md.</p>
   </aside>
 </section>
 
@@ -446,7 +446,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="0">Title: under the hood. The pipeline was slide 3; this is what runs it.</li>
       <li data-beat="1">Carlos: React build → one FastAPI process, <b>27</b> routes under <b>/v1</b>, JWT.</li>
       <li data-beat="1">Postgres + pgvector on a server; SQLite on a laptop.</li>
-      <li data-beat="2">Scheduler in the same process: <b>08:00</b> UTC, then one Slack digest of the matches (chime; <b>M</b> mutes). The two cards are real postings from the Dec 6 run (the top Strong and a Possible with an open work-permit question); the header counts are that run’s 3 Strong and 34 Possible.</li>
+      <li data-beat="2">Scheduler in the same process: <b>08:00</b> UTC, then one Slack digest of the matches (chime; <b>M</b> mutes). The two cards are real postings from the Dec 6 run (the top Strong and a Possible with an open work-permit question); the header counts are that run’s 3 Strong and 46 Possible.</li>
       <li data-beat="3">CI: <b>5</b> jobs on every PR, fake LLM and embeddings, no key.</li>
       <li data-beat="4">Demo day: one EC2 t3.small, <code>demo_day.sh up</code>, then <code>destroy</code>.</li>
       <li data-beat="4">Free test: Render + Neon, no card; sleeps after <b>15</b> idle minutes.</li>
@@ -476,7 +476,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
 <li data-beat="0">Hardest problem: a fit score a person would agree with.</li>
 <li data-beat="1">Six inputs (skills, experience, location, education, domain, preferences) into one fit score.</li>
 <li data-beat="2">Models agreed poorly with the tracker formula, Sonnet too. Our plain weighted formula ranks as well as a trained model: nDCG 0.905 vs 0.903.</li>
-<li data-beat="3">Still hard: no person-made labels yet (our only labels are rubric-generated, 64 pairs, and unbalanced); recall: on AI-written reader labels AutoCV hides 23 of the 37 jobs the reader would apply to (thin profile, “any of” skill lists read as “all of”; a fix is in progress); the Slack webhook is a mock.</li>
+<li data-beat="3">Still hard: no person-made labels yet (our only labels are rubric-generated, 64 pairs, and unbalanced); recall: on AI-written reader labels AutoCV hides 19 of the 37 jobs the reader would apply to (23 before #73 fixed “X or Y” skill lists; the profile is still thin, 13 skills); the Slack webhook is a mock.</li>
 <li data-beat="4">Top risks: data leaks, too few jobs found, one wrong match and the user leaves.</li>
 <li data-beat="5">Phase 1 is built. Next: Apply faster, then Always on (cloud), then Grow, the hardest and last.</li>
 </ol><p class="ask">The proposal opened with a course and a skill tree; we focused on jobs, so Phase 1 is fully built. Auto-apply, saved credentials and learning moved later. The trained model that ties is a random forest (nDCG@10). Strong was too generous before #70 (6 of the old 8 Strong scored 2 or lower on skills by the tracker formula); PR #70 recalibrated it (slide 7 has the result).</p></aside></section>
@@ -516,7 +516,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
     { name: "Brayan", ini: "BR", hue: "#8A63D2", role: "Assistant + evals", icon: "chat",
       built: [], prs: [], linkedin: "https://www.linkedin.com/in/brayan-roncancio/", photo: "media/team/brayan.jpg" },
     { name: "Carlos", ini: "CG", hue: "#C0563A", role: "Backend + data", icon: "db",
-      built: ["Auth tests"], prs: [[66, "Auth and tenant tests"]], linkedin: "https://www.linkedin.com/in/ingepsicomaster/", photo: "media/team/carlos.jpg" },
+      built: ["Auth tests", "Safe re-paste"], prs: [[66, "Auth and tenant tests"], [72, "Repeat paste, no 500"]], linkedin: "https://www.linkedin.com/in/ingepsicomaster/", photo: "media/team/carlos.jpg" },
   ];
   (function () {
     const REPO = "https://github.com/aleistrying/autocv-calibrada/pull/";
@@ -553,7 +553,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="1">The ask: help us grade it. Label 30 jobs yes / possible / no; those become our first person-made labels.</li>
       <li data-beat="1">Then: questions?</li>
     </ol>
-    <p class="ask">Alejandro #10 (live job boards), #14 (every eval suite in CI), #24 (extraction prompts and their eval); Lili #13 (taxonomy and eligibility gates), #5 (synthetic profiles and the annotation set, rubric-generated); David #7 (Radar cards), #9 (CV upload and fact review), #8 (Check a job), #60 (usability check guide and results template, docs/USABILITY.md); Carlos #66 (auth tests: 10 tests for expired, forged and unknown tokens, the 12 h session expiry, Google audience and unverified email, DEMO_LOGIN off, and user B unable to touch user A’s facts). Carlos’s open points, from the PR: “DEMO_LOGIN defaults to true”, production should set it to false; “JWT_SECRET has a placeholder default”, it should be refused outside development. Pending, due Dec 8: each member’s remaining PRs, write-up and hardest problem (#45 Lili, #46 David, #47 Brayan, #48 Carlos) and the what-broke notes (#62). Until those land, nobody’s hardest problem is stated for them. Brayan adds his PRs in the TEAM array (built + prs), never with a claim the history doesn’t show. Some of Brayan’s planned AI items were taken over by the lead; each PR body says which. LinkedIn links come from public GitHub profiles or were given to the team. The repo is private, so each PR chip carries its short title. Every AI-assisted change has a row in AI_USE.md.</p>
+    <p class="ask">Alejandro #10 (live job boards), #14 (every eval suite in CI), #24 (extraction prompts and their eval); Lili #13 (taxonomy and eligibility gates), #5 (synthetic profiles and the annotation set, rubric-generated); David #7 (Radar cards), #9 (CV upload and fact review), #8 (Check a job), #60 (usability check guide and results template, docs/USABILITY.md); Carlos #66 (auth tests: 10 tests for expired, forged and unknown tokens, the 12 h session expiry, Google audience and unverified email, DEMO_LOGIN off, and user B unable to touch user A’s facts), #72 (pasting the same job again no longer returns a 500). Carlos’s open points, from the PR: “DEMO_LOGIN defaults to true”, production should set it to false; “JWT_SECRET has a placeholder default”, it should be refused outside development. Pending, due Dec 8: each member’s remaining PRs, write-up and hardest problem (#45 Lili, #46 David, #47 Brayan, #48 Carlos) and the what-broke notes (#62). Until those land, nobody’s hardest problem is stated for them. Brayan adds his PRs in the TEAM array (built + prs), never with a claim the history doesn’t show. Some of Brayan’s planned AI items were taken over by the lead; each PR body says which. LinkedIn links come from public GitHub profiles or were given to the team. The repo is private, so each PR chip carries its short title. Every AI-assisted change has a row in AI_USE.md.</p>
   </aside>
 </section>
 

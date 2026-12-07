@@ -18,11 +18,11 @@ const TRIED = { h: "What didn't work, what did",
    education, domain, preferences. */
 const WEIGHTS = [[40, "wrench"], [15, "case"], [15, "pin"], [10, "cap"], [10, "building"], [10, "sliders"]];
 /* Every known limit in one place. Recall: on AI-written reader labels (Claude reading all 173 postings blind),
-   the calibrated scorer (PR #70) hides 23 of the 37 postings the reader would apply to; the cause is a thin
-   profile (13 skills) and "any of" skill lists extracted as "all of" (docs/slides/NUMBERS.md). */
+   current main hides 19 of the 37 postings the reader would apply to (23 before PR #73 read "X or Y" skill
+   lists as either); the profile is still thin, 13 skills (docs/slides/NUMBERS.md). */
 const HARD = { h: "Still hard", rows: [
   ["person", "No person-made labels yet", "only 64 rubric-generated pairs, unbalanced"],
-  ["gauge", "Recall: good jobs get hidden", "AI reader labels: 23 of 37 “apply” jobs hidden"],
+  ["gauge", "Recall: good jobs get hidden", "AI reader labels: 19 of 37 “apply” jobs hidden"],
   ["bell", "Slack webhook is a mock", "the digest is built; the webhook is not set up yet"]] };
 const RISKS = [["Data leaks", "lock"], ["Too few jobs found", "search"], ["One wrong match, user leaves", "userx"]];
 /* Roadmap: phase names and order exactly as docs/PLAN.md section 1. No dates (the plan gives none after Dec 10). */
