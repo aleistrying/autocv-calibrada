@@ -80,6 +80,10 @@ class Settings(BaseSettings):
     ACTIVE_SCORER: str = "weighted"
     # X02: "remove" drops English stop words in the TF-IDF and BM25 scorers (and so in hybrid_rrf); "keep" = as before.
     LEXICAL_STOPWORDS: Literal["keep", "remove"] = "keep"
+    # Matching suite answer key: empty = data/labels/labels_sample.csv (synthetic). Point it at the team's adjudicated
+    # blind labels (one row per user + posting). MATCHING_SPLIT: all | dev | test, split by posting (no leakage).
+    MATCHING_LABELS: str = ""
+    MATCHING_SPLIT: str = "all"
     ML_ARTIFACT_DIR: str = "./ml/artifacts"
     RAG_MIN_SCORE: float | None = None  # None = per-embedder default (see ai/rag.py)
 
