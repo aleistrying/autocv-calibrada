@@ -499,3 +499,8 @@ WCAG's 3:1), marigold kept in dark mode (8.5:1). Left as known:
   form on purpose (RedactPreview.tsx); it is not an error the user sees.
 - **The Lab charts were not exercised:** the demo database has no eval runs, so the Lab shows its empty state.
 
+## CI paused (Dec 7)
+
+GitHub Actions is disabled to save the month's Actions minutes. Nothing checks a PR automatically: run
+`python scripts/dev.py test` (and `npm run lint && npm run build` plus the Playwright specs for frontend changes)
+before every push and paste the output in the PR. Re-enable with `gh workflow enable CI` when minutes reset.
