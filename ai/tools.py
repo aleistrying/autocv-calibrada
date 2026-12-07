@@ -6,7 +6,6 @@ update_application, returns a `proposed_action` and changes nothing.
 
 from __future__ import annotations
 
-import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -16,9 +15,9 @@ from sqlalchemy.orm import Session
 
 from ai.contracts import Source
 from backend.app.models import Application, Posting, User
+from backend.app.observability import log_exception
 from backend.app.services import jobs as job_service
 
-log = logging.getLogger("calibrada.tools")
 STOPWORDS = {"the", "a", "an", "for", "at", "in", "of", "job", "jobs", "role", "why", "is", "am", "i", "me", "my",
              "good", "fit", "match", "explain", "how", "well", "this", "that", "to", "as", "with", "and", "do"}
 
@@ -217,8 +216,9 @@ def run_tool(session: Session, user: User, name: str, args: dict) -> ToolResult:
     try:
         return fn(session, user, **clean)
     except Exception as e:  # noqa: BLE001 - a broken tool call becomes an observation, not a crash
-        # Arg names only: values can hold the user's words or posting text, which are never logged.
-        log.error("tool %s failed (%s) with args %s", name, type(e).__name__, sorted(clean))
+        # Arg names only: values can hold the user's words or posting text, which are never logged. The message
+        # is left out too (log_exception logs it only for network and our own error types).
+        log_exception("agent.tool_failed", e, tool_name=name, arg_names=sorted(clean))
         return ToolResult({"error": f"{name} failed: {type(e).__name__}"})
 
 
