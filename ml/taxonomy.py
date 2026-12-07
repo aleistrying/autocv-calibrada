@@ -134,3 +134,15 @@ def find_skills(text: str) -> list[str]:
             canonical for _, _, canonical in selected
         )
     )
+
+
+# A skill that shows a broader one: listing PyTorch or scikit-learn shows machine learning. Kept short on purpose:
+# only frameworks whose whole purpose is the broader skill. Used by ml/scorers.py at the source skill's level.
+IMPLIES = {"pytorch": "machine learning", "tensorflow": "machine learning", "keras": "machine learning",
+           "scikit-learn": "machine learning", "deep learning": "machine learning"}
+
+
+def with_implied(skills: set[str]) -> set[str]:
+    """Canonical skills plus the broader ones they show (IMPLIES)."""
+    return skills | {IMPLIES[s] for s in skills if s in IMPLIES}
+

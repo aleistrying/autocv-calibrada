@@ -17,11 +17,10 @@ from ml.scorers import (
     WEIGHTS,
     WeightedScorer,
     build_scorers,
-    hard_set,
     must_coverage,
+    must_weights,
     nice_coverage,
     preference_breakdown,
-    user_skills,
 )
 
 DEFAULT_THRESHOLDS = {"strong": 0.70, "possible": 0.45}
@@ -31,7 +30,7 @@ DEFAULT_THRESHOLDS = {"strong": 0.70, "possible": 0.45}
 SKILL_FLOOR = {"strong": 0.70, "possible": 0.25}
 LEARNED_FILE = "learned_v1.joblib"
 # Bumped whenever the label rules change, so stored matches are recomputed (it is part of the profile hash).
-LABEL_RULES_VERSION = "2026-12-06-strong-needs-skills"
+LABEL_RULES_VERSION = "2026-12-07-no-match-causes"
 
 
 # ------------------------------------------------------------------ learned artifact
@@ -132,10 +131,10 @@ def _short(text: str, limit: int = 90) -> str:
 def build_reasons(profile: ProfileView, posting: PostingView, gates: list[Gate]) -> list[Reason]:
     """Exactly three plain-language reasons when available: skills, a gate, location/preferences."""
     reasons: list[Reason] = []
-    must = sorted(hard_set(posting.requirements.must_skills))  # soft skills are shown in the posting, not counted
-    have = user_skills(profile)
+    weights = must_weights(profile, posting)  # soft skills are shown in the posting, not counted
+    must = list(weights)
     if must:
-        matched = [s for s in must if s in have]
+        matched = [s for s in must if weights[s] > 0]
         text = (f"You have {len(matched)} of {len(must)} must-have skills" +
                 (f": {', '.join(matched[:3])}" if matched else ""))
         reasons.append(Reason(text=_short(text), source="cv",
@@ -215,7 +214,7 @@ def score_many(profile: ProfileView, postings: list[PostingView], now: datetime 
             version = f"{active}-v1"
         cov = must_coverage(profile, posting)
         nice = nice_coverage(profile, posting) if cov is None else None  # only used when no must-haves
-        missing = sorted(hard_set(posting.requirements.must_skills) - user_skills(profile))
+        missing = [s for s, w in must_weights(profile, posting).items() if w == 0]
         label = cap_label(fit_label(fit, cov, thresholds, eligibility(gates), nice=nice), gates)
         results.append(MatchResult(
             posting_id=posting.id, eligibility=eligibility(gates), gates=gates, fit=round(fit, 4),

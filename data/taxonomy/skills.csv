@@ -1,10 +1,10 @@
 canonical,aliases,category
 python,py|python3,software
-sql,structured query language,data
+sql,structured query language|pl/sql|oracle pl/sql|plsql,data
 power bi,powerbi|power-bi|microsoft power bi,data
 excel,microsoft excel|ms excel|advanced excel,data
 tableau,tableau desktop,data
-r,	r programming\|r language,data
+r,	r programming|r language,data
 statistics,statistical analysis|statistical methods,data
 data visualization,dashboards|dashboarding|data visualisation,data
 etl,data pipelines|extract transform load,data
@@ -15,7 +15,7 @@ spring boot,spring|spring framework,software
 javascript,js|ecmascript,software
 typescript,ts,software
 react,react.js|reactjs,software
-node.js,nodejs\|node js,software
+node.js,nodejs|node js,software
 django,django rest framework,software
 rest apis,rest api|restful apis|restful services,software
 git,git version control,software
