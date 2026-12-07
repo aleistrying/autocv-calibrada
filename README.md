@@ -82,7 +82,7 @@ python scripts/dev.py dev         # API :8000 + web :5173 -> open http://localho
 ```
 
 Checks: `python scripts/dev.py test` (ruff + pytest) and `python scripts/dev.py eval`. Other commands:
-`doctor`, `logs`, `exp` (experiments), `zoo` (model comparison), `agree` (fit vs your own ratings), `backfill`
+`doctor`, `logs`, `exp` (experiments), `zoo` (model comparison), `agree` (fit vs a 1-5 score column, e.g. a tracker's), `backfill`
 (old runs into MLflow), `train` (Phase 2 learned ranker). Everything runs offline with the `fake` LLM and
 embeddings.
 
@@ -144,7 +144,7 @@ quality. The real-model column is Claude Haiku, the model we kept after comparin
 | retrieval (n=10) | recall@5, MRR | 1.000, 1.000 (hash embedder) | not run with real embeddings yet |
 | rag_quality, `agent_system.v3` (n=12) | groundedness, faithfulness | 1.000, 0.818 (v1: 1.000, 0.681) | 0.083, 0.343 |
 | judge_agreement (n=74) | Cohen's kappa, raw agreement | 0.518, 0.851 | not run yet |
-| human agreement (n=158, one person's own ratings) | Spearman combined_fit, strong labels rated ≤ 2 for skills | - | 0.330, 6 of 6 |
+| tracker agreement (n=158, scores from the job tracker's own formula, not a person) | Spearman combined_fit, strong labels the tracker scores ≤ 2 for skills | - | 0.330, 6 of 6 |
 
 Model comparison (`python scripts/dev.py zoo`, #44): on the 64 labelled pairs no trained model (logistic
 regression, random forest, gradient boosting, SVM, kNN) ranks better than the weighted formula; results in
@@ -193,7 +193,7 @@ version is used unless `PROMPT_PINS` pins another; older versions stay in `promp
 | **Harm:** a score read as a hiring chance | false confidence or discouragement | "fit, not a hiring probability" on every detail view; no protected attributes in features |
 | Synthetic labels | metrics are illustrative only | collect blind team labels |
 | Assistant answers are poorly grounded on a real model | about a third of the claims are backed by a cited source (Haiku 0.34) | sources are always shown next to the answer; a stricter prompt is the next fix (`docs/KNOWN_ISSUES.md`) |
-| "Strong" is too generous on skills | on one person's 158 rated postings, all 6 strong labels were rated 2/5 or lower for skills | threshold and skills weight under review; "fit, not a hiring probability" on every card |
+| "Strong" was too generous on skills | a job from another field could reach strong on location, degree and pay when it listed no hard skills (on a 173-posting real run, 4 of 8 strong labels) | strong now needs 70% of the listed skills and a job that lists some (feat/ml-strong-calibration: 8 -> 3 strong on that run); "fit, not a hiring probability" on every card |
 | Fake embedder has no semantics | dense/maxsim/RAG weak offline | fastembed in demo |
 | Canada filter is rule-based | a posting with an unusual location string can be dropped or let in | tested on 13 real location shapes; `skipped_non_canada` is counted per run |
 | Salary parsing is rule-based | employer typos (`$140,00`) and salaries only in USD are not converted | only amounts with a currency mark count; the Canadian range wins; no FX conversion |

@@ -152,10 +152,10 @@ histories stay outside the repo (they sit next to the personal-postings run).
 | | groundedness (whole answer) | 1.000 | 0.083 | 0.083 |
 | extraction, `job_extract.v3`, 10 postings | must-skill F1 | 1.000 | 1.000 | 1.000 |
 | extraction, `cv_extract.v4`, 5 CVs | fact F1 / field accuracy | 0.986 / 0.995 | 0.871 / 0.957 | 0.883 / 0.955 |
-| human agreement, 158 rated postings | Spearman combined_fit / strong / false strong (skill) | - | 0.295 / 6 / 6 | 0.285 / 3 / 2 |
+| tracker agreement, 158 postings (tracker formula scores, not a person) | Spearman combined_fit / strong / false strong (skill) | - | 0.295 / 6 / 6 | 0.285 / 3 / 2 |
 
-The human-agreement row scores each model's run with the matching code on `main` at the time of that run, so
-it compares the extractors, not #43 (whose before/after on the Haiku run is in "Human agreement" below).
+The tracker-agreement row scores each model's run with the matching code on `main` at the time of that run, so
+it compares the extractors, not #43 (whose before/after on the Haiku run is in "Tracker agreement" below).
 
 Agent answer accuracy across prompt versions, real models (fake: 0.889 → 1.000 → 1.000):
 
@@ -174,7 +174,7 @@ What the real models showed that the fake provider could not:
   faithfulness is 0.852 (Sonnet judging: 0.829); see "Real-model findings" below. The fake judge marks a claim
   supported when half its words appear in the sources, so its numbers were never evidence.
 - **The prompt versions help on a real model too:** v1 → v3 raises Haiku's answer accuracy 0.778 → 0.889.
-- **Strong is too generous on skills:** see "Human agreement" below.
+- **Strong was too generous on skills:** see "Tracker agreement" and "Threshold sweep" below.
 
 ## X12 local models on Ollama: why qwen3:8b timed out, and which local model is viable (2026-12-06)
 
@@ -325,11 +325,12 @@ extracts true facts the gold set doesn't list (see `docs/KNOWN_ISSUES.md`); the 
 missed skill (never reaches the matcher) costs more than an extra one (one click to remove). Fake provider:
 unchanged (0.986), since v5 has no fake rule of its own.
 
-### Threshold sweep: Strong / Possible cut-offs on the team's labels, not one person's ratings
+### Threshold sweep: Strong / Possible cut-offs on the rubric-script labels
 
 The strong threshold (0.70) and the strong skill floor (50% of the must-haves) were set with fake extraction. A
-person's private ratings are not a basis to retune them, so the sweep runs on the team's labelled fixtures
-(`data/labels/labels_sample.csv`, 64 active pairs: 5 strong, 10 possible, 49 not), once with the fixture
+tracker's private scores are not a basis to retune them, so the sweep runs on the labelled fixtures
+(`data/labels/labels_sample.csv`, 64 active pairs: 5 strong, 10 possible, 49 not; **labelled by a script that
+applies the rubric**, `labeller = synthetic-rubric`, so macro-F1 here is agreement with that script), once with the fixture
 extraction and once with **both the postings and the two CVs re-extracted by Haiku** (`--extract`, cv_extract.v5,
 job_extract.v3). Each pair is scored once and relabelled per grid point, with the label the feed shows (weak or a
 FAIL gate = not; an open years question still caps strong).
@@ -358,12 +359,91 @@ called strong, and in both extractions they are the jobs where the user has 2 of
 0.67). Raising the floor to 0.70 removes exactly those two in both extractions; raising the threshold to 0.75 does it
 for Haiku but keeps one (fit 0.777) for the fixture extraction.
 
-**Recommendation (defaults not changed):** if the team changes one number, make the strong skill floor 0.70 (a
-strong match needs every must-have when a job lists three or fewer) rather than the fit threshold: it is the change
-that fixes the same pairs under both extractors, and it matches the direction of the "Human agreement" finding (Strong
-too generous on skills). Not changed here because the evidence is two pairs out of five strong, on synthetic
-rubric labels, and anything above the floor ties, so these labels cannot choose a value. Owner: Lili (#45); re-run
-the sweep on the team's held-out human labels before deciding.
+**Decision (feat/ml-strong-calibration, 2026-12-06): Strong needs skill evidence, and the strong skill floor is
+0.70.** A job is strong only when the user has at least 70% of its hard must-have skills (its nice-to-haves when it
+lists no must-haves); a job that lists no hard skills at all is possible at most. `ml/score.py:fit_label`.
+
+Why: the fit averages only the sections it knows. A posting with no hard skills (or only soft ones) dropped the 40%
+skills weight and skipped the floor, so location, experience, degree and pay alone gave it 0.90: the walkthrough's
+"Junior Data Analyst, Strong for a mechanical engineer" (`tests/unit/test_strong_calibration.py`), and 4 of the 8
+strong labels on the 173-posting real run. The synthetic sets never had that shape (all their postings list
+must-haves), which is why the sweep above could only see the 2-of-3 cases.
+
+Candidates, each measured alone (current weights; real run = the 173 postings of one run DB, shown labels, counts
+only; cross-domain = 1,080 persona x unrelated-profession pairs that should never be strong):
+
+| Candidate | rubric macro-F1 | silver (AI-labelled) macro-F1 | cross-domain strong | real run strong / possible / not |
+|---|---:|---:|---:|---|
+| main (floor 0.50, no-skills jobs may be strong) | 0.703 | 0.928 | 2 | 8 / 25 / 140 |
+| strong skill floor 0.70 only | 0.838 | 0.928 | 0 | 7 / 26 / 140 |
+| skills must be listed (floor 0.50) only | 0.703 | 0.928 | 2 | 4 / 29 / 140 |
+| strong fit threshold 0.80 only | 0.838 | 0.866 (strong recall 0.9) | 0 | 3 / 30 / 140 |
+| title-family cap (target title shares no word) only | 0.703 | - | - | 7 / 26 / 140 |
+| **skills listed + floor 0.70 (chosen)** | **0.838** | **0.928** | **0** | **3 / 30 / 140** |
+| chosen + title-family cap | 0.838 | - | - | 2 / 31 / 140 |
+
+The 0.80 threshold also ends at 3 strong on the real run, but they are the wrong 3: it keeps the no-skills jobs (fit
+1.00) and drops real skill matches, and it costs a strong pair on the silver set. The title cap removes one more
+strong, a job matching 88% of the must-haves under a title unlike the user's targets; it is word overlap with the
+offline embedder, so it is left as a follow-up rather than shipped on one posting.
+
+`python scripts/dev.py eval` before / after (fake providers; every other suite line is unchanged):
+
+| matching | strong precision | strong F1 | 3-class accuracy | 3-class macro-F1 |
+|---|---:|---:|---:|---:|
+| before (main) | 0.714 | 0.833 | 0.875 | 0.703 |
+| after | 1.000 | 1.000 | 0.906 | 0.838 |
+
+`python scripts/dev.py sweep` after: the same 30-point table as before (the fixture postings all list must-haves);
+the default mark moves to 0.70 / 0.70, which is the best row. `--extract` with local qwen3:4b (think off, no paid
+API), same response cache for both runs:
+
+| qwen3:4b re-extraction (64 pairs) | macro-F1 | accuracy | called strong | strong precision | strong recall |
+|---|---:|---:|---:|---:|---:|
+| before (main: 0.70 / 0.50) | 0.811 | 0.906 | 6 | 0.833 | 1.000 |
+| after (0.70 / 0.70, skills needed) | 0.873 | 0.922 | 5 | 1.000 | 1.000 |
+
+The full 30-point table is identical between main and the branch code for this extraction (all its postings list
+must-haves too); only the default moves to a best row.
+
+People: the 2026-12-06 label audit found no person-made yes/possible/no labels; the person's own signals are 4
+applications and 8 bookings inside the 173-posting run. All 4 applications were already "not" before this change
+and the change only moves strong to possible, so none of them got worse. aim_high is off by default, so it changes
+nothing for them either.
+
+### Grid search: every label setting, cross-validated (`python scripts/dev.py grid`)
+
+`evals/grid_search.py` tries every combination of the strong (0.65-0.80) and possible (0.40-0.50) thresholds,
+the strong (0.50-0.80) and possible (0.25, 0.40) skill floors, whether a no-skills job may be strong, a minimum per
+section for strong (skills 0 / 0.50 / 0.75; experience, location, domain, preferences 0 / 0.50) and the section
+weights (steps of 5 summing to 100, 52 sets): 479,232 points, about three minutes. The sets: rubric script (64),
+silver (AI-labelled) (74 active pairs of the 92 "[AI draft]"/"[AI clear-case]" Pair Labeler rows; 4 untagged rows
+skipped), cross-domain weak labels (1,080) and same-profession pairs (160). Every point and its metrics go to a CSV
+outside the repo (`~/autocv-local/evals/grid/`). The point is chosen on 4 of 5 posting folds (highest pooled
+labelled macro-F1 with cross-domain false strong <= 1%, ties to the point closest to the defaults) and scored on the
+fifth:
+
+| Held-out, 5 folds by posting | labelled macro-F1 | rubric | silver | same-domain strong recall | cross-domain strong |
+|---|---:|---:|---:|---:|---:|
+| main | 0.807 | 0.703 | 0.928 | 1.000 | 2 / 1,080 |
+| this branch | 0.877 | 0.838 | 0.928 | 1.000 | 0 / 1,080 |
+| re-chosen per fold | 0.857 | 0.798 | 0.928 | 1.000 | 0 / 1,080 |
+
+Four folds chose this branch's point; one chose other weights (40/10/15/10/10/15, possible 0.50) and lost 0.04
+rubric macro-F1 on its held-out fold, so searching harder than "the branch" overfits these labels. On all folds the
+search picks the branch's point. The top 20 all tie with it (strong 0.65-0.75, any one section minimum, many weight
+sets), and the Pareto front over (cross-domain false strong, same-domain recall, rubric macro-F1) is that single
+triple: these sets cannot choose among thresholds, section minimums or weights, so none of them changed.
+
+Lab: a multinomial logistic regression on `ml/features.py` (13 features), trained on the same folds over the
+rubric + silver pairs, scores 0.848 held-out labelled macro-F1 (rubric 0.876, silver 0.808, strong precision 0.83)
+against the rule's 0.877, and also calls 0 cross-domain pairs strong. It does not beat the rule; the live learned
+ranker stays Phase 2.
+
+Degree preference (owner's decision, `docs/EDUCATION_RULES.md` rows M1-M7): with `degree_strictness="aim_high"`
+6 of the real run's 173 postings change their education gate (a master's asked of the user's bachelor's) and **0
+change their shown label** (they are not for other reasons: skills or another gate). The synthetic sets have no
+master's-over-bachelor's pair, so nothing changes there.
 
 ## Metrics glossary
 
@@ -381,8 +461,8 @@ is named. "Higher is better" unless the row says otherwise.
 | false-exclusion rate | matching (`gates`) | Share of truly fitting jobs we hid behind a FAIL gate (the career-changer harm). **Lower is better.** | relevant pairs with a FAIL gate ÷ relevant pairs, overall and per profession |
 | **macro-F1** (label macro-F1) | model zoo (`evals/model_zoo.py`) | How well the strong / possible / not label matches the human label, giving each class equal weight. | F1 per class, then the plain mean of the three (scikit-learn `f1_score(average="macro")`). Read it instead of accuracy: on 64 pairs with 49 "not", always answering "not" already gives 0.766 accuracy. |
 | label accuracy | model zoo | Share of pairs whose predicted label equals the human label | correct ÷ all |
-| **Spearman** | human agreement (`evals/agreement.py`), model zoo | Do AutoCV's fit scores put jobs in the same order as a person's own 1-5 ratings? -1 to 1; 0 = no relation. | Pearson correlation of the two rank lists; tied values share their average rank. Half-point ratings (4.5) count as given (#42). |
-| false strong | human agreement | Jobs AutoCV labels strong that the person rated 2 or lower. **Lower is better.** | count per rating column |
+| **Spearman** | tracker agreement (`evals/agreement.py`), model zoo | Do AutoCV's fit scores put jobs in the same order as a 1-5 score column (so far the tracker's formula)? -1 to 1; 0 = no relation. | Pearson correlation of the two rank lists; tied values share their average rank. Half-point ratings (4.5) count as given (#42). |
+| false strong | tracker agreement, threshold sweep, grid | Jobs AutoCV labels strong that the truth calls not (scored 2 or lower, a rubric "not", or a cross-domain pair). **Lower is better.** | count per rating column / set |
 | skill / fact precision, recall, F1 | extraction | Extracted must-have / nice-to-have skills (postings) or facts (CVs) vs the gold set | `set_prf` on the two sets (both empty = 1.0) |
 | field accuracy, null-guess errors | extraction | Right value per field; a value filled in where the gold is "unknown" is a null-guess error (lower is better) | `evals/suites/extraction.py` |
 | context precision | retrieval | Are relevant chunks ranked above irrelevant ones? | mean of precision@k taken at each relevant rank (RAGAS-style) |
@@ -471,10 +551,14 @@ shows the write guard is a regex on the question, not an intent check. Caveats: 
 still small (one failure moves a category by 0.20 to 0.33), the attacks are ours, and one Haiku run is one
 sample of a non-deterministic model.
 
-## Human agreement: AutoCV against one person's own ratings
+## Tracker agreement: AutoCV against a job tracker's 1-5 scores
 
-`evals/agreement.py` compares a user's stored matches with that person's hand ratings of the same postings.
-It is not a suite in `evals/run.py`: the ratings are private and live outside the repo, so the CSV path is
+`evals/agreement.py` compares a user's stored matches with 1-5 scores of the same postings. The scores used so
+far come from the owner's job tracker, which computes them with **its own formula**: they are another
+program's opinion, not a person's judgement, so agreement with them is not agreement with a person (the
+2026-12-06 label audit found no person-made labels in that data; the person's own signals are a handful of
+applications and bookings, see "Threshold sweep"). The file name keeps "agreement" for continuity.
+It is not a suite in `evals/run.py`: the scores are private and live outside the repo, so the CSV path is
 always passed on the command line and the script prints only ids, numbers and labels.
 
 ```bash
@@ -491,11 +575,11 @@ and counted. Per column it reports Spearman (average ranks for ties), a label x 
 A synthetic example for the demo user Ana is `evals/fixtures/ratings_ana_synthetic.csv`
 (`--email ana.demo@example.com` after `python scripts/dev.py db`).
 
-First measurement (2026-12-06, the project owner's ratings, 158 joined postings): Spearman 0.222 on
-`skill_fit` and 0.367 on `combined_fit`; 58 postings labelled strong, 36 of them rated 2 or lower.
-The opinions behind those ratings are pinned as regression tests in `tests/unit/test_user_opinions.py`.
+First measurement (2026-12-06, the tracker's formula scores, 158 joined postings): Spearman 0.222 on
+`skill_fit` and 0.367 on `combined_fit`; 58 postings labelled strong, 36 of them scored 2 or lower.
+The rules the owner asked for after reading this comparison are pinned in `tests/unit/test_user_opinions.py`.
 
-Later runs on the same ratings (aggregates only; the postings and ratings stay outside the repo):
+Later runs on the same scores (aggregates only; the postings and scores stay outside the repo):
 
 | Run (2026-12-06) | Extractor | n | Spearman skill_fit | Spearman combined_fit | strong | false strong (skill_fit ≤ 2) |
 |---|---|---:|---:|---:|---:|---:|
@@ -504,11 +588,11 @@ Later runs on the same ratings (aggregates only; the postings and ratings stay o
 | after #43 (graded preferences) | Claude Haiku | 158 | 0.281 | 0.330 | 6 | 6 |
 | Sonnet run | Claude Sonnet | 158 | 0.225 | 0.285 | 3 | 2 |
 
-A real extractor cut the strong labels from 58 to 6, but **all 6 of Haiku's strong labels are rated 2 or lower
-for skills** (3 of them also for combined fit). That points at the skills category or the 0.70 strong
-threshold, not at extraction; the question is open with Lili (#45) and tracked in `docs/KNOWN_ISSUES.md`.
-Sonnet's strong labels are fewer and truer (3, of which 2 are rated ≤ 2 for skills and none for combined
-fit), but its rank agreement is not better.
+A real extractor cut the strong labels from 58 to 6, but **all 6 of Haiku's strong labels are scored 2 or lower
+for skills by the tracker** (3 of them also for combined fit). Sonnet's strong labels are fewer (3, of which 2
+are scored ≤ 2 for skills and none for combined fit), but its rank agreement is not better. The cause on the
+AutoCV side was found and fixed in feat/ml-strong-calibration (see "Threshold sweep"): jobs that list no hard
+skills could be strong on location, degree and pay alone.
 
 The fake LLM's faithfulness judge marks a claim as supported when at least half of its content words appear
 in the sources. That is enough to exercise the code in CI. The real numbers come from a real judge model; set

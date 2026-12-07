@@ -106,7 +106,7 @@ user. Timestamps are UTC.
 | Table | Columns |
 |---|---|
 | users | id, email unique, display_name, auth_provider (google/demo), google_sub null, is_demo, created_at |
-| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, updated_at |
+| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, degree_strictness str="strict" ("strict" \| "aim_high"; migration 0002), updated_at |
 | cv_documents | id, user_id, filename, mime, sha256, size_bytes, stored_path, text_chars, uploaded_at |
 | facts | id, user_id, kind (skill/education/experience/domain/language/authorization/licence), value, level int null (0-3), years float null, evidence_quote, source (cv/user/application), confirmed bool, valid_until date null, created_at, updated_at |
 | postings | id, scope (public/private), owner_user_id null, source, source_id, url, title, company, location_text, city, province, country, work_mode (onsite/hybrid/remote/unknown), salary_min, salary_max, salary_currency, salary_unit (hour/year/unknown), description, requirements JSON (§4 `Requirements`) null, quality JSON null, published_at, deadline, first_seen, last_seen, misses int, status (active/gone), content_hash; UNIQUE(source, source_id) |
@@ -372,8 +372,10 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   job detail, RAG and applications.
 - **Feedback**: for `target_type=match`, `target_id` is the posting id.
 - **Scorers** all return 0..1. Labels use thresholds (weighted: strong >= 0.70, possible >= 0.45; learned:
-  from the artifact) plus a must-have skill floor (strong >= 50 %, possible >= 25 %, or >= 50 % when a gate
-  is UNKNOWN). Must-have coverage is level-weighted (fix/ml-scoring-realism; `level` is 0-3): advanced (3)
+  from the artifact) plus a must-have skill floor (strong >= 70 % since feat/ml-strong-calibration, was 50 %;
+  possible >= 25 %, or >= 50 % when a gate is UNKNOWN). Strong also needs skill evidence: when a posting lists no
+  hard must-haves its nice-to-have coverage must reach the strong floor, and a posting with no hard skills at all
+  is "possible" at most. Must-have coverage is level-weighted (fix/ml-scoring-realism; `level` is 0-3): advanced (3)
   1.0, working (2) 0.75, basic (1) 0.5, a skill listed with no level 1.0 (we can't tell, so it is not discounted), level 0 nothing.
 - **Graded preferences** (feat/ml-soft-preferences, #43; no shape change): the weighted `preferences` category
   is the mean of the title and salary scores that can be computed (None if neither). Title: the best target title,
@@ -481,3 +483,16 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   elig="PASS", skill_floor=None)`; `skill_floor` replaces `SKILL_FLOOR` for that call (default unchanged).
   `evals/threshold_sweep.py` (`python scripts/dev.py sweep`) reports macro-F1, accuracy, strong precision /
   recall and false strong per (strong threshold, strong skill floor); it never changes the defaults.
+- **Strong needs skills; degree preference** (feat/ml-strong-calibration, 2026-12-06, additive):
+  - `ml.score.fit_label(..., nice=None)`: `nice` (nice-to-have coverage) is the strong skill evidence when `cov` is
+    None; neither known means not strong. `SKILL_FLOOR["strong"]` 0.50 -> 0.70. `ml.score.LABEL_RULES_VERSION` is
+    part of `profile_hash`, so stored matches are recomputed when the label rules change.
+  - `ProfileView.degree_strictness: Literal["strict", "aim_high"] = "strict"`, from `preferences.degree_strictness`
+    (`PreferencesIn` / `PreferencesOut`, default "strict"; unlike the other preferences, a PUT that omits it keeps
+    the saved value). "aim_high": a master's asked of a completed bachelor's (with or without a graduate
+    certificate) is an education PASS with reason `ml.gates.STRETCH_REASON`, half education credit
+    (`ml.scorers.STRETCH_EDUCATION` = 0.5) and `cap_label` caps it at "possible"; UNKNOWN when the posting asks for
+    research experience or publications. PhD, diploma-level gaps and regulated titles are unchanged
+    (`docs/EDUCATION_RULES.md`, rows M1-M7). `ml.gates.is_degree_stretch(gates)` tells a stretch apart.
+  - `evals/grid_search.py` (`python scripts/dev.py grid`): cross-validated search over thresholds, floors, section
+    minimums and weights; writes a CSV outside the repo (`~/autocv-local/evals/grid/`); never changes defaults.
