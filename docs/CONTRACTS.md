@@ -278,6 +278,8 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 
 ## 5. HTTP API (`/v1`, errors are `{code, message, trace_id}`, validation errors are 422)
 
+A value the database can't store (an id or number past its integer columns, a NUL character in text) is a 422 `invalid_value`, never a 500 (`backend/app/errors.py`). A session token signed with our secret but with a missing or non-numeric `sub` is a 401 `unauthorized`. `PATCH /v1/profile/facts/{id}` with `kind`, `value` or `confirmed` set to null is a 422 `validation_error` (leave a field out to keep it). `PUT /v1/profile` `new_facts` follow the same date rule as an edit: an end or expiry before the start is a 422 `invalid_dates`.
+
 | Method | Path | Logic owner | Notes |
 |---|---|---|---|
 | GET | /health | Carlos | db, embedder, llm provider, scheduler status |
@@ -353,6 +355,7 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `ACTIVE_SCORER` (default `weighted`, the Phase 1 ranker; `auto` = learned if `ml/artifacts/learned_v1.joblib`
   exists, else weighted),
   `LEXICAL_STOPWORDS` (`keep` | `remove`, default `keep`; X02, feat/ml-stopwords-x02),
+  `REDACT_SECOND_PASS` (`off` | `llm`, default `off`) and `REDACT_LLM_MODEL/BASE_URL/TIMEOUT_S` (X23, feat/ai-pii-bench),
   `MATCHING_LABELS` and `MATCHING_SPLIT` (the matching suite on the team's blind labels, feat/evals-team-labels),
   `ML_ARTIFACT_DIR`, `RAG_MIN_SCORE` (empty = per-embedder default), `MAX_UPLOAD_BYTES` (pasted-job files, 10 MiB),
   `MAX_CV_UPLOAD_BYTES` (CV upload and redact preview, 20 MiB; feat/ai-redact-preview),
@@ -413,7 +416,9 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   that job's gap skills, or `""` when no line names them.
 - **Feed response** (§5) also returns `hidden_blocked`, `hidden_weak`, `active_scorer`. Private
   analyses (`scope=private`) never appear in the feed, not even the owner's; they appear in the owner's
-  job detail, RAG and applications.
+  job detail, RAG and applications. They never reach a tuning or evaluation run either: every
+  script in `evals/` that reads postings from a database (`grid_search --db`, `threshold_sweep`
+  ratings mode, `agreement`) keeps `scope=public` only (`tests/integration/test_evals_public_only.py`).
 - **Feedback**: for `target_type=match`, `target_id` is the posting id.
 - **Scorers** all return 0..1. Labels use thresholds (weighted: strong >= 0.70, possible >= 0.45; learned:
   from the artifact) plus a must-have skill floor (strong >= 70 % since feat/ml-strong-calibration, was 50 %;
@@ -820,6 +825,22 @@ was added: the app never imports the package.
     with `services.profile.extract_text`, the upload's parser. Exit code 2 and a usage line without a file.
   - `MAX_CV_UPLOAD_BYTES` = 20 MiB (was the shared 10 MiB `MAX_UPLOAD_BYTES`, which still limits pasted-job
     files). The frontend's own CV size constant is changed on its own branch.
+- **Privacy filter: optional second pass and PII bench** (feat/ai-pii-bench, 2026-12-07, additive; X23 in
+  `docs/EXPERIMENTS.md`):
+  - Settings `REDACT_SECOND_PASS` (`off` | `llm`, default `off`; any other value is treated as `off` with a
+    warning), `REDACT_LLM_MODEL` (default `qwen2.5:0.5b`), `REDACT_LLM_BASE_URL` (empty = `http://localhost:11434`),
+    `REDACT_LLM_TIMEOUT_S` (30). With `llm`, `redact()` runs the rules first, then sends **the rules' output**
+    (never the original) to that Ollama model through `/api/chat` (JSON mode, temperature 0) and replaces every
+    whole-word occurrence of each `name` it returns with `[NAME]`, added to `counts["name"]`. Other types it
+    returns are ignored. Fails open: any error or invalid JSON returns the rules' output and logs the error type
+    only. `redact()`'s signature and the `counts` keys are unchanged.
+  - New public helpers in `ai/redact.py`: `second_pass_names(text, ask=None) -> (text, n)`,
+    `parse_pii_json(reply) -> list[dict] | None`, `whole_word_pattern(value) -> re.Pattern`, `SECOND_PASS_SYSTEM`.
+  - Bench: `python -m evals.pii_bench --arm <rules|rules_llm|presidio_sm|presidio_lg|presidio_sm_all|gliner_edge|
+    gliner_small|gliner_base|llm:<ollama model>[+json]>` writes spans to `var/pii_bench/<arm>.json`; `--report
+    [--union a+b[name]]` prints the tables. Arms whose packages or model are missing are skipped. Dataset:
+    `evals/datasets/pii/cvs.jsonl` from `python -m evals.datasets.pii.generate` (each line: `id`, `layout`,
+    `text`, `pii: [{start, end, label, variant, text, form?}]`, `keep: [{start, end, kind, text}]`).
 - **Relocation preference** (feat/ml-relocation-preference, 2026-12-07, additive):
   - `preferences.open_to_relocate: bool = false` and `preferences.relocate_to: JSON[str] = []` (migration
     `0008_relocation`, down_revision `0007_tour_seen`; existing rows get the defaults). `PreferencesIn` /
@@ -828,7 +849,9 @@ was added: the app never imports the package.
   - `ProfileView.open_to_relocate: bool = False`, `ProfileView.relocate_to: list[str] = []`, filled by
     `services.jobs.profile_view`; both are part of `profile_hash`, so changing them recomputes the user's matches.
   - An entry of `relocate_to` is "Canada" (or "anywhere in Canada"), a province code or name ("AB", "Alberta"),
-    or a city ("Calgary, AB", "Calgary"); case is ignored. A province entry matches every city in it; the
+    or a city ("Calgary, AB", "Calgary AB", "Calgary"); case, accents, dots and apostrophes are ignored
+    ("Québec" = "Quebec", "St Johns" = "St. John's", fix/ml-place-names), and "Newfoundland and Labrador" and
+    "PEI" are province names. The same comparison applies to `locations`. A province entry matches every city in it; the
     posting's province is its own, else the one of its city (`ingest.normalize.CITY_PROVINCE`).
   - `ml.gates.gate_location`, in order, after the existing country and remote rules (remote jobs are unchanged):
     no cities set -> PASS as before; the job's city is one of `locations` -> PASS as before; the job's city or

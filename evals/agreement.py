@@ -121,7 +121,8 @@ def load_matches(session, email: str) -> dict[str, tuple[float, str]]:
         raise ValueError("no user with that email in this database")
     rows = session.execute(select(Posting.source_id, Match.result)
                            .join(Match, Match.posting_id == Posting.id)
-                           .where(Match.user_id == user.id).order_by(Posting.id)).all()
+                           .where(Match.user_id == user.id, Posting.scope == "public")  # never a pasted job
+                           .order_by(Posting.id)).all()
     out: dict[str, tuple[float, str]] = {}
     for source_id, result in rows:
         out.setdefault(source_id, (float(result["fit"]), display_label(result)))  # first posting wins on a clash

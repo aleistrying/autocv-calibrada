@@ -29,6 +29,7 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Migrations | SQLite can't `ALTER COLUMN` | Alembic runs in batch mode on SQLite; always test `alembic upgrade head` on both (CI does) |
 | No approximate-nearest-neighbour index on the vector columns | pgvector answers `ORDER BY embedding <=> q` with an exact scan; at ~40 chunks (fixtures) to a few thousand that is milliseconds, and exact results keep the evals deterministic | add an HNSW index (`vector_cosine_ops`) in a migration only when the chunk count makes the scan slow, and include the before/after eval table: approximate search can change rankings |
 | Laptop runs never exercised Postgres | SQLite is the default `.env` | `python scripts/dev.py up-pg` starts, migrates and seeds the compose Postgres + pgvector; see README "Run the production stack locally" |
+| Postgres refuses what SQLite stores | a NUL (0x00) in text and an id past 2^31 raise `DataError` on Postgres; SQLite stores the NUL and raises `OverflowError` only past 2^63, so a laptop never saw the 500 | both are a 422 `invalid_value` (`errors.py`); pasted jobs drop NUL before storing (`analyze_private`); test: `tests/integration/test_input_hardening.py` |
 | A test passes on SQLite only | different SQL semantics | run `TEST_DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada_test pytest` before a DB PR (a separate `_test` database, created automatically; the tests wipe it) |
 
 ## Models and providers
@@ -251,6 +252,8 @@ Every request and the important steps are logged through `backend/app/observabil
 
 ## Product/logic caveats already known
 
+- **Place names (fixed 2026-12-07, fix/ml-place-names).** The location gate compared cities as typed, so a required city "Montreal" blocked every "Montréal" job, "St Johns" missed "St. John's", and "Québec" or "Newfoundland and Labrador" in `relocate_to` matched nothing. Accents, case, dots and apostrophes are now ignored (`ml.gates._place`). Still literal: the feed's `?city=` filter (SQL `lower()`), city names outside `ingest.normalize.CITY_PROVINCE` for province lookups, and a remote posting that names "London, UK" still matches a London, ON user.
+
 - Relocation preference (feat/ml-relocation-preference, 2026-12-07), limits by design:
   - A city in `relocate_to` matches only by its name, so "Burlington, ON" matches a Burlington posting but a
     province entry ("ON") matches only postings whose province is known or whose city is in the 35-city
@@ -447,6 +450,7 @@ nothing else changed and every eval number stayed the same. It is still a heuris
   stays everywhere (the preview shows `name: 0`). A nickname or a different spelling later in the CV ("Jo" for
   "Jordan") is not matched. Outside the header and sign-offs, a first name or a surname alone is kept on purpose
   ("Jordan River Foundation", "Sage 50"), so "Blake presented to the board" keeps "Blake".
+- **Fixed 2026-12-07 (fix/ai-redact-name-particles).** A name with "de los", "las", "ibn", "ter"... ("María de los Ángeles Pérez") was not detected, and a street number with a letter ("221B Baker Street") was not an address. Still kept: a lowercase or non-Latin name ("王小明"), a French street type ("12 Rue Sainte-Catherine") and an obfuscated email ("ann [at] example [dot] com").
 - **References.** Other people's names, emails and phones are removed only when they match the patterns; a
   referee's name is kept.
 - **Links.** A personal site on `.com`, `.ca` or `.io` without `www.`, `https://` or a `Website:` label is kept,
@@ -459,5 +463,35 @@ nothing else changed and every eval number stayed the same. It is still a heuris
 - **Not covered:** nationality, gender, marital status, religion and photos' captions are not removed (photos
   themselves never reach the text: the PDF and DOCX parsers drop images; tested). DOCX text in tables, headers
   and footers is not read at all by the upload parser, so it is neither sent nor checked.
+- **Measured (X23, feat/ai-pii-bench).** On 50 synthetic CVs with 316 planted items (`python -m
+  evals.pii_bench --arm rules --report`) the rules catch 84% overall: names 68% (65/96), phones 93%, links 89%,
+  addresses 83%, DOB 60%; emails, handles, postal codes and IDs 100%; no skill, city or company touched. Still
+  leaking (caught / planted): referees' names 0/13, a name below a job title 0/5 or of one word 0/5, "Last,
+  First" in the body 6/8, first-name-only sign-offs 3/5, Spanish street "Calle Falsa 123" 0/5,
+  `portfolio.<name>.com` 0/5, DOB after "Né le" or "Fecha de nacimiento" 0/4, a UK local number with no label 0/4. The opt-in
+  second pass `REDACT_SECOND_PASS=llm` (qwen2.5:0.5b on a local Ollama) closes the below-title and one-word
+  names (68% → 82%), at ~1.8 s per CV on CPU; the rest needs rule work.
 - **Real-model effect not measured.** The eval runs use the fake provider, where removing the name changes no
   number; a run on Haiku after this change has not been done.
+
+## Frontend feature review (fix/frontend-feature-review, 2026-12-07)
+
+Every journey was walked by hand on a fake-provider demo server (desktop, dark, 360 px, keyboard). Fixed in the
+branch: raw work modes ("onsite") and "Remote (Canada) · Remote" on cards, "1 matches", the upload result's raw
+redaction keys ("postal_code"), the onboarding summary calling the user's own answers "our guess", focus lost to the page after closing the job drawer, no way to upload a CV
+from the redaction preview, and an expired assistant suggestion showing "Assistant answer not found." with
+Approve still on. Fact dates the server refuses (422 `invalid_dates`) now show next to the date fields with the
+editor still open, and a licence that expires before it was issued is caught before saving. The keyboard focus
+ring has its own token (`--focus`): #9a5a00 in light mode (5.1:1 on the paper; marigold was 2.0:1, under
+WCAG's 3:1), marigold kept in dark mode (8.5:1). Left as known:
+- **Radar filters and sort are not kept on reload.** They live in component state, not in the URL.
+- **Thumbs up/down in the job drawer are not shown again** after a reload: the vote is stored, but the drawer does
+  not read it back.
+- **Fact values are lower case** ("sql", "gd&t", "english") as the matcher normalises them; the CV quote under
+  each fact shows the original spelling.
+- **The drawer repeats reasons:** "Why it fits" and the Requirements list say the same sentence for location
+  and education.
+- **Profile loads log a 422 in the console:** the "See what the AI sees" link probes the endpoint with an empty
+  form on purpose (RedactPreview.tsx); it is not an error the user sees.
+- **The Lab charts were not exercised:** the demo database has no eval runs, so the Lab shows its empty state.
+
