@@ -108,7 +108,7 @@ export function KindPicker({ value, onChange }: { value: FactKind; onChange: (k:
               onPointerEnter={() => setActive(i)}
               onClick={() => pick(i)}
               className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-3 text-[0.9375rem] ${
-                i === active ? "bg-sunken ring-2 ring-acc" : ""
+                i === active ? "bg-sunken ring-2 ring-focus" : ""
               }`}
             >
               <KindIcon kind={k} size={16} className="text-ink-muted" />
