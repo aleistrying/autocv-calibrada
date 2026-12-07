@@ -133,11 +133,13 @@ browser gets an ID token; the API verifies it).
 1. https://console.cloud.google.com/ > create a project > "APIs & Services" > "OAuth consent screen":
    External, app name, your email; add yourself as a test user.
 2. "Credentials" > "Create credentials" > "OAuth client ID" > type **Web application**.
-3. "Authorized JavaScript origins": `http://localhost:5173` (no-Docker dev) and `http://localhost`
-   (Docker). Add the deployed origin later, e.g. `https://203-0-113-5.sslip.io`. No redirect URIs needed.
+3. "Authorized JavaScript origins": `http://localhost:5173` (no-Docker dev), `http://localhost`
+   (Docker) and `http://localhost:8765` (the slide-deck demo server). Add the deployed origin later, e.g. `https://203-0-113-5.sslip.io`. No redirect URIs needed.
 4. Copy the client ID (`...apps.googleusercontent.com`) into `.env` as `GOOGLE_CLIENT_ID=` and restart.
 
-"Error 400: origin_mismatch" means the page's exact origin (scheme + host + port) is not in step 3.
+"Error 400: origin_mismatch" means the page's exact origin (scheme + host + port) is not in step 3. A new origin can take a few minutes to start working after you save it.
+
+The button follows the app's light or dark theme and spans the form column (Google caps it at 400 px).
 
 ## 5. Slack digest (optional)
 
