@@ -38,7 +38,7 @@ The daily workflow. Solid arrows run every day; dotted arrows are the evaluation
 
 ```mermaid
 flowchart LR
-  SRC["Job boards<br/>14 Greenhouse + 1 Lever<br/>(fixtures offline)"] --> ING["Ingest<br/>normalize · Canada filter<br/>dedupe · gone after 2 misses"]
+  SRC["Job boards<br/>14 Greenhouse + 1 Lever<br/>(+84 Canadian boards, off)<br/>(fixtures offline)"] --> ING["Ingest<br/>normalize · Canada filter<br/>dedupe · gone after 2 misses"]
   ING --> EXT{{"LLM extraction<br/>job_extract: requirements"}}
   CV["Your CV<br/>PII redacted · cv_extract<br/>you confirm each fact"] --> GATE
   EXT --> GATE["Hard gates<br/>PASS · FAIL · UNKNOWN"]
@@ -164,8 +164,14 @@ Phase 1 reads 15 public boards (14 Greenhouse, 1 Lever) listed and verified in
 [`ingest/sources.yaml`](ingest/sources.yaml): 463 Canadian postings on 2026-12-06, after a Canada filter
 that drops non-Canadian locations (for example "London" alone, "Remote Poland"). Live fetching is on only
 with `INGEST_LIVE=true`; every fetch saves its raw payload so the catalog can be rebuilt offline with
-`python -m ingest.pipeline --replay <day>`. The Job Bank open data has no job descriptions, so it is a
-Phase 2 source for wage and location context only.
+`python -m ingest.pipeline --replay <day>`. The Job Bank open data (Open Government Licence - Canada) has no
+job descriptions, so it is a Phase 2 source for wage and location context only.
+
+A wider list of 84 more public boards (Greenhouse, Lever, Ashby and SmartRecruiters, in
+[`ingest/canada_boards.yaml`](ingest/canada_boards.yaml)) brings the catalog to 2,702 unique Canadian postings
+(measured 2026-12-07 by `python scripts/fetch_canada.py`, fetch and normalize only), with hotels, laboratories,
+retail, banking, games and vehicle logistics next to tech. It is off in the daily run until we decide to pay for
+extracting the new postings: set `canada_boards.enabled: true` in `ingest/sources.yaml`.
 
 ## Explainability
 
@@ -209,6 +215,6 @@ version is used unless `PROMPT_PINS` pins another; older versions stay in `promp
 
 ## Credits
 
-Built by the team above for AML-3303. Job data from the public Greenhouse and Lever job-board
-APIs, filtered to Canada, fetched politely (1 request/second, identified user agent). All demo
+Built by the team above for AML-3303. Job data from the public Greenhouse, Lever, Ashby and SmartRecruiters
+job-board APIs, filtered to Canada, fetched politely (1 request/second, identified user agent). All demo
 people, CVs and fixture postings are synthetic. AI-assisted work is declared in [AI_USE.md](AI_USE.md).

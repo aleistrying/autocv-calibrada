@@ -43,7 +43,10 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Ollama ignores the GPU (`ollama ps` shows `size_vram 0`) | CPU-only inference is ~10x slower and requests queue behind each other; check the NVIDIA driver/CUDA build of Ollama, or use a hosted provider for evals |
 | `RAG_MIN_SCORE` differs per embedder | fake ~0.15, bge-small ~0.6; calibrate with the retrieval suite and the no-match questions |
 | Rate limits (429) on free API tiers | the eval runs many calls; run suites one at a time, keep the cache, use `JUDGE_PROVIDER` for a cheaper judge |
-| Public job boards change or disappear | check tokens with `python -m ingest.pipeline --check greenhouse:<token>`; a failed fetch is recorded and never marks postings gone |
+| Public job boards change or disappear | check tokens with `python -m ingest.pipeline --check greenhouse:<token>` (also `lever:`, `ashby:`, `smartrecruiters:`); a failed fetch is recorded and never marks postings gone |
+| Lever's API sometimes times out or refuses connections for a few minutes (2026-12-06: a 10 s ReadTimeout on one board, then ConnectError on 57 requests in a row) | the board's run is marked failed and nothing is marked gone; the next day's run, or `--check lever:<company>`, tries again |
+| Workable's public widget API answers 429 after about 70 requests even at 1 request/second | no Workable adapter (it also had few Canadian postings); see the notes at the top of `ingest/canada_boards.yaml` |
+| SmartRecruiters needs one request per posting (the list has no description) | Accor alone has ~260 Canadian postings, about 4-5 minutes at 1 request/second; `max_postings` caps a board in the config |
 
 ## Auth, CORS, browsers
 
@@ -170,6 +173,16 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 
 ## Product/logic caveats already known
 
+- Wider Canadian catalog (feat/ingest-canada-boards, measured 2026-12-07 with `scripts/fetch_canada.py`):
+  - 578 of the 2,702 unique postings have no province (mostly "Remote - Canada" or "Canada"), and 931 have no
+    parsed city: `CITY_PROVINCE` in `ingest/normalize.py` knows only about 35 cities (Banff, Lévis or Burlington, for example,
+    are missed). The province filter in the Radar therefore misses them.
+  - Still no Canadian nurse, physician or teacher postings: Canadian hospitals, school boards and most large
+    employers (big banks, telecoms, grocers, airlines) use Workday or their own sites, not these public APIs.
+  - About 11% of the new postings are in French (264 of 2,307, mostly Ubisoft, Accor and SGS in Quebec); extraction and the title rules
+    were tuned on English text.
+  - For SmartRecruiters boards, "postings on boards" counts only the Canadian list (the API is asked for
+    country=ca), so the total-vs-Canadian ratio is not comparable with the other platforms.
 - Check a job intake (feat/frontend-check-job-intake, 2026-12-06), limits by design:
   - Images are refused: there is no offline OCR dependency (tesseract may exist on a laptop, but it is not a
     project dependency). Scanned PDFs get "no text, paste the text instead".

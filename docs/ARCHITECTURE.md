@@ -27,7 +27,7 @@ flowchart TB
 
   subgraph ING["① Daily ingest · scheduled job"]
     direction LR
-    SRC["Greenhouse · Lever · fixtures"] --> NRM["normalize · dedupe<br/>gone after 2 misses"]
+    SRC["Greenhouse · Lever · Ashby<br/>SmartRecruiters · fixtures"] --> NRM["normalize · dedupe<br/>gone after 2 misses"]
     NRM --> JX{{"LLM: job_extract<br/>must / nice skills, education, licences"}}
     JX --> EMB["chunk + embed<br/>bge-small"]
   end
@@ -105,7 +105,9 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `services/applications.py` | tracker with transition rules + event log |
 | | `services/demo_data.py` | Ana/Ben + fixture catalog seeding, sample CV rendering |
 | `ingest` | `contracts.py` | `RawPosting`, `SourceAdapter`, `Requirements`, `NormalizedPosting` |
-| | `sources/{fixture,greenhouse,lever}.py`, `sources/http.py` | adapters; polite HTTP (1 req/s, 10 s, UA) |
+| | `sources/{fixture,greenhouse,lever,ashby,smartrecruiters}.py`, `sources/http.py` | adapters; polite HTTP (1 req/s, 10 s, UA) |
+| | `sources.yaml`, `canada_boards.yaml` | the daily catalog's boards; the wider Canadian board list (off until `canada_boards.enabled`) |
+| | `canada.py` (+ `scripts/fetch_canada.py`) | catalog size by board, province, city, work mode and profession group; fetch and normalize only, no DB, no LLM |
 | | `normalize.py`, `dedupe.py`, `lifecycle.py` | HTML->text, location/mode/salary; content-hash dedupe + reposts; 2 misses -> gone |
 | | `pipeline.py`, `scheduler.py`, `alerts/slack.py` | orchestration + CLI; daily job; digest |
 | `ml` | `contracts.py` | `Gate`, `MatchResult`, `ProfileView`, `PostingView`, `Scorer` |
