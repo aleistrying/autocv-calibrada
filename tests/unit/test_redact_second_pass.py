@@ -11,7 +11,7 @@ from ai import redact as R
 from backend.app.config import get_settings
 
 CV = ("SENIOR DATA ANALYST\nPriya Nair\nHamilton, ON\n\nSKILLS\nPython, Julia, Tableau\n\n"
-      "Signed, Priya Nair")
+      "Priya Nair led the dashboard rebuild.")  # no sign-off: the rules can't find a name below a job title
 
 
 def reply(*names: str, kind: str = "name") -> str:

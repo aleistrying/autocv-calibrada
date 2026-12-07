@@ -410,7 +410,7 @@ def _ollama_peak_mb() -> float | None:
     return None
 
 
-def run_arm(name: str) -> dict | None:
+def run_arm(name: str, dataset: Path = DATASET) -> dict | None:
     arm = make_arm(name)
     t0 = time.perf_counter()
     try:
@@ -422,7 +422,7 @@ def run_arm(name: str) -> dict | None:
         print(f"skip {name}: {exc}")
         return None
     load_s = time.perf_counter() - t0
-    rows, cvs = load_rows(), load_fixture_cvs()
+    rows, cvs = load_rows(dataset), load_fixture_cvs()
     preds: dict[str, list[Span]] = {}
     latencies = []
     for row in rows + cvs:
@@ -440,8 +440,9 @@ def run_arm(name: str) -> dict | None:
     if isinstance(arm, LlmArm):
         result.update(invalid_json=arm.invalid_json, llm_items=arm.returned, llm_not_found=arm.not_found,
                       server_peak_rss_mb=_ollama_peak_mb(), params=arm.params)
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    path = OUT_DIR / (name.replace(":", "_").replace("/", "_") + ".json")
+    out_dir = _out_dir(dataset)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / (name.replace(":", "_").replace("/", "_") + ".json")
     path.write_text(json.dumps(result), encoding="utf-8")
     print(f"{name}: {len(rows)} CVs, mean {result['latency_ms_mean']} ms/CV -> {path}")
     return result
@@ -452,9 +453,14 @@ def _pct(k: int, n: int) -> str:
     return f"{100 * k / n:.0f}%" if n else "-"
 
 
-def _load_saved() -> dict[str, dict]:
+def _out_dir(dataset: Path) -> Path:
+    """var/pii_bench for the committed set; var/pii_bench/<file stem>/ for another span file (--dataset)."""
+    return OUT_DIR if dataset == DATASET else OUT_DIR / dataset.stem
+
+
+def _load_saved(dataset: Path = DATASET) -> dict[str, dict]:
     out = {}
-    for path in sorted(OUT_DIR.glob("*.json")):
+    for path in sorted(_out_dir(dataset).glob("*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
         data["predictions"] = {k: [tuple(s) for s in v] for k, v in data["predictions"].items()}
         out[data["arm"]] = data
@@ -473,9 +479,9 @@ def _part(saved: dict[str, dict], part: str) -> dict | None:
     return {**saved[arm], "arm": part, "predictions": preds}
 
 
-def report(unions: list[str]) -> str:
+def report(unions: list[str], dataset: Path = DATASET) -> str:
     """Score every saved arm and each requested union ("rules+presidio_sm[name]") on the same rows."""
-    saved = _load_saved()
+    saved = _load_saved(dataset)
     for u in unions:
         parts = [_part(saved, p) for p in u.split("+")]
         if all(parts):
@@ -485,7 +491,7 @@ def report(unions: list[str]) -> str:
                     preds.setdefault(cv, []).extend(spans)
             saved[u] = {"arm": u, "predictions": preds,
                         "latency_ms_mean": round(sum(p["latency_ms_mean"] for p in parts), 1)}
-    rows, cvs = load_rows(), load_fixture_cvs()
+    rows, cvs = load_rows(dataset), load_fixture_cvs()
     lines = ["| arm | " + " | ".join(LABELS) + " | all PII | must-keep damaged | precision | fixture facts kept |"
              " ms/CV | load s | peak RSS MB | model MB |",
              "|---|" + "---:|" * (len(LABELS) + 8)]
@@ -532,11 +538,13 @@ def main(argv: list[str] | None = None) -> int:
                     + ", ".join(GLINER_MODELS) + ", llm:<ollama model>[+json]")
     ap.add_argument("--report", action="store_true", help="score every saved arm and print the tables")
     ap.add_argument("--union", action="append", default=[], help="a combination to score, e.g. rules+gliner_small")
+    ap.add_argument("--dataset", help="another span file in the same format (default: the committed synthetic set)")
     args = ap.parse_args(argv)
+    dataset = Path(args.dataset).expanduser().resolve() if args.dataset else DATASET
     for name in args.arm:
-        run_arm(name)
+        run_arm(name, dataset)
     if args.report:
-        print(report(args.union))
+        print(report(args.union, dataset))
     return 0
 
 

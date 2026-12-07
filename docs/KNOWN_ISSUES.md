@@ -491,6 +491,23 @@ nothing else changed and every eval number stayed the same. It is still a heuris
   `portfolio.<name>.com` 0/5, DOB after "Né le" or "Fecha de nacimiento" 0/4, a UK local number with no label 0/4. The opt-in
   second pass `REDACT_SECOND_PASS=llm` (qwen2.5:0.5b on a local Ollama) closes the below-title and one-word
   names (68% → 82%), at ~1.8 s per CV on CPU; the rest needs rule work.
+- **Fixed by rules (X23 follow-up, fix/ai-redact-x23-leaks).** Referees' names under a References heading,
+  street-first addresses ("Calle Mayor 14", "Avenida ... 1602", "14 rue de la Gauchetière", "chemin ..."),
+  `portfolio.` / `resume.` / `cv.` / `blog.` / `about.` / `me.` sub-domains on any ending, DOB after "Né(e) le",
+  "Date de naissance", "Fecha de nacimiento", "Nacido/a el" with French and Spanish month names, UK local
+  numbers with no label ("07911 123456", "020 7946 0018"), "de la Cruz, Lucía" in the body, and a sign-off's
+  name even when the header name was not found (a two-word sign-off name is then removed everywhere, which
+  also catches it below a job title). An address no longer runs across lines (it took "2024\n\nREFERENCES\nDr."
+  for a street). Now 98% overall, names 93% (89/96), every other category 100%, still 0/1464 must-keep damaged
+  and 70/70 facts; the 65 repo CVs redact exactly as before. Still leaking: a one-word name (0/5) and a name
+  below a job title with no sign-off (3/5 here); with the qwen2.5:0.5b pass, names 99% (95/96). On the local
+  Nemotron-PII CV subset (420 docs) names go from 58% to 62% and nothing else moves: names there are still the
+  main leak (304 of 804 kept). These rules
+  were written while looking at the bench, so it is no longer a held-out test: `tests/unit/test_redact_x23_leaks.py`
+  checks them on new examples and on look-alikes that must stay (Socket.io, Amazon.com, "Best Buy, Toronto",
+  "Camino Logistics, 2018", French work dates, a city that shares the first name). Not handled: a referee
+  list with no References heading, and a company name on a referee line that has no company word
+  ("Northgate Foods" stays, "Acme Ventures, HR" would be taken for a person on that line).
 - **Real-model effect not measured.** The eval runs use the fake provider, where removing the name changes no
   number; a run on Haiku after this change has not been done.
 - **Field notes theme + Today's 3 (feat/frontend-field-notes-theme, 2026-12-07), left open (Low):**
@@ -502,6 +519,23 @@ nothing else changed and every eval number stayed the same. It is still a heuris
     tab in those seconds keeps the fact (the safe direction); leaving the Profile for another page does not.
   - Many hand-made boxes outside the shared `Card` (About, Profile tiles, menus) keep `rounded-xl`; the shared
     Card, the job cards and the status tags moved to the flatter, squarer Field notes shapes.
+
+## Public CV datasets (fix/backend-public-cv-robustness, 2026-12-07)
+
+Found by running 7,819 public CVs (four Hugging Face sets, `docs/EXPERIMENTS.md` "Public CV datasets") through
+the parser, the redactor and the API. Fixed on that branch: the 500 on a PDF that yields half an emoji, NUL and
+icon characters in parsed text, job titles taken for names, decorated and form-field names, glued initials,
+PDF-split emails, long unspaced phones, numbered streets and labelled postcodes/licence numbers. Still open:
+
+| Problem | Why | Avoid / fix |
+|---|---|---|
+| The name is missed when it is one word, or not the first line of the header (e.g. a photo caption or an objective comes first) | `detect_name` reads only the first non-title header line and wants 2 to 4 capitalised words | about 45% of the real Mehyaar CVs still get no name detected; check with `python -m ai.redact cv.pdf` (shows `name: 0`). A second pass (NER or the local-model arm on feat/ai-pii-bench) is the next step |
+| A first name alone in a sentence ("Grace led the project") and "I, First Last, am applying" / "my name is ..." are kept | kept on purpose outside the header so "Jordan River Foundation" survives; prose self-introductions are cover-letter style | upload a CV, not a cover letter; the preview shows what is sent |
+| Letter-spaced numbers from some PDFs ("( 4 1 6 ) 5 5 5 - 0 1 9 9") are not removed | the phone patterns expect digit groups; the parser keeps the PDF's letter spacing | rare (12 in a 1,500-CV sample); no fix yet |
+| A run of 10 to 13 digits is always removed as a phone | `PHONE_RUN`: a number that long is a phone or an ID far more often than a skill | an account number or ISBN in a CV is lost too; matching never needs it |
+| A heading made only of job-title words is never taken for a name, so a person whose name is two of those words keeps it | `NOT_A_NAME` now lists job-title and field words (surnames that are also jobs, like Baker or Mason, are left out) | extremely rare; the preview shows `name: 0` |
+| Scanned (image-only) PDFs are refused with "no text" | there is no OCR | 18% of the d4rk3r sample; the message already asks for a text PDF or DOCX |
+| The first feed after onboarding is slow on a big catalog | every active posting is scored for the new user on the first `/v1/jobs/feed` | with 543 postings the first feed took a median 2.1 s (max 7.4 s under load) for 89 new users; fine for now, watch it if the catalog grows to thousands |
 
 ## Frontend feature review (fix/frontend-feature-review, 2026-12-07)
 
