@@ -1,6 +1,8 @@
 """Student status from dates: an education fact that ends after today means a current student.
 
-Rows H4, H4b and H9-H12 of docs/EDUCATION_RULES.md. cv_extract keeps the graduation date in the evidence quote;
+Rows H4, H4b and H9-H13 of docs/EDUCATION_RULES.md. H4 (a graduate-certificate student on "currently pursuing a
+Bachelor's or Master's") passes only with degree_strictness="aim_high"; under the default "strict" it asks.
+cv_extract keeps the graduation date in the evidence quote;
 the Profile stores it in `facts.end_date` (backend/app/services/fact_dates.py), and the user can set it by hand.
 Synthetic profiles and postings only.
 """
@@ -18,10 +20,10 @@ GRAD_ONLY = "Working towards a Master's or PhD degree in Computer Science, ML or
 PHD_ONLY = "Currently enrolled in a PhD program"
 
 
-def profile(*education: tuple[str, str, date | None]) -> ProfileView:
+def profile(*education: tuple[str, str, date | None], strictness: str = "aim_high") -> ProfileView:
     facts = [FactView(id=i + 1, kind="education", value=v, evidence_quote=q, end_date=end)
              for i, (v, q, end) in enumerate(education)]
-    return ProfileView(user_id=1, facts=facts)
+    return ProfileView(user_id=1, facts=facts, degree_strictness=strictness)
 
 
 def posting(line: str, need: str = "bachelor") -> PostingView:
@@ -35,15 +37,27 @@ CERT_ENDED = ("diploma", "Ontario Graduate Certificate in Artificial Intelligenc
 CERT_EXPECTED = ("diploma", "Postgraduate Certificate in Machine Learning, expected 2027", None)
 
 
-def test_h9_a_certificate_with_a_future_end_date_passes_currently_pursuing():
+def test_h9_aim_high_a_certificate_with_a_future_end_date_passes_currently_pursuing():
     gate = gate_education(profile(BA, CERT_DATED), posting(PURSUING), TODAY)
     assert gate.status == "PASS", gate.reason
     assert "current student" in gate.reason
 
 
-def test_h4_expected_in_the_quote_counts_the_same_way():
+def test_h9_strict_the_same_student_is_asked_whether_the_certificate_counts():
+    gate = gate_education(profile(BA, CERT_DATED, strictness="strict"), posting(PURSUING), TODAY)
+    assert gate.status == "UNKNOWN", gate.reason
+    assert "graduate certificate program" in gate.reason  # a student, not "are graduates considered"
+
+
+def test_h4_aim_high_expected_in_the_quote_counts_the_same_way():
     gate = gate_education(profile(BA, CERT_EXPECTED), posting(PURSUING), TODAY)
     assert gate.status == "PASS", gate.reason
+
+
+def test_h4_strict_expected_in_the_quote_asks():
+    gate = gate_education(profile(BA, CERT_EXPECTED, strictness="strict"), posting(PURSUING), TODAY)
+    assert gate.status == "UNKNOWN", gate.reason
+    assert "graduate certificate program" in gate.reason
 
 
 def test_h10_an_end_date_in_the_past_is_a_graduate_not_a_student():
@@ -59,7 +73,9 @@ def test_h4b_a_certificate_student_on_a_masters_or_phd_students_line_is_asked():
 
 
 def test_h5b_still_fails_for_phd_students_only():
-    assert gate_education(profile(BA, CERT_DATED), posting(PHD_ONLY, "phd"), TODAY).status == "FAIL"
+    for strictness in ("strict", "aim_high"):
+        gate = gate_education(profile(BA, CERT_DATED, strictness=strictness), posting(PHD_ONLY, "phd"), TODAY)
+        assert gate.status == "FAIL"
 
 
 def test_h11_a_degree_with_a_future_end_date_is_in_progress():

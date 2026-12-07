@@ -136,9 +136,9 @@ def gate_posted_window(profile: ProfileView, posting: PostingView, now: datetime
 # Seniority read from the posting title. Entry is checked first, so "Senior Intern" stays entry-level.
 ENTRY_TITLE = re.compile(r"\b(intern|interns|internship|co-?op|new grads?|new graduate|junior|jr\.?|graduate|"
                          r"student|trainee|entry[- ]level)\b", re.I)
+# "Staff <up to two words> Engineer/Developer/Scientist" ("Staff Fullstack Engineer"), not "Staff Accountant".
 SENIOR_TITLE = re.compile(r"\b(senior|sr\.?|principal|director|head of)\b|"
-                          r"\bstaff (?:software |data |ml |machine learning |security |backend |frontend )?"
-                          r"(?:engineer|developer|scientist)\b", re.I)
+                          r"\bstaff (?:[\w+#./-]+ ){0,2}(?:engineer|developer|scientist)\b", re.I)
 # "Lead" is senior only as a role word: at the end of the title or before a separator ("Tech Lead",
 # "Team Lead - Payments"; not "Lead-Gen"), or right before a role noun ("Lead Engineer", "Lead Data Scientist").
 # "Lead Generation Specialist" is neither.
@@ -514,7 +514,8 @@ def gate_education(profile: ProfileView, posting: PostingView, today: date | Non
                                   f"you're studying for {HELD_WORDS[studying]}.")
         if cert_studying and min(named) >= 4:
             return result("FAIL", "Asks for PhD students; you're in a graduate certificate program.")
-        if cert_studying and min(named) <= 2:  # H4: a postgraduate program counts as a bachelor's-level student
+        # H4: with aim_high, a postgraduate program counts as a bachelor's-level student; strict asks (below).
+        if cert_studying and min(named) <= 2 and profile.degree_strictness == "aim_high":
             return result("PASS", "Asks for current students; you're a current student (graduate certificate).")
         if cert_studying:
             return result("UNKNOWN", "Asks for students in a degree program; you're in a graduate certificate "
