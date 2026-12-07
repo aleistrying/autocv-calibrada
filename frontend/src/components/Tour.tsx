@@ -210,7 +210,7 @@ function TourOverlay({ index, setIndex }: { index: number; setIndex: (i: number 
       {/* Clicks on the dimmed page do nothing while the tour is open (Skip closes it). */}
       <div className="absolute inset-0" aria-hidden="true" />
       <div
-        className="pointer-events-none fixed rounded-xl outline-3 outline-acc transition-[top,left,width,height] duration-[var(--dur-3)] ease-[var(--ease-out)]"
+        className="pointer-events-none fixed rounded-xl outline-3 outline-focus transition-[top,left,width,height] duration-[var(--dur-3)] ease-[var(--ease-out)]"
         style={{
           top: rect.top - PAD,
           left: rect.left - PAD,

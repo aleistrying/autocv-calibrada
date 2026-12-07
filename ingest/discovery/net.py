@@ -55,6 +55,11 @@ _BOT_CHECK = re.compile(
     r"checking your browser|unusual traffic from your|automated (access|requests|queries)", re.I)
 
 
+def _host(url: str) -> str:
+    """The URL's host as the run keys it: lower case, no trailing dot ("Example.COM." -> "example.com")."""
+    return (urlsplit(url).hostname or "").lower().rstrip(".")
+
+
 def bot_check(status: int, body: bytes) -> str | None:
     """A short reason when the page is a bot check or captcha ("captcha", "challenge", ...), else None. Only the
     first 64 KiB is looked at; a normal page that merely loads reCAPTCHA for its contact form is not a bot check
@@ -182,7 +187,7 @@ class Web:
             port = parts.port
         except ValueError:
             return "bad_url"
-        host = (parts.hostname or "").lower().rstrip(".")
+        host = _host(url)
         if parts.scheme != "https" or not host:
             return "not_https"
         if parts.username or parts.password or (port is not None and port != 443):
@@ -230,8 +235,7 @@ class Web:
 
     def allowed_by_robots(self, url: str) -> bool:
         """Read the host's robots.txt (once, before anything else is sent to the host) and apply it to `url`."""
-        parts = urlsplit(url)
-        host = (parts.hostname or "").lower()
+        host = _host(url)  # one cache entry per host: "Example.com." and "example.com" share one robots.txt
         if host not in self._robots:
             parser = urllib.robotparser.RobotFileParser()
             checked = self._check(f"https://{host}/robots.txt")
@@ -258,7 +262,7 @@ class Web:
 
     def _robots_refusal(self, url: str) -> str:
         """"robots_txt" when the file says no; "robots_unreachable" when it could not be read (so all is no)."""
-        state = self.robots_state.get((urlsplit(url).hostname or "").lower(), "ok")
+        state = self.robots_state.get(_host(url), "ok")
         return "robots_txt" if state in ("ok", "crawl_delay_too_long") else "robots_unreachable"
 
     # ------------------------------------------------------------------ public

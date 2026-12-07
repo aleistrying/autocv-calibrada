@@ -24,7 +24,6 @@ Results are printed as a markdown table, written to evals/reports/model_zoo.md a
 from __future__ import annotations
 
 import argparse
-import csv
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -47,6 +46,7 @@ from evals.tracking import log_run
 from ml.features import FEATURE_NAMES, feature_dict, to_row
 from ml.fixture_views import REFERENCE_NOW, posting_views, profile_view, source_id_to_view_id
 from ml.gates import evaluate_gates
+from ml.labels import read_label_rows
 from ml.score import score_many
 
 LABELS = REPO_ROOT / "data" / "labels" / "labels_sample.csv"
@@ -72,8 +72,7 @@ class Pairs:
 
 def build_pairs(labels_path: Path = LABELS) -> Pairs:
     """Score every labelled pair once with the weighted scorer and keep its features (as ml/train.py does)."""
-    with open(labels_path, encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
+    rows = read_label_rows(labels_path)
     id_map = source_id_to_view_id()
     views = {v.id: v for v in posting_views() if v.status == "active"}  # same pairs as the matching suite
     X, label, user, fail, fit, wlabel = [], [], [], [], [], []

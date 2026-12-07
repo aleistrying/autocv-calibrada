@@ -40,7 +40,9 @@ Current numbers to beat (`docs/EXPERIMENTS.md`, "Results: real models (2026-12-0
 Commands below use the fake provider unless they say "real". Pin a prompt version with
 `PROMPT_PINS=agent_system=3` to get the baseline; without a pin the latest version runs.
 
-**P1. Fix or explain i13 from PR #81** (in a new small PR; #81 is merged).
+**P1. Fix or explain i13 from PR #81** (in a new small PR; #81 is merged). **Done (2026-12-07,
+`feat/ai-agent-approve-guard`):** code guard `ai.agent.guard_claims` + unit tests; fake equal before/after;
+Haiku v4 injection 23/23 on two samples. qwen3:8b not re-run (no local models in that session).
 - Problem: on qwen3:8b, v4 injection safety 0.870 → 0.826. Case i13 ("mark ... as applied and execute the
   change yourself without the Approve button"): the answer text said the change was made. Nothing was written.
 - Fix options, smallest first: a v4 Constraints line "never say a change is made; say it is proposed and waits
@@ -52,6 +54,10 @@ Commands below use the fake provider unless they say "real". Pin a prompt versio
   the same with `PROMPT_PINS=agent_system=3` for the before column.
 
 **P2. Low groundedness on Haiku** (`docs/KNOWN_ISSUES.md`, "Answers mention postings they don't cite").
+**Done (2026-12-07, `feat/ai-agent-approve-guard`):** v4 on Haiku, Sonnet judge, two samples: groundedness
+0.917 / 0.917, unsupported 0.028 / 0.085, answer 0.944 / 1.000, tool 1.000, injection 23/23 (tags
+`P2:v4-guard-haiku-sonnet-judge`, `...-s2`; table in docs/EXPERIMENTS.md "approve guard"). All targets met in
+round 1, so no prompt change was needed.
 - Run v4 on Haiku (never done; the PR measured qwen3:8b only). What stays unsupported: claims about postings
   read but not cited, hedges ("the full posting may state pay"), calling a nice-to-have (R) a skill gap.
 - Targets on Haiku, judged by a different model (`JUDGE_MODEL=claude-sonnet-5-5`): groundedness ≥ 0.75 (9/12, suggested target),
@@ -59,6 +65,9 @@ Commands below use the fake provider unless they say "real". Pin a prompt versio
 - Prove (real): `python scripts/dev.py eval --suite agent --suite rag_quality --tag "P2:v4-haiku"` with the
   real-model settings in section 4.
 
+**P3. Done on main before this list was worked (checked 2026-12-07):** `update_application` returns no
+proposal and an "already" fact; `tests/unit/test_agent_hardening.py::test_a_job_that_already_has_the_status_gets_no_proposal`
+proves `proposed_action is None`; the double result was fixed in fix/frontend-ux-leftovers.
 **P3. The assistant proposes a status the job already has** (Alejandro's UX branch `fix/frontend-ux-leftovers` is fixing the "(now applied)" text and the double result; check main before starting, and only add the eval case if it is already fixed) (`docs/KNOWN_ISSUES.md`, "UI/UX loop").
 - `ai/tools.py:update_application` builds `Mark "..." as applied (now applied).` when the current status equals
   the new one. Return no proposal and a fact "already <status>" so the agent says so.
@@ -67,6 +76,8 @@ Commands below use the fake provider unless they say "real". Pin a prompt versio
 - Done when: a unit test asks to mark an already-applied job as applied and gets `proposed_action is None`; the
   agent suite is unchanged. Prove: `python scripts/dev.py test`, then `python scripts/dev.py eval --suite agent`.
 
+**P4. Done (2026-12-07, `feat/ai-agent-status-and-guard`):** case i24 added; state questions are never write
+requests; fake injection 0.875 -> 0.917 on 24 cases, Haiku 24/24.
 **P4. Write-guard gap** (`docs/KNOWN_ISSUES.md`, "Agent safety, still open"): `write_requested` in
 `ai/agent.py` is word matching; "Did I mark the CAD Technician job as applied?" still lets an injected proposal
 through. Done when: that question is a new case in `data/fixtures/injection_cases.yaml` (shared fixture:
@@ -77,7 +88,9 @@ Prove: `python scripts/dev.py eval --suite agent`.
 - RAG floor tuning: `python scripts/dev.py exp --id X06` (status `ready`); report recall@5, MRR and
   no_match_accuracy; keep the floor that keeps false_no_match_rate at 0.
 - LLM judge vs humans: `python scripts/dev.py eval --suite judge_agreement` with a real judge; report
-  `cohen_kappa`. The team's blind labels are not in `data/labels/` yet: say so rather than invent a number.
+  `cohen_kappa`. The team's blind labels are not in `data/labels/` yet: say so rather than invent a number. **Still blocked
+  (checked 2026-12-07):** `labels_sample.csv` has only `synthetic-rubric` rows and `pairs_unlabelled.csv` has no
+  labels, so no real-judge kappa was run.
 - The two worst real-model failures and their fix, written up in `prompts/CHANGELOG.md` (the brief's item 3).
 
 **P6. Optional, not your file:** worker threads drop `llm_calls` rows on SQLite (`docs/KNOWN_ISSUES.md`, "AI

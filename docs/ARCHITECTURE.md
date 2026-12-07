@@ -102,8 +102,9 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `models.py`, `alembic/` | tables (CONTRACTS §3) and migrations |
 | | `schemas.py` | request/response models (CONTRACTS §5) |
 | | `auth.py` | JWT, `current_user`, Google ID-token check, email + password (scrypt), demo users |
-| | `errors.py` | `AppError` -> `{code, message, trace_id}`, `X-Trace-Id` header |
+| | `errors.py` | `AppError` -> `{code, message, trace_id}`, `X-Trace-Id` header, one `http.request` log line per request |
 | | `shared.py`, `netsafe.py` | standard-library helpers several packages use (`read_jsonl`, `as_utc`); SSRF address rules for outbound links |
+| | `observability.py` | the one logging function `log_event` (+ `timed`, `log_exception`, `log_http`): JSON Lines to stdout and `var/logs/app.jsonl`, trace id and user id from the request context, `safe_fields` redaction guard, `add_sink` for future destinations (docs/OBSERVABILITY.md) |
 | | `routers/*.py` | thin HTTP layer: parse, call a service, return a schema |
 | | `services/jobs.py` | ProfileView/PostingView builders, match cache, feed, private analyses |
 | | `services/profile.py` | preferences, facts, CV upload -> text -> redaction -> extraction |
@@ -127,6 +128,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `features.py`, `train.py` | the 13 learned-scorer features; LogisticRegression training -> `artifacts/learned_v1.joblib` (Phase 2 path, off by default) |
 | | `score.py` | runs gates + all scorers, picks the active one, labels, reasons, explanations |
 | | `gaps.py`, `taxonomy.py`, `fixture_views.py` | skill gaps; alias -> canonical skills; DB-free views for evals |
+| | `qualifications.py`, `labels.py` | education levels, licence matching, language names; the one labels-CSV reader (utf-8-sig, trimmed) |
 | `ai` | `contracts.py` | `LLMRequest/Response`, `AgentAnswer`, `TOOLS`, `NO_MATCH_TEXT` |
 | | `llm.py`, `fake_llm.py`, `prompts.py` | providers (fake, native Ollama `/api/chat` with `num_ctx`, `openai_compat`, `cli`) + cache + JSON validation/retry + logging; deterministic fake; prompt loader |
 | | `redact.py`, `extract.py` | PII removal; CV facts and job requirements |
@@ -154,7 +156,7 @@ row's module (or add a row in the same PR). One implementation per concern.
 | Outbound fetch of a user/model link: public-IP check, IPv4 pick, pinned URL, DNS | `backend/app/netsafe.py` | used by Check a job's link intake and company discovery |
 | Polite job-board HTTP (1 req/s, timeout, UA) | `ingest/sources/http.py` | ingest adapters only |
 | API errors `{code, message, trace_id}` | `backend/app/errors.py` (`AppError`) | |
-| Logging / observability | `backend/app/observability.py` (being added on `feat/backend-central-logging`) | never log CV text or prompts |
+| Logging / observability | `backend/app/observability.py` (`log_event`, `log_http`, `timed`, `log_exception`) | never log CV text or prompts |
 | Database session, `Vector384`, `UTCDateTime` | `backend/app/db.py` | |
 | HTML -> text, location / province / work mode, salary, content hash | `ingest/normalize.py` | intake and discovery still have their own HTML parsers (KNOWN_ISSUES) |
 | Skill aliases -> canonical skill | `ml/taxonomy.py` | |

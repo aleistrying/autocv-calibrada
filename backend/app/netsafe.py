@@ -23,15 +23,22 @@ def resolve_host(host: str) -> list[str]:
         return []
 
 
+# NAT64 prefixes (RFC 6052 well-known, RFC 8215 local-use): the gateway turns the last 32 bits into an IPv4
+# address, which may be private or loopback. Python counts 64:ff9b::/96 as global, so they are refused here.
+NAT64_NETWORKS = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
+
+
 def public_ip(value: str) -> bool:
     """True only for a global unicast address: no private, loopback, link-local, carrier NAT, reserved or
-    multicast address, including IPv4 hidden inside IPv6 (::ffff:127.0.0.1)."""
+    multicast address, including IPv4 hidden inside IPv6 (::ffff:127.0.0.1) and NAT64 (64:ff9b::7f00:1)."""
     try:
         ip = ipaddress.ip_address(value.split("%")[0])  # drop an IPv6 zone id
     except ValueError:
         return False
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:  # ::ffff:127.0.0.1 is 127.0.0.1
         ip = ip.ipv4_mapped
+    if any(ip in net for net in NAT64_NETWORKS):  # 64:ff9b::7f00:1 reaches 127.0.0.1 through a NAT64 gateway
+        return False
     return ip.is_global and not ip.is_multicast
 
 

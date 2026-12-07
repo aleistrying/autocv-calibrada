@@ -309,7 +309,7 @@ def db_table(db_path: str) -> dict[str, np.ndarray]:
     from sqlalchemy import create_engine, inspect, select, text
     from sqlalchemy.orm import Session
 
-    from backend.app.models import Posting, User
+    from backend.app.models import User
     from backend.app.services.jobs import posting_view, profile_view
 
     engine = create_engine(f"sqlite:///{tmp}")
@@ -322,9 +322,18 @@ def db_table(db_path: str) -> dict[str, np.ndarray]:
         users = s.scalars(select(User)).all()
         if len(users) != 1:
             raise ValueError("--db expects a run database with exactly one user")
-        postings = [posting_view(p) for p in s.scalars(select(Posting)).all()]
+        postings = [posting_view(p) for p in public_postings(s)]
         t.add(profile_view(s, users[0], date.today()), postings, datetime.now(UTC), {}, 4, {})
     return t.arrays()
+
+
+def public_postings(session) -> list:
+    """Job-board postings only. A pasted job (scope=private) never feeds a tuning or training run."""
+    from sqlalchemy import select
+
+    from backend.app.models import Posting
+
+    return list(session.scalars(select(Posting).where(Posting.scope == "public").order_by(Posting.id)).all())
 
 
 # ------------------------------------------------------------------ search

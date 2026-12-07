@@ -11,7 +11,8 @@ from ingest.discovery import net
 
 
 @pytest.mark.parametrize("ip", ["127.0.0.1", "10.0.0.5", "192.168.1.1", "169.254.169.254", "100.64.0.1", "::1",
-                                "fe80::1%eth0", "::ffff:127.0.0.1", "224.0.0.1", "0.0.0.0", "not-an-ip"])
+                                "fe80::1%eth0", "::ffff:127.0.0.1", "224.0.0.1", "0.0.0.0", "not-an-ip",
+                                "64:ff9b::7f00:1", "64:ff9b:1::a00:1"])  # NAT64 of loopback / private
 def test_public_ip_refuses_every_non_public_address(ip):
     assert netsafe.public_ip(ip) is False
 

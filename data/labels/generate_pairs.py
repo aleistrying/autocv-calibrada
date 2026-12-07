@@ -243,9 +243,12 @@ def write_csv(file_path, records):
         newline=""
     ) as file:
 
+        # "\n", not csv's default "\r\n": the committed file has LF endings, so a rerun that changes nothing
+        # leaves `git status` clean.
         writer = csv.DictWriter(
             file,
-            fieldnames=list(records[0].keys())
+            fieldnames=list(records[0].keys()),
+            lineterminator="\n",
         )
 
         writer.writeheader()

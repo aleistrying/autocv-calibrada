@@ -36,7 +36,6 @@ from __future__ import annotations
 import html
 import io
 import json
-import logging
 import re
 import time
 from dataclasses import dataclass
@@ -53,8 +52,7 @@ from backend.app.config import get_settings
 from backend.app.errors import AppError
 from backend.app.models import Match, Posting, User
 from backend.app.netsafe import pick_address, pinned_url, public_ip, resolve_host
-
-log = logging.getLogger("calibrada.intake")
+from backend.app.observability import log_event, log_http
 
 MIN_CHARS = 50  # same floor as AnalyzeIn.text
 MAX_CHARS = 20_000  # same ceiling as AnalyzeIn.text; longer documents are cut, and the response says so
@@ -201,13 +199,16 @@ def _follow(target: Target, fetcher: Fetcher) -> tuple[str, FetchResult]:
     """GET the target, following at most MAX_REDIRECTS redirects; each hop must pass check_url again, so a
     board can't redirect us off the allowlist or onto a private address."""
     for _hop in range(MAX_REDIRECTS + 1):
+        start = time.perf_counter()
         try:
             res = fetcher.get(target.url, target.ip, MAX_PAGE_BYTES, FETCH_TIMEOUT_S)
         except AppError:
             raise
         except Exception as e:  # noqa: BLE001 - timeouts, TLS and connection errors all mean the same here
-            log.info("intake url fetch failed: %s", type(e).__name__)
+            log_http("intake", target.host, None, (time.perf_counter() - start) * 1000, e, hop=_hop)
             raise AppError(422, "url_unreadable", "That page didn't answer in time. Paste the text instead.") from e
+        log_http("intake", target.host, res.status, (time.perf_counter() - start) * 1000, hop=_hop,
+                 body_bytes=len(res.body))
         if res.status not in (301, 302, 303, 307, 308):
             return target.url, res
         location = res.headers.get("location")
@@ -658,7 +659,7 @@ def intake(text: str | None, url: str | None, file_bytes: bytes | None, filename
     if len(clean) > MAX_CHARS:
         clean, result.truncated = clean[:MAX_CHARS], True
     result.text = clean
-    log.info("intake kind=%s chars=%d truncated=%s", result.kind, len(clean), result.truncated)
+    log_event("intake.read", source_kind=result.kind, text_chars=len(clean), truncated=result.truncated)
     return result
 
 

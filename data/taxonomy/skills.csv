@@ -9,13 +9,13 @@ statistics,statistical analysis|statistical methods,data
 data visualization,dashboards|dashboarding|data visualisation,data
 etl,data pipelines|extract transform load,data
 scikit-learn,sklearn|scikit learn,data
-machine learning,ml models|predictive modelling|predictive modeling,data
+machine learning,ml|machine-learning|ml models|predictive modelling|predictive modeling,data
 java,java 17,software
 spring boot,spring|spring framework,software
 javascript,js|ecmascript,software
 typescript,ts,software
 react,react.js|reactjs,software
-node.js,nodejs|node js,software
+node.js,node|nodejs|node js,software
 django,django rest framework,software
 rest apis,rest api|restful apis|restful services,software
 git,git version control,software
@@ -305,3 +305,9 @@ analytical thinking,analytical skills|analytical mindset,general
 critical thinking,critical-thinking,general
 ownership,sense of ownership|take ownership,general
 adaptability,adaptable|adaptive mindset,general
+sas,sas programming|base sas|sas enterprise guide,data
+spss,ibm spss|spss statistics,data
+scala,scala programming,software
+agile,agile methodology|agile methodologies|agile development|agile/scrum,general
+jira,atlassian jira,software
+ruby on rails,rails|ruby-on-rails,software

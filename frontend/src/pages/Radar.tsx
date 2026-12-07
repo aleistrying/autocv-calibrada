@@ -4,18 +4,36 @@
  * deep in a popover, and the applied ones stay visible as removable chips (components/RadarFilters.tsx).
  * Empty state says why it is empty (what was checked, how many were weak or blocked) and offers the next step:
  * show the blocked ones, clear the filters, or change preferences.
+ *
+ * In "Best fit" order the list opens with "Today's 3": the three best jobs you have not acted on yet, as big
+ * ranked cards, then the rest as one-line rows ("Also worth a look"). Save or mark one applied and it moves down
+ * to the rows, and the next best fills its place. Blocked jobs never take a Today's 3 spot. In Newest and Salary
+ * order there is no "best", so the list stays plain cards in that order (splitTodays3).
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
-import type { FeedParams } from "../api/types";
+import type { FeedItem, FeedParams } from "../api/types";
 import { Icon } from "../components/Icon";
 import { JobCard } from "../components/JobCard";
 import { ActiveFilters, FiltersButton, SortControl } from "../components/RadarFilters";
 import { Button, Card, ErrorBox, Loading, PageTitle } from "../components/ui";
 
 const defaults: FeedParams = { sort: "fit", include_blocked: false };
+
+/**
+ * Today's 3: the first three jobs in Best-fit order that are not blocked and not tracked yet (saved, applied...),
+ * so acting on one refills the three. The rest keep the feed's order.
+ */
+function splitTodays3(items: FeedItem[]): { top: FeedItem[]; rest: FeedItem[] } {
+  const top: FeedItem[] = [];
+  for (const it of items) {
+    if (top.length === 3) break;
+    if (it.match.eligibility !== "FAIL" && it.match.fit_label !== "weak" && !it.application_status) top.push(it);
+  }
+  return { top, rest: items.filter((it) => !top.includes(it)) };
+}
 
 const timeOf = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "never";
@@ -49,7 +67,8 @@ export function Radar() {
         subtitle={
           data && (
             <span data-testid="feed-summary">
-              <strong className="font-semibold text-ink">{data.items.length} matches</strong> · {data.checked_count} jobs
+              <strong className="font-semibold text-ink">{data.items.length} {data.items.length === 1 ? "match" : "matches"}</strong> ·{" "}
+              {data.checked_count} {data.checked_count === 1 ? "job" : "jobs"}
               {narrowed ? " in these filters" : " checked"} · {timeOf(data.last_checked_at)}
             </span>
           )
@@ -94,11 +113,15 @@ export function Radar() {
       )}
       {data && data.items.length > 0 && (
         <>
-          <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2" aria-label="Matched jobs">
-            {data.items.map((it) => (
-              <JobCard key={it.posting.id} item={it} />
-            ))}
-          </ul>
+          {params.sort === "fit" ? (
+            <Todays3 items={data.items} />
+          ) : (
+            <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2" aria-label="Matched jobs">
+              {data.items.map((it) => (
+                <JobCard key={it.posting.id} item={it} />
+              ))}
+            </ul>
+          )}
           <p className="mt-4 flex items-center gap-2 text-sm text-ink-muted" data-testid="feed-hidden">
             <Icon name="eyeOff" size={16} />
             {/* Only the counts that are not zero. */}
@@ -108,6 +131,40 @@ export function Radar() {
               .join(", ")}
           </p>
         </>
+      )}
+    </>
+  );
+}
+
+/** Best-fit order: "Today's 3" as ranked cards, then the rest as rows. */
+function Todays3({ items }: { items: FeedItem[] }) {
+  const { top, rest } = splitTodays3(items);
+  const label = "text-[0.8125rem] font-bold uppercase tracking-[0.1em] text-ink-muted";
+  return (
+    <>
+      {top.length > 0 && (
+        <section aria-labelledby="todays-3" data-testid="todays-3">
+          <h2 id="todays-3" className={`mb-2 font-sans ${label}`}>
+            {top.length === 3 ? "Today's 3" : "Today's best"}
+          </h2>
+          <ol className="grid grid-cols-1 gap-3 md:grid-cols-3" aria-label="Matched jobs">
+            {top.map((it, i) => (
+              <JobCard key={it.posting.id} item={it} variant="hero" rank={i + 1} />
+            ))}
+          </ol>
+        </section>
+      )}
+      {rest.length > 0 && (
+        <section aria-labelledby="also-worth" className={top.length > 0 ? "mt-6" : ""} data-testid="also-worth">
+          <h2 id="also-worth" className={`mb-2 font-sans ${label}`}>
+            {top.length > 0 ? "Also worth a look" : "Your matches"}
+          </h2>
+          <ul className="flex flex-col gap-2" aria-label={top.length > 0 ? "More jobs" : "Matched jobs"}>
+            {rest.map((it) => (
+              <JobCard key={it.posting.id} item={it} variant="row" />
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );
