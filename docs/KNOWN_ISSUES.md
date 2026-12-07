@@ -245,6 +245,10 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
     may still rank a job lower for being in another city; gates and labels are unaffected.
   - No suggestions for `relocate_to` (it is typed); the onboarding's "Guess for me" keeps the saved answer ("No"
     for a new user).
+- Facts do not point at the CV they came from (found while drawing `docs/diagrams/schema.md`, 2026-12-07): a fact
+  has `source = cv` and its quote, but no `cv_document_id`, and there is no endpoint to delete an uploaded CV,
+  only single facts. Carlos's brief asks for "the facts reference it"; a nullable `facts.cv_document_id` is a
+  small additive contract change (models.py, a migration, CONTRACTS.md) for him to decide on.
 
 - Wider Canadian catalog (feat/ingest-canada-boards, measured 2026-12-07 with `scripts/fetch_canada.py`):
   - 578 of the 2,702 unique postings have no province (mostly "Remote - Canada" or "Canada"), and 931 have no
