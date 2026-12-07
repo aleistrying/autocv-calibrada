@@ -30,6 +30,11 @@ class Settings(BaseSettings):
     ALLOWED_EMAILS: str = ""
     LLM_RATE_LIMIT_PER_HOUR: int = 0  # AI requests per user per rolling hour (analyze, CV upload, assistant); 0 = off
     LLM_RATE_LIMIT_GLOBAL_PER_DAY: int = 0  # AI requests from everyone per rolling 24 h; 0 = off
+    # AI re-rank (beta, opt-in per user with preferences.rank_mode = "ai"). Off = every feed uses the rules order,
+    # whatever the users chose. A feed load that needs new judgments counts as one AI request for the limits above.
+    LLM_RERANK_ENABLED: bool = False
+    RERANK_TOP_N: int = 50  # the rules' top N shown jobs are judged and re-ordered; the rest keep the rules order
+    RERANK_WORKERS: int = 6  # parallel judge calls on a real provider (the fake runs one at a time)
 
     LLM_PROVIDER: str = "fake"
     LLM_MODEL: str = ""

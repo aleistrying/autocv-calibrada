@@ -175,6 +175,18 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 - **e2e against the slides' demo server:** `radar.spec.ts` "drawer ... dev data" expects a dev-mode API; serve.py
   runs without `DEV_MODE`, so that one test fails there (it passes against `python scripts/dev.py api`).
 
+## AI re-rank (beta, opt-in; feat/ai-rerank-mode, 2026-12-07)
+
+| Problem | Why | Avoid / fix |
+|---|---|---|
+| First feed load in AI mode is slow (measured 12.2 s for 24 jobs on Claude Haiku 5.5, 6 workers) | one judge call per uncached job, inside the feed request | reloads read `rerank_cache` (0.09 s, 0 calls); a profile edit re-judges every shown job. Phase 2: judge new postings in the nightly batch instead of in the request |
+| Cost grows with users x new postings | ~2.3k input + ~500 output tokens per job (measured) | ~$0.0005 per job at the search3 price constants ($0.10 / $0.50 per Mtok): ~$0.012 for 24 jobs, ~$0.025 for a first top 50. The only cap today is `LLM_RATE_LIMIT_*` (one request per feed load with new judgments); a per-user daily dollar cap is Phase 2 |
+| It can only re-order what the rules show | by design: gates hide, labels stay | in the real check the rules showed 24 jobs; AI order took the top 15 from 11 to 13 worth applying, not the 15/15 of the search3 judge, which saw all 462 postings. Letting the judge see on-target "weak" jobs is a Phase 2 product decision |
+| The judge can put a wrong job first | it scored "Senior ML Engineer, Fulfillment" (labelled no) 70, top of the list, for a student profile | the rules label stays on the card next to the AI line, so a disagreement is visible; the prompt is versioned (`rerank_judge.v1`) and changes ship with the eval table |
+| Quota counts one request per feed load, not per call | a feed load makes up to `RERANK_TOP_N` calls | set `LLM_RATE_LIMIT_GLOBAL_PER_DAY` with that in mind; when it is used up the feed falls back to the rules order with a note |
+| Worker threads log `llm_calls` with their own short sessions | the request's session can't be shared across threads | on SQLite a busy moment can drop a log row (warning only; the feature is unaffected); the fake provider runs single-threaded |
+| Migration id `0004_rank_mode` | another branch (UX loop) also adds a `0004` on top of 0003 | whichever merges second sets its `down_revision` to the other's id, so `alembic heads` shows one head |
+
 ## Product/logic caveats already known
 
 - Wider Canadian catalog (feat/ingest-canada-boards, measured 2026-12-07 with `scripts/fetch_canada.py`):

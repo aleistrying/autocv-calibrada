@@ -69,6 +69,9 @@ ALLOWED_EMAILS=                                     # Google invite list: emails
 ADMIN_EMAILS=                                       # who may use /v1/admin; empty = every signed-in user (dev only)
 LLM_RATE_LIMIT_PER_HOUR=0                           # AI requests per user per rolling hour; 0 = off; 429 rate_limited
 LLM_RATE_LIMIT_GLOBAL_PER_DAY=0                     # AI requests from everyone per rolling 24 h; 0 = off
+LLM_RERANK_ENABLED=false                            # AI re-rank (beta): off = every feed in the rules order, whatever users chose
+RERANK_TOP_N=50                                     # the rules' top N shown jobs are judged and re-ordered
+RERANK_WORKERS=6                                    # parallel judge calls on a real provider (the fake runs one at a time)
 
 LLM_PROVIDER=fake                                   # fake | ollama | openai_compat | cli
 LLM_MODEL=                                          # e.g. qwen3:8b, qwen3:0.6b, gpt-4o-mini, llama-3.1-8b-instant
@@ -112,7 +115,7 @@ user. Timestamps are UTC.
 | Table | Columns |
 |---|---|
 | users | id, email unique, display_name, auth_provider (google/demo), google_sub null, is_demo, created_at |
-| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, fit_focus str null (skills/mix/direction; null = skills since feat/ml-direction-fit), degree_strictness str="strict" ("strict" \| "aim_high"; migration 0003), updated_at |
+| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, fit_focus str null (skills/mix/direction; null = skills since feat/ml-direction-fit), degree_strictness str="strict" ("strict" \| "aim_high"; migration 0003), rank_mode str="rules" ("rules" \| "ai"; migration 0004_rank_mode), updated_at |
 | cv_documents | id, user_id, filename, mime, sha256, size_bytes, stored_path, text_chars, uploaded_at |
 | facts | id, user_id, kind (skill/education/experience/domain/language/authorization/licence), value, level int null (0-3), years float null, evidence_quote, source (cv/user/application), confirmed bool, valid_until date null, start_date date null, end_date date null, created_at, updated_at |
 | postings | id, scope (public/private), owner_user_id null, source, source_id, url, title, company, location_text, city, province, country, work_mode (onsite/hybrid/remote/unknown), salary_min, salary_max, salary_currency, salary_unit (hour/year/unknown), description, requirements JSON (§4 `Requirements`) null, quality JSON null, published_at, deadline, first_seen, last_seen, misses int, status (active/gone), content_hash; UNIQUE(source, source_id) |
@@ -123,7 +126,8 @@ user. Timestamps are UTC.
 | application_events | id, application_id, from_status, to_status, at |
 | feedback | id, user_id, target_type (match/agent_answer), target_id, value (+1/-1), comment null, created_at |
 | agent_runs | id, user_id, question, steps JSON, answer JSON, prompt_version, provider, model, latency_ms, created_at |
-| llm_calls | id, purpose (extract_cv/extract_job/agent/judge/...), prompt_name, prompt_version, provider, model, input_tokens null, output_tokens null, latency_ms, ok bool, error null, cache_hit bool, created_at (never the prompt text or CV content) |
+| llm_calls | id, purpose (extract_cv/extract_job/agent/judge/rerank/...), prompt_name, prompt_version, provider, model, input_tokens null, output_tokens null, latency_ms, ok bool, error null, cache_hit bool, created_at (never the prompt text or CV content) |
+| rerank_cache | id, user_id, profile_hash (sha256 of the redacted profile summary the judge saw), content_hash (postings.content_hash), prompt_version, model, score int null (null = the judge failed: rules position), reason null, quote null, created_at; UNIQUE(user_id, profile_hash, content_hash, prompt_version, model) (migration 0004_rank_mode) |
 | ingest_runs | id, source, started_at, finished_at, status (running/ok/failed), counts JSON {fetched,new,updated,unchanged,duplicates,gone,skipped_non_canada,errors,retried,recovered,retry_failed}, error null |
 | eval_runs | id, run_id, suite, variant, dataset, dataset_hash, git_sha, created_at, n, metrics JSON, notes (mirrors `evals/history/runs.jsonl`) |
 
@@ -265,7 +269,7 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | Method | Path | Logic owner | Notes |
 |---|---|---|---|
 | GET | /health | Carlos | db, embedder, llm provider, scheduler status |
-| GET | /v1/auth/config | Carlos | `{google_client_id, demo_login, dev_mode}` for the login page; `dev_mode` = `DEV_MODE` (the app shows the Lab and the Dev panels only when true) |
+| GET | /v1/auth/config | Carlos | `{google_client_id, demo_login, dev_mode, rerank_enabled}` for the login page; `dev_mode` = `DEV_MODE` (the app shows the Lab and the Dev panels only when true); `rerank_enabled` = `LLM_RERANK_ENABLED` (the Profile's AI re-rank choice is selectable only when true) |
 | POST | /v1/auth/google | Carlos | `{id_token}` → verify audience → upsert user → `{access_token, user}` |
 | POST | /v1/auth/demo | Carlos | `{user: "ana" or "ben"}`, only when `DEMO_LOGIN=true` |
 | GET | /v1/me | Carlos | |
@@ -273,7 +277,7 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | POST | /v1/profile/cv | Carlos → Alejandro `extract_facts` | multipart PDF/DOCX ≤ 10 MiB, ≤ 20 pages → unconfirmed facts |
 | PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit (value, dates, years), remove |
 | GET | /v1/preferences/suggest | Alejandro | prefilled onboarding answers, each `{value, why[, options]}` (read-only) |
-| GET | /v1/jobs/feed | Carlos → Lili `score` | posted_within_days, city, work_mode, education, sort=fit/date/salary, include_blocked=false; capped and never padded with weak jobs; returns `{items, checked_count, last_checked_at}` |
+| GET | /v1/jobs/feed | Carlos → Lili `score` | posted_within_days, city, work_mode, education, sort=fit/date/salary, include_blocked=false; capped and never padded with weak jobs; returns `{items, checked_count, last_checked_at}`; with `preferences.rank_mode="ai"`, `LLM_RERANK_ENABLED` and sort=fit, the top `RERANK_TOP_N` shown jobs are re-ordered by the AI judge (same jobs, same labels) and each judged item has `ai_rerank {score, reason, quote}`; `rank_mode` says which order was used and `rank_note` why AI was not (switch off, limit reached) |
 | GET | /v1/jobs/{id} | Carlos | posting + `MatchOut` (a `MatchResult`; debug fields and `posting.description` only with `DEV_MODE`, see §8 "Dev mode") |
 | POST | /v1/analyze | Carlos → Alejandro extract → Lili score | `{text}` ≤ 20,000 chars; stored with scope=private |
 | POST | /v1/analyze/source | Carlos (intake added 2026-12-06) | multipart, exactly one of `text` (pasted text or Markdown; a lone link counts as `url`), `url` (http/https) or `file` (PDF, DOCX, TXT, MD, HTML ≤ 10 MiB; images refused) → `services/intake.py` turns it into posting text, guesses title/company, cuts it at 20,000 chars → same private path as `/v1/analyze`, under the same `LLM_RATE_LIMIT_*` limits (429 `rate_limited`) → `AnalyzeSourceOut` (`AnalyzeOut` + `source_kind`, `truncated`, `chars`). Errors: `no_input`, `too_many_inputs`, `too_little_text`, `empty_file`, `file_too_large`, `unsupported_type`, `image_not_supported`, `unreadable_file`, `no_text`, `too_many_pages`, `bad_url`, `url_not_allowed`, `url_unreadable`, `page_too_large` |
@@ -320,7 +324,8 @@ One file per version: `prompts/<name>.v<N>.md`, for example `prompts/cv_extract.
 starts with a small YAML header (name, version, purpose, inputs, output schema name, changes from
 the previous version). `ai.prompts.load(name, version=None)` returns the latest version unless one
 is pinned in `.env` or in an evaluation run. Starting prompt families:
-`cv_extract`, `job_extract`, `agent_system`, `rag_answer`, `judge_match`, `judge_answer`, `judge_faithfulness`.
+`cv_extract`, `job_extract`, `agent_system`, `rag_answer`, `judge_match`, `judge_answer`, `judge_faithfulness`;
+`rerank_judge` (AI re-rank, beta, 2026-12-07).
 
 ## 8. Day-0 implementation notes (additive changes, all reflected in code)
 
@@ -598,3 +603,30 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
     licence facts, at the weakest matched skill's level (`phrase_weight`). No signature change.
   - `evals/grid_search.py` (`python scripts/dev.py grid`): cross-validated search over thresholds, floors, section
     minimums and weights; writes a CSV outside the repo (`~/autocv-local/evals/grid/`); never changes defaults.
+- **AI re-rank, beta, opt-in** (feat/ai-rerank-mode, 2026-12-07, additive):
+  - `preferences.rank_mode: "rules" | "ai"` (default "rules"; `PreferencesIn`/`PreferencesOut`; like
+    degree_strictness, a PUT that omits it keeps the saved value). Table `rerank_cache` (§3). Both in migration
+    `0004_rank_mode` (down_revision 0003).
+  - Settings `LLM_RERANK_ENABLED` (default false), `RERANK_TOP_N` (50), `RERANK_WORKERS` (6). AI order is used only
+    when the user chose "ai" AND the switch is on AND the sort is "fit".
+  - `ai/rerank.py`: `RerankVerdict {score: int 0..100, reason: str, quote: str}` (the `rerank_judge` prompt's
+    schema); `profile_summary(ProfileView) -> str` (confirmed facts without evidence quotes + saved preferences,
+    JSON, always through `ai.redact`); `summary_hash`; `posting_input(PostingView) -> str` (title, company, place,
+    work mode, requirements without evidence, description cut at 2,500 chars); `quote_in_posting(quote, posting)`;
+    `judge(summary, posting, provider=None) -> RerankVerdict | None` (None = LLMError, invalid JSON after the one
+    retry, or a quote not copied from the posting); `ai_order(rules_order, scores) -> list` (judged keys by score,
+    ties in rules order; an unjudged key keeps its rules slot).
+  - `backend/app/services/rerank.py`: `apply(session, user, prefs, rows) -> Reranked(rows, ai, mode, note)`; the
+    cache key is (user, profile summary hash, posting content hash, prompt version, model), failures included. A
+    feed load with at least one uncached job calls `ratelimit.check_llm_quota` once; a 429 there is caught and
+    the uncached jobs keep their rules slots (`rank_note` says so).
+  - Schemas: `AiRerankOut {score, reason, quote}`; `FeedItem.ai_rerank: AiRerankOut | None`;
+    `FeedOut.rank_mode` ("rules" | "ai", the order used), `FeedOut.rank_note: str | None`;
+    `AuthConfigOut.rerank_enabled: bool`. Frontend mirrors them as interface merges at the end of
+    `frontend/src/api/types.ts`.
+  - Fake provider: `ai.fake_llm.rerank_judge` = 60 x must-skill coverage + 40 x best title word overlap with a
+    target title; the quote is the first description line naming a skill the candidate has, else the title.
+  - Eval: the matching suite adds variants `rerank:rules` / `rerank:ai` (feed-visible labelled jobs) and
+    `rerank_passing:rules` / `rerank_passing:ai` (every labelled job with no FAIL gate), each with precision@5,
+    precision@10, nDCG@10, MRR, `judged`, `judge_failures`.
+

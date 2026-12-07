@@ -65,6 +65,8 @@ def update_profile(session: Session, user: User, body: ProfilePut) -> ProfileOut
         # degree_strictness changes only when sent, so a form that doesn't show it can't reset "aim_high".
         if "degree_strictness" not in body.preferences.model_fields_set:
             values.pop("degree_strictness")
+        if "rank_mode" not in body.preferences.model_fields_set:  # same rule: the wizard never resets it
+            values.pop("rank_mode")
         for key, value in values.items():
             setattr(prefs, key, value)
     create_facts(session, user, body.new_facts, source="user", confirmed=True)

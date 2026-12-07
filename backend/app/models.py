@@ -52,6 +52,9 @@ class Preferences(Base):
     fit_focus: Mapped[str | None] = mapped_column(String(10), nullable=True)
     # "strict" (default): a required degree above yours blocks; "aim_high": shown lower instead (EDUCATION_RULES M)
     degree_strictness: Mapped[str] = mapped_column(String(20), default="strict", server_default="strict")
+    # "rules" (default): the feed is in the rules order. "ai": an LLM judge re-orders the top jobs (beta, opt-in,
+    # and only when the server sets LLM_RERANK_ENABLED). Gates and labels never change (docs/CONTRACTS.md).
+    rank_mode: Mapped[str] = mapped_column(String(10), default="rules", server_default="rules")
     updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
 
 
@@ -148,6 +151,25 @@ class Match(Base):
     scorer_version: Mapped[str] = mapped_column(String(50))
     profile_hash: Mapped[str] = mapped_column(String(64))
     computed_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
+class RerankCache(Base):
+    """One AI re-rank judgment, so a feed reload costs nothing. A new profile summary, posting text, prompt
+    version or model is a new key; old rows are simply not read again. Holds the judge's short reply only."""
+
+    __tablename__ = "rerank_cache"
+    __table_args__ = (UniqueConstraint("user_id", "profile_hash", "content_hash", "prompt_version", "model",
+                                       name="uq_rerank_cache_key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    profile_hash: Mapped[str] = mapped_column(String(64))  # sha256 of the redacted profile summary the judge saw
+    content_hash: Mapped[str] = mapped_column(String(64))  # postings.content_hash
+    prompt_version: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str] = mapped_column(String(100))
+    score: Mapped[int | None] = mapped_column(Integer, nullable=True)  # null = the judge failed: rules order
+    reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    quote: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 
 
 class Application(Base):
