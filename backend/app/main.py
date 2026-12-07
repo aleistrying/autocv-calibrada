@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app import errors
-from backend.app.config import get_settings
+from backend.app.config import check_secrets, get_settings
 
 ROUTERS = ["admin", "agent", "analyze", "applications", "auth", "evals", "feedback", "health", "jobs", "preferences",
            "profile"]
@@ -31,6 +31,7 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
+    check_secrets(get_settings())  # a deployed server with the placeholder JWT_SECRET stops here, with the fix
     app = FastAPI(title="AutoCV Calibrada API", version="0.1.0", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origins, allow_credentials=True,
                        allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Trace-Id"])
