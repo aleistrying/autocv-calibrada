@@ -62,7 +62,7 @@ def test_prompt_pins_choose_the_version_sent_to_the_provider(pins):
     assert build_request("cv_extract", {"cv_text": "x"}, CVExtraction).prompt_version == "1"
     assert build_request("job_extract", {"posting_text": "x"}, Requirements).prompt_version == "2"
     pins("")
-    assert build_request("cv_extract", {"cv_text": "x"}, CVExtraction).prompt_version == "5"
+    assert build_request("cv_extract", {"cv_text": "x"}, CVExtraction).prompt_version == "6"
 
 
 def test_pinned_version_changes_the_fake_answer(pins):
