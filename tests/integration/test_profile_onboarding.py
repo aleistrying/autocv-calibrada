@@ -55,7 +55,7 @@ def test_suggest_keeps_saved_preferences_and_explains_each(client, ana):
     s = client.get("/v1/preferences/suggest", headers=ana).json()
     assert s["target_titles"]["value"] == ["Data Analyst", "Business Intelligence Analyst"]
     assert s["locations"]["value"] == ["Ottawa, ON"]
-    assert s["fit_focus"]["value"] == "mix"
+    assert s["fit_focus"]["value"] == "skills"  # no answer ranks as skills (ml/direction.py DEFAULT_FOCUS)
     assert s["min_salary_cad"]["value"] == 65000 and "Median pay" in s["min_salary_cad"]["why"]
     assert len(s["min_salary_cad"]["options"]) == 3
     assert s["feed_cap"]["value"] == 10

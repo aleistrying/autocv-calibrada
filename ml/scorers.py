@@ -16,6 +16,7 @@ from rank_bm25 import BM25Okapi
 from sklearn.feature_extraction.text import TfidfVectorizer
 
 from ai.embeddings import cosine, embed_one, l2_normalize
+from ml import direction
 from ml.contracts import Gate, PostingView, ProfileView
 from ml.gates import evaluate_gates, is_degree_stretch, posted_days, required_years, user_years
 from ml.taxonomy import IMPLIES, canonical_set, canonicalize, with_implied
@@ -388,15 +389,18 @@ class HybridRRFScorer:
 # ------------------------------------------------------------------ weighted
 class WeightedScorer:
     """Category weights (skills 40, experience 15, location 15, education 10, domain 10, preferences 10),
-    renormalized over the categories we actually know. `breakdown` also returns coverage."""
+    renormalized over the categories we actually know, then blended with direction when the user has target
+    titles (ml/direction.py). `breakdown` also returns coverage."""
 
     name = "weighted"
 
     def __init__(self, now: datetime | None = None):
         self.now = now or datetime.now(UTC)
 
-    def breakdown(self, profile: ProfileView, posting: PostingView,
-                  gates: list[Gate] | None = None) -> tuple[float, float, dict[str, float | None]]:
+    def breakdown(self, profile: ProfileView, posting: PostingView, gates: list[Gate] | None = None,
+                  with_direction: bool = True) -> tuple[float, float, dict[str, float | None]]:
+        """(fit, coverage, categories). With target titles the fit is blended with direction
+        (ml/direction.py); `with_direction=False` returns the skill-side fit alone."""
         gates = gates or evaluate_gates(profile, posting, self.now)
         g = {x.name: x.status for x in gates}
         req = posting.requirements
@@ -443,6 +447,8 @@ class WeightedScorer:
         value = sum(WEIGHTS[k] * v for k, v in known.items()) / known_weight if known_weight else 0.0
         if is_stale(profile, posting, self.now):
             value = max(0.0, value - FRESHNESS_PENALTY)
+        if with_direction:
+            value = direction.blend(profile, posting, value)
         return value, known_weight / 100, cats
 
     def score(self, profile: ProfileView, posting: PostingView) -> float:

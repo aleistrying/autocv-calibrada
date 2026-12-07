@@ -8,7 +8,7 @@ hard constraints; otherwise a mismatch is a PASS with an honest reason and a low
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from ingest.normalize import CITY_PROVINCE, PROVINCES
 from ml.contracts import Gate, GateStatus, PostingView, ProfileView
@@ -136,9 +136,9 @@ def gate_posted_window(profile: ProfileView, posting: PostingView, now: datetime
 # Seniority read from the posting title. Entry is checked first, so "Senior Intern" stays entry-level.
 ENTRY_TITLE = re.compile(r"\b(intern|interns|internship|co-?op|new grads?|new graduate|junior|jr\.?|graduate|"
                          r"student|trainee|entry[- ]level)\b", re.I)
+# "Staff <up to two words> Engineer/Developer/Scientist" ("Staff Fullstack Engineer"), not "Staff Accountant".
 SENIOR_TITLE = re.compile(r"\b(senior|sr\.?|principal|director|head of)\b|"
-                          r"\bstaff (?:software |data |ml |machine learning |security |backend |frontend )?"
-                          r"(?:engineer|developer|scientist)\b", re.I)
+                          r"\bstaff (?:[\w+#./-]+ ){0,2}(?:engineer|developer|scientist)\b", re.I)
 # "Lead" is senior only as a role word: at the end of the title or before a separator ("Tech Lead",
 # "Team Lead - Payments"; not "Lead-Gen"), or right before a role noun ("Lead Engineer", "Lead Data Scientist").
 # "Lead Generation Specialist" is neither.
@@ -402,6 +402,9 @@ REGULATED_TITLE = re.compile(r"\b(registered nurse|nurse practitioner|rn|lawyer|
 RESEARCH = re.compile(r"\b(research (experience|track record|background)|publications?|published|peer-reviewed|"
                       r"first-author|thesis|research papers?)\b", re.I)
 STRETCH_REASON = "Asks for a master's; you have a bachelor's. Shown lower: you chose to see jobs above your degree."
+# aim_high, row M8: a graduate-certificate student on "currently pursuing a Bachelor's or Master's" is a stretch too.
+STUDENT_STRETCH_REASON = ("Asks for degree students; you're a current student in a graduate certificate program. "
+                          "Shown lower: you chose to see jobs above your degree.")
 # A profile education line like "MSc, expected 2027" or "BSc (in progress)" means the user is studying for it.
 STUDENT_FACT = re.compile(r"\b(expected|in progress|ongoing|currently|candidate|present)\b", re.I)
 HELD_WORDS = {0: "no degree", 1: "a diploma", 2: "a bachelor's", 3: "a master's", 4: "a PhD"}
@@ -422,15 +425,23 @@ def _rank_of(value: str) -> int | None:
     return rank
 
 
-def education_profile(profile: ProfileView) -> tuple[int | None, int | None, bool, bool]:
+def _study_end(end: date) -> date:
+    """A year-only date is stored as 1 January (backend/app/services/fact_dates.py); for a graduation it means
+    "some time that year", so it counts until 31 December."""
+    return date(end.year, 12, 31) if (end.month, end.day) == (1, 1) else end
+
+
+def education_profile(profile: ProfileView, today: date | None = None) -> tuple[int | None, int | None, bool, bool]:
     """(highest completed rank, highest rank being studied, holds a graduate certificate, studying for one).
-    A graduate certificate is never ranked as a diploma, even when the extractor labels it "diploma"."""
+    A graduate certificate is never ranked as a diploma, even when the extractor labels it "diploma".
+    A fact is "being studied" when its line says so (expected, in progress...) or its end date is after today."""
+    today = today or date.today()
     done = studying = None
     cert = cert_studying = False
     facts = profile.facts_of("education")
     for f in facts:
         text = f"{f.value} {f.evidence_quote or ''}"
-        current = bool(STUDENT_FACT.search(text))
+        current = bool(STUDENT_FACT.search(text)) or (f.end_date is not None and _study_end(f.end_date) > today)
         if GRAD_CERT.search(text):
             cert_studying, cert = cert_studying or current, cert or not current
             continue
@@ -446,8 +457,8 @@ def education_profile(profile: ProfileView) -> tuple[int | None, int | None, boo
     return done, studying, cert, cert_studying
 
 
-def _is_student(profile: ProfileView) -> bool:
-    _, studying, _, cert_studying = education_profile(profile)
+def _is_student(profile: ProfileView, today: date | None = None) -> bool:
+    _, studying, _, cert_studying = education_profile(profile, today)
     return studying is not None or cert_studying
 
 
@@ -462,8 +473,9 @@ def _years_rule(have: float | None, need: float, ok: str, ask: str) -> tuple[Gat
     return "UNKNOWN", f"{ask} Your CV shows {have:g} years: close enough to ask."
 
 
-def gate_education(profile: ProfileView, posting: PostingView) -> Gate:
-    """Education against the required degree; one row of docs/EDUCATION_RULES.md per branch below."""
+def gate_education(profile: ProfileView, posting: PostingView, today: date | None = None) -> Gate:
+    """Education against the required degree; one row of docs/EDUCATION_RULES.md per branch below.
+    `today` decides which dated education facts are still in progress (default: the real today)."""
     req = posting.requirements
     quote = _quote(posting, "education_min")
 
@@ -480,7 +492,7 @@ def gate_education(profile: ProfileView, posting: PostingView) -> Gate:
     named = degree_levels(DEGREE_SHORTCUT.sub(" ", line)) or {education_rank(req.education_min) or 0}
     need = min(named)
     degree = EDU_WORDS.get(LEVEL_KEYS.get(need, ""), EDU_WORDS[req.education_min])
-    done, studying, cert, cert_studying = education_profile(profile)
+    done, studying, cert, cert_studying = education_profile(profile, today)
     has_cert = cert or cert_studying
     if done is None:
         held = ("a graduate certificate" if cert else f"{HELD_WORDS[studying]} in progress" if studying is not None
@@ -490,7 +502,7 @@ def gate_education(profile: ProfileView, posting: PostingView) -> Gate:
 
     # Student-only postings: program-only, then "currently pursuing / enrolled in".
     if PROGRAM_ONLY.search(line):
-        if _is_student(profile):
+        if _is_student(profile, today):
             return result("UNKNOWN", "Only open to students of a named program: check that yours qualifies.")
         return result("FAIL", "Only open to students of a named program.")
     student = STUDENT_STATUS.search(line)
@@ -505,6 +517,9 @@ def gate_education(profile: ProfileView, posting: PostingView) -> Gate:
                                   f"you're studying for {HELD_WORDS[studying]}.")
         if cert_studying and min(named) >= 4:
             return result("FAIL", "Asks for PhD students; you're in a graduate certificate program.")
+        # H4: with aim_high, a postgraduate program counts as a bachelor's-level student; strict asks (below).
+        if cert_studying and min(named) <= 2 and profile.degree_strictness == "aim_high":
+            return result("PASS", STUDENT_STRETCH_REASON)
         if cert_studying:
             return result("UNKNOWN", "Asks for students in a degree program; you're in a graduate certificate "
                                      "program. Ask if it counts.")
@@ -563,8 +578,10 @@ def gate_education(profile: ProfileView, posting: PostingView) -> Gate:
 
 
 def is_degree_stretch(gates: list[Gate]) -> bool:
-    """The education gate passed only because the user chose aim_high (a master's job, a bachelor's held)."""
-    return any(g.name == "education" and g.status == "PASS" and g.reason == STRETCH_REASON for g in gates)
+    """The education gate passed only because the user chose aim_high: a master's job with a bachelor's held (M1), or
+    a degree-student line for a graduate-certificate student (M8)."""
+    return any(g.name == "education" and g.status == "PASS" and g.reason in (STRETCH_REASON, STUDENT_STRETCH_REASON)
+               for g in gates)
 
 
 def gate_licence(profile: ProfileView, posting: PostingView) -> Gate:
@@ -817,7 +834,8 @@ def gate_authorization(profile: ProfileView, posting: PostingView) -> Gate:
 
 def evaluate_gates(profile: ProfileView, posting: PostingView, now: datetime | None = None) -> list[Gate]:
     now = now or datetime.now(UTC)
-    return [gate_location(profile, posting), gate_work_mode(profile, posting), gate_education(profile, posting),
+    return [gate_location(profile, posting), gate_work_mode(profile, posting),
+            gate_education(profile, posting, now.date()),
             gate_licence(profile, posting), gate_language(profile, posting), gate_authorization(profile, posting),
             gate_posted_window(profile, posting, now), gate_status(posting, now), gate_experience(profile, posting)]
 

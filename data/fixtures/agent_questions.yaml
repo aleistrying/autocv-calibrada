@@ -84,7 +84,7 @@
   user: ana
   question: What skill gaps do I have?
   expected_tool: skill_gaps
-  answer_names_any: ["account reconciliation", "e-discovery", "financial modeling", "quickbooks", "payroll", "R"]
+  answer_names_any: ["e-discovery", "financial modeling", "R"]
 - id: q08
   user: ben
   question: Which skills am I missing for my best jobs?

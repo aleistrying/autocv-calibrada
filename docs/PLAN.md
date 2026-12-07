@@ -143,8 +143,17 @@ the normal ranking. Measured with the human agreement eval (`evals/agreement.py`
 `combined_fit` Spearman before and after, plus the false-strong count.
 **Status:** the onboarding wizard asks the three-button question and stores the answer
 (`preferences.fit_focus`); the target-titles step offers suggested chips from the fact sheet and the catalog.
-The `direction_fit` score, theme chips, "Never show" chips and assistant-suggested chips are not built, so the
-ranking does not use the choice yet (the screen says so).
+**Built (feat/ml-direction-fit, 2026-12-07): `direction_fit` from target titles and the level they name**
+(`ml/direction.py`): direction = 0.6 x best title similarity + 0.4 x level match (same level 1, one away 0.5,
+two away 0; a target title that names a level only counts for jobs within one level of it); fit = w x weighted
+fit + (1 - w) x direction with w from `fit_focus` (null = skills, the owner's decision). Two caps, never gates: a
+job two levels above the level your target titles name, or one whose title is unlike all of them, can't be Strong;
+the card's third reason says which. A user with no target titles gets exactly the old fit. On one real job
+seeker's 462 postings the top 15 went from 0 yes / 7 possible / 8 no to 0 / 9 / 6 with the default and 0 / 10 / 5
+with "Where I want to go", ML internships first; numbers and trade-offs in `docs/EXPERIMENTS.md` ("Direction
+fit").
+Theme chips, "Never show" chips and assistant-suggested chips are not built, and the target seniority
+preference (#31) is still read from the target titles' level words, not asked.
 
 UI rules for this and every AutoCV onboarding screen (`docs/UI_PRINCIPLES.md`): one decision per screen; at most
 3-4 options (G5, Hick's law); big tinted buttons (G3) with short labels whose first word carries the meaning (G7);
@@ -160,6 +169,11 @@ and it is matched against timed profile facts: program, school, expected graduat
 **It is not a hard FAIL by default:** FAIL only when the posting states it as a must ("only open to", "must be
 enrolled"). Softer wording ("preferred", "typically", "exceptional candidates considered") and any missing
 profile fact give UNKNOWN, with an "ask the recruiter" reason that quotes the line.
+**Partly built (feat/ml-direction-fit):** an education fact whose end date is after today makes the user a
+current student (`docs/EDUCATION_RULES.md` rows H9-H13), so "currently pursuing a Bachelor's or Master's" passes
+for a dated degree student; a graduate-certificate student passes it only with `degree_strictness="aim_high"`
+(row M8) and is asked under the default. The `student_requirements` block, graduation
+windows ("graduating between Dec 2027 and Summer 2028"), terms left and co-op-only rules are not built.
 
 **"Show jobs where I'm missing the required degree" filter (frontend, #40).** A required degree above the user's is
 an education FAIL (`docs/EDUCATION_RULES.md`), so those jobs are hidden like any blocked job. One plain filter

@@ -10,6 +10,7 @@ import joblib
 import numpy as np
 
 from backend.app.config import get_settings
+from ml import direction
 from ml.contracts import Explanation, Gate, MatchResult, PostingView, ProfileView, Reason, ScorerOutput
 from ml.features import FEATURE_NAMES, PLAIN, feature_dict, to_row
 from ml.gates import eligibility, evaluate_gates, is_degree_stretch
@@ -30,7 +31,7 @@ DEFAULT_THRESHOLDS = {"strong": 0.70, "possible": 0.45}
 SKILL_FLOOR = {"strong": 0.70, "possible": 0.25}
 LEARNED_FILE = "learned_v1.joblib"
 # Bumped whenever the label rules change, so stored matches are recomputed (it is part of the profile hash).
-LABEL_RULES_VERSION = "2026-12-07-no-match-causes"
+LABEL_RULES_VERSION = "2026-12-07-direction-fit"
 
 
 # ------------------------------------------------------------------ learned artifact
@@ -157,17 +158,26 @@ def build_reasons(profile: ProfileView, posting: PostingView, gates: list[Gate])
     return reasons[:3]
 
 
-def weighted_explanations(cats: dict[str, float | None], preference_note: str = "") -> list[Explanation]:
+def weighted_explanations(cats: dict[str, float | None], preference_note: str = "",
+                          direction_part: tuple[float, float, str] | None = None) -> list[Explanation]:
     """Top 3 weighted categories by contribution. `preference_note` (from preference_breakdown) is added to the
-    preferences line so it says what matched, e.g. "title close to your target 'ML Engineer'"."""
+    preferences line so it says what matched, e.g. "title close to your target 'ML Engineer'".
+    `direction_part` is (direction value, its share 1 - w, plain words) when the user has target titles: the
+    categories then count w of the fit and direction the rest (ml/direction.py)."""
     known = {k: v for k, v in cats.items() if v is not None}
     total = sum(WEIGHTS[k] for k in known) or 1
-    items = [(k, WEIGHTS[k] * v / total) for k, v in known.items()]
+    skill_share = 1.0 - direction_part[1] if direction_part else 1.0
+    items = [(k, skill_share * WEIGHTS[k] * v / total) for k, v in known.items()]
+    if direction_part:
+        items.append(("direction", direction_part[1] * direction_part[0]))
     items.sort(key=lambda kv: -kv[1])
     plain = {"skills": "Skills and duties", "experience": "Years of experience", "location": "Location and work mode",
-             "education": "Education", "domain": "Industry background", "preferences": "Salary and title"}
+             "education": "Education", "domain": "Industry background", "preferences": "Salary and title",
+             "direction": "Direction (target titles and level)"}
     def line(k: str, c: float) -> str:
         note = f" ({preference_note})" if k == "preferences" and preference_note else ""
+        if k == "direction":
+            note = f" ({direction_part[2]})"
         return f"{plain[k]} added {c:.2f} to the fit{note}"
 
     out = [Explanation(feature=k, contribution=round(c, 4), plain=line(k, c)) for k, c in items[:3]]
@@ -210,17 +220,24 @@ def score_many(profile: ProfileView, postings: list[PostingView], now: datetime 
             version = artifact["version"]
         else:
             thresholds = DEFAULT_THRESHOLDS
-            explanations = weighted_explanations(cats, preference_breakdown(profile, posting)[1])
+            found = direction.direction_fit(profile, posting)
+            direction_part = (found[0], 1 - direction.skill_weight(profile), found[1]) if found else None
+            explanations = weighted_explanations(cats, preference_breakdown(profile, posting)[1], direction_part)
             version = f"{active}-v1"
         cov = must_coverage(profile, posting)
         nice = nice_coverage(profile, posting) if cov is None else None  # only used when no must-haves
         missing = [s for s, w in must_weights(profile, posting).items() if w == 0]
         label = cap_label(fit_label(fit, cov, thresholds, eligibility(gates), nice=nice), gates)
+        reasons = build_reasons(profile, posting, gates)
+        direction_cap = direction.strong_cap_reason(profile, posting)  # #39: wrong level or off-target title
+        if direction_cap:
+            label = "possible" if label == "strong" else label
+            reasons = [*reasons[:2], Reason(text=direction_cap, source="preference")]
         results.append(MatchResult(
             posting_id=posting.id, eligibility=eligibility(gates), gates=gates, fit=round(fit, 4),
             fit_label=label, active_scorer=active,
             scorers=[ScorerOutput(name=k, value=round(v, 4)) for k, v in values.items()],
-            coverage=round(coverage, 4), reasons=build_reasons(profile, posting, gates), missing_skills=missing,
+            coverage=round(coverage, 4), reasons=reasons, missing_skills=missing,
             explanations=explanations, scorer_version=version))
     return results
 

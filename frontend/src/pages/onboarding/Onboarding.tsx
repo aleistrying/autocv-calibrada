@@ -66,7 +66,7 @@ function fromSaved(p: Preferences): Answers {
   return {
     degree: p.degree_strictness ?? "strict",
     titles: p.target_titles,
-    focus: p.fit_focus ?? "mix",
+    focus: p.fit_focus ?? "skills",
     locations: p.locations,
     modes: p.work_modes,
     hard: p.hard_constraints,
@@ -226,7 +226,7 @@ function Wizard({
           selected={answers.focus}
           onPick={(v) => pickAndGo({ focus: v as FitFocus })}
         />
-        <p className="mt-3 text-sm text-ink-muted">Saved now. The ranking starts using it in a later update.</p>
+        <p className="mt-3 text-sm text-ink-muted">Used with your target titles: jobs off your path rank lower.</p>
       </>
     ),
     place: <PlaceStep refEl={heading} answers={answers} set={set} suggest={suggest} />,

@@ -544,7 +544,7 @@ function PreferencesSummary({ prefs }: { prefs: Preferences }) {
   const strict = (key: string) => (prefs.hard_constraints.includes(key) ? " (must match)" : "");
   const rows: [string, string][] = [
     ["Work", prefs.target_titles.join(", ") || "Any title"],
-    ["Ranks first", FOCUS.find((f) => f.value === (prefs.fit_focus ?? "mix"))!.label],
+    ["Ranks first", FOCUS.find((f) => f.value === (prefs.fit_focus ?? "skills"))!.label],
     ["Where", `${prefs.locations.join(", ") || "Anywhere"}${strict("location")}`],
     ["Mode", `${modes.join(", ") || "Any"}${strict("work_mode")}`],
     ["Pay from", prefs.min_salary_cad ? `${money(prefs.min_salary_cad)} a year` : "Any pay"],
