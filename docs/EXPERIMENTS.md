@@ -101,6 +101,7 @@ held-out labels before choosing anything.
 | X19 | LLM cache (tracing / cost) | Alejandro | no cache → cache | p95 latency, at equal quality |
 | X20 | Who decides the fit | Lili + Brayan | weighted formula → LLM decides everything | strong-match F1 (+ calls, time) |
 | X21 | Company discovery (ingest reach, experiment) | Alejandro | board catalog → + employers from a local model, search and careers pages | role+area postings not already in the catalog (see below) |
+| X22 | Discovery for JavaScript job sites (ingest reach, experiment) | Alejandro | X21 discovery → + headless Chromium fallback and the Workday / Oracle Recruiting job-list endpoints (`--headless`) | role+area matches in the fields X21 found 0, same queries with headless off vs on (**scheduled, results pending**) |
 
 Not run: **Tree of Thought**. It costs many model calls per answer, and none of our tasks (extraction, short
 grounded answers, a 4-step agent) has the search-over-plans shape where it helps. Self-consistency (X17)
@@ -946,6 +947,59 @@ Public Service job sites, the provincial health job boards), each a separate ada
 not a generic crawler; (4) the click path needs a search API whose terms allow automated use, which costs money,
 so it waits for a budget. If a nightly job is wanted later: catalog + a reviewed "discovered boards" list,
 weekly, never the model or search on the hot path.
+
+## Discovery for JavaScript job sites: headless fallback (feat/ingest-discovery-headless, 2026-12-07) - scheduled, results pending
+
+**Question.** X21 found 0 matches in nursing, clinical psychology, public sector and trades, mostly because
+hospitals, school boards, governments, banks and the Big Four use Workday, Taleo, njoyn, SuccessFactors, Oracle
+Recruiting or their own JavaScript-only sites. Does reading those pages the way a browser does, while keeping
+every X21 rule, change that?
+
+**What was added** (`python -m ingest.discovery.run --headless`, opt-in, CLI only, read-only):
+
+- `ingest/discovery/headless.py`: headless Chromium (Playwright, in `requirements-extras.txt`) used ONLY as a
+  fallback: when the plain answer has no usable content (`looks_empty`: under 400 visible characters, or under
+  1,500 with an "enable JavaScript" notice, and no job links, ATS links or structured data), or when the host is
+  an ATS known to need JavaScript (Workday, Taleo, SuccessFactors, njoyn, iCIMS, Oracle Recruiting).
+- The browser never touches the network: it runs behind a proxy that does not exist. The page itself is fetched by
+  `net.Web.get` (robots.txt read first, the private-address check on the link and every redirect, 1 request/s per
+  host, 429 stop, 2 MiB cap), so a page load is one rate-limited request. Its scripts and data calls are allowed
+  only from the same site (the same host on shared platforms such as myworkdayjobs.com) or a known script CDN,
+  and each goes through `net.Web.subresource` (https, private-address check, robots.txt, blocked hosts, size
+  cap); at most 120 per page, 16 MiB and 25 s. Images, styles, fonts and media are not loaded, WebSockets are
+  closed, the page may not navigate itself elsewhere. Same User-Agent as X21. No stealth, no fingerprint
+  changes, no captcha solving, no logins.
+- Bot checks and captchas (Cloudflare "Just a moment", "Attention Required", Akamai "Access Denied", Imperva,
+  DataDome, PerimeterX, a bare reCAPTCHA page) are recorded per host and the host is skipped for the run, in the
+  plain and the headless path alike.
+- robots.txt: "disallowed" and "unreadable" (5xx, 429, no answer: disallow all) are counted apart; Crawl-delay is
+  obeyed (over 30 s: the host is skipped).
+- Structured data first: Workday through its own `/wday/cxs/<tenant>/<site>/jobs` endpoint and Oracle Recruiting
+  through `recruitingCEJobRequisitions` (the calls their own pages make), only where robots.txt allows; then
+  JobPosting JSON-LD / microdata in the rendered DOM; the local model only for a rendered job page without either.
+- `--llm-cache` keeps the model's answers, so the off/on runs get the same employer proposals.
+
+**Planned run (not done yet).** The same 5 zero-match queries (registered nurse Ottawa; clinical psychologist and
+psychometrist Toronto/Ottawa; policy analyst Ottawa; electrician Toronto) plus data analyst Toronto as the
+control, each with headless off and on, `--no-search` (X21 had search blocked), the same catalog as X21 (the 3
+board lists + 2,171 archived postings), qwen2.5:7b. It is scheduled for 23:00 (the local model is kept off during
+the day); this section gets the X21-style table (proposed, careers found, readable, ATS by type, robots-disallowed
+hosts, bot-check hosts, postings read, role+area matches read one by one, not in catalog, time, requests) when it
+has run. A daytime plain run was stopped after 2 queries; its partial numbers equalled X21's (data analyst 173
+postings / 3 matches; psychometrist 13 / 2), which says the baseline is reproducible, nothing more.
+
+**One-off live checks during development (not the experiment; AI observations, 2026-12-07).**
+
+| Site | Plain fetch | With the new path |
+|---|---|---|
+| Workday (`uottawa`, `td` tenants) | 429 to robots.txt itself, with our honest agent name | still nothing: robots.txt unreadable = disallow all, so neither fetcher opens the site. Not worked around |
+| UHN job list (`forms.uhn.ca/UHNCareers`) | an 89-character JavaScript shell | rendered: 141 postings listed, single-job links lead to pages with JobPosting JSON-LD; a check run read "Registered Psychotherapist, Toronto" |
+| CAMH careers (Oracle Recruiting) | 0 characters of text | the rendered page shows no job list in time; the Oracle endpoint (robots.txt: none, so allowed) returned "Psychologist - Work, Stress & Health, Toronto" and "Behaviour Analyst", in the role and city |
+| UHN careers page (www.uhn.ca) | readable | first flagged as a bot check because of Cloudflare's normal `challenge-platform` script: a false positive, removed from the markers |
+
+Both hospitals gave X21 nothing. What this does not show yet: how many of the model's employers have a reachable
+careers site at all (47 of 127 came without a domain in X21, and without search nothing finds them), and the
+cost in time and requests. The scheduled run answers those.
 
 ## Metrics glossary
 

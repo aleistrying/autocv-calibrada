@@ -55,6 +55,7 @@ PATTERNS: list[tuple[str, str]] = [
     ("rippling", r"ats\.rippling\.com/([a-z0-9-]+)"),
     ("paylocity", r"recruiting\.paylocity\.com/recruiting/jobs/All/([A-Za-z0-9-]+)"),
     ("njoyn", r"([a-z0-9-]+\.)?njoyn\.com"),  # many Ontario municipalities, hospitals and agencies
+    ("oracle", r"([a-z0-9-]+)\.fa\.[a-z0-9-]+\.oraclecloud\.com"),  # Oracle Recruiting Cloud (some hospitals)
     ("hiringthing", r"([a-z0-9-]+)\.hiringthing\.com"),
     ("pinpoint", r"([a-z0-9-]+)\.pinpointhq\.com"),
     # public-sector and education job sites
@@ -154,3 +155,101 @@ def board_is_theirs(name: str, domain: str | None, raws: list) -> bool:
         if domain and domain in (raw.description_html or ""):
             return True
     return False
+
+
+# ---------------------------------------------------------------------- JavaScript-built ATS sites (headless mode)
+_WORKDAY = re.compile(r"https://([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?([A-Za-z0-9_-]+)",
+                      re.I)
+_WD_SKIP = {"wday", "job", "jobs", "login", "apply"}
+
+
+def workday_site(url: str) -> tuple[str, str, str] | None:
+    """(host, tenant, site) from a Workday careers link such as
+    https://acme.wd3.myworkdayjobs.com/en-US/Acme_Careers/job/...; None when the link names no site."""
+    m = _WORKDAY.match(url)
+    if not m or m.group(3).lower() in _WD_SKIP:
+        return None
+    return f"{m.group(1).lower()}.{m.group(2).lower()}.myworkdayjobs.com", m.group(1).lower(), m.group(3)
+
+
+def read_workday(web: Web, url: str, role: str, company: str, limit: int = 20) -> list:
+    """Postings from Workday's own public job-list endpoint, the one its careers page calls from the browser
+    (POST /wday/cxs/<tenant>/<site>/jobs, searched for the role). Only when robots.txt allows that path, through
+    the same checks as every request; [] when the endpoint did not answer. The list has no description."""
+    from ingest.contracts import RawPosting
+
+    site = workday_site(url)
+    if site is None:
+        return []
+    host, tenant, name = site
+    try:
+        data = web.post_json(f"https://{host}/wday/cxs/{tenant}/{name}/jobs",
+                             {"appliedFacets": {}, "limit": limit, "offset": 0, "searchText": role})
+    except FetchError:
+        return []
+    out = []
+    for jp in (data.get("jobPostings") or []) if isinstance(data, dict) else []:
+        path = jp.get("externalPath") or ""
+        title = " ".join(str(jp.get("title") or "").split())
+        if not title or not path.startswith("/"):
+            continue
+        out.append(RawPosting(source="discovery", source_id=f"workday:{tenant}:{path}"[:200],
+                              url=f"https://{host}/{name}{path}", title=title, company=company,
+                              location_text=jp.get("locationsText") or None,
+                              raw={"page": url, "posted": jp.get("postedOn")}))
+    return out
+
+
+def search_url(kind: str, url: str, role: str) -> str | None:
+    """The ATS's own job search for the role, when its address is known and plain (Taleo, iCIMS), else None."""
+    from urllib.parse import quote_plus, urlsplit
+
+    parts = urlsplit(url)
+    if kind == "taleo":
+        m = re.search(r"/careersection/([^/]+)/", parts.path)
+        if m:
+            return f"https://{parts.hostname}/careersection/{m.group(1)}/jobsearch.ftl?keyword={quote_plus(role)}"
+    if kind == "icims" and parts.hostname:
+        return f"https://{parts.hostname}/jobs/search?ss=1&searchKeyword={quote_plus(role)}"
+    return None
+
+
+_ORACLE = re.compile(r"https://([a-z0-9-]+\.fa\.[a-z0-9-]+\.oraclecloud\.com)/hcmUI/CandidateExperience/"
+                     r"([a-z]{2})/sites/([A-Za-z0-9_-]+)", re.I)
+
+
+def read_oracle(web: Web, url: str, role: str, company: str, limit: int = 25) -> list:
+    """Postings from Oracle Recruiting Cloud's public requisition endpoint, the one its career site calls from the
+    browser (GET /hcmRestApi/resources/latest/recruitingCEJobRequisitions, searched for the role). The site's
+    number (e.g. CX_1) is read from the career page itself. Same checks as every request, robots.txt first."""
+    from urllib.parse import urlencode
+
+    from ingest.contracts import RawPosting
+
+    m = _ORACLE.match(url)
+    if not m:
+        return []
+    host, lang, site = m.group(1).lower(), m.group(2), m.group(3)
+    home = web.get(f"https://{host}/hcmUI/CandidateExperience/{lang}/sites/{site}")
+    number = re.search(r'data-sitenumber="([A-Za-z0-9_]+)"', home.text) if home and home.status == 200 else None
+    if not number:
+        return []
+    finder = f'findReqs;siteNumber={number.group(1)},keyword="{role}",limit={limit},sortBy=POSTING_DATES_DESC'
+    query = urlencode({"onlyData": "true", "expand": "requisitionList.secondaryLocations", "finder": finder})
+    try:
+        data = web.get_json(f"https://{host}/hcmRestApi/resources/latest/recruitingCEJobRequisitions?{query}")
+    except FetchError:
+        return []
+    items = data.get("items") if isinstance(data, dict) else None
+    out = []
+    for req in (items[0].get("requisitionList") or []) if items else []:
+        title = " ".join(str(req.get("Title") or "").split())
+        if not title or not req.get("Id"):
+            continue
+        description = " ".join(str(req.get(k) or "") for k in ("ShortDescriptionStr", "ExternalResponsibilitiesStr",
+                                                                  "ExternalQualificationsStr"))
+        out.append(RawPosting(source="discovery", source_id=f"oracle:{host.split('.')[0]}:{req['Id']}",
+                              url=f"https://{host}/hcmUI/CandidateExperience/{lang}/sites/{site}/job/{req['Id']}",
+                              title=title, company=company, location_text=req.get("PrimaryLocation") or None,
+                              description_html=description.strip(), raw={"page": url, "posted": req.get("PostedDate")}))
+    return out
