@@ -63,7 +63,7 @@ class Pairs:
     """The labelled (user, posting) pairs, one row each."""
 
     X: np.ndarray  # features, columns = FEATURE_NAMES
-    label: list[str]  # human label: strong / possible / not
+    label: list[str]  # rubric label (labels_sample.csv, synthetic): strong / possible / not
     user: list[str]
     fail: np.ndarray  # True when a FAIL gate hides the posting in the feed
     weighted_fit: np.ndarray  # the live scorer's fit
@@ -131,7 +131,7 @@ def ranking_metrics(score: np.ndarray, pairs: Pairs) -> dict[str, float]:
 
 
 def label_metrics(predicted: list[str], pairs: Pairs) -> dict[str, float]:
-    """3-class agreement with the human label; a FAIL gate always shows as not (the feed hides it)."""
+    """3-class agreement with the rubric label; a FAIL gate always shows as not (the feed hides it)."""
     pred = ["not" if f else p for p, f in zip(predicted, pairs.fail, strict=True)]
     return {"label_accuracy": float(accuracy_score(pairs.label, pred)),
             "label_macro_f1": float(f1_score(pairs.label, pred, labels=CLASSES, average="macro", zero_division=0))}

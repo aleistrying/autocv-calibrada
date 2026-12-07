@@ -78,7 +78,7 @@ prompt short or link to it. Everyone fills their own rows. Do not paste private 
 | CV fact extraction | `LLM_PROVIDER` / `LLM_MODEL` | turns free text into facts | user confirms, edits or removes every fact |
 | Job requirement extraction | same | structured requirements for gates | evidence quote shown in the job drawer |
 | Assistant | same | answers with tools | tool + why + sources shown; writes need Approve |
-| Judge | `JUDGE_PROVIDER` / `JUDGE_MODEL` | second opinion for evaluation only | compared with human labels (Cohen's kappa) |
+| Judge | `JUDGE_PROVIDER` / `JUDGE_MODEL` | second opinion for evaluation only | compared with the synthetic rubric labels (Cohen's kappa) |
 
 ## Rules we follow
 

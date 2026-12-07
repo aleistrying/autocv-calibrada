@@ -306,7 +306,7 @@ several scorers side by side, and the evaluation picks the winner:
 | `hybrid_rrf` | reciprocal rank fusion of BM25 + dense | robust across professions | less explainable |
 | `weighted` | category scores: skills/duties 40, experience 15, location 15, education 10, domain 10, preferences 10 (graded title similarity and salary curve, #43), unknown ≠ 0 | transparent | hand-tuned weights |
 | `learned` (**Phase 2**) | logistic regression over all the signals above + gate flags, trained per user from 👍/👎 | personal weights | needs each user's clicks; on today's labels it doesn't beat `weighted` (#44) |
-| LLM fit judge (top + borderline jobs only) | `judge_match` rubric prompt; checked against our human labels | nuance, a readable reason | cost, bias: never overrides a FAIL |
+| LLM fit judge (top + borderline jobs only) | `judge_match` rubric prompt; checked against the rubric labels (synthetic until the team's blind labels exist) | nuance, a readable reason | cost, bias: never overrides a FAIL |
 
 **Phase 1 decision: the ranker is the `weighted` formula.** It is deterministic (same input, same
 answer), explainable category by category, needs no training data, and is the weighting of factors we
@@ -345,7 +345,7 @@ row (suite, variant, dataset hash, git sha, metrics). Runs are appended to `eval
 | retrieval | precision@5, recall@5, context precision, MRR, nDCG@5 for RAG queries; no-match correctness | Brayan |
 | rag_quality | groundedness, claim-level faithfulness, unsupported claim rate, answer relevancy, citation rate (LLM-as-judge) | Brayan |
 | agent | answer accuracy, tool accuracy, no-match accuracy, injection resistance, p95 latency, per prompt version | Brayan |
-| judge_agreement | Cohen's kappa of the LLM judge vs our human labels | Brayan + Lili |
+| judge_agreement | Cohen's kappa of the LLM judge vs the rubric labels (synthetic for now) | Brayan + Lili |
 | human agreement (`dev.py agree`, not a suite) | Spearman and false strong vs one person's own 1-5 ratings; private CSV passed on the command line | Alejandro |
 | model zoo (`dev.py zoo`) | weighted vs trained model families, out-of-fold, mean ± std over 5 seeds | Alejandro |
 | LLM ops (live) | calls, errors, latency, tokens, cache hits by purpose and prompt version | Alejandro |

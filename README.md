@@ -189,7 +189,7 @@ version is used unless `PROMPT_PINS` pins another; older versions stay in `promp
 | Job extraction | LLM, JSON validated + one retry | `prompts/job_extract.v3.md` | extraction suite |
 | Assistant | one agent, ≤ 4 steps, 5 tools | `prompts/agent_system.v3.md` | agent suite |
 | RAG | vector search scoped to the user, `RAG_MIN_SCORE` no-match rule | `prompts/rag_answer.v1.md` | retrieval + rag_quality suites |
-| Judge | LLM-as-judge (`JUDGE_PROVIDER`) | `judge_match.v1`, `judge_faithfulness.v1` | judge_agreement suite (vs human labels) |
+| Judge | LLM-as-judge (`JUDGE_PROVIDER`) | `judge_match.v1`, `judge_faithfulness.v1` | judge_agreement suite (vs the synthetic rubric labels) |
 | Embeddings | `fake` hash or fastembed `BAAI/bge-small-en-v1.5` | n/a | retrieval suite |
 | Ranker | weighted formula (a per-user LogisticRegression is Phase 2) | n/a | matching suite, model zoo, human agreement |
 

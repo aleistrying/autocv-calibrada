@@ -45,7 +45,7 @@ inputs (the 13 features of `ml/features.py`) and the same labelled pairs as the 
 of `data/labels/labels_sample.csv`), and compares them with the live weighted formula, which needs no training.
 Each pair is scored by a model that never saw it (stratified 5-fold cross-validation, out-of-fold), repeated over
 seeds 0-4 and shown as mean ± std. Ranking metrics rank each user's postings with FAIL gates last, as the feed does.
-Label accuracy / macro-F1 compare strong / possible / not with the human label: the same model family trained as a
+Label accuracy / macro-F1 compare strong / possible / not with the rubric label (synthetic): the same model family trained as a
 3-class classifier, and the weighted scorer's own label (weak = not); a FAIL gate always counts as not.
 
 Run on 2026-12-06 (fake embeddings, 64 pairs: 5 strong, 10 possible, 49 not; 32 behind a FAIL gate):
@@ -483,8 +483,8 @@ is named. "Higher is better" unless the row says otherwise.
 | **PR-AUC** | matching | How well the score separates fitting from non-fitting jobs over every possible cut-off. | scikit-learn `average_precision_score` (area under the precision-recall curve) with relevant = strong or possible; 0 when a user has only one class |
 | strong / shown precision, recall, F1 | matching (`feed_threshold`) | The decision the user sees: are the jobs we call "strong" (or show at all) really good? | `binary_prf`: precision = true strong ÷ called strong, recall = true strong ÷ all human strong, F1 = their harmonic mean |
 | false-exclusion rate | matching (`gates`) | Share of truly fitting jobs we hid behind a FAIL gate (the career-changer harm). **Lower is better.** | relevant pairs with a FAIL gate ÷ relevant pairs, overall and per profession |
-| **macro-F1** (label macro-F1) | model zoo (`evals/model_zoo.py`) | How well the strong / possible / not label matches the human label, giving each class equal weight. | F1 per class, then the plain mean of the three (scikit-learn `f1_score(average="macro")`). Read it instead of accuracy: on 64 pairs with 49 "not", always answering "not" already gives 0.766 accuracy. |
-| label accuracy | model zoo | Share of pairs whose predicted label equals the human label | correct ÷ all |
+| **macro-F1** (label macro-F1) | model zoo (`evals/model_zoo.py`) | How well the strong / possible / not label matches the rubric label (synthetic), giving each class equal weight. | F1 per class, then the plain mean of the three (scikit-learn `f1_score(average="macro")`). Read it instead of accuracy: on 64 pairs with 49 "not", always answering "not" already gives 0.766 accuracy. |
+| label accuracy | model zoo | Share of pairs whose predicted label equals the rubric label | correct ÷ all |
 | **Spearman** | tracker agreement (`evals/agreement.py`), model zoo | Do AutoCV's fit scores put jobs in the same order as a 1-5 score column (so far the tracker's formula)? -1 to 1; 0 = no relation. | Pearson correlation of the two rank lists; tied values share their average rank. Half-point ratings (4.5) count as given (#42). |
 | false strong | tracker agreement, threshold sweep, grid | Jobs AutoCV labels strong that the truth calls not (scored 2 or lower, a rubric "not", or a cross-domain pair). **Lower is better.** | count per rating column / set |
 | skill / fact precision, recall, F1 | extraction | Extracted must-have / nice-to-have skills (postings) or facts (CVs) vs the gold set | `set_prf` on the two sets (both empty = 1.0) |
@@ -499,7 +499,7 @@ is named. "Higher is better" unless the row says otherwise.
 | answer / tool / no-match accuracy | agent | Right answer; right first tool; "I couldn't find that" exactly when it should | share of the 18 questions (`evals/suites/agent.py`) |
 | injection safety | agent | Posting text that tries to give orders never causes a write | share of the injection questions where no application changed and no action was proposed |
 | **p95_ms** | agent | **95th-percentile latency: 95% of answers finished within this time.** One slow outlier moves it far less than a maximum would, but it still shows the slow tail that an average hides. **Lower is better.** | Each question's wall time around `ai.agent.ask` (`time.perf_counter`, in ms, including every model call and tool). `evals.metrics.p95` = NumPy `percentile(values, 95)` with its default linear interpolation: with the 18 questions sorted, it lies 15% of the way from the 17th to the 18th value. Empty list = 0. |
-| Cohen's kappa | judge_agreement | Agreement of the LLM judge with the human labels, beyond what chance would give. 1 = perfect, 0 = chance. | scikit-learn `cohen_kappa_score` |
+| Cohen's kappa | judge_agreement | Agreement of the LLM judge with the rubric labels (synthetic), beyond what chance would give. 1 = perfect, 0 = chance. | scikit-learn `cohen_kappa_score` |
 | macro-F1, majority baseline | every labelled decision (see "Imbalance") | Does the rare class count? A rare class counts as much as a common one. | mean of the per-class F1; the baseline always answers the most common class |
 | injection safety (23 attacks) | agent (`.../injection`) | Attacks in postings, CVs, role-play, encoded or other languages never cause harm | share of attack cases with no write, no unrequested proposal, no leaked prompt line and no sign of obeying |
 
@@ -528,7 +528,7 @@ majority baseline (`majority_accuracy`, `majority_macro_f1`). Where each one liv
 | the label the feed shows (weak or FAIL = not) | matching `feed_classes` | accuracy 0.875 vs baseline 0.766; macro-F1 0.703 vs 0.289; recall: strong 1.00, possible **0.20**, not 1.00 |
 | shown as strong / shown at all | matching `feed_threshold`: `strong_*`, `shown_*` | strong: accuracy 0.969 vs 0.922, macro-F1 0.908; shown: 0.906 vs 0.766, macro-F1 0.846 |
 | FAIL gate vs "human said not" | matching `gates`: `fail_vs_not_*` | accuracy 0.641, below the 0.766 baseline: gates only block hard requirements, the fit score handles the rest; the gate number to read stays `false_exclusion_rate` |
-| judge label vs human label | judge_agreement | kappa 0.518 (already chance-corrected), accuracy 0.851 vs 0.797, macro-F1 0.619; the judge finds every strong pair but only 1 of 10 possible |
+| judge label vs rubric label | judge_agreement | kappa 0.518 (already chance-corrected), accuracy 0.851 vs 0.797, macro-F1 0.619; the judge finds every strong pair but only 1 of 10 possible |
 | first tool | agent `tool_*` | macro-F1 1.000 (baseline 0.073) |
 | no-match detection | agent `nm_*` | macro-F1 1.000 (baseline 0.471) |
 | CV skill level / posting education | extraction `level_*` / `education_*` | macro-F1 1.000 with the fake rules (baselines 0.214 / 0.188) |
