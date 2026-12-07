@@ -469,6 +469,76 @@ Degree preference (owner's decision, `docs/EDUCATION_RULES.md` rows M1-M7): with
 change their shown label** (they are not for other reasons: skills or another gate). The synthetic sets have no
 master's-over-bachelor's pair, so nothing changes there.
 
+## Cross-profession eval: does Strong stay inside a profession? (feat/data-diverse-postings, 2026-12-06)
+
+The only real dataset (173 postings, one person) is mostly AI/ML jobs, and a known bug scored a Junior Data Analyst
+as Strong for a mechanical engineer. This eval checks the matcher across very different professions with weak labels
+that need no human: each synthetic persona is scored against every posting; a posting in the persona's own group
+should be possible or strong, one in a clearly unrelated group must be not, and neighbouring groups (physician-nurse,
+physician-psychology, nurse-psychology, physician-research, psychology-research, psychology-teaching) are reported
+but not judged.
+
+```bash
+python scripts/dev.py crossdomain                                  # 10-posting, 3-persona fixture (offline, CI)
+python scripts/dev.py crossdomain --data DIR [--json OUT]          # the full dataset (no LLM call)
+python scripts/fetch_diverse.py fetch | extract | personas         # rebuild the dataset (ingest/diverse.py)
+```
+
+**Dataset.** 45 public boards (Greenhouse and Lever; Ashby is not supported by `ingest/` yet), every location kept
+(most postings are in the US), titles sorted into 8 groups by `ingest/diverse.classify_title`, one posting per
+company and title, at most 20 per board and group (60 for the only sizeable teaching board), 70 per group.
+Fetched 2026-12-07 UTC; the board list and probe counts are in `ingest/diverse_boards.yaml`. Raw payloads and the
+JSONL stay outside the repo. Requirements extracted by qwen3:4b on Ollama with `LLM_THINK=false` (free, local):
+503 of 511 postings in one run of 73 minutes (~8.7 s each), 58 of them (11.5%) through the lenient fallback after
+the strict schema failed, 1 still failed; 7 more were extracted before the fallback existed.
+
+| group | postings | main boards |
+|---|---:|---|
+| supply_chain | 70 | uberfreight, shipmonk, flexport, relativity, lucidmotors, ro |
+| skilled_trades | 69 | lucidmotors, relativity, spacex, redwoodmaterials, bayada, neuralink |
+| nurse | 68 | bayada, onemedical, headlandsresearch, tia, lyrahealth, includedhealth |
+| teaching | 66 | achievementfirst (60), bayada |
+| psychology | 62 | lyrahealth, bayada, swordhealth, charliehealth, twochairs |
+| research_science | 60 | natera, abcellera, twistbioscience, calicolabs, generatebiomedicines |
+| physician | 59 | onemedical, galileo, headlandsresearch, coherehealth, lyrahealth |
+| accounting | 56 | spacex, carta, palantir, flexport, uberfreight |
+| **total** | **510** | |
+
+**Personas** (`data/personas/`, all invented): Maya (supply chain analyst, 4 yrs), Diego (logistics coordinator and
+dispatcher, 6 yrs), Dr. Priya Nair (family physician, 8 yrs), Grace (RN, 5 yrs), Tomas (neuroscientist, PhD +
+postdoc), Dr. Leah Morgan (clinical psychologist, 7 yrs), Jordan (MSW therapist, 4 yrs), Sam (CPA, 5 yrs),
+Hannah (secondary math/science teacher, 7 yrs), Marco (309A industrial electrician, 10 yrs). Open preferences (no
+location or work-mode constraint, 10-year posted window), so the eval measures the profession match. Facts were
+extracted by qwen3:4b through `ai/redact.py`; Diego's CV needed the lenient fallback (a year in `years`).
+
+**Baseline on main's scoring** (weighted scorer, strong 0.70 / possible 0.45, skill floor 0.50, fake embeddings;
+5,100 pairs: 642 same, 1,000 adjacent, 3,458 cross):
+
+| label view | false strong, cross | cross strong or possible | same-group recall | same-group strong | strong / possible / not |
+|---|---:|---:|---:|---:|---|
+| scorer (fit label; weak = not) | **0.4% (13)** | 0.5% | **2.8%** | 1.7% | 38 / 18 / 5,044 |
+| shown (a FAIL gate also = not) | 0.4% (13) | 0.4% | 2.2% | 1.6% | 36 / 6 / 5,058 |
+
+Fit before any threshold: same mean 0.314 (p90 0.452), adjacent 0.210 (p90 0.324), cross 0.169 (p90 0.207).
+
+What the numbers say:
+- **Across professions Strong is rare, but the scorer barely finds a profession's own jobs either.** Same-group
+  recall is 2.8%: of 642 same-group pairs, 624 are "not". Must-have coverage on same-group pairs averages 0.055
+  (490 of 635 at zero) because the extracted must-haves of real non-tech postings are long phrases ("medical
+  necessity reviews", "ability to build provider-patient relationship") that the exact / taxonomy skill match never
+  meets, so the 0.50 skill floor blocks nearly everything. The low false strong rate is mostly that floor saying no
+  to everything, not the scorer telling professions apart; the fit gap (0.314 vs 0.169) is real but small.
+- **12 of the 13 cross-group strongs are postings with no must-have skill** (three "general interest" / newsletter
+  postings, fit 0.714 for every office or trades persona): with no must-haves there is no skill floor and the fit
+  is renormalized over the few categories that are known. The 13th is Sam (CPA) on a Palantir "Procurement
+  Operations Analyst" (coverage 1.00), a defensible match.
+- Nurse group caveat: most public nursing postings found are nurse practitioner roles (an advanced licence the RN
+  persona lacks), so 0 same-group hits for Grace is partly the data.
+
+Next (for the scoring work on `feat/ml-strong-calibration`, not done here): no Strong when the posting lists no
+must-have skill; and a softer skill match (embedding or token overlap) so non-tech must-haves can be covered at all.
+Re-run with `python scripts/dev.py crossdomain --data DIR` on that branch for the after numbers.
+
 ## Metrics glossary
 
 Every number in this repo's eval tables is one of these. The code is `evals/metrics.py` unless another file
