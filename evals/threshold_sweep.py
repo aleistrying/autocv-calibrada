@@ -4,7 +4,7 @@
     python -m evals.threshold_sweep --extract           # same labels, postings and CVs re-extracted by the
                                                         # configured LLM (a real model needs LLM_PROVIDER)
     python -m evals.threshold_sweep --email E --ratings PATH --column combined_fit
-                                                        # any database (DATABASE_URL) + one person's ratings
+                                                        # any database (DATABASE_URL) + a 1-5 score column
 
 For every pair it scores the posting once with the weighted scorer, then relabels it for each grid point:
 the strong fit threshold (default grid 0.65-0.85) and the strong must-have skill floor (default 0.50-0.75).
@@ -16,8 +16,10 @@ strong, strong precision / recall, and false strong. Truth and false strong depe
 - fixtures: the label in data/labels/labels_sample.csv; false strong = called strong, labelled "not";
 - ratings (1-5): strong >= 4, possible >= 3, otherwise not; false strong = called strong, rated <= 2, the same
   rule as evals/agreement.py.
-This command only reports. It never changes DEFAULT_THRESHOLDS or SKILL_FLOOR: one person's ratings are not a
-reason to retune the product (see docs/EXPERIMENTS.md, "Threshold sweep"). Only ids and numbers are printed.
+This command only reports. It never changes DEFAULT_THRESHOLDS or SKILL_FLOOR (those change in ml/score.py, in a
+reviewed PR; see docs/EXPERIMENTS.md, "Threshold sweep"). The fixture labels come from a rubric script and a
+tracker's 1-5 scores from its own formula: neither is a person's judgement. Only ids and numbers are printed.
+Strong also needs skill evidence (ml.score.fit_label): a pair whose posting lists no hard skills is never strong.
 """
 
 from __future__ import annotations
@@ -32,7 +34,7 @@ from evals.metrics import binary_prf, class_report
 from ml.contracts import PostingView, ProfileView
 from ml.gates import eligibility
 from ml.score import DEFAULT_THRESHOLDS, SKILL_FLOOR, cap_label, fit_label, score_many
-from ml.scorers import must_coverage
+from ml.scorers import must_coverage, nice_coverage
 
 CLASSES = ["strong", "possible", "not"]
 STRONG_GRID = [0.65, 0.70, 0.75, 0.80, 0.85]
@@ -49,6 +51,7 @@ class Pair:
     years_unknown: bool  # experience gate UNKNOWN: strong is capped at possible
     truth: str  # strong | possible | not
     bad: bool  # counts as a false strong if called strong (labelled not / rated <= 2)
+    nice: float | None = None  # nice-to-have coverage, the skill evidence for strong when cov is None
 
 
 def rating_class(rating: float) -> str:
@@ -60,7 +63,7 @@ def shown_label(pair: Pair, strong: float, floor: float) -> str:
     """The label the feed would show at this grid point (weak or FAIL = not)."""
     thresholds = {"strong": strong, "possible": DEFAULT_THRESHOLDS["possible"]}
     floors = {"strong": floor, "possible": SKILL_FLOOR["possible"]}
-    label = fit_label(pair.fit, pair.cov, thresholds, pair.elig, floors)
+    label = fit_label(pair.fit, pair.cov, thresholds, pair.elig, floors, nice=pair.nice)
     if label == "strong" and pair.years_unknown:
         label = "possible"
     return label if pair.elig != "FAIL" and label in ("strong", "possible") else "not"
@@ -89,8 +92,10 @@ def score_pairs(profile: ProfileView, postings: list[PostingView], truth: dict[i
     out = []
     for m in score_many(profile, postings, now or REFERENCE_NOW, active="weighted"):
         cls, bad = truth[m.posting_id]
-        out.append(Pair(fit=m.fit, cov=must_coverage(profile, by_id[m.posting_id]), elig=eligibility(m.gates),
-                        years_unknown=cap_label("strong", m.gates) != "strong", truth=cls, bad=bad))
+        posting = by_id[m.posting_id]
+        out.append(Pair(fit=m.fit, cov=must_coverage(profile, posting), elig=eligibility(m.gates),
+                        years_unknown=cap_label("strong", m.gates) != "strong", truth=cls, bad=bad,
+                        nice=nice_coverage(profile, posting)))
     return out
 
 

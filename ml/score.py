@@ -19,13 +19,19 @@ from ml.scorers import (
     build_scorers,
     hard_set,
     must_coverage,
+    nice_coverage,
     preference_breakdown,
     user_skills,
 )
 
 DEFAULT_THRESHOLDS = {"strong": 0.70, "possible": 0.45}
-SKILL_FLOOR = {"strong": 0.5, "possible": 0.25}  # a label also needs this much must-have coverage
+# A label also needs this much skill coverage. Strong was 0.50 until feat/ml-strong-calibration: with three
+# must-haves, 2 of 3 was strong. 0.70 means a strong match has every must-have when a job lists three or fewer
+# (docs/EXPERIMENTS.md, "Threshold sweep").
+SKILL_FLOOR = {"strong": 0.70, "possible": 0.25}
 LEARNED_FILE = "learned_v1.joblib"
+# Bumped whenever the label rules change, so stored matches are recomputed (it is part of the profile hash).
+LABEL_RULES_VERSION = "2026-12-06-strong-needs-skills"
 
 
 # ------------------------------------------------------------------ learned artifact
@@ -80,18 +86,26 @@ class LearnedScorer:
 
 # ------------------------------------------------------------------ labels, reasons, explanations
 def fit_label(fit: float, cov: float | None, thresholds: dict[str, float], elig: str = "PASS",
-              skill_floor: dict[str, float] | None = None) -> str:
-    """Threshold on fit, plus a must-have skill floor so other professions never look strong.
+              skill_floor: dict[str, float] | None = None, nice: float | None = None) -> str:
+    """Threshold on fit, plus a skill floor so other professions never look strong.
 
+    Strong needs proof on skills: `cov` (must-have coverage) must reach the strong floor. When the job lists no
+    hard must-haves, `nice` (nice-to-have coverage) stands in; when it lists no hard skills at all, the label is
+    possible at most. Without this a job from another field reached strong on location, degree and pay alone,
+    because the fit only averages the categories it knows (the mechanical engineer shown a Junior Data Analyst
+    job as strong, tests/unit/test_strong_calibration.py).
     With open questions (UNKNOWN gates) and little skill overlap, "possible" needs half the must-haves.
     `skill_floor` replaces SKILL_FLOOR (the threshold sweep, evals/threshold_sweep.py, passes its grid here).
     """
     floors = skill_floor or SKILL_FLOOR
 
     def floor_ok(level: str) -> bool:
+        if level == "strong":
+            evidence = cov if cov is not None else nice
+            return evidence is not None and evidence >= floors["strong"]
         if cov is None:
             return True
-        floor = floors[level] if (elig == "PASS" or level == "strong") else 0.5
+        floor = floors[level] if elig == "PASS" else 0.5
         return cov >= floor
 
     if fit >= thresholds["strong"] and floor_ok("strong"):
@@ -198,8 +212,9 @@ def score_many(profile: ProfileView, postings: list[PostingView], now: datetime 
             explanations = weighted_explanations(cats, preference_breakdown(profile, posting)[1])
             version = f"{active}-v1"
         cov = must_coverage(profile, posting)
+        nice = nice_coverage(profile, posting) if cov is None else None  # only used when no must-haves
         missing = sorted(hard_set(posting.requirements.must_skills) - user_skills(profile))
-        label = cap_label(fit_label(fit, cov, thresholds, eligibility(gates)), gates)
+        label = cap_label(fit_label(fit, cov, thresholds, eligibility(gates), nice=nice), gates)
         results.append(MatchResult(
             posting_id=posting.id, eligibility=eligibility(gates), gates=gates, fit=round(fit, 4),
             fit_label=label, active_scorer=active,
