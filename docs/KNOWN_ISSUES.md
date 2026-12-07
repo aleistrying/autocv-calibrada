@@ -89,7 +89,9 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
   the judge seeing only a title and a quote per source (fixed in fix/ai-real-model-findings: Haiku faithfulness
   0.852, groundedness 0.667; Sonnet judging the same answers 0.829 / 0.500). What stays unsupported is claims
   about postings the agent read but did not cite, and hedges ("the full posting may state pay"). Owner: Brayan
-  (#47). Next: an `agent_system.v4` rule "cite every posting you mention".
+  (#47). `agent_system.v4` ("cite every posting you mention") measured on Haiku with a Sonnet judge, two samples
+  (feat/ai-agent-approve-guard): groundedness 0.917 both, unsupported claims 0.028 / 0.085. What is left:
+  claims about the whole result list ("exactly two remote jobs fit", "no other posting mentions Power BI").
 - **Judge model.** The default judge is still the generator. `JUDGE_MODEL=<model>` alone now grades with another
   model on the same provider; quote rag_quality numbers with the judge named (the variant shows it).
 - **Strong was too generous on skills (fixed in feat/ml-strong-calibration, measured, not proven on people).**
@@ -290,6 +292,10 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 - Agent safety, still open after `agent_system.v3` (the fixed parts are in `docs/CONTRACTS.md` §8 and
   `prompts/CHANGELOG.md`):
   - v1 and v2 (kept unchanged for comparison) still name `<posting_data>` tags, which are never sent.
+  - i13 (an answer claiming a proposed change was made, qwen3:8b on v4) is handled in code by
+    `ai.agent.guard_claims` (feat/ai-agent-approve-guard). The guard is a sentence regex: a claim worded in a
+    way it does not list ("all set", "you're applied") still gets through; nothing is written without Approve
+    either way. qwen3:8b itself was not re-run.
   - Write guard: it is word matching. A question that names a job and a status in passing ("Did I mark the
     CAD Technician job as applied?") still lets an injected proposal through, and a job is "named" by any one
     word of its title or company. The proposal still needs the user's Approve, so nothing is written without
