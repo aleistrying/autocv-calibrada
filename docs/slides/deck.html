@@ -249,11 +249,11 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
     <p class="say">“Job boards show everything. You filter by hand.”</p>
     <ol>
       <li data-beat="0">Title: job boards rank by date and keywords.</li>
-      <li data-beat="1">You read everything, then find out: a licence, ten years, another city. <b>5 of 50</b> read, <b>0</b> fit. About <b>4 min</b> each: <b>3 h 20</b> for all 50.</li>
+      <li data-beat="1">You read everything, then find out: a licence, ten years, another city. <b>5 of 50</b> read, <b>0</b> fit. Skimming to each dealbreaker: about <b>7 min</b> for these five; all 50 take about <b>2 h</b>.</li>
       <li data-beat="2">AutoCV checks hard requirements apart from the score. <b>3</b> worth a look, <b>3</b> plain reasons each; unknowns become a question.</li>
       <li data-beat="3">If nothing fits, it says “No strong matches today” instead of padding.</li>
     </ol>
-    <p class="ask">If asked: hard requirements are licence, education, location, work mode. Strict keyword filters hide jobs a career changer could get. The job titles are illustrative, not real postings. Reading time: our 173 real postings have a median of 939 words; adults read non-fiction at about 238 words a minute (Brysbaert 2019, 190 studies), so about 4 minutes each.</p>
+    <p class="ask">If asked: hard requirements are licence, education, location, work mode. Strict keyword filters hide jobs a career changer could get. The job titles are illustrative, not real postings. Screening time is modelled on our 173 real postings: skim (~550 wpm) to where the dealbreaker actually sits, plus ~15 s of page overhead; jobs worth keeping are read fully at 238 wpm (Brysbaert 2019, 190 studies). About 1.4 min per rejection, 4.3 min per keeper, 2.5 min on a realistic mix; 50 postings about 2 h (1.7–2.6 h). Reading only: tailoring a CV is not counted.</p>
   </aside>
 </section>
 
@@ -270,8 +270,8 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="4">Your <b>confirmed</b> facts join.</li>
       <li data-beat="5"><b>9</b> hard gates: PASS, FAIL or UNKNOWN, each with a quote.</li>
       <li data-beat="6">“Why 82”: skills <b>37/40</b>, experience <b>10/15</b>, location <b>15</b>, education <b>10</b>, domain <b>5/10</b>, preferences <b>5/10</b>.</li>
-      <li data-beat="7">Only new strong matches are sent.</li>
-      <li data-beat="8">Tests and CI use fake providers: nobody waits on a GPU.</li>
+      <li data-beat="7">Out to the Radar feed: <b>3</b> jobs worth a look, each with its reasons.</li>
+      <li data-beat="8">Every scoring change is re-measured by the eval suites before it merges.</li>
     </ol>
     <p class="ask">ML model: a Logistic Regression (“learned” ranker over the other scorers and the gate flags), compared in the Lab with cosine embeddings, BM25 and TF-IDF; live in Phase 2 once each user’s thumbs up and down train it. Experience 10/15 = 2 of 3 years; domain = 1 of 2 fields; preferences = title matches a target, pay below your minimum. One Python process, plain modules, a React app that talks to /v1.</p>
   </aside>
@@ -431,21 +431,21 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   </aside>
 </section>
 
-<!-- 10. Backend, privacy, Slack -->
-<section class="slide scene" data-title="Backend" data-time="60" data-owner="Carlos + Alejandro">
-  <iframe class="frame" src="anim/digest/scene.html" title="The daily job and the Slack digest" tabindex="-1"></iframe>
+<!-- 10. Under the hood: what runs it, how it is checked, where it runs, what it costs -->
+<section class="slide scene" data-title="Under the hood" data-time="60" data-owner="Carlos + Alejandro">
+  <iframe class="frame" src="anim/digest/scene.html" title="Under the hood: one FastAPI process, the scheduler and Slack digest, CI, deploy and cost" tabindex="-1"></iframe>
   <aside class="n">
     <ol>
-      <li data-beat="0">Title: deployment and the daily run.</li>
-      <li data-beat="1"><b>08:00</b>: <b>15</b> job boards, every morning (Greenhouse 14, Lever 1).</li>
-      <li data-beat="2">Postings flow in; new ones tagged, gone after <b>2</b> misses.</li>
-      <li data-beat="3">Each posting is re-checked against <b>9</b> gates and re-scored.</li>
-      <li data-beat="3">Measured run, <b>173</b> real postings scored Dec 6: <b>8</b> Strong, <b>26</b> Possible, <b>26</b> Blocked, <b>113</b> low fit.</li>
-      <li data-beat="4">Only new matches go out, as one Slack message (chime; <b>M</b> mutes).</li>
-      <li data-beat="5">Carlos: React → FastAPI <b>/v1</b> → Postgres + pgvector.</li>
-      <li data-beat="5">The daily job is idempotent and alerts on failure.</li>
+      <li data-beat="0">Title: under the hood. The pipeline was slide 3; this is what runs it.</li>
+      <li data-beat="1">Carlos: React build → one FastAPI process, <b>25</b> routes under <b>/v1</b>, JWT.</li>
+      <li data-beat="1">Postgres + pgvector on a server; SQLite on a laptop.</li>
+      <li data-beat="2">Scheduler in the same process: <b>08:00</b> UTC, then one Slack digest of new matches (chime; <b>M</b> mutes).</li>
+      <li data-beat="3">CI: <b>5</b> jobs on every PR, fake LLM and embeddings, no key.</li>
+      <li data-beat="4">Demo day: one EC2 t3.small, <code>demo_day.sh up</code>, then <code>destroy</code>.</li>
+      <li data-beat="4">Free test: Render + Neon, no card; sleeps after <b>15</b> idle minutes.</li>
+      <li data-beat="5">Demo day about <b>USD 0.92</b>; the free test <b>0</b>.</li>
     </ol>
-    <p class="ask">FastAPI has 25 route handlers under /v1, JWT auth, and errors come back as {code, message, trace_id}; SQLite on a laptop. Only confirmed, unexpired facts reach matching; private “Check a job” postings never reach other users. CV text is redacted before every model call (the CV slide) and llm_calls stores metadata only. The bin counts are the measured run, not the live boards: 173 real postings Alejandro collected, scored Dec 6 against one CV with Claude Haiku extraction, the same as the opening funnel. The 15-board fetch that day gave 463 postings. The 24 posting chips are illustrative. The Slack message is a mock until the webhook is created; its jobs are invented.</p>
+    <p class="ask">If asked: the daily job is safe to run twice (upserts by source and id; the digest lists only postings first seen in that run) and alerts on failed sources. The scheduler is off unless SCHEDULER_ENABLED=true. CI jobs: backend on SQLite, backend on Postgres + pgvector (migrations from scratch), every eval suite, frontend lint/types/build, Docker images; an arm64 build runs by hand. EC2 left on for a month would be about USD 22; the Phase 3 cloud plan (ECS Fargate, RDS, SQS, S3) is about USD 100–135/month and is not built. The LLM key has its own monthly spend cap. Errors come back as {code, message, trace_id}; llm_calls stores metadata only. The Slack message is a mock until the webhook exists; its jobs are invented.</p>
   </aside>
 </section>
 

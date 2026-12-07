@@ -7,10 +7,14 @@
 /* ==== EDIT HERE: the copy of the slide. Job titles are illustrative, not real postings. ================== */
 const TITLE = 'Job boards show everything. <span class="hl">You filter by hand.</span>';
 const BOARD = { name: "A job board", total: 50, meta: "results · newest first" };
-/* Reading time, measured not guessed: the 173 real postings of the Dec 6 run have a median of 939 words
-   (mean 1,019), and adults read English non-fiction silently at about 238 words a minute (Brysbaert 2019,
-   meta-analysis of 190 studies). 939 / 238 = about 4 minutes per posting; 50 postings = about 3 h 20 min. */
-const MIN_PER_POSTING = 4;
+/* Screening time, modelled on the 173 real postings of the Dec 6 run (script outside the repo,
+   reading_time.py): a rejected posting costs page overhead (~15 s) + skimming to where its dealbreaker
+   actually sits in the text (~550 wpm) + reading that sentence; a kept one is read fully at 238 wpm
+   (Brysbaert 2019); 15% of dealbreakers are missed and read in full. Rejected ~1.4 min, kept ~4.3 min;
+   a realistic 3 kept : 5 rejected mix averages ~2.5 min, so 50 postings take about 2 h (range 1.7-2.6 h).
+   The five rows below are all rejections, so they cost the rejected rate. */
+const MIN_PER_REJECT = 1.4;
+const ALL_LABEL = "about 2 h";
 // The job board list, newest first. Each row is read by hand and rejected for its reason.
 const BOARD_ROWS = [
   { title: "Senior Mechanical Engineer", why: "Needs P.Eng" },
@@ -239,8 +243,8 @@ function renderAt(ms) {
 
   // Counter: rows read so far, fits found so far (none).
   const read = BOARD_ROWS.reduce((c, _, k) => c + (ms >= SCAN0 + k * READ + 220 ? 1 : 0), 0);
-  counter.innerHTML = `${CLOCK}<span>Read by hand: <b>${read} of ${BOARD.total}</b></span><span>·</span><span><b>${read * MIN_PER_POSTING} min</b></span><span>·</span><span>Fits: <b class="zero">0</b></span>`
-    + (read === BOARD_ROWS.length ? `<span class="all">All ${BOARD.total}: about ${Math.floor(BOARD.total * MIN_PER_POSTING / 60)} h ${BOARD.total * MIN_PER_POSTING % 60} min</span>` : "");
+  counter.innerHTML = `${CLOCK}<span>Read by hand: <b>${read} of ${BOARD.total}</b></span><span>·</span><span><b>${Math.round(read * MIN_PER_REJECT)} min</b></span><span>·</span><span>Fits: <b class="zero">0</b></span>`
+    + (read === BOARD_ROWS.length ? `<span class="all">All ${BOARD.total}: ${ALL_LABEL}</span>` : "");
   counter.style.opacity = easeOut(prog(ms, SCAN0 - 200, 300)) * dimL;
 
   // ---------- Step 2: the same flood through the hard-requirement check ----------

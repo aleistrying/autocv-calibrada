@@ -141,7 +141,7 @@ def main() -> None:
         key("ArrowRight", 400)
         pres.wait_for_timeout(300)
         check("deck → updates the presenter",
-              "Backend" in pres.inner_text("#title") and "step" in pres.inner_text("#steps"))
+              "Under the hood" in pres.inner_text("#title") and "step" in pres.inner_text("#steps"))
         check("presenter: timer runs after the first slide change", pres.inner_text("#clock").split()[0] != "0:00"
               or pres.evaluate("document.getElementById('pace').textContent") != "timer starts on the first →")
         pres.screenshot(path=str(SHOTS / "presenter-light.png"))

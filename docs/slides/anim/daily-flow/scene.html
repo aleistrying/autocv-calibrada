@@ -8,8 +8,9 @@
   press. 15 job boards (Greenhouse and Lever, ingest/sources.yaml) -> ingest (normalize, dedupe, a posting
   is "gone" after 2 missed fetches, ingest/lifecycle.py) -> the LLM reads each posting into requirements
   (prompts/job_extract.v3.md) -> your confirmed CV facts join -> the 9 hard gates of ml/gates.py, a score
-  and 3 reasons -> the Radar feed and the Slack digest (ingest/alerts/slack.py, Block Kit version) -> the
-  eval suites measure every change. Job titles and companies in the digest are invented.
+  and 3 reasons -> the Radar feed in the app -> the eval suites measure every change. The Slack digest, CI
+  and deploy are on the "Under the hood" slide, so this one does not repeat them. Job titles and companies
+  in the feed are invented.
 
   Pure function of time: window.renderAt(ms) sets every position and opacity from `ms` alone, so
   docs/slides/anim/render.py can render it frame by frame. No transitions, timers or animation frames.
@@ -232,7 +233,7 @@ h1 svg{color:var(--acc)}
   </div>
 
   <div id="slack" class="box" style="left:840px;top:400px;width:400px;height:286px">
-    <div class="app"><span class="av"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/></svg></span>AutoCV Calibrada<span class="badge">Slack</span></div>
+    <div class="app"><span class="av"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/></svg></span>AutoCV Calibrada<span class="badge">today</span></div>
     <div class="dh"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" stroke-width="2.2"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M3 13h18"/></svg>3 jobs worth a look</div>
     <div id="jobs"></div>
   </div>
@@ -255,7 +256,7 @@ h1 svg{color:var(--acc)}
 
   // ---- steps (ms): each one is only motion; player.js waits at every BEATS stop --------------------
   // 1 boards, 2 ingest, 3 LLM -> JSON, 4 CV facts join, 5 gates + score + reasons, 6 why 82 (breakdown),
-  // 7 Radar + Slack, 8 each change re-tested before merge (CI runs the eval suites).
+  // 7 Radar feed, 8 each change re-tested before merge (CI runs the eval suites).
   const S = [0, 1900, 3700, 6000, 7700, 10100, 12300, 14700, 16300];
   window.BEATS = S.slice(1);
   const DURATION = S[S.length - 1];
@@ -464,7 +465,7 @@ h1 svg{color:var(--acc)}
     });
     show($("lab"), easeOut(prog(ms, S[5] + 1500, 400)), 6);
 
-    // 6. Out to the Radar feed and the Slack digest.
+    // 6. Out to the Radar feed.
     drawWire(W.matOut2, easeOut(prog(ms, S[6], 300)));
     drawWire(W.matOut, easeOut(prog(ms, S[6], 400)));
     show($("radar"), easeOut(prog(ms, S[6] + 250, 350)));
