@@ -212,6 +212,39 @@ extracting the new postings: set `canada_boards.enabled: true` in `ingest/source
 
 Every detail view says "This is fit, not a hiring probability."
 
+### Three predictions, explained
+
+Real output of `ml.score.score_many` with the `weighted` ranker on the synthetic fixtures (Ana: data analyst,
+Ottawa, location is a hard constraint; Ben: mechanical engineer, Toronto/Mississauga), fake embedder,
+`REFERENCE_NOW` = 2026-12-01 (fixture postings 5, 27 and 15). Reproduce:
+
+```bash
+python -c "from ml.fixture_views import *; from ml.score import score_many; [print(u, m.posting_id, m.fit_label, m.eligibility, round(m.fit, 2), [r.text for r in m.reasons], [e.plain for e in m.explanations[:3]]) for u, i in [(\"ana\", 5), (\"ana\", 27), (\"ben\", 15)] for m in score_many(profile_view(u), posting_views(), REFERENCE_NOW, active=\"weighted\") if m.posting_id == i]"
+```
+
+| Who / job | Shown as | The 3 reasons on the card | What moved the score (top 3) |
+|---|---|---|---|
+| Ana / Data Analyst, Rideau Health Analytics | **Strong**, fit 1.00 | has 3 of 3 must-have skills (excel, power bi, sql); in Ottawa, one of her cities; asks for a bachelor's, she has it | skills and duties +0.32, direction (title matches "Data Analyst") +0.20, years of experience +0.12 |
+| Ana / e-Discovery Analyst, Parliament Hill Legal Technologies | **Possible**, fit 0.68 | has 2 of 3 must-have skills (excel, sql); in Ottawa; asks for a bachelor's, she has it (the posting adds "or equivalent experience") | skills +0.23, location +0.12, direction +0.10 (title only close to "Data Analyst") |
+| Ben / HVAC Mechanical Engineer, Gatineau Hills Consulting | **Hidden** (blocked), fit 0.82 | has 3 of 3 must-have skills; **blocked:** in Ottawa, outside his required cities; **needs your answer:** do you hold P.Eng.? | skills +0.23, direction +0.20, experience +0.11 |
+
+How to read them: the first is a clean match. The second has a real gap (the e-discovery platform skill) and a
+title that is only close, so it lands in Possible. The third would score high, but a hard constraint the user set
+(location) blocks it, and the open licence question is shown as a question, never as a "no".
+
+### Where the explanations can mislead
+
+- **They describe our formula, not the employer.** "Skills added 0.32" says why *we* ranked the job, not how a
+  recruiter will read the CV. Every detail view says "This is fit, not a hiring probability."
+- **The quote can point at the wrong line.** Extraction keeps one evidence quote for the whole must-have list,
+  so in the second example the skills reason ("2 of 3: excel, sql") quotes "Experience with e-discovery
+  platforms such as Relativity", which is the skill she *lacks*. `docs/KNOWN_ISSUES.md` has the details.
+- **A partial skill match is still shown as an "ok" reason.** "You have 1 of 2 must-have skills" gets the same
+  green kind as "3 of 3"; the label (Possible) carries the warning, the reason colour does not.
+- **A blocked job still has a high fit.** The third example has fit 0.82; the gate, not the number, decides.
+- **Facts are only as good as extraction.** A skill the CV shows but the extractor missed is a "missing" skill
+  in the explanation until the user adds or confirms it.
+
 ## AI components
 
 The model is whatever `LLM_PROVIDER` / `LLM_MODEL` name (fake rules offline and in CI). The latest prompt
