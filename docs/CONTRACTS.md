@@ -410,7 +410,9 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   that job's gap skills, or `""` when no line names them.
 - **Feed response** (§5) also returns `hidden_blocked`, `hidden_weak`, `active_scorer`. Private
   analyses (`scope=private`) never appear in the feed, not even the owner's; they appear in the owner's
-  job detail, RAG and applications.
+  job detail, RAG and applications. They never reach a tuning or evaluation run either: every
+  script in `evals/` that reads postings from a database (`grid_search --db`, `threshold_sweep`
+  ratings mode, `agreement`) keeps `scope=public` only (`tests/integration/test_evals_public_only.py`).
 - **Feedback**: for `target_type=match`, `target_id` is the posting id.
 - **Scorers** all return 0..1. Labels use thresholds (weighted: strong >= 0.70, possible >= 0.45; learned:
   from the artifact) plus a must-have skill floor (strong >= 70 % since feat/ml-strong-calibration, was 50 %;
