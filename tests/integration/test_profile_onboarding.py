@@ -167,6 +167,11 @@ def test_migration_0002_up_and_down(tmp_path: Path):
     assert "valid_until" in columns("facts")  # the rest of the table survives the downgrade
     alembic("upgrade", "head")
     assert "start_date" in columns("facts") and "degree_strictness" in columns("preferences")
+    assert {"onboarded_at", "tour_seen_at"} <= columns("preferences")
+    alembic("downgrade", "0006")  # undo 0007_tour_seen only
+    assert "tour_seen_at" not in columns("preferences") and "onboarded_at" in columns("preferences")
+    alembic("upgrade", "head")
+    assert "tour_seen_at" in columns("preferences")
 
 
 def test_get_preferences_survives_the_first_load_race(seeded, monkeypatch):
@@ -245,3 +250,26 @@ def test_migration_0005_marks_onboarded_rows_and_downgrades(tmp_path: Path):
     alembic("downgrade", "0004_rank_mode")
     assert "onboarded_at" not in {col["name"] for col in inspect(engine).get_columns("preferences")}
     engine.dispose()
+
+
+def test_tour_seen_is_kept_per_user_on_the_server(client, seeded):
+    """POST /v1/preferences/tour-seen: the Radar's tour starts on its own once per account, not once per browser."""
+    from backend.app.auth import create_token
+
+    users = [User(email=f"tour{i}@example.com", display_name="T", auth_provider="google", is_demo=False)
+             for i in (1, 2)]
+    seeded.add_all(users)
+    seeded.commit()
+    first, other = ({"Authorization": f"Bearer {create_token(u)}"} for u in users)
+    assert client.get("/v1/profile", headers=first).json()["preferences"]["tour_seen_at"] is None
+    assert client.post("/v1/preferences/tour-seen", headers=first).status_code == 204
+    seen = client.get("/v1/profile", headers=first).json()["preferences"]["tour_seen_at"]
+    assert seen is not None
+    assert client.post("/v1/preferences/tour-seen", headers=first).status_code == 204
+    assert client.get("/v1/profile", headers=first).json()["preferences"]["tour_seen_at"] == seen  # first time kept
+    assert client.get("/v1/profile", headers=other).json()["preferences"]["tour_seen_at"] is None
+    # Saving preferences sends the whole saved object back; that does not clear it.
+    prefs = client.get("/v1/profile", headers=first).json()["preferences"]
+    client.put("/v1/profile", headers=first, json={"preferences": {**prefs, "tour_seen_at": None}})
+    assert client.get("/v1/profile", headers=first).json()["preferences"]["tour_seen_at"] == seen
+    assert client.post("/v1/preferences/tour-seen").status_code == 401

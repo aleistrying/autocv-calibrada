@@ -97,6 +97,19 @@ export const api = {
   deleteFact: (id: number) => request<void>("DELETE", `/v1/profile/facts/${id}`),
   suggestPreferences: () => request<T.PreferencesSuggest>("GET", "/v1/preferences/suggest"),
   markOnboarded: () => request<void>("POST", "/v1/preferences/onboarded"),
+  markTourSeen: () => request<void>("POST", "/v1/preferences/tour-seen"),
+  /** Read-only: redacts a CV file and returns the text, nothing is stored and no model is called. */
+  redactPreview: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<T.RedactPreview>("POST", "/v1/cv/redact-preview", form);
+  },
+  /** True when the server has /v1/cv/redact-preview: an empty form gets a 4xx other than 404, and does nothing. */
+  hasRedactPreview: () =>
+    request<unknown>("POST", "/v1/cv/redact-preview", new FormData()).then(
+      () => true,
+      (e: ApiError) => e.status !== 404 && e.status !== 405 && e.status !== 0,
+    ),
 
   feed: (params: T.FeedParams) => request<T.Feed>("GET", `/v1/jobs/feed${query(params)}`),
   job: (id: number) => request<T.JobDetail>("GET", `/v1/jobs/${id}`),

@@ -95,6 +95,7 @@ class PreferencesIn(BaseModel):
 class PreferencesOut(PreferencesIn, ORM):
     updated_at: datetime | None = None
     onboarded_at: datetime | None = None  # set by POST /v1/preferences/onboarded; null = show the onboarding
+    tour_seen_at: datetime | None = None  # set by POST /v1/preferences/tour-seen; null = show the tour once
 
 
 class FactCreate(BaseModel):

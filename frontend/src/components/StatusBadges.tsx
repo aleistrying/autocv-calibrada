@@ -9,8 +9,18 @@ import { eligibilityStyles, fitStyles, gateName, gateStyles, toneClass } from ".
 import { Icon, type IconName } from "./Icon";
 import { Pill } from "./ui";
 
-export function FitBadge({ label }: { label: FitLabel }) {
+/** `lead` is the Radar card's version: bigger and bold, "Strong fit", so the fit is the first thing read. */
+export function FitBadge({ label, lead = false }: { label: FitLabel; lead?: boolean }) {
   const s = fitStyles[label];
+  if (lead) {
+    return (
+      <span className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-[0.9375rem] font-bold leading-none ${toneClass[s.tone]}`}
+        data-testid="fit-label" data-fit={label}>
+        <Icon name={s.icon} size={18} />
+        {s.label} fit
+      </span>
+    );
+  }
   return (
     <Pill tone={s.tone} icon={s.icon} testId="fit-label">
       {s.label}
@@ -33,11 +43,13 @@ export function EligibilityChip({ status }: { status: GateStatus }) {
  * Otherwise: the fit badge, plus the eligibility chip when it is not the normal Eligible (or always, with
  * showEligible, as the drawer does).
  */
-export function MatchBadges({ match, showEligible = false }: { match: MatchResult; showEligible?: boolean }) {
+export function MatchBadges({ match, showEligible = false, lead = false }: {
+  match: MatchResult; showEligible?: boolean; lead?: boolean;
+}) {
   if (match.eligibility === "FAIL") return <EligibilityChip status="FAIL" />;
   return (
     <>
-      <FitBadge label={match.fit_label} />
+      <FitBadge label={match.fit_label} lead={lead} />
       {(showEligible || match.eligibility !== "PASS") && <EligibilityChip status={match.eligibility} />}
     </>
   );

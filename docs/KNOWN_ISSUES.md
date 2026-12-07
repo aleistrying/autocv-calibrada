@@ -177,17 +177,22 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
   cv_extract v6 has neither until the user adds the date. A graduate-certificate student passes "pursuing a
   Bachelor's or Master's" only with `degree_strictness="aim_high"` (row M8). Graduation windows ("Dec 2027 to Summer
   2028") are not read.
-- **UI/UX loop (fix/frontend-ux-loop, 2026-12-07), left open (Low):**
-  - The assistant's proposal for a job that is already applied reads "Mark ... as applied (now applied)"
-    (the agent's own text); the approved result also shows twice, inline and as a toast.
-  - The Profile's CV input is a styled native file input: the browser still writes "No file chosen" next to it.
-  - Soft preference misses ("In Windsor, outside your preferred cities.", "Onsite; you prefer hybrid") and the
-    direction/degree "shown lower" reasons are recognised in `frontend/src/format.ts` by their words, like the
-    open-question reasons. A reworded matcher reason falls back to the green check; a `kind` on `Reason` would fix it.
+- **UI/UX loop (fix/frontend-ux-loop, 2026-12-07), left open (Low):** (the "already applied" proposal, the
+  double result, the native CV input, the reason marks guessed from words and the per-browser tour flag were
+  fixed in fix/frontend-ux-leftovers: docs/CONTRACTS.md "UX leftovers")
+  - Applications still uses a native `<select>` for the status and a native date input for "Your deadline"
+    (the preferences say no OS widgets); a custom picker like the Profile's kind picker is the fix.
+  - Check a job keeps its explanatory subtitle ("Paste text or a link, or drop a file. Private to you."): that
+    page was being changed on another branch at the same time, so the one-title-per-level pass skipped it.
+  - The Radar's fit stays on each card (coloured left edge + "Strong fit"); grouping the list under "Strong
+    matches" / "Worth a look" headers was left out because the AI re-rank order can interleave the labels.
   - A user signing in from the deck's demo server as a rewritten "new" Ana (as `onboarding.spec.ts` does) shares
     Ana's server flag: the specs answer `POST /v1/preferences/onboarded` themselves so Ana's real flag stays unset.
 - **e2e against the slides' demo server:** `radar.spec.ts` "drawer ... dev data" expects a dev-mode API; serve.py
-  runs without `DEV_MODE`, so that one test fails there (it passes against `python scripts/dev.py api`).
+  runs without `DEV_MODE`, so that one test fails there (it passes against `python scripts/dev.py api`). The two
+  Lab specs need eval runs in the database (`python scripts/dev.py db` backfills them); the demo server's
+  template database has none, so they fail there too (also with `DEV_MODE=true` on that database). `full-journey.spec.ts` needs a fresh database: a run that
+  was killed halfway leaves Ben's CV facts behind and the next upload finds nothing new to review.
 
 ## AI re-rank (beta, opt-in; feat/ai-rerank-mode, 2026-12-07)
 
@@ -244,7 +249,7 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
   comes from `ai.rag.best_sentence`, which scores the intro highest because it repeats the job title.
 - Profile and onboarding (feat/frontend-profile-onboarding): "onboarding seen" is kept on the server since
   fix/frontend-ux-loop (`preferences.onboarded_at`), so a second browser no longer shows it; the spotlight tour's
-  flag is still per browser. A user who skipped the wizard before migration 0005 has no `fit_focus`, so they see it
+  is too since fix/frontend-ux-leftovers (`preferences.tour_seen_at`, migration 0007_tour_seen). A user who skipped the wizard before migration 0005 has no `fit_focus`, so they see it
   once more. The skills / mix / direction answer
   is scored together with the target titles since feat/ml-direction-fit (docs/PLAN.md, #39). Fact dates come from the evidence quote only: a CV whose
   dates sit on a different line than the quoted one gets no dates until the user adds them, and a real

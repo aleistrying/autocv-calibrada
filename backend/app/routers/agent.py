@@ -22,4 +22,6 @@ def ask(body: AgentAskIn, user: User = Depends(llm_quota), session: Session = De
 def approve(body: AgentApproveIn, user: User = Depends(current_user), session: Session = Depends(get_session)):
     """Execute the proposed_action stored on the user's agent run `run_id` (once)."""
     action, app = agent.approve(session, user, body.run_id)
-    return AgentApproveOut(ok=True, message=action["summary"].replace("Mark", "Marked", 1), application=app)
+    # "done" is set by ai/tools.py since fix/frontend-ux-leftovers; older runs only have the summary.
+    message = action.get("done") or action["summary"].replace("Mark", "Marked", 1)
+    return AgentApproveOut(ok=True, message=message, application=app)

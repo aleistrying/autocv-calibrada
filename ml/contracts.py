@@ -20,10 +20,17 @@ class Gate(BaseModel):
     posting_quote: str | None = None
 
 
+ReasonKind = Literal["ok", "lower", "open", "blocked"]
+
+
 class Reason(BaseModel):
     text: str  # plain words, <= 90 chars
     source: Literal["cv", "posting", "preference"]
     quote: str | None = None
+    # What the reason means for the user, set by the matcher (ml/score.py build_reasons): "ok" it fits, "lower" it
+    # passes but ranks the job lower (a soft preference missed, a degree stretch, the direction cap), "open" a
+    # requirement we couldn't decide, "blocked" a requirement that failed. None on rows stored before it existed.
+    kind: ReasonKind | None = None
 
 
 class Explanation(BaseModel):

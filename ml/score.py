@@ -13,7 +13,7 @@ from backend.app.config import get_settings
 from ml import direction
 from ml.contracts import Explanation, Gate, MatchResult, PostingView, ProfileView, Reason, ScorerOutput
 from ml.features import FEATURE_NAMES, PLAIN, feature_dict, to_row
-from ml.gates import eligibility, evaluate_gates, is_degree_stretch
+from ml.gates import eligibility, evaluate_gates, is_degree_stretch, is_soft_miss
 from ml.scorers import (
     WEIGHTS,
     WeightedScorer,
@@ -31,7 +31,7 @@ DEFAULT_THRESHOLDS = {"strong": 0.70, "possible": 0.45}
 SKILL_FLOOR = {"strong": 0.70, "possible": 0.25}
 LEARNED_FILE = "learned_v1.joblib"
 # Bumped whenever the label rules change, so stored matches are recomputed (it is part of the profile hash).
-LABEL_RULES_VERSION = "2026-12-07-direction-fit"
+LABEL_RULES_VERSION = "2026-12-07-reason-kind"
 
 
 # ------------------------------------------------------------------ learned artifact
@@ -129,8 +129,18 @@ def _short(text: str, limit: int = 90) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
+def gate_reason_kind(gate: Gate) -> str:
+    """The kind of a reason taken from a gate: FAIL blocks, UNKNOWN is an open question, a soft miss ranks lower."""
+    if gate.status == "FAIL":
+        return "blocked"
+    if gate.status == "UNKNOWN":
+        return "open"
+    return "lower" if is_soft_miss(gate) else "ok"
+
+
 def build_reasons(profile: ProfileView, posting: PostingView, gates: list[Gate]) -> list[Reason]:
-    """Exactly three plain-language reasons when available: skills, a gate, location/preferences."""
+    """Exactly three plain-language reasons when available: skills, a gate, location/preferences.
+    Each reason carries its `kind` (ok / lower / open / blocked) so the UI never guesses it from the words."""
     reasons: list[Reason] = []
     weights = must_weights(profile, posting)  # soft skills are shown in the posting, not counted
     must = list(weights)
@@ -138,11 +148,12 @@ def build_reasons(profile: ProfileView, posting: PostingView, gates: list[Gate])
         matched = [s for s in must if weights[s] > 0]
         text = (f"You have {len(matched)} of {len(must)} must-have skills" +
                 (f": {', '.join(matched[:3])}" if matched else ""))
-        reasons.append(Reason(text=_short(text), source="cv",
+        reasons.append(Reason(text=_short(text), source="cv", kind="ok",
                               quote=posting.requirements.evidence.get("must_skills")))
     blocking = [g for g in gates if g.status != "PASS"]
     for g in blocking[:2]:
-        reasons.append(Reason(text=_short(g.reason), source="posting", quote=g.posting_quote))
+        reasons.append(Reason(text=_short(g.reason), source="posting", quote=g.posting_quote,
+                              kind=gate_reason_kind(g)))
     by_name = {g.name: g for g in gates}
     for name in ("location", "education", "language", "work_mode"):
         g = by_name[name]
@@ -150,10 +161,11 @@ def build_reasons(profile: ProfileView, posting: PostingView, gates: list[Gate])
             break
         if g.status == "PASS" and all(r.text != g.reason for r in reasons):
             src = "preference" if name in ("location", "work_mode") else "posting"
-            reasons.append(Reason(text=_short(g.reason), source=src, quote=g.posting_quote))
+            reasons.append(Reason(text=_short(g.reason), source=src, quote=g.posting_quote,
+                                  kind=gate_reason_kind(g)))
     if len(reasons) < 3 and posting.requirements.languages_preferred:
         langs = ", ".join(x.capitalize() for x in posting.requirements.languages_preferred)
-        reasons.append(Reason(text=f"{langs} is a plus here, not a requirement.", source="posting",
+        reasons.append(Reason(text=f"{langs} is a plus here, not a requirement.", source="posting", kind="ok",
                               quote=posting.requirements.evidence.get("languages_preferred")))
     return reasons[:3]
 
@@ -232,7 +244,7 @@ def score_many(profile: ProfileView, postings: list[PostingView], now: datetime 
         direction_cap = direction.strong_cap_reason(profile, posting)  # #39: wrong level or off-target title
         if direction_cap:
             label = "possible" if label == "strong" else label
-            reasons = [*reasons[:2], Reason(text=direction_cap, source="preference")]
+            reasons = [*reasons[:2], Reason(text=direction_cap, source="preference", kind="lower")]
         results.append(MatchResult(
             posting_id=posting.id, eligibility=eligibility(gates), gates=gates, fit=round(fit, 4),
             fit_label=label, active_scorer=active,
