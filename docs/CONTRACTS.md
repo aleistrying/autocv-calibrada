@@ -794,7 +794,9 @@ was added: the app never imports the package.
   - `ProfileView.open_to_relocate: bool = False`, `ProfileView.relocate_to: list[str] = []`, filled by
     `services.jobs.profile_view`; both are part of `profile_hash`, so changing them recomputes the user's matches.
   - An entry of `relocate_to` is "Canada" (or "anywhere in Canada"), a province code or name ("AB", "Alberta"),
-    or a city ("Calgary, AB", "Calgary"); case is ignored. A province entry matches every city in it; the
+    or a city ("Calgary, AB", "Calgary AB", "Calgary"); case, accents, dots and apostrophes are ignored
+    ("Québec" = "Quebec", "St Johns" = "St. John's", fix/ml-place-names), and "Newfoundland and Labrador" and
+    "PEI" are province names. The same comparison applies to `locations`. A province entry matches every city in it; the
     posting's province is its own, else the one of its city (`ingest.normalize.CITY_PROVINCE`).
   - `ml.gates.gate_location`, in order, after the existing country and remote rules (remote jobs are unchanged):
     no cities set -> PASS as before; the job's city is one of `locations` -> PASS as before; the job's city or
