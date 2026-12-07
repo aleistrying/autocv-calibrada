@@ -5,10 +5,10 @@
  */
 import type { FeedItem } from "../api/types";
 import { gateName } from "../design/tokens";
-import { formatDate, formatSalary, isOpenQuestion, placeLine } from "../format";
+import { formatDate, formatSalary, placeLine, rankedReasons } from "../format";
 import { Icon } from "./Icon";
 import { useJobDrawer } from "./JobDrawer";
-import { EligibilityChip, FitBadge } from "./StatusBadges";
+import { MatchBadges } from "./StatusBadges";
 import { Pill } from "./ui";
 
 export function JobCard({ item }: { item: FeedItem }) {
@@ -23,9 +23,8 @@ export function JobCard({ item }: { item: FeedItem }) {
       data-posting-id={posting.id}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <FitBadge label={match.fit_label} />
-        {/* Eligible is the normal case on the Radar, so only the exceptions get a chip. */}
-        {match.eligibility !== "PASS" && <EligibilityChip status={match.eligibility} />}
+        {/* Eligible is the normal case on the Radar, so only the exceptions get a chip; Blocked hides the fit badge. */}
+        <MatchBadges match={match} />
         {item.application_status && (
           <Pill tone="neutral" icon="bookmark" className="capitalize" testId="tracked-status">
             {item.application_status}
@@ -68,15 +67,14 @@ export function JobCard({ item }: { item: FeedItem }) {
       </div>
       {match.reasons.length > 0 && (
         <ul className="flex flex-col gap-1.5 text-[0.9375rem]" aria-label="Why it fits">
-          {match.reasons.slice(0, 3).map((r, i) => (
-            <li key={i} className="flex items-start gap-2" data-testid="reason-chip">
-              {/* An open question listed as a reason gets the unknown's question mark (see isOpenQuestion). */}
-              {isOpenQuestion(r.text) ? (
-                <Icon name="help" size={16} className="mt-0.5 text-warn" />
-              ) : (
-                <Icon name="check" size={16} className="mt-0.5 text-ok" />
-              )}
-              <span>{r.text}</span>
+          {/* A failed requirement listed as a reason is the blocker: red ✕, first. An open question gets the
+              unknown's question mark. Only what really fits gets the green check (see reasonKind). */}
+          {rankedReasons(match.reasons, match.gates).map(({ reason: r, kind }, i) => (
+            <li key={i} className="flex items-start gap-2" data-testid="reason-chip" data-kind={kind}>
+              {kind === "blocked" && <Icon name="x" size={16} className="mt-0.5 text-bad" />}
+              {kind === "open" && <Icon name="help" size={16} className="mt-0.5 text-warn" />}
+              {kind === "ok" && <Icon name="check" size={16} className="mt-0.5 text-ok" />}
+              <span className={kind === "blocked" ? "font-medium text-bad" : ""}>{r.text}</span>
             </li>
           ))}
         </ul>
