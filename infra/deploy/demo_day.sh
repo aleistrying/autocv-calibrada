@@ -112,7 +112,8 @@ check_env_file() {
   [ "${#jwt}" -ge 32 ] && [ "$jwt" != "change-me-to-a-long-random-string-32-chars-min" ] \
     || die "JWT_SECRET in $ENV_FILE must be random and >= 32 characters (openssl rand -hex 32)"
   [ -n "$pg" ] && [ "$pg" != "calibrada" ] || die "POSTGRES_PASSWORD in $ENV_FILE must be changed (openssl rand -hex 16)"
-  [ -n "$(env_get ADMIN_EMAILS)" ] || warn "ADMIN_EMAILS is empty: every signed-in user can start an ingest run"
+  [ "$(env_get DEV_MODE)" = "true" ] && warn "DEV_MODE=true in $ENV_FILE is ignored: the server always gets DEV_MODE=false"
+  [ -n "$(env_get ADMIN_EMAILS)" ] || warn "ADMIN_EMAILS is empty: with DEV_MODE=false nobody can open the Lab or start an ingest run"
   [ -n "$(env_get GOOGLE_CLIENT_ID)" ] || warn "GOOGLE_CLIENT_ID is empty: only demo login will show"
   case "$(env_get LLM_PROVIDER)" in
     ""|fake) warn "LLM_PROVIDER is fake: answers are deterministic placeholders" ;;
@@ -120,11 +121,12 @@ check_env_file() {
   esac
 }
 
-# Copy of ENV_FILE with the two host-dependent lines set for this IP.
+# Copy of ENV_FILE with the host-dependent lines set for this IP. DEV_MODE is always false on a public
+# server: users never get the Lab or the scoring internals (ADMIN_EMAILS still open the Lab).
 render_env() {
   local host="$1" out="$2"
-  grep -v -E '^(SITE_ADDRESS|CORS_ORIGINS|DATABASE_URL)=' "$ENV_FILE" > "$out"
-  printf 'SITE_ADDRESS=%s\nCORS_ORIGINS=https://%s\n' "$host" "$host" >> "$out"
+  grep -v -E '^(SITE_ADDRESS|CORS_ORIGINS|DATABASE_URL|DEV_MODE)=' "$ENV_FILE" > "$out"
+  printf 'SITE_ADDRESS=%s\nCORS_ORIGINS=https://%s\nDEV_MODE=false\n' "$host" "$host" >> "$out"
 }
 
 # ---------------------------------------------------------------- user-data: swap + Docker, nothing secret

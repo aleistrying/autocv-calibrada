@@ -64,6 +64,7 @@ DATABASE_URL=sqlite:///./var/calibrada.db          # or postgresql+psycopg://cal
 JWT_SECRET=change-me-in-your-env
 DEMO_LOGIN=true                                     # shows "Continue as Ana / Ben (demo)"
 GOOGLE_CLIENT_ID=                                   # empty hides the Google button
+DEV_MODE=false                                      # developer view (Lab, scorer numbers, raw posting text); dev.py api/dev set true
 ALLOWED_EMAILS=                                     # Google invite list: emails and/or @domain; empty = anyone (2026-12-06)
 ADMIN_EMAILS=                                       # who may use /v1/admin; empty = every signed-in user (dev only)
 LLM_RATE_LIMIT_PER_HOUR=0                           # AI requests per user per rolling hour; 0 = off; 429 rate_limited
@@ -264,7 +265,7 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | Method | Path | Logic owner | Notes |
 |---|---|---|---|
 | GET | /health | Carlos | db, embedder, llm provider, scheduler status |
-| GET | /v1/auth/config | Carlos | `{google_client_id, demo_login}` for the login page |
+| GET | /v1/auth/config | Carlos | `{google_client_id, demo_login, dev_mode}` for the login page; `dev_mode` = `DEV_MODE` (the app shows the Lab and the Dev panels only when true) |
 | POST | /v1/auth/google | Carlos | `{id_token}` → verify audience → upsert user → `{access_token, user}` |
 | POST | /v1/auth/demo | Carlos | `{user: "ana" or "ben"}`, only when `DEMO_LOGIN=true` |
 | GET | /v1/me | Carlos | |
@@ -272,7 +273,7 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | POST | /v1/profile/cv | Carlos → Alejandro `extract_facts` | multipart PDF/DOCX ≤ 10 MiB, ≤ 20 pages → unconfirmed facts |
 | PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit, remove |
 | GET | /v1/jobs/feed | Carlos → Lili `score` | posted_within_days, city, work_mode, education, sort=fit/date/salary, include_blocked=false; capped and never padded with weak jobs; returns `{items, checked_count, last_checked_at}` |
-| GET | /v1/jobs/{id} | Carlos | posting + `MatchResult` |
+| GET | /v1/jobs/{id} | Carlos | posting + `MatchOut` (a `MatchResult`; debug fields and `posting.description` only with `DEV_MODE`, see §8 "Dev mode") |
 | POST | /v1/analyze | Carlos → Alejandro extract → Lili score | `{text}` ≤ 20,000 chars; stored with scope=private |
 | GET | /v1/skills/gaps | Lili | `posting_ids=`; skill, job_count, required/nice, job ids |
 | GET / POST | /v1/applications | Carlos | POST is idempotent per (user, posting) |
@@ -281,7 +282,7 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | POST | /v1/agent/ask | Brayan | `{question}` → `AgentAnswer` |
 | POST | /v1/agent/approve | Brayan → Carlos | `{run_id}` → executes the `proposed_action` stored on that run, once |
 | POST | /v1/feedback | Carlos | thumbs up/down on a match or an agent answer |
-| POST | /v1/admin/ingest/run | Alejandro | 202 + run id; uses fixtures when offline |
+| POST | /v1/admin/ingest/run | Alejandro | 202 + run id; uses fixtures when offline. This and the three Lab endpoints below: 404 without `DEV_MODE` unless the user is in `ADMIN_EMAILS` |
 | GET | /v1/admin/runs | Alejandro | ingest runs |
 | GET | /v1/admin/llm-stats | Alejandro | calls, error rate, p50/p95 latency, tokens by purpose and prompt version |
 | GET | /v1/evals/runs | Alejandro | eval history for the Lab page; filter by suite |
@@ -482,6 +483,16 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   with its call-level fields (e.g. the posting ids `skill_gaps` checked); `ai.judge.SYSTEM_FACTS` is the agent
   prompt's rule about fit. `rag_quality` passes both to `judge_answer` / `judge_faithfulness` (signatures
   unchanged). `get_provider("judge")` uses `JUDGE_PROVIDER or LLM_PROVIDER` with `JUDGE_MODEL` when either is set.
+- **Dev mode** (feat/frontend-radar-drawer-devmode, 2026-12-06, additive): setting `DEV_MODE: bool = False`.
+  `AuthConfigOut` adds `dev_mode: bool`. New response schema `MatchOut(MatchResult)` used by `FeedItem.match`,
+  `JobDetailOut.match` and `AnalyzeOut.match`: the `MATCH_DEBUG_FIELDS` (`fit`, `active_scorer`, `scorers`,
+  `coverage`, `explanations`, `scorer_version`) are optional there and left out of the JSON when `DEV_MODE` is
+  off (pydantic `exclude_if`). `PostingDetailOut.description` (raw posting text) is optional and left out the same
+  way; `url`, `requirements` and every other field are unchanged. `MatchResult` itself, the match cache and the
+  agent's tools keep every field. Lab endpoints (`/v1/admin/*`, `/v1/evals/runs`, dependency
+  `routers.admin.admin_user`): with `DEV_MODE` any signed-in user, or only `ADMIN_EMAILS` when set (403 for the
+  rest); without it, `ADMIN_EMAILS` only and 404 `not_found` for everyone else. `python scripts/dev.py api` and
+  `dev` run with `DEV_MODE=true` unless the shell sets it.
 - **Threshold sweep** (fix/ai-real-model-findings, 2026-12-06, additive): `ml.score.fit_label(fit, cov, thresholds,
   elig="PASS", skill_floor=None)`; `skill_floor` replaces `SKILL_FLOOR` for that call (default unchanged).
   `evals/threshold_sweep.py` (`python scripts/dev.py sweep`) reports macro-F1, accuracy, strong precision /

@@ -45,9 +45,10 @@ Left running by mistake for a month it would be about USD 22. The LLM key is sep
    The budget alarm from section 5 exists.
 2. **Server `.env`.** `cp .env.example infra/deploy/demo.env` (that path is git-ignored) and set:
    `JWT_SECRET` (`openssl rand -hex 32`), `POSTGRES_PASSWORD` (`openssl rand -hex 16`), `APP_ENV=prod`,
-   `DEMO_LOGIN=true` (the professor clicks "Continue as Ana"), `ADMIN_EMAILS=<your email>` (empty means every
-   user can start an ingest run), `GOOGLE_CLIENT_ID`, the LLM block below, and `LLM_RATE_LIMIT_PER_HOUR=30`,
-   `LLM_RATE_LIMIT_GLOBAL_PER_DAY=500`. Leave `SITE_ADDRESS` and `CORS_ORIGINS` alone: the script writes them.
+   `DEMO_LOGIN=true` (the professor clicks "Continue as Ana"), `ADMIN_EMAILS=<your email>` (only these
+   accounts see the Lab and can start an ingest run), `GOOGLE_CLIENT_ID`, the LLM block below, and `LLM_RATE_LIMIT_PER_HOUR=30`,
+   `LLM_RATE_LIMIT_GLOBAL_PER_DAY=500`. Leave `SITE_ADDRESS` and `CORS_ORIGINS` alone: the script writes them,
+   and it always writes `DEV_MODE=false` (to show the Lab in the presentation, sign in with an `ADMIN_EMAILS` account).
 3. **LLM key with a spend cap.** Either a provider's free plan with no card on file (it cannot bill you), or a
    paid key with a monthly budget set in the provider's console (OpenAI: Settings > Limits; Anthropic: Console >
    Limits). `LLM_FAKE_WITHOUT_KEY=true` keeps the app working on the fake provider if the key is left empty.

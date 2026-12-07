@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: str = ""
     CORS_ORIGINS: str = "http://localhost:5173"
     ADMIN_EMAILS: str = ""  # comma-separated; empty = every signed-in user may use /v1/admin (dev only)
+    # Developer view. On: the Lab page and its endpoints, the per-scorer numbers and the raw posting text are
+    # served. Off (the default, and what users get): Lab endpoints answer 404 (except to ADMIN_EMAILS) and the
+    # debug fields are left out of every API response. `python scripts/dev.py api` / `dev` turn it on.
+    DEV_MODE: bool = False
     # Invite list for Google sign-in: comma-separated emails and/or "@domain" entries. Empty = any verified
     # Google account. Checked at sign-in and on every request, so removing someone takes effect at once.
     ALLOWED_EMAILS: str = ""

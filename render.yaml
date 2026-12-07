@@ -16,6 +16,8 @@ services:
     envVars:
       - key: APP_ENV
         value: prod
+      - key: DEV_MODE                 # users never get the Lab or scoring internals; ADMIN_EMAILS still see the Lab
+        value: "false"
       - key: DATABASE_URL             # Neon string with the scheme changed to postgresql+psycopg://
         sync: false
       - key: JWT_SECRET
@@ -27,7 +29,7 @@ services:
         sync: false
       - key: ALLOWED_EMAILS           # comma-separated emails and/or @domain; empty = any Google account
         sync: false
-      - key: ADMIN_EMAILS             # must be set: empty means every user may start an ingest run
+      - key: ADMIN_EMAILS             # your email: with DEV_MODE=false only these accounts see the Lab and can start an ingest
         sync: false
       - key: CORS_ORIGINS             # same origin as the API, so only needed for local tools
         value: https://autocv-calibrada.onrender.com

@@ -2,7 +2,8 @@
  * Job detail drawer (Radix Dialog). Any component can open it with `useJobDrawer().open(postingId)`
  * — the Radar cards and the assistant's sources both do. `open(id, { focus: gateName })` opens it on
  * that requirement's question (an unknown chip on a card does this). Shows the posting, the questions
- * we need the user to answer, match details, Save / Mark applied, and thumbs up/down feedback.
+ * we need the user to answer, match details, Save / Mark applied, and thumbs up/down feedback. In dev mode
+ * (only then does the API send them) the scoring internals and the raw posting text, marked "Dev".
  */
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,9 +13,10 @@ import type { AppStatus } from "../api/types";
 import { formatDate, formatSalary, placeLine } from "../format";
 import { Icon } from "./Icon";
 import { MatchDetails, UnknownQuestions } from "./MatchDetails";
-import { EligibilityChip, FitBadge } from "./StatusBadges";
+import { FitIfUnblocked, MatchBadges } from "./StatusBadges";
 import { useToast } from "./toast";
-import { Button, Disclosure, ErrorBox, Loading, Pill } from "./ui";
+import { DevPanel } from "./DevMode";
+import { Button, ErrorBox, Loading, Pill } from "./ui";
 
 interface OpenOptions {
   /** Name of an UNKNOWN gate whose question should be brought into view. */
@@ -101,8 +103,8 @@ function JobDetailBody({ id, focus }: { id: number; focus?: string }) {
       <header className="flex flex-col gap-2 pr-10">
         {match && (
           <div className="flex flex-wrap items-center gap-2">
-            <FitBadge label={match.fit_label} />
-            <EligibilityChip status={match.eligibility} />
+            {/* Blocked shows alone (MatchBadges); the fit it would have is muted text under the title. */}
+            <MatchBadges match={match} showEligible />
             {posting.scope === "private" && (
               <Pill tone="neutral" icon="lock">
                 Private
@@ -111,6 +113,7 @@ function JobDetailBody({ id, focus }: { id: number; focus?: string }) {
           </div>
         )}
         <Dialog.Title className="text-[1.5rem] font-bold leading-tight tracking-tight">{posting.title}</Dialog.Title>
+        {match && <FitIfUnblocked match={match} />}
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
           <span className="font-medium text-ink">{posting.company}</span>
           <span className="inline-flex items-center gap-1">
@@ -209,9 +212,12 @@ function JobDetailBody({ id, focus }: { id: number; focus?: string }) {
       </div>
       <ErrorBox error={feedback.error} />
 
-      <Disclosure title="Full posting">
-        <p className="whitespace-pre-line text-sm">{posting.description}</p>
-      </Disclosure>
+      {/* Raw posting text is developer data: the API sends it only in dev mode. Users get "Original posting". */}
+      {posting.description && (
+        <DevPanel title="Full posting" testId="dev-posting">
+          <p className="whitespace-pre-line">{posting.description}</p>
+        </DevPanel>
+      )}
     </article>
   );
 }

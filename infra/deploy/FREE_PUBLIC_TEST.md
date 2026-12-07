@@ -81,7 +81,8 @@ Known limits of this setup (written down so nobody is surprised):
 | `LLM_RATE_LIMIT_PER_HOUR` | AI requests per user per rolling hour on `/v1/analyze`, `/v1/profile/cv` and `/v1/agent/ask`; over it: 429 `rate_limited` | `0` = off |
 | `LLM_RATE_LIMIT_GLOBAL_PER_DAY` | the same, for everyone together per rolling 24 h | `0` = off |
 | `LLM_FAKE_WITHOUT_KEY=true` | `openai_compat` with an empty `LLM_API_KEY` uses the fake provider | `false` |
-| `ADMIN_EMAILS` | who may start an ingest run and see LLM stats | empty = everyone (dev only) |
+| `ADMIN_EMAILS` | who may start an ingest run and see the Lab and LLM stats | empty = nobody when `DEV_MODE=false` |
+| `DEV_MODE=false` | no Lab, no per-scorer numbers or raw posting text in API responses (`render.yaml` pins it) | `false` |
 
 Tests: `tests/integration/test_public_access.py`.
 

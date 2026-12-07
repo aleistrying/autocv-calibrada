@@ -100,6 +100,7 @@ All optional; the defaults run offline. Details: [docs/SETUP.md](docs/SETUP.md).
 | `SCHEDULER_ENABLED`, `INGEST_CRON` | `false` / `0 8 * * *` (UTC) | daily ingest → rescore → digest |
 | `SLACK_WEBHOOK_URL` | incoming webhook | without it the digest goes to the API log |
 | `INGEST_LIVE` | `false` / `true` | fetch the real boards instead of fixtures |
+| `DEV_MODE` | `false` (default) / `true` | developer view: the Lab page and endpoints, per-scorer numbers and the raw posting text, all marked "Dev". Off, the API does not send them and the Lab endpoints answer 404. `dev.py api` / `dev` turn it on |
 
 ## Deploy
 
