@@ -1,14 +1,15 @@
-"""Daily Slack digest and ingest failure alert. Without SLACK_WEBHOOK_URL messages are logged instead of posted."""
+"""Daily Slack digest and ingest failure alert. Without SLACK_WEBHOOK_URL nothing is posted: the logs get the
+message's size only (a digest names the user)."""
 
 from __future__ import annotations
 
-import logging
+import time
 
 import httpx
 
 from backend.app.config import get_settings
+from backend.app.observability import log_event, log_http
 
-log = logging.getLogger("calibrada.slack")
 LABEL_ICON = {"strong": "[Strong]", "possible": "[Possible]"}
 
 
@@ -90,14 +91,18 @@ def send(text: str, payload: dict | None = None) -> dict:
     """Posts `payload` (Block Kit) when given, else plain `text`. Without a webhook the text is logged."""
     url = get_settings().SLACK_WEBHOOK_URL
     if not url:
-        log.info("slack digest (no webhook configured):\n%s", text)
+        # Sizes only: a digest names the user and their matches, and the logs are not the place for either.
+        log_event("slack.not_configured", text_chars=len(text), text_lines=text.count("\n") + 1)
         return {"sent": False, "logged": True}
+    start = time.perf_counter()
     try:
         r = httpx.post(url, json=payload or {"text": text}, timeout=10)
+        log_http("slack", "hooks.slack.com", r.status_code, (time.perf_counter() - start) * 1000)
         return {"sent": r.status_code == 200, "status": r.status_code}
     except httpx.HTTPError as e:
-        log.warning("slack post failed: %s", e)
-        return {"sent": False, "error": str(e)[:200]}
+        # Type only: the error text can contain the webhook URL, which is a secret.
+        log_http("slack", "hooks.slack.com", None, (time.perf_counter() - start) * 1000, e)
+        return {"sent": False, "error": type(e).__name__}
 
 
 def format_failure_alert(runs: list) -> str | None:
