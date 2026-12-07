@@ -78,7 +78,7 @@ Known limits of this setup (written down so nobody is surprised):
 |---|---|---|
 | `DEMO_LOGIN=false` | no "Continue as Ana/Ben" button, `/v1/auth/demo` returns 403, and existing demo sessions stop working | `true` |
 | `ALLOWED_EMAILS` | Google sign-in only for these emails or `@domains`; checked at sign-in **and on every request**, so removing someone signs them out at once | empty = any verified Google account |
-| `LLM_RATE_LIMIT_PER_HOUR` | AI requests per user per rolling hour on `/v1/analyze`, `/v1/profile/cv` and `/v1/agent/ask`; over it: 429 `rate_limited` | `0` = off |
+| `LLM_RATE_LIMIT_PER_HOUR` | AI requests per user per rolling hour on `/v1/analyze`, `/v1/analyze/source`, `/v1/profile/cv` and `/v1/agent/ask`; over it: 429 `rate_limited` | `0` = off |
 | `LLM_RATE_LIMIT_GLOBAL_PER_DAY` | the same, for everyone together per rolling 24 h | `0` = off |
 | `LLM_FAKE_WITHOUT_KEY=true` | `openai_compat` with an empty `LLM_API_KEY` uses the fake provider | `false` |
 | `ADMIN_EMAILS` | who may start an ingest run and see the Lab and LLM stats | empty = nobody when `DEV_MODE=false` |
