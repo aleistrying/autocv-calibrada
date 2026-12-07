@@ -54,7 +54,7 @@ def http_ok(url: str) -> bool:
 def main() -> None:
     print(f"AutoCV Calibrada doctor on {OS} {platform.release()}\n")
     v = sys.version_info
-    check("python >= 3.11", v >= (3, 11), f"{v.major}.{v.minor}.{v.micro} ({sys.executable})", "python")
+    check("python >= 3.12", v >= (3, 12), f"{v.major}.{v.minor}.{v.micro} ({sys.executable})", "python")
     node = version_of(["node", "--version"])
     ok_node = bool(node) and int(node.lstrip("v").split(".")[0]) >= 20
     check("node >= 20", ok_node, node or "not found", "node")
