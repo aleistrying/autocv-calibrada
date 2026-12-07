@@ -98,11 +98,14 @@ JUDGE_PROVIDER=                                     # optional separate provider
 JUDGE_MODEL=                                        # judge model; alone = same provider as LLM_PROVIDER (2026-12-06)
 MLFLOW_TRACKING_URI=                                # MLflow store for eval runs; empty = local sqlite:///mlruns/mlflow.db
 MLFLOW_DISABLE=false                                # true = never import or log to mlflow (tests set it)
+LOG_LEVEL=INFO                                      # DEBUG | INFO | WARNING | ERROR (docs/OBSERVABILITY.md)
+LOG_FORMAT=text                                     # text | json, for stdout; the file is always JSON Lines
+LOG_DIR=./var/logs                                  # LOG_DIR/app.jsonl, rotated at 5 MB x 5; empty = stdout only
 
 EMBED_PROVIDER=fake                                 # fake | fastembed
 EMBED_MODEL=BAAI/bge-small-en-v1.5                  # 384 dims
 
-SLACK_WEBHOOK_URL=                                  # empty = digest is logged, not posted
+SLACK_WEBHOOK_URL=                                  # empty = nothing is posted; the log gets the digest's size only
 INGEST_CRON=0 8 * * *
 SCHEDULER_ENABLED=false
 INGEST_LIVE=false
@@ -576,6 +579,25 @@ No iframe: job sites forbid framing and it would add risk.
   `requirements-extras.txt` pins mlflow's `opentelemetry-sdk`/`-proto` 1.46.1 and `-semantic-conventions`
   0.67b1. Both Dockerfiles install one requirements file in one pip resolution and run `pip check`.
   `pyproject.toml`, `dev.py setup` and `doctor.py` now ask for Python 3.12 (numpy 2.5.5 needs it).
+
+### Central logging (feat/backend-central-logging, 2026-12-07, additive)
+
+- New module `backend/app/observability.py` (standard library + settings): `log_event(event, level="info",
+  duration_ms=None, **fields) -> dict`, `timed(event, **fields)` (context manager: duration, ok, error type and
+  code), `log_exception(event, exc, **fields)`, `log_http(service, host, status, duration_ms, error=None)`,
+  `log_context(trace_id=None, **fields)`, `bind(**fields)`, `current_trace_id()`, `in_context(fn)`,
+  `add_sink(fn)`, `safe_fields(dict)`, `scrub_text(str)`, `safe_error(exc)`, `configure(...)`, `log_file()`.
+- Record shape (one JSON object per line in `LOG_DIR/app.jsonl`): `ts` (UTC ISO, ms), `level`, `event`,
+  `trace_id`, `user_id` (when signed in), `duration_ms` (when timed), then the event's fields after
+  `safe_fields`. Fields whose value is `null` are left out. Plain `logging` records: `event: "log"`, `logger`, `msg`.
+- Settings `LOG_LEVEL`, `LOG_FORMAT` (`text` | `json`), `LOG_DIR` (§2).
+- HTTP: every response carries `X-Trace-Id`, now also a 500 built for an unhandled error (it used to come from
+  Starlette's outer error middleware without the header). Error bodies are unchanged (`{code, message,
+  trace_id}`); the body's `trace_id` equals the header. The trace middleware is installed before CORS, so CORS
+  headers are on 500s too.
+- `ai.tools.run_tool` failures log `agent.tool_failed` instead of the `calibrada.tools` logger line.
+- The Slack sender without a webhook logs the digest's size, not its text (it names the user); a failed post
+  returns `{"sent": false, "error": "<exception type>"}` (it was the message, which can contain the webhook URL).
 
 ### UX leftovers (fix/frontend-ux-leftovers, 2026-12-07, additive)
 

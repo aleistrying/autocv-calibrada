@@ -9,7 +9,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { api } from "../api/client";
+import { ApiError, api } from "../api/client";
 import type { AgentAnswer } from "../api/types";
 import type { Tone } from "../design/tokens";
 import { Icon, type IconName } from "./Icon";
@@ -83,6 +83,9 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
     }
   };
   const pendingAction = answer?.proposed_action ?? null;
+  // A 404 means the proposal's run is gone (e.g. the demo database was reset): it can never be approved, so the
+  // card says so in plain words and Approve is disabled, instead of showing the API's raw "not found" message.
+  const expired = approve.error instanceof ApiError && approve.error.status === 404;
   const empty = !answer && !ask.isPending && !ask.error;
   const canAsk = question.trim().length >= 2;
   const cancelled = actionResult === CANCELLED;
@@ -181,7 +184,7 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
                           variant="primary"
                           size="lg"
                           onClick={() => approve.mutate(pendingAction.run_id)}
-                          disabled={approve.isPending}
+                          disabled={approve.isPending || expired}
                           data-testid="approve-button"
                         >
                           {approve.isPending ? (
@@ -204,7 +207,14 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
                           Cancel
                         </Button>
                       </div>
-                      <ErrorBox error={approve.error} />
+                      {expired ? (
+                        <p role="status" className="flex items-center gap-2 text-sm font-medium" data-testid="action-expired">
+                          <Icon name="clock" size={16} />
+                          This suggestion has expired. Ask again.
+                        </p>
+                      ) : (
+                        <ErrorBox error={approve.error} />
+                      )}
                     </div>
                   )
                 }

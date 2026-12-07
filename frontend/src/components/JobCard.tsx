@@ -49,7 +49,7 @@ export function JobCard({ item }: { item: FeedItem }) {
           <button
             type="button"
             onClick={() => open(posting.id)}
-            className="text-left after:absolute after:inset-0 after:rounded-xl group-hover:underline group-hover:underline-offset-4 focus-visible:outline-none! focus-visible:after:outline-3 focus-visible:after:outline-offset-2 focus-visible:after:outline-acc"
+            className="text-left after:absolute after:inset-0 after:rounded-xl group-hover:underline group-hover:underline-offset-4 focus-visible:outline-none! focus-visible:after:outline-3 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus"
             data-testid="job-open"
           >
             {posting.title}
