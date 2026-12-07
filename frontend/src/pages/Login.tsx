@@ -323,11 +323,26 @@ function TextField({
   );
 }
 
+/** True while the OS asks for dark mode; the app's theme follows the same media query (index.css). */
+function usePrefersDark(): boolean {
+  const query = "(prefers-color-scheme: dark)";
+  const [dark, setDark] = useState(() => typeof window !== "undefined" && window.matchMedia?.(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq) return;
+    const on = (e: MediaQueryListEvent) => setDark(e.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return Boolean(dark);
+}
+
 function GoogleButton({ clientId, onSignedIn }: { clientId: string; onSignedIn: (t: TokenOut) => void }) {
   const google = useMutation({ mutationFn: api.loginGoogle, onSuccess: onSignedIn });
   const [gsiError, setGsiError] = useState<unknown>(null);
   const ref = useRef<HTMLDivElement>(null);
   const googleMutate = google.mutate;
+  const dark = usePrefersDark();
 
   useEffect(() => {
     if (!ref.current) return;
@@ -336,17 +351,27 @@ function GoogleButton({ clientId, onSignedIn }: { clientId: string; onSignedIn: 
       .then(() => {
         if (cancelled || !window.google || !ref.current) return;
         window.google.accounts.id.initialize({ client_id: clientId, callback: (r) => googleMutate(r.credential) });
-        window.google.accounts.id.renderButton(ref.current, { theme: "outline", size: "large", width: 320 });
+        ref.current.replaceChildren();
+        // Google caps the button at 400 px; match the form column below it, and its theme to ours.
+        const width = Math.min(400, Math.max(200, ref.current.clientWidth));
+        window.google.accounts.id.renderButton(ref.current, {
+          theme: dark ? "filled_black" : "outline",
+          size: "large",
+          shape: "rectangular",
+          width,
+        });
       })
       .catch((e: unknown) => setGsiError(e));
     return () => {
       cancelled = true;
     };
-  }, [clientId, googleMutate]);
+  }, [clientId, googleMutate, dark]);
 
   return (
     <div className="flex flex-col gap-3">
-      <div ref={ref} aria-label="Sign in with Google" className="min-h-11" />
+      {/* color-scheme: light on the wrapper keeps the browser from painting a white box behind
+          Google's iframe in dark mode (an iframe gets an opaque backdrop when its scheme differs). */}
+      <div ref={ref} aria-label="Sign in with Google" className="flex min-h-11 justify-center [color-scheme:light]" />
       {google.isPending && <Loading label={LOGIN.signingIn} />}
       <ErrorBox error={gsiError ?? google.error} />
       <div className="flex items-center gap-3 text-sm text-ink-muted" aria-hidden="true">

@@ -77,6 +77,7 @@ RERANK_SCOPE=visible                                # visible | wide (experiment
 RERANK_WIDE_CAP=150                                 # wide: most jobs judged per feed load (shown + weak)
 RERANK_WIDE_MIN_DIRECTION=0.5                       # wide: a weak job is judged only with direction fit >= this
 RERANK_WIDE_MIN_SCORE=60                            # wide: a judged weak job is shown only with an AI score >= this
+LEXICAL_STOPWORDS=keep                              # keep | remove: English stop words in the TF-IDF and BM25 scorers (X02; keep)
 MATCHING_LABELS=                                    # matching suite labels CSV; empty = data/labels/labels_sample.csv (synthetic)
 MATCHING_SPLIT=all                                  # all | dev | test: pairs whose posting is on that side of the fixed posting split
 
@@ -122,7 +123,7 @@ user. Timestamps are UTC.
 | Table | Columns |
 |---|---|
 | users | id, email unique, display_name, auth_provider (google/password/demo/guest), google_sub null, password_hash null (scrypt, never sent), is_demo, created_at |
-| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, fit_focus str null (skills/mix/direction; null = skills since feat/ml-direction-fit), degree_strictness str="strict" ("strict" \| "aim_high"; migration 0003), rank_mode str="rules" ("rules" \| "ai"; migration 0004_rank_mode), onboarded_at datetime null (onboarding finished or skipped; migration 0005), tour_seen_at datetime null (the Radar tour started once for this account; migration 0007_tour_seen), updated_at |
+| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, fit_focus str null (skills/mix/direction; null = skills since feat/ml-direction-fit), degree_strictness str="strict" ("strict" \| "aim_high"; migration 0003), rank_mode str="rules" ("rules" \| "ai"; migration 0004_rank_mode), onboarded_at datetime null (onboarding finished or skipped; migration 0005), tour_seen_at datetime null (the Radar tour started once for this account; migration 0007_tour_seen), open_to_relocate bool=false and relocate_to JSON[str]=[] (would move for a job; migration 0008_relocation), updated_at |
 | cv_documents | id, user_id, filename, mime, sha256, size_bytes, stored_path, text_chars, uploaded_at |
 | facts | id, user_id, kind (skill/education/experience/domain/language/authorization/licence), value, level int null (0-3), years float null, evidence_quote, source (cv/user/application), confirmed bool, valid_until date null, start_date date null, end_date date null, created_at, updated_at |
 | postings | id, scope (public/private), owner_user_id null, source, source_id, url, title, company, location_text, city, province, country, work_mode (onsite/hybrid/remote/unknown), salary_min, salary_max, salary_currency, salary_unit (hour/year/unknown), description, requirements JSON (§4 `Requirements`) null, quality JSON null, published_at, deadline, first_seen, last_seen, misses int, status (active/gone), content_hash; UNIQUE(source, source_id) |
@@ -346,6 +347,7 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `/v1/admin`, dev only), `JWT_EXPIRE_MINUTES`, `LLM_CACHE_DIR`, `PROMPT_PINS` (`cv_extract=1,...`),
   `ACTIVE_SCORER` (default `weighted`, the Phase 1 ranker; `auto` = learned if `ml/artifacts/learned_v1.joblib`
   exists, else weighted),
+  `LEXICAL_STOPWORDS` (`keep` | `remove`, default `keep`; X02, feat/ml-stopwords-x02),
   `MATCHING_LABELS` and `MATCHING_SPLIT` (the matching suite on the team's blind labels, feat/evals-team-labels),
   `ML_ARTIFACT_DIR`, `RAG_MIN_SCORE` (empty = per-embedder default), `MAX_UPLOAD_BYTES` (pasted-job files, 10 MiB),
   `MAX_CV_UPLOAD_BYTES` (CV upload and redact preview, 20 MiB; feat/ai-redact-preview),
@@ -779,4 +781,28 @@ was added: the app never imports the package.
     with `services.profile.extract_text`, the upload's parser. Exit code 2 and a usage line without a file.
   - `MAX_CV_UPLOAD_BYTES` = 20 MiB (was the shared 10 MiB `MAX_UPLOAD_BYTES`, which still limits pasted-job
     files). The frontend's own CV size constant is changed on its own branch.
+- **Relocation preference** (feat/ml-relocation-preference, 2026-12-07, additive):
+  - `preferences.open_to_relocate: bool = false` and `preferences.relocate_to: JSON[str] = []` (migration
+    `0008_relocation`, down_revision `0007_tour_seen`; existing rows get the defaults). `PreferencesIn` /
+    `PreferencesOut` carry both; `relocate_to` holds 1-80 character entries, at most 20. Like degree_strictness,
+    a `PUT /v1/profile` that leaves either out keeps the saved value.
+  - `ProfileView.open_to_relocate: bool = False`, `ProfileView.relocate_to: list[str] = []`, filled by
+    `services.jobs.profile_view`; both are part of `profile_hash`, so changing them recomputes the user's matches.
+  - An entry of `relocate_to` is "Canada" (or "anywhere in Canada"), a province code or name ("AB", "Alberta"),
+    or a city ("Calgary, AB", "Calgary"); case is ignored. A province entry matches every city in it; the
+    posting's province is its own, else the one of its city (`ingest.normalize.CITY_PROVINCE`).
+  - `ml.gates.gate_location`, in order, after the existing country and remote rules (remote jobs are unchanged):
+    no cities set -> PASS as before; the job's city is one of `locations` -> PASS as before; the job's city or
+    province matches `relocate_to` -> PASS "In <city>, where you'd move." (`kind` "ok"; it counts as in-city for
+    the weighted location category, `ml.gates.RELOCATE_MATCH`); `open_to_relocate` with an empty `relocate_to`
+    -> PASS "Outside your cities; you're open to moving." (`ml.gates.RELOCATE_MISS`, a soft miss: `kind` "lower",
+    no in-city credit), also for a Canadian posting without a city; otherwise unchanged (no city -> UNKNOWN,
+    hard -> FAIL, soft -> PASS "outside your preferred cities."). Both relocation rules win over a hard
+    "location" constraint; neither opens a job outside Canada. `relocate_to` counts whether or not the flag is
+    set; the frontend always saves the pair (No = false/[], Anywhere in Canada = true/[], Only to = true/list).
+  - Frontend: `Preferences.open_to_relocate?` / `relocate_to?` in `frontend/src/api/types.ts`; the onboarding's
+    place step (also Profile's "Edit preferences") has "Open to relocating?" (`relocate-no`, `relocate-anywhere`,
+    `relocate-only`, a radiogroup) with a chip list and "Add a city or province" for "Only to…"; "Only to…" with
+    no place saves as No. The wizard summary adds "Would move ..." under Where (`summary-place-extra`); the
+    Profile summary has a "Relocate" row. Labels in `frontend/src/pages/onboarding/choices.ts`.
 

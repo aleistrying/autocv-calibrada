@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -77,6 +78,8 @@ class Settings(BaseSettings):
 
     # Phase 1 ranks with the deterministic weighted formula. "auto" = "learned" if its artifact exists (Phase 2).
     ACTIVE_SCORER: str = "weighted"
+    # X02: "remove" drops English stop words in the TF-IDF and BM25 scorers (and so in hybrid_rrf); "keep" = as before.
+    LEXICAL_STOPWORDS: Literal["keep", "remove"] = "keep"
     # Matching suite answer key: empty = data/labels/labels_sample.csv (synthetic). Point it at the team's adjudicated
     # blind labels (one row per user + posting). MATCHING_SPLIT: all | dev | test, split by posting (no leakage).
     MATCHING_LABELS: str = ""
