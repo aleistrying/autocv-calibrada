@@ -31,7 +31,7 @@ Dec 6" matters: the deadline gate depends on the date, so blocked counts can dri
 | #73 moved 12 postings from Not to Possible; none of the postings on slides 1, 2 or 10 changed label or reason | 1, 2, 10 | old vs new rescore, compared per posting | Dec 6 |
 | "Of the 3 Strong, 2 pass every check; 1 waits on your answer" | 1 | eligibility of the 3 Strong: PASS, PASS, UNKNOWN (education) | Dec 6 |
 | The five funnel cards and the eight slide 2 rows | 1, 2 | real posting titles and their real gate or skill reason from the same rescore; four titles shortened to fit | Dec 6 |
-| About 6 h by hand for 173 (4.1 to 7.8 h) | 2 | reading-time model over the same 173 postings: skim at ~550 wpm to the dealbreaker plus ~15 s per page, keepers read fully at 238 wpm (Brysbaert 2019) | Dec 6 |
+| About 6 h by hand for 173 (4.1 to 7.8 h) | 2 | reading-time model over the same 173 postings: skim at ~550 wpm to the dealbreaker plus ~15 s per page, keepers read fully at 238 wpm (Brysbaert 2019, a meta-analysis of 190 studies; "190 studies" in the slide 2 notes) | Dec 6 |
 | About 13 min reading the 3 Strong | 2 | 3 × 4.3 min (the model's minutes per kept posting) | Dec 6 |
 | ~6 s a job, scored in under 1 s | 2 | the 462-posting overnight run: 49 min wall time, USD 0.54 (Claude Haiku); scoring timed on the 173 | Dec 6 |
 | Search effort falls by about a third in 12 weeks | 2 notes | Krueger & Mueller 2011 (Brookings), 6,025 people | published |
@@ -93,7 +93,9 @@ facts F1 0.89 / 0.87 (5 CVs, cv_extract v5); p95 9.7 s / 8.6 s; grounded 58% / 8
 | Prompts cut at 4,096 tokens; native API with 8k context | PR #27 |
 | Spearman 0.222 with the tracker, caught and shipped | PR #30; `docs/EXPERIMENTS.md` (first measurement, 158 joined postings) |
 | Thinking off: about 8 s a posting | PR #59 |
-| Lili: gates hid 3 of 15 good pairs (0.20; mechanical 0.50, data 0.33), unchanged after her taxonomy work | `ml/reports/taxonomy_gates_report.md` and `evals/history/runs.jsonl` (commit 8d2631a, run X01); re-measured 0.20 on main fe2f69c with `python -m evals.run --suite matching` |
+| 240 s: the client timeout the local model hit with hidden reasoning on (the timer counts up to it) | PR #59 body: the Ollama log shows 39 calls cut at exactly the 240 s client timeout |
+| num_ctx 8192 (notes; "8k context" on screen) | PR #27: new `LLM_NUM_CTX`, default 8192; `ai/llm.py` `OllamaProvider(num_ctx=8192)` |
+| Lili: gates hid 3 of 15 good pairs (0.20; mechanical 0.50, data 0.33, shown as 20%, 50%, 33%), unchanged after her taxonomy work | `ml/reports/taxonomy_gates_report.md` and `evals/history/runs.jsonl` (commit 8d2631a, run X01); re-measured 0.20 on main fe2f69c with `python -m evals.run --suite matching` |
 | Lili #76 (notes only): 69 regression tests; BM25 clipped to 0–1; RRF ties use average ranks; TF-IDF cache fixed; on X01 weighted and every other scorer unchanged, hybrid RRF nDCG@10 0.8716 → 0.8954; gates still 0.20 | PR #76 body (merged Dec 7, 785ea62); re-run on 785ea62 with `python -m evals.run --suite matching`: false_exclusion_rate 0.20, weighted nDCG@10 0.9026, hybrid_rrf 0.8954. The 173-posting rescore on 785ea62 gives the same counts and labels as on 548e023 (2 Strong, 42 Possible, 26 blocked) |
 | David: opentelemetry-api 1.46.0 vs fastapi 0.165.0, fixed by 1.46.1 | his comment on PR #6; the pin he suggested is not in `requirements.txt` yet |
 | Carlos: a 500 on two pastes in one second; long CVs refused with 422 | PR #72 body (UNIQUE constraint on source_id built from the time in seconds); direct commit 607ba37 |
@@ -101,7 +103,7 @@ facts F1 0.89 / 0.87 (5 CVs, cv_extract v5); p95 9.7 s / 8.6 s; grounded 58% / 8
 ## Slide 14 (team)
 
 The PR chips come from `gh pr list --state merged --author <login>` for each member, recounted Dec 7 after #76: Alejandro 56,
-Lili 3 (#76, #13, #5), David 7, Carlos 2 (plus direct commit 607ba37), Brayan 0. Each card shows 3 PRs and a "+N more PRs" chip; the
+Lili 3 (#76, #13, #5), David 7, Carlos 2 (plus direct commit 607ba37), Brayan 0. Alejandro's card shows 3 chips and "+53 more PRs" (56 − 3). David's #58 note "360 px smoke test" is from its title: "full user journey and 360 px smoke test". Each card shows 3 PRs and a "+N more PRs" chip; the
 notes list every PR.
 
 ## Slide 12 (AutoCV vs a scripted LinkedIn intern search; reworked Dec 7 after the independent audit)
@@ -181,3 +183,10 @@ From the research note `RESEARCH_2026-12-07.md` (kept outside the repo); only it
   in the slide 7 notes was the earlier labelling; it is now the blind 10 of 15, as on slide 12.
 - **After #73:** 37 → 49 worth a look, 28 → 26 blocked, 108 → 98 weak; slide 7 AutoCV 1 → 2 of 4 applications;
   degree-only kept out 13 → 12; hidden "apply" postings 23 → 19.
+
+## Not claims (for `check_numbers.py`)
+
+| Number | Where | Why it is not a claim |
+|---|---|---|
+| 8765 | slide 5 notes ("present from http://localhost:8765/..."); the app-down fallback's URL is marked `data-check-skip` | the demo server's port (`docs/slides/demo/serve.py`) |
+| 555, 613 | slide 4, Ana's phone line, marked `data-check-skip` | the synthetic fixture's fake phone number, (613) 555-0142 in `data/fixtures/cv_ana.txt` |
