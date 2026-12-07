@@ -81,7 +81,7 @@ held-out labels before choosing anything.
 | ID | Idea (harness area) | Owner | Baseline → candidates | Primary metric |
 |---|---|---|---|---|
 | X01 | Scorers (matching) | Lili | dense_cosine → skill_coverage, jaccard, tfidf, bm25, maxsim, hybrid_rrf, weighted, learned | nDCG@10 |
-| X02 | Stop words for lexical scorers | Lili | keep → remove | PR-AUC |
+| X02 | Stop words for lexical scorers | Lili | keep → remove; **run: keep, no gain, see "X02 result"** | PR-AUC |
 | X03 | Learned ranker (**Phase 2**, per user from 👍/👎) | Lili | weighted → learned (logistic; XGBoost as a second variant) | PR-AUC |
 | X04 | Embedding model (context) | Alejandro | hash → bge-small | recall@5 |
 | X05 | bge query prefix (context) | Alejandro | none → instruction prefix | recall@5 |
@@ -804,6 +804,28 @@ Judging the whole catalog costs 20x the wide scope for 11. A local open model on
 **Limits.** One persona, one day, n = 15 per list (one job is about 7 points); the labellers are Claude, the same
 model family as the judge (Haiku 5.5), which can favour the judge arms; labels are AI labels, not the seeker's.
 Raw outputs stay outside the repo (`~/autocv-local/experiments/search4/`).
+
+## X02 result: stop words in the lexical scorers (feat/ml-stopwords-x02, 2026-12-07)
+
+Question from the brief: remove stop words before TF-IDF and BM25, or keep them? `LEXICAL_STOPWORDS=remove`
+drops scikit-learn's English stop-word list in `TfidfCosineScorer` (`stop_words="english"`) and in the BM25
+tokens (`ml/scorers.py:lexical_tokens`), and so in `hybrid_rrf`, which fuses BM25 with dense. Dense cosine has
+no stop-word step and is the control. Run: `python scripts/dev.py exp --id X02` (fake embedder, the 64 active
+pairs of `data/labels/labels_sample.csv`, which are rubric-script labels, not the team's blind labels).
+
+| Scorer | PR-AUC keep | PR-AUC remove | nDCG@10 keep | nDCG@10 remove | P@5 keep | P@5 remove |
+|---|---:|---:|---:|---:|---:|---:|
+| tfidf_cosine | 0.9301 | 0.9306 | 0.9005 | 0.9005 | 1.000 | 1.000 |
+| bm25 | 0.9263 | 0.9263 | 0.9005 | 0.9005 | 1.000 | 1.000 |
+| hybrid_rrf | 0.9222 | 0.9222 | 0.8954 | 0.8954 | 0.900 | 0.900 |
+| dense_cosine (control) | 0.8895 | 0.8895 | 0.8676 | 0.8676 | 0.900 | 0.900 |
+
+**Decision: keep (the default).** Why it barely moves: the profile side of every lexical score is the target
+titles plus the fact values (`ml/scorers.py:profile_text`), and for Ana and Ben that text has 20 tokens and
+**zero** stop words. BM25 only sums over query terms, so it cannot change; TF-IDF changes only the posting
+vector's length, which moved one pair's order (+0.0005 PR-AUC, within noise). Removing them also has a cost:
+the English list contains `it`, so "IT support" would lose its only word. Re-run on the team's blind labels
+once they are in `data/labels/`; the expectation is the same, because the profile text is built the same way.
 
 ## X06 result: the RAG no-match floor (feat/ai-rag-floor, 2026-12-07)
 

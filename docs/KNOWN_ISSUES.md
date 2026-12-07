@@ -255,6 +255,11 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
     line). Fix options: quote the line that names a matched skill, or drop the quote when it names none.
   - The skills reason is always `kind="ok"`, even for "1 of 2"; a partial match could use `lower` (amber).
     Both are in `ml/score.py:build_reasons` (Lili's area); a change there needs the before/after matching eval.
+- Matching numbers on the team's blind labels (feat/evals-team-labels, 2026-12-07): the suite can now read them
+  (`MATCHING_LABELS`, `MATCHING_SPLIT`, see `data/labels/README.md`), but the adjudicated CSV is not in the repo
+  yet, and pair_009 still has three different labels (#88). Until it lands, every matching number is on
+  `labels_sample.csv`, which a script labelled. The suite also skips the 60 pairs on closed postings (the rubric
+  says to ignore lifecycle status, the feed hides them), so those labels are not used.
 
 - Wider Canadian catalog (feat/ingest-canada-boards, measured 2026-12-07 with `scripts/fetch_canada.py`):
   - 578 of the 2,702 unique postings have no province (mostly "Remote - Canada" or "Canada"), and 931 have no
