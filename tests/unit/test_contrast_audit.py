@@ -41,3 +41,18 @@ def test_audit_rows_have_a_proposal_exactly_when_they_fail():
 def test_current_tokens_have_no_contrast_failures():
     failing = [row["pair"] for row in audit.audit() if row["result"] == "FAIL"]
     assert failing == []
+
+
+def test_tokens_are_read_from_index_css_for_both_themes():
+    light, dark = audit.THEMES["light"], audit.THEMES["dark"]
+    for name in ("bg", "card", "ink", "mute", "acc", "focus", "ok", "warn", "bad"):
+        assert light[name].startswith("#") and dark[name].startswith("#")
+    assert light["bg"] != dark["bg"]  # the dark block really overrides the light one
+
+
+def test_load_tokens_lets_dark_inherit_what_it_does_not_set():
+    css = (":root {\n  --bg: #ffffff;\n  --ink: #000000;\n}\n"
+           "@media (prefers-color-scheme: dark) {\n  :root {\n    --bg: #000000;\n  }\n}")
+    themes = audit.load_tokens(css)
+    assert themes["light"] == {"bg": "#FFFFFF", "ink": "#000000"}
+    assert themes["dark"] == {"bg": "#000000", "ink": "#000000"}

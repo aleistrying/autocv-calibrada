@@ -25,6 +25,7 @@ import { RedactPreviewLink } from "./profile/RedactPreview";
 import { countLabel } from "./profile/redactLabels";
 import { KIND_META, KIND_ORDER, KindIcon, KindTile, LevelChip, isKind, type FactKind } from "./profile/kinds";
 import { durationLabel, formatFactDate, isPast, parseDateInput, rangeLabel, yearsLabel, type DateRole } from "./profile/dates";
+import { UNDO_MS, scheduleRemoval, undoRemoval, useHiddenFacts } from "./profile/pendingRemoval";
 
 const MAX_CV_BYTES = 20 * 1024 * 1024; // same as the backend (MAX_CV_UPLOAD_BYTES)
 const CV_EXTENSIONS = [".pdf", ".docx"];
@@ -39,7 +40,9 @@ const TILE = {
 
 export function Profile() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: api.profile });
-  const facts = profile.data?.facts ?? [];
+  // A fact being removed is hidden for the few seconds its "Undo" toast is up (pendingRemoval.ts).
+  const hidden = useHiddenFacts();
+  const facts = (profile.data?.facts ?? []).filter((f) => !hidden.has(f.id));
   const confirmed = facts.filter((f) => f.confirmed).length;
   return (
     <>
@@ -63,7 +66,7 @@ export function Profile() {
             <PreferencesSummary prefs={profile.data.preferences} />
           </div>
           <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1">
-            <FactsSection facts={profile.data.facts} />
+            <FactsSection facts={facts} />
           </div>
           <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-2">
             <CvUpload />
@@ -78,12 +81,14 @@ export function Profile() {
 /** Refresh everything that depends on the user's facts. */
 function useInvalidateFacts() {
   const qc = useQueryClient();
-  return () => {
-    qc.invalidateQueries({ queryKey: ["profile"] });
-    qc.invalidateQueries({ queryKey: ["feed"] });
-    qc.invalidateQueries({ queryKey: ["skill-gaps"] });
-    qc.invalidateQueries({ queryKey: ["preferences-suggest"] });
-  };
+  // Resolves once the profile (and the rest) have been fetched again, for callers that wait for the new list.
+  return () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ["profile"] }),
+      qc.invalidateQueries({ queryKey: ["feed"] }),
+      qc.invalidateQueries({ queryKey: ["skill-gaps"] }),
+      qc.invalidateQueries({ queryKey: ["preferences-suggest"] }),
+    ]);
 }
 
 /** Plain-words reason a file cannot be uploaded, or null when it looks fine. */
@@ -356,16 +361,19 @@ function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
       invalidate();
     },
   });
-  const remove = useMutation({
-    mutationFn: () => api.deleteFact(fact.id),
-    onSuccess: () => {
-      toast(`Removed “${fact.value}”`);
-      invalidate();
-    },
-  });
+  // Removal waits UNDO_MS behind an "Undo" toast before it reaches the server (pendingRemoval.ts).
+  const remove = () => {
+    scheduleRemoval(fact.id, () =>
+      api.deleteFact(fact.id).then(invalidate, (e: unknown) => {
+        toast(`Could not remove “${fact.value}”. Try again.`);
+        throw e;
+      }),
+    );
+    toast(`Removed “${fact.value}”`, { action: { label: "Undo", onClick: () => undoRemoval(fact.id) }, ms: UNDO_MS });
+  };
   const datesProblem = patch.error instanceof ApiError && patch.error.code === "invalid_dates" ? patch.error.message : null;
   const expired = isPast(fact.valid_until);
-  const busy = patch.isPending || remove.isPending;
+  const busy = patch.isPending;
   const meta = factMeta(fact);
   const level = factLevel(fact);
   const quoteId = `quote-${fact.id}`;
@@ -447,7 +455,7 @@ function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
               variant="ghost"
               size="icon"
               className={`${quiet} hover:bg-bad-bg hover:text-bad`}
-              onClick={() => remove.mutate()}
+              onClick={remove}
               disabled={busy}
               aria-label={`Remove ${fact.value}`}
               title="Remove"
@@ -479,7 +487,7 @@ function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
         />
       )}
       {/* Dates the server refused (422 invalid_dates) show inside the editor, next to the date fields. */}
-      <ErrorBox error={datesProblem ? remove.error : (patch.error ?? remove.error)} />
+      <ErrorBox error={datesProblem ? null : patch.error} />
     </li>
   );
 }
