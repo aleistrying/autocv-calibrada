@@ -14,7 +14,6 @@ import type { AgentAnswer } from "../api/types";
 import type { Tone } from "../design/tokens";
 import { Icon, type IconName } from "./Icon";
 import { useJobDrawer } from "./JobDrawer";
-import { useToast } from "./toast";
 import { Button, ErrorBox, Pill, inputClass } from "./ui";
 
 /** Short chip label -> the full question it asks. */
@@ -45,7 +44,6 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
   const [answer, setAnswer] = useState<AgentAnswer | null>(null);
   const [actionResult, setActionResult] = useState<string | null>(null);
   const qc = useQueryClient();
-  const toast = useToast();
 
   const ask = useMutation({
     mutationFn: (q: string) => api.ask(q),
@@ -63,8 +61,7 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
   const approve = useMutation({
     mutationFn: (runId: number) => api.approve(runId),
     onSuccess: (r) => {
-      setActionResult(r.message);
-      toast(r.message);
+      setActionResult(r.message); // shown once, inline under the answer (no toast on top of it)
       setAnswer((a) => (a ? { ...a, proposed_action: null } : a));
       qc.invalidateQueries({ queryKey: ["applications"] });
       qc.invalidateQueries({ queryKey: ["feed"] });

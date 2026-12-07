@@ -69,7 +69,7 @@ Full component diagram (frontend, API, database, assistant, training):
 ```bash
 git clone <repo-url> autocv-calibrada && cd autocv-calibrada
 python scripts/dev.py up          # copies .env.example -> .env, builds, starts db + api + web + caddy
-# open http://localhost  -> "Continue as Ana (demo)"
+# open http://localhost  -> "Continue as Ana (demo)", or "New user (demo)" to see the first-run setup
 python scripts/dev.py down        # stop (data is kept in Docker volumes)
 ```
 
@@ -80,6 +80,23 @@ python scripts/dev.py setup       # .venv, pip, npm ci, .env
 python scripts/dev.py db          # migrations + demo users + fixture catalog
 python scripts/dev.py dev         # API :8000 + web :5173 -> open http://localhost:5173
 ```
+
+### Run the production stack locally
+
+The server runs PostgreSQL + pgvector and the scheduler; a laptop defaults to SQLite. To run the server's
+database stack on a laptop (needs Docker, no sudo):
+
+```bash
+python scripts/dev.py up-pg       # db container (pgvector/pgvector:pg16) -> wait for healthy -> migrate -> seed
+DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada SCHEDULER_ENABLED=true \
+  python scripts/dev.py api       # API on Postgres; /health shows "db": "postgresql", "scheduler": "running"
+TEST_DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada_test \
+  python scripts/dev.py test      # the whole suite on Postgres, as CI's backend-postgres job (own _test db)
+python scripts/dev.py down        # stop; the data stays in the pg_data volume
+```
+
+Inspect it: `docker exec -it calibrada-db-1 psql -U calibrada` (`\dt`, `\dx` for the pgvector version).
+`up-pg` works with any `.env`: it sets `DATABASE_URL` only for its own steps.
 
 Checks: `python scripts/dev.py test` (ruff + pytest) and `python scripts/dev.py eval`. Other commands:
 `doctor`, `logs`, `exp` (experiments), `zoo` (model comparison), `agree` (fit vs a 1-5 score column, e.g. a tracker's), `backfill`
@@ -97,6 +114,8 @@ All optional; the defaults run offline. Details: [docs/SETUP.md](docs/SETUP.md).
 | `JUDGE_PROVIDER`, `JUDGE_MODEL` | as above | a separate model for LLM-as-judge |
 | `EMBED_PROVIDER` | `fake` (default) · `fastembed` | fastembed = `BAAI/bge-small-en-v1.5` |
 | `GOOGLE_CLIENT_ID` | OAuth Web client ID | the only Google setting; no secret. The button appears when it is set |
+| `PASSWORD_LOGIN` | `false` (default) / `true` | email + password sign-in and "Create account". Off, the login form shows greyed out with the reason. No email verification yet. `dev.py api` / `dev` turn it on |
+| `DEMO_LOGIN` | `true` / `false` | "Try the demo": Ana, Ben, and "New user (demo)", a fresh synthetic account with no CV that shows the first-run setup |
 | `SCHEDULER_ENABLED`, `INGEST_CRON` | `false` / `0 8 * * *` (UTC) | daily ingest → rescore → digest |
 | `SLACK_WEBHOOK_URL` | incoming webhook | without it the digest goes to the API log |
 | `INGEST_LIVE` | `false` / `true` | fetch the real boards instead of fixtures |
@@ -191,13 +210,45 @@ version is used unless `PROMPT_PINS` pins another; older versions stay in `promp
 
 | Component | Method | Prompt in use | Evaluated by |
 |---|---|---|---|
-| CV extraction | LLM, after `ai/redact.py`; user confirms | `prompts/cv_extract.v4.md` | extraction suite |
+| CV extraction | LLM, after `ai/redact.py` (see [Privacy check](#privacy-check)); user confirms | `prompts/cv_extract.v6.md` | extraction suite |
 | Job extraction | LLM, JSON validated + one retry | `prompts/job_extract.v3.md` | extraction suite |
 | Assistant | one agent, ≤ 4 steps, 5 tools | `prompts/agent_system.v3.md` | agent suite |
 | RAG | vector search scoped to the user, `RAG_MIN_SCORE` no-match rule | `prompts/rag_answer.v1.md` | retrieval + rag_quality suites |
 | Judge | LLM-as-judge (`JUDGE_PROVIDER`) | `judge_match.v1`, `judge_faithfulness.v1` | judge_agreement suite (vs the synthetic rubric labels) |
 | Embeddings | `fake` hash or fastembed `BAAI/bge-small-en-v1.5` | n/a | retrieval suite |
 | Ranker | weighted formula (a per-user LogisticRegression is Phase 2) | n/a | matching suite, model zoo, human agreement |
+
+## Privacy check
+
+Before any AI model reads a CV, `ai/redact.py` replaces personal details with tags such as `[NAME]`. You can see
+exactly what the model would get, without uploading anything to a model:
+
+- **On your laptop:** `python -m ai.redact my_cv.pdf` (or `.docx`, `.txt`). It reads the file with the same
+  parser the upload uses, prints the redacted text and how many items of each kind were removed. Nothing is
+  sent anywhere and nothing is saved.
+- **In the app:** `POST /v1/cv/redact-preview` (signed in, multipart `file`) returns `{text, counts}`. The file
+  is not stored, no model is called, and its content is not logged.
+
+| Removed | Examples |
+|---|---|
+| Your name | the name line at the top (also in ALL CAPS, or after `Name:`), and later the full name, `J. Blake`, `Blake, Jordan`, `Ms. Blake`, and your first name after a sign-off like `Regards,` |
+| Email | any address |
+| Links | `https://...`, `www....`, `linkedin.com/in/...`, `github.com/...`, `gitlab.com/...`, `behance.net/...`, `you.github.io`, personal sites ending in `.dev`, `.me`, `.site`, `.page`, `.design`, `.art`, ... and anything after `Portfolio:` or `Website:` |
+| Social handles | `@you`, `GitHub: you`, `Twitter: you` |
+| Phone | North American numbers, international ones (`+44 20 ...`, `0044 ...`, `(+52) ...`), anything after `Phone:` or `Mobile:` |
+| Date of birth | `Date of birth: ...`, `DOB: ...`, `Born March 12, 1990`, `Age: 34` |
+| ID numbers | SIN-shaped numbers that pass the SIN checksum, `123-45-6789`, and numbers after `SIN`, `SSN`, `Passport No`, `Driver's licence`, `Health card` |
+| Street address | `123 Example Street`, `Apt 4B,`, `P.O. Box 77`, postal and ZIP codes |
+
+**Kept on purpose**, because matching needs them: city and province (`Toronto, ON`), job titles, companies,
+skills, dates of work and study, credentials such as `RN` or `P.Eng.`, languages and work authorization.
+A first name that is also a word in your CV ("Jordan River Foundation", "Sage 50", "Grace Hospital") stays
+there; only the full name or a sign-off removes it outside the header.
+
+**This is a heuristic, not a guarantee.** It is regular expressions plus one rule for the name, tested on
+synthetic CVs. A name it cannot find (a one-word name, a name that is not on the first line or after `Name:`)
+or an unusual format can get through: check your own CV with the command above before uploading it. Known gaps:
+[docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md), section "Privacy check: redaction".
 
 ## Known limits
 

@@ -224,6 +224,12 @@ def gate_experience(profile: ProfileView, posting: PostingView) -> Gate:
                 posting_quote=quote)
 
 
+# Soft preference misses: the gate passes, but the job ranks lower (is_soft_miss). Kept next to the reasons
+# that use them.
+PREFERRED_CITY_MISS = "outside your preferred cities."
+PREFERRED_MODE_MISS = "; you prefer "
+
+
 def gate_location(profile: ProfileView, posting: PostingView) -> Gate:
     """Evaluate geographic compatibility without assuming remote eligibility."""
     hard = "location" in profile.hard_constraints
@@ -306,7 +312,7 @@ def gate_location(profile: ProfileView, posting: PostingView) -> Gate:
     return Gate(
         name="location",
         status="PASS",
-        reason=f"In {posting.city}, outside your preferred cities.",
+        reason=f"In {posting.city}, {PREFERRED_CITY_MISS}",
         posting_quote=quote,
     )
 
@@ -346,7 +352,7 @@ def gate_work_mode(profile: ProfileView, posting: PostingView) -> Gate:
     return Gate(
         name="work_mode",
         status=status,
-        reason=f"{mode.capitalize()}; you prefer {', '.join(profile.work_modes)}.",
+        reason=f"{mode.capitalize()}{PREFERRED_MODE_MISS}{', '.join(profile.work_modes)}.",
         posting_quote=quote,
     )
 
@@ -575,6 +581,19 @@ def gate_education(profile: ProfileView, posting: PostingView, today: date | Non
         return result("UNKNOWN", f"Asks for {degree}; we don't know your education yet.")
 
     return result("FAIL", f"Requires {degree}; you have {held}.")
+
+
+def is_soft_miss(gate: Gate) -> bool:
+    """A passing gate that still counts against the job: a city outside the preferred ones, a work mode the user
+    doesn't prefer (both soft, so not blocked), or a degree stretch the user chose to see. The reason's kind is then
+    "lower" (ml/score.py build_reasons), shown with an amber down mark instead of the green check."""
+    if gate.status != "PASS":
+        return False
+    if gate.name == "location":
+        return gate.reason.endswith(PREFERRED_CITY_MISS)
+    if gate.name == "work_mode":
+        return PREFERRED_MODE_MISS in gate.reason
+    return is_degree_stretch([gate])
 
 
 def is_degree_stretch(gates: list[Gate]) -> bool:

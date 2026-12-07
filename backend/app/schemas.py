@@ -35,6 +35,7 @@ class AuthConfigOut(BaseModel):
     demo_login: bool
     dev_mode: bool = False  # DEV_MODE: the frontend shows the Lab and the developer panels only when true
     rerank_enabled: bool = False  # LLM_RERANK_ENABLED: the Profile's "Order my matches" toggle can pick AI
+    password_login: bool = False  # PASSWORD_LOGIN: the login page's email + password form works
 
 
 class GoogleLoginIn(BaseModel):
@@ -42,7 +43,22 @@ class GoogleLoginIn(BaseModel):
 
 
 class DemoLoginIn(BaseModel):
-    user: Literal["ana", "ben"]
+    user: Literal["ana", "ben", "new"]  # "new" = a fresh synthetic account with no CV (services/demo_data.py)
+
+
+# Shape check only (something@something.tld); nobody verifies that the address is real yet.
+EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+
+class PasswordRegisterIn(BaseModel):
+    email: str = Field(max_length=320, pattern=EMAIL_PATTERN)
+    password: str = Field(min_length=10, max_length=128)
+    display_name: str = Field(default="", max_length=200)
+
+
+class PasswordLoginIn(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=1, max_length=128)
 
 
 class UserOut(ORM):
@@ -79,6 +95,7 @@ class PreferencesIn(BaseModel):
 class PreferencesOut(PreferencesIn, ORM):
     updated_at: datetime | None = None
     onboarded_at: datetime | None = None  # set by POST /v1/preferences/onboarded; null = show the onboarding
+    tour_seen_at: datetime | None = None  # set by POST /v1/preferences/tour-seen; null = show the tour once
 
 
 class FactCreate(BaseModel):
@@ -179,7 +196,14 @@ class PreferencesSuggestOut(BaseModel):
 class CVUploadOut(BaseModel):
     document: CVDocumentOut
     facts: list[FactOut]  # new, unconfirmed
-    redactions: dict[str, int]  # how many emails/phones/addresses were removed before the LLM
+    redactions: dict[str, int]  # how many names/emails/phones/links/... were removed before the LLM (ai/redact.py)
+
+
+class RedactPreviewOut(BaseModel):
+    """What the AI would see of a CV: the redacted text and how many items of each kind were removed."""
+
+    text: str
+    counts: dict[str, int]  # email, url, phone, address, postal_code, name, dob, id_number, handle
 
 
 # ---------- jobs ----------

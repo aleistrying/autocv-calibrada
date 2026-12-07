@@ -26,7 +26,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     tokenStore.clear();
     setHasToken(false);
-    qc.clear();
+    // Drop every user's cached data, but keep the server's sign-in options ("auth-config"): they are the same for
+    // everyone, and clearing them cancels the Login card's in-flight request, which then spins on "Loading..."
+    // forever on a slow API (seen in the deck's auto demo).
+    qc.cancelQueries({ predicate: (q) => q.queryKey[0] !== "auth-config" });
+    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "auth-config" });
+    qc.getMutationCache().clear();
   }, [qc]);
 
   const login = useCallback(
@@ -52,6 +57,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     logout,
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+/**
+ * Ana and Ben, the seeded demo accounts: the presentation's auto-demo signs in as them and must land on the Radar,
+ * so they never get the onboarding or the tour on their own. "New user (demo)" guests (auth_provider "guest") are
+ * demo accounts too, but they exist to show that first-run path, so they get it like a real new user.
+ */
+export function isSeededDemo(user: User): boolean {
+  return user.is_demo && user.auth_provider !== "guest";
 }
 
 export function useAuth(): AuthState {

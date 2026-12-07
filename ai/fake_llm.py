@@ -496,6 +496,8 @@ def _final_from(tool: str, data: dict) -> dict:
                 "confidence": "high", "source_ids": source_ids}
     if tool == "update_application":
         action = data.get("proposed_action")
+        if not action and data.get("already"):  # the job already has that status: nothing to approve
+            return {"answer": data["already"], "confidence": "high", "source_ids": [data["posting_id"]]}
         if not action:
             return {"answer": "", "confidence": "low", "source_ids": []}
         return {"answer": action["summary"] + " Click Approve to confirm.", "confidence": "high",

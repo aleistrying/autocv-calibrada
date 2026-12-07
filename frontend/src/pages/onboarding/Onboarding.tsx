@@ -354,7 +354,9 @@ function Dots({ index }: { index: number }) {
 function Question({ title, hint, refEl }: { title: string; hint?: string; refEl: RefObject<HTMLHeadingElement | null> }) {
   return (
     <div className="mb-5">
-      <h1 ref={refEl} tabIndex={-1} className="text-[1.75rem] leading-tight font-bold tracking-tight outline-none">
+      {/* Focused by script on each step for screen readers; it is not a control, so no focus ring (the "!" beats the
+          unlayered global :focus-visible rule in index.css). */}
+      <h1 ref={refEl} tabIndex={-1} className="text-[1.75rem] leading-tight font-bold tracking-tight outline-none focus-visible:outline-none!">
         {title}
       </h1>
       {hint && <p className="mt-1.5 text-base text-ink-muted">{hint}</p>}

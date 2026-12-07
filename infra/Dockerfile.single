@@ -20,10 +20,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_
 RUN useradd --create-home --uid 10001 app
 WORKDIR /app
 COPY requirements.txt requirements-extras.txt ./
-RUN pip install -r requirements.txt \
+# One pip resolution from one pinned file (requirements-extras.txt includes requirements.txt), then pip check,
+# so the image gets exactly the versions CI tested (opentelemetry-api included) or the build fails.
+RUN if [ "$EMBED_PROVIDER" = "fastembed" ]; then REQS=requirements-extras.txt; else REQS=requirements.txt; fi \
+ && pip install -r "$REQS" && pip check \
  && if [ "$EMBED_PROVIDER" = "fastembed" ]; then \
-      pip install -r requirements-extras.txt \
-      && python -c "from fastembed import TextEmbedding; TextEmbedding(model_name='${EMBED_MODEL}', cache_dir='/opt/models')"; \
+      python -c "from fastembed import TextEmbedding; TextEmbedding(model_name='${EMBED_MODEL}', cache_dir='/opt/models')"; \
     fi \
  && mkdir -p /opt/models && chown -R app /opt/models
 

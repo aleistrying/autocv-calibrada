@@ -78,6 +78,7 @@ def test_a_stretch_is_shown_lower_and_never_strong():
     assert by_id[2].eligibility == "PASS" and by_id[2].fit_label == "possible"
     assert by_id[2].fit < by_id[1].fit
     assert any(g.reason == STRETCH_REASON for g in by_id[2].gates)
+    assert any(r.text == STRETCH_REASON and r.kind == "lower" for r in by_id[2].reasons)
 
 
 def test_strict_user_sees_the_same_job_blocked():

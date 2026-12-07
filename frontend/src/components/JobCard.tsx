@@ -12,20 +12,29 @@ import { AiReason } from "./RankMode";
 import { MatchBadges } from "./StatusBadges";
 import { Pill } from "./ui";
 
+/**
+ * The card's left edge in the fit's colour (blocked: red), so a list is scannable by colour down the side; the
+ * bold "Strong fit" / "Possible fit" label next to its icon carries the same meaning in words (never colour alone).
+ * Each edge colour is at least 3:1 against the card in both themes (tokens.ts).
+ */
+const EDGE = { strong: "border-l-ok", possible: "border-l-warn", weak: "border-l-line-strong", blocked: "border-l-bad" } as const;
+
 export function JobCard({ item }: { item: FeedItem }) {
   const { open } = useJobDrawer();
   const { posting, match } = item;
   const unknown = match.gates.filter((g) => g.status === "UNKNOWN");
   const salary = formatSalary(posting);
+  const edge = EDGE[match.eligibility === "FAIL" ? "blocked" : match.fit_label];
   return (
     <li
-      className="group relative flex flex-col gap-3 rounded-xl border border-line bg-card p-4 shadow-card transition-colors duration-[var(--dur-1)] hover:border-line-strong"
+      className={`group relative flex flex-col gap-3 rounded-xl border border-l-4 border-line ${edge} bg-card p-4 shadow-card transition-colors duration-[var(--dur-1)] hover:border-y-line-strong hover:border-r-line-strong`}
+      data-fit={match.eligibility === "FAIL" ? "blocked" : match.fit_label}
       data-testid="job-card"
       data-posting-id={posting.id}
     >
       <div className="flex flex-wrap items-center gap-2">
         {/* Eligible is the normal case on the Radar, so only the exceptions get a chip; Blocked hides the fit badge. */}
-        <MatchBadges match={match} />
+        <MatchBadges match={match} lead />
         {item.application_status && (
           <Pill tone="neutral" icon="bookmark" className="capitalize" testId="tracked-status">
             {item.application_status}

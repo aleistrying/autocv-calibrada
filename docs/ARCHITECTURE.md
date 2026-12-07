@@ -13,6 +13,12 @@ browser ──> Caddy ──> web (static React build)
                         └─ ingest/  sources -> normalize -> dedupe -> extract -> embed -> lifecycle (APScheduler)
 ```
 
+**Why Postgres + pgvector, not ChromaDB.** One database holds the structured rows (users, facts, postings,
+matches) and their 384-dim embeddings, so retrieval joins postings and filters by scope and owner in one SQL
+query (`ai/rag.py:vector_search`). There is no second store to keep in sync when a posting changes or is deleted
+(`ON DELETE CASCADE` removes its vectors too). ChromaDB would add a separate service for the same
+nearest-neighbour search, which at our scale (hundreds to a few thousand chunks) takes milliseconds in Postgres.
+
 ## Component diagram
 
 The daily workflow alone is in the [README](../README.md#how-it-works). Interactive version with owners and
@@ -95,20 +101,21 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `db.py` | engine, sessions, `Vector384` (pgvector or JSON), `UTCDateTime` |
 | | `models.py`, `alembic/` | tables (CONTRACTS §3) and migrations |
 | | `schemas.py` | request/response models (CONTRACTS §5) |
-| | `auth.py` | JWT, `current_user`, Google ID-token check, demo users |
+| | `auth.py` | JWT, `current_user`, Google ID-token check, email + password (scrypt), demo users |
 | | `errors.py` | `AppError` -> `{code, message, trace_id}`, `X-Trace-Id` header |
 | | `routers/*.py` | thin HTTP layer: parse, call a service, return a schema |
 | | `services/jobs.py` | ProfileView/PostingView builders, match cache, feed, private analyses |
 | | `services/profile.py` | preferences, facts, CV upload -> text -> redaction -> extraction |
 | | `services/fact_dates.py`, `services/fact_order.py` | fact dates read from the evidence quote; the Profile's fact order |
 | | `services/preferences_suggest.py` | prefilled onboarding answers from saved prefs, facts and the catalog |
-| | `services/intake.py` | Check a job's smart input: text/Markdown/link/file -> posting text + guessed title and company; link fetch with the SSRF guard |
+| | `services/intake.py` | Check a job's smart input: text/Markdown/link/file -> posting text + guessed title and company; link fetch from allowlisted job boards only, with the SSRF guard and a pinned address |
 | | `services/applications.py` | tracker with transition rules + event log |
 | | `services/rerank.py` | AI re-rank (beta, opt-in): server switch, usage limit, `rerank_cache`, applies the AI order to the feed |
 | | `services/demo_data.py` | Ana/Ben + fixture catalog seeding, sample CV rendering |
 | `ingest` | `contracts.py` | `RawPosting`, `SourceAdapter`, `Requirements`, `NormalizedPosting` |
 | | `sources/{fixture,greenhouse,lever,ashby,smartrecruiters}.py`, `sources/http.py` | adapters; polite HTTP (1 req/s, 10 s, UA) |
 | | `sources.yaml`, `canada_boards.yaml` | the daily catalog's boards; the wider Canadian board list (off until `canada_boards.enabled`) |
+| | `discovery/` (experiment, CLI only: `python -m ingest.discovery.run`) | company discovery: employers for a role + area (local Ollama model, DuckDuckGo HTML search, catalog) -> ATS probes and careers pages -> JSON-LD / adapter postings; search-and-click page classifier; `net.Web` = https, robots.txt, 1 req/s per host, SSRF check + pinned IP, stop on 429. Not imported by the app; raw data outside the repo |
 | | `canada.py` (+ `scripts/fetch_canada.py`) | catalog size by board, province, city, work mode and profession group; fetch and normalize only, no DB, no LLM |
 | | `normalize.py`, `dedupe.py`, `lifecycle.py` | HTML->text, location/mode/salary; content-hash dedupe + reposts; 2 misses -> gone |
 | | `pipeline.py`, `scheduler.py`, `alerts/slack.py` | orchestration + CLI; daily job; digest |
@@ -174,8 +181,11 @@ appear in the feed or in anyone else's search: the scope filter is in the SQL qu
 The page itself uses `POST /v1/analyze/source`: one input that takes pasted text or Markdown, a link or a
 file (PDF, DOCX, TXT, MD, HTML). `services/intake.py` reads it into plain text offline (pypdf,
 python-docx, the standard library's `html.parser`, JSON-LD JobPosting when a page has one), guesses the
-title and company, and hands it to the same `analyze_private`. A link is fetched only after the SSRF
-guard (public addresses only, every redirect re-checked, timeout and size cap); LinkedIn is refused.
+title and company, and hands it to the same `analyze_private`. A link is fetched only from the allowlisted
+job boards (Greenhouse through its job API, Lever, Ashby, SmartRecruiters; docs/CONTRACTS.md), after the SSRF
+guard (https, public addresses only, the checked address pinned for the request, every redirect re-checked,
+timeout and size cap). Any other site, LinkedIn included, gets `url_not_supported`: paste the text or the
+page's HTML instead.
 `PATCH /v1/analyze/{id}` lets the owner fix the guessed title or company, and rescores.
 
 **Assistant** `POST /v1/agent/ask` → `ai.agent.ask`: up to 4 steps of `agent_system` →
