@@ -118,9 +118,13 @@ test("applications: deadlines and only the allowed status moves", async ({ page 
   due.setDate(due.getDate() + 5);
   const ymd = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, "0")}-${String(due.getDate()).padStart(2, "0")}`;
   const card = page.getByTestId(testId);
-  await card.getByLabel(/Your deadline for/).fill(ymd);
-  await card.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByTestId("toast").filter({ hasText: "Changes saved" })).toBeVisible();
+  const deadlineInput = card.getByLabel(/Your deadline for/);
+  // Another project may have set this same date on the shared demo DB; then there is nothing to save.
+  if ((await deadlineInput.inputValue()) !== ymd) {
+    await deadlineInput.fill(ymd);
+    await card.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByTestId("toast").filter({ hasText: "Changes saved" })).toBeVisible();
+  }
   await expect(card.getByText("Closes in 5 days", { exact: false })).toBeVisible();
   const deadlines = page.locator("section", { has: page.getByRole("heading", { name: "Coming deadlines" }) });
   await expect(deadlines.getByText("Closes in 5 days", { exact: false }).first()).toBeVisible();
