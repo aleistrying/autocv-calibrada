@@ -1,14 +1,15 @@
 """Remove personal data from CV text before it reaches any LLM. Plain regexes plus one name heuristic.
 
 Removed (each replaced by a tag such as [NAME] and counted):
-  name         the person's name, found in the header block (see `detect_name`)
+  name         the person's name, found in the header block (see `detect_name`) or after a sign-off, and
+               referees' names under a References heading
   email        any email address
   url          links with or without http(s)://: LinkedIn, GitHub, GitLab, Behance, portfolio sites (.dev, .me ...)
   handle       social handles: "@someone", "GitHub: someone", "Twitter: someone"
   dob          date of birth ("DOB: 1990-03-12", "Born March 12, 1990") and "Age: 34"
   phone        North American and international numbers (+44 ..., 0044 ...), and any number after "Phone:"
   id_number    SIN/SSN-like numbers, passport, licence and health card numbers
-  address      street addresses, apartment/unit numbers, PO boxes
+  address      street addresses (also street-first: "Calle Mayor 14", "14 rue ..."), units, PO boxes
   postal_code  Canadian postal codes and US ZIP codes
 Kept on purpose, because matching needs them: city and province, job titles, companies, skills, dates of work,
 credentials such as "RN" or "P.Eng.".
@@ -48,6 +49,9 @@ URL = re.compile(
 # Personal-site endings. Lowercase only and no ".io"/".com": "Socket.io" and "Amazon.com" are not personal links.
 PORTFOLIO = re.compile(r"\b(?:[a-z0-9-]+\.)+(?:dev|me|site|page|xyz|design|art|blog|portfolio|studio|website|online)"
                        r"\b(?:/" + _LINK_END + r")?")
+# "portfolio.janedoe.com": a personal first label makes any ending a personal site (lowercase, like PORTFOLIO).
+PERSONAL_HOST = re.compile(r"\b(?:portfolio|resume|cv|blog|about|me)\.[a-z0-9-]+\.[a-z]{2,6}\b"
+                           r"(?:/" + _LINK_END + r")?")
 WEB_LABEL = re.compile(r"\b((?:Portfolio|Website|Personal site|Homepage|Blog|Web)\s*:\s*)(?!\[)(\S+)", re.IGNORECASE)
 
 HANDLE_LABEL = re.compile(r"\b((?:GitHub|GitLab|Twitter|Instagram|Facebook|Telegram|Discord|Skype|Mastodon|Bluesky|"
@@ -55,15 +59,22 @@ HANDLE_LABEL = re.compile(r"\b((?:GitHub|GitLab|Twitter|Instagram|Facebook|Teleg
                           re.IGNORECASE)
 AT_HANDLE = re.compile(r"(?<![\w@.])@[A-Za-z0-9_][A-Za-z0-9_.]{1,29}\b")
 
-_MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?"
+_MONTH = (r"(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?"
+          r"|janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre"
+          r"|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)")
 _DATE = (r"(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}"                                  # 12/03/1990, 03.12.1990
          r"|\d{4}[/.-]\d{1,2}[/.-]\d{1,2}"                                     # 1990-03-12
-         r"|(?:\d{1,2}(?:st|nd|rd|th)?\s+)?" + _MONTH + r"(?:\s+\d{1,2}(?:st|nd|rd|th)?)?,?\s+\d{4})")  # 12 March 1990
-DOB = re.compile(r"\b(?:Date\s+of\s+birth|Birth\s*date|Birthday|D\.?O\.?B\.?|Born(?:\s+on)?)\s*[:-]?\s*" + _DATE
+         r"|(?:\d{1,2}(?:st|nd|rd|th|er)?\s+(?:de\s+)?)?" + _MONTH          # 12 March 1990, 1er mai 1990,
+         + r"(?:\s+\d{1,2}(?:st|nd|rd|th)?)?,?\s+(?:de\s+)?\d{4})")              # 12 de marzo de 1990
+DOB = re.compile(r"\b(?:Date\s+of\s+birth|Birth\s*date|Birthday|D\.?O\.?B\.?|Born(?:\s+on)?"
+                 r"|N[ée]e?(?:\(e\))?\s+le|Date\s+de\s+naissance"                        # French
+                 r"|Fecha\s+de\s+nacimiento|F\.\s*de\s+nac\.?|Nacid[oa]\s+el)\s*[:-]?\s*" + _DATE  # Spanish
                  + r"|\bAge\s*:\s*\d{1,3}\b", re.IGNORECASE)
 
 PHONE_INTL = re.compile(r"(?:\(\+\d{1,3}\)|\+\d{1,3}|\b00\d{1,3})(?:[ .-]*\(?\d{1,5}\)?){2,6}")
 PHONE = re.compile(r"(?<!\w)(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(?!\w)")
+# UK-style local numbers with no "+44" and no label: 0 + 10 digits as "07700 900123", "020 7946 0958", "0161 496 0000"
+PHONE_UK = re.compile(r"(?<![\w.+-])0(?:\d{4}\s?\d{6}|\d{2}\s\d{4}\s\d{4}|\d{3}\s\d{3}\s\d{4})(?![\w.-])")
 PHONE_LABEL = re.compile(r"\b((?:Phone|Tel|Telephone|Mobile|Cell|Cellphone|WhatsApp)\s*(?:No\.?|number)?\s*[:.]?\s*)"
                          r"(\(?\+?\d[\d ().-]{5,}\d)", re.IGNORECASE)
 
@@ -75,9 +86,21 @@ SIN = re.compile(r"\b\d{3}[ -]?\d{3}[ -]?\d{3}\b")  # only counted when it passe
 
 STREET_SUFFIX = (r"(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Dr|Lane|Ln|Way|Crescent|Cres|"
                  r"Court|Ct|Place|Pl|Terrace|Parkway|Pkwy|Circle|Trail|Square|Sq|Highway|Hwy)")
+_SP = r"[^\S\n]+"  # spaces on one line: an address never runs across lines ("2024\n\nREFERENCES\nDr. ...")
 ADDRESS = re.compile(
-    r"\b(?:(?:Unit|Apt|Suite)\s*\d+[A-Za-z]?,?\s*|\d+[A-Za-z]?-)?\d{1,6}[A-Za-z]?\s+(?:[A-Z][A-Za-z'.-]*\s+){1,4}"
-    + STREET_SUFFIX + r"\b\.?(?:\s+(?:East|West|North|South|E|W|N|S)\b)?"
+    r"\b(?:(?:Unit|Apt|Suite)[^\S\n]*\d+[A-Za-z]?,?[^\S\n]*|\d+[A-Za-z]?-)?\d{1,6}[A-Za-z]?" + _SP
+    + r"(?:[A-Z][A-Za-z'.-]*" + _SP + r"){1,4}"
+    + STREET_SUFFIX + r"\b\.?(?:" + _SP + r"(?:East|West|North|South|E|W|N|S)\b)?"
+)
+_STREET_FIRST = (r"(?i:Calle|C/|Avenida|Avda\.|Av\.|Carrera|Cra\.|Paseo|Camino|Rue|Chemin|Boulevard|Boul\.|Rang|"
+                 r"All[ée]e|Impasse)")
+_STREET_NAME = r"(?:(?:de|del|la|las|los|du|des|le|d['’])[^\S\n]*)*[A-ZÁÉÍÓÚÑÈÊÎÔ][\w'’.-]*"
+ADDRESS_STREET_FIRST = re.compile(
+    r"\b" + _STREET_FIRST + _SP + _STREET_NAME + r"(?:" + _SP + _STREET_NAME + r"){0,3}" + _SP
+    + r"(?:No\.?[^\S\n]*|#[^\S\n]*)?\d{1,5}"
+    r"[A-Za-z]?\b"                                                                          # Calle Falsa 123
+    r"|\b\d{1,5}[A-Za-z]?(?:-\d{1,4})?,?" + _SP + _STREET_FIRST + _SP + _STREET_NAME    # 88 rue Sainte-Catherine
+    + r"(?:" + _SP + _STREET_NAME + r")*",
 )
 UNIT = re.compile(r"\b(?:Apt|Apartment|Unit|Suite)\.?\s*#?\d+[A-Za-z]?(?=\s*,)")  # "Apt 4B," after the street
 PO_BOX = re.compile(r"\bP\.?\s?O\.?\s*Box\s*\d+", re.IGNORECASE)
@@ -178,7 +201,8 @@ def _redact_name(text: str, tokens: list[str]) -> tuple[str, int]:
     gap = r"\s+(?:(?:[^\W\d_]\.?|" + "|".join(sorted(PARTICLES)) + r")\s+)*"  # middle initials or particles
     sequences = [esc] + [[a, b] for i, a in enumerate(esc) for b in esc[i + 1:]]  # full name, then every pair
     patterns = sorted({gap.join(s) for s in sequences}, key=len, reverse=True)
-    patterns += [esc[-1] + r",\s*" + esc[0],                                             # Okafor, Grace
+    particles = r"(?:(?:" + "|".join(sorted(PARTICLES)) + r")\s+)*"
+    patterns += [particles + esc[-1] + r",\s*" + esc[0],                               # (de la) Cruz, Lucía
                  re.escape(tokens[0][0]) + r"\.\s*(?:[^\W\d_]\.\s*)*" + esc[-1]]        # G. Okafor
     title = r"(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof)\.?\s+"
     full = re.compile(r"(?<![\w-])(?:(?:" + title + r")?(?:" + "|".join(patterns) + r")"  # (Dr.) Leah Morgan
@@ -202,6 +226,86 @@ def _redact_name(text: str, tokens: list[str]) -> tuple[str, int]:
             lines[i] = same_line.group(1) + rest
             total += n
     return "\n".join(lines), total
+
+
+# Words that make a line's start an organisation, not a person ("Northgate Foods, HR office").
+ORG_WORDS = {"inc", "inc.", "ltd", "ltd.", "llc", "corp", "corp.", "co", "co.", "group", "foods", "bank", "hospital",
+             "university", "college", "school", "services", "solutions", "consulting", "foundation", "agency",
+             "company", "partners", "technologies", "systems", "labs", "health", "centre", "center", "clinic",
+             "office", "team", "department", "ministry", "city", "logistics", "media", "studio", "store", "stores"}
+REFERENCE_HEADING = re.compile(r"^\W*(?:references?|referees?|r[ée]f[ée]rences|referencias)\W*$", re.IGNORECASE)
+
+
+def _leading_name(line: str) -> list[str]:
+    """Name tokens at the start of a line, 1 to 4 words (a sign-off or a referee line); [] otherwise."""
+    candidate = re.split(r"\s*(?:[|·•,;(]|\t|\s{2,}|\s[-–—]\s)", line.strip(), maxsplit=1)[0]
+    words = HONORIFIC.sub("", candidate).split()
+    if not words or len(words) > 6 or _is_heading(candidate):
+        return []
+    tokens: list[str] = []
+    for word in words:
+        if INITIAL.match(word) or word.lower() in PARTICLES:
+            continue
+        if (not NAME_TOKEN.match(word) or not word[0].isupper()
+                or word.lower() in NOT_A_NAME | STOP_TOKENS | ORG_WORDS):
+            return []
+        tokens.append(word)
+    return tokens if 1 <= len(tokens) <= 4 else []
+
+
+def _full_name_pattern(tokens: list[str]) -> re.Pattern:
+    """The name as written, particles and initials allowed between its words: "Paul Ménard", "Lucía de la Cruz"."""
+    gap = r"\s+(?:(?:[^\W\d_]\.?|" + "|".join(sorted(PARTICLES)) + r")\s+)*"
+    return re.compile(r"(?<![\w-])(?:(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof)\.?\s+)?"
+                      + gap.join(re.escape(t) for t in tokens) + r"(?![\w-])", re.IGNORECASE)
+
+
+def _redact_people(text: str) -> tuple[str, int]:
+    """Names the header heuristic can't see. (1) The first words of each line under a References heading are a
+    referee's name ("Ms. Olivia Grant, Manager, ..."), removed on that line only (it may be a company).
+    (2) A sign-off's name ("Sincerely,\nVictoria Hughes", "Thanks, Victoria") is removed; when it has two or
+    more words it is also removed everywhere else, which catches a header name below a job title. A single
+    first name is only removed in the sign-off itself, so "Victoria, BC" stays."""
+    lines = text.split("\n")
+    full_names: list[list[str]] = []
+    total = 0
+    in_refs = False
+    for i, line in enumerate(lines):
+        if REFERENCE_HEADING.match(line):
+            in_refs = True
+            continue
+        if in_refs and (_is_heading(line) or line.strip().isupper() and len(line.strip()) > 3):
+            in_refs = False
+        if in_refs and line.strip():
+            referee = _leading_name(line)
+            if len(referee) >= 2:
+                lines[i], n = _full_name_pattern(referee).subn("[NAME]", line, count=1)
+                total += n
+            continue
+        tokens: list[str] = []
+        if i > 0 and SIGNOFF_LINE.match(lines[i - 1]) and len(line.split()) <= 5:  # "Kind regards,\nAna Demo"
+            tokens = _leading_name(line)
+        else:
+            same_line = SIGNOFF_WITH_NAME.match(line)
+            # same-line sign-offs need a comma or dash ("Thanks, Ana"), so "Best Buy, Toronto" is a company
+            if same_line and not SIGNOFF_LINE.match(line) and same_line.group(1).rstrip()[-1:] in {",", "-"}:
+                name = _leading_name(same_line.group(2))
+                if name and len(same_line.group(2).split()) <= 5:
+                    lines[i], n = _full_name_pattern(name).subn("[NAME]", line, count=1)
+                    total += n
+                    if len(name) >= 2:
+                        full_names.append(name)
+                continue
+        if tokens:
+            lines[i], n = _full_name_pattern(tokens).subn("[NAME]", lines[i], count=1)
+            total += n
+            if len(tokens) >= 2:
+                full_names.append(tokens)
+    text = "\n".join(lines)
+    for tokens in sorted(full_names, key=len, reverse=True):
+        text, n = _full_name_pattern(tokens).subn("[NAME]", text)
+        total += n
+    return text, total
 
 
 # ---------------------------------------------------------------- helpers
@@ -237,17 +341,20 @@ STEPS = [  # (count key, pattern, keep the label?, extra check)
     ("email", EMAIL, False, None),
     ("url", URL, False, None),
     ("url", PORTFOLIO, False, None),
+    ("url", PERSONAL_HOST, False, None),
     ("url", WEB_LABEL, True, None),
     ("handle", HANDLE_LABEL, True, None),
     ("handle", AT_HANDLE, False, None),
     ("dob", DOB, False, None),
     ("phone", PHONE_INTL, False, lambda m: 8 <= len(_digits(m.group(0))) <= 15),
     ("phone", PHONE, False, None),
+    ("phone", PHONE_UK, False, None),
     ("phone", PHONE_LABEL, True, lambda m: len(_digits(m.group(2))) >= 7),
     ("id_number", ID_LABEL, False, None),
     ("id_number", SSN, False, None),
     ("id_number", SIN, False, lambda m: _luhn_ok(_digits(m.group(0)))),
     ("address", ADDRESS, False, None),
+    ("address", ADDRESS_STREET_FIRST, False, None),
     ("address", UNIT, False, None),
     ("address", PO_BOX, False, None),
     ("postal_code", POSTAL_CODE, False, None),
@@ -341,6 +448,8 @@ def redact(text: str) -> tuple[str, dict[str, int]]:
         text, n = _sub(pattern, label.upper(), text, keep_label, check)
         counts[label] += n
     text, counts["name"] = _redact_name(text, tokens)
+    text, n = _redact_people(text)
+    counts["name"] += n
     if _second_pass_on():
         text, extra = second_pass_names(text)
         counts["name"] += extra

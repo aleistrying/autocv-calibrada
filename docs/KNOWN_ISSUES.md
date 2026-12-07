@@ -458,5 +458,20 @@ nothing else changed and every eval number stayed the same. It is still a heuris
   `portfolio.<name>.com` 0/5, DOB after "Né le" or "Fecha de nacimiento" 0/4, a UK local number with no label 0/4. The opt-in
   second pass `REDACT_SECOND_PASS=llm` (qwen2.5:0.5b on a local Ollama) closes the below-title and one-word
   names (68% → 82%), at ~1.8 s per CV on CPU; the rest needs rule work.
+- **Fixed by rules (X23 follow-up, fix/ai-redact-x23-leaks).** Referees' names under a References heading,
+  street-first addresses ("Calle Mayor 14", "Avenida ... 1602", "14 rue de la Gauchetière", "chemin ..."),
+  `portfolio.` / `resume.` / `cv.` / `blog.` / `about.` / `me.` sub-domains on any ending, DOB after "Né(e) le",
+  "Date de naissance", "Fecha de nacimiento", "Nacido/a el" with French and Spanish month names, UK local
+  numbers with no label ("07911 123456", "020 7946 0018"), "de la Cruz, Lucía" in the body, and a sign-off's
+  name even when the header name was not found (a two-word sign-off name is then removed everywhere, which
+  also catches it below a job title). An address no longer runs across lines (it took "2024\n\nREFERENCES\nDr."
+  for a street). Now 98% overall, names 93% (89/96), every other category 100%, still 0/1464 must-keep damaged
+  and 70/70 facts; the 65 repo CVs redact exactly as before. Still leaking: a one-word name (0/5) and a name
+  below a job title with no sign-off (3/5 here); with the qwen2.5:0.5b pass, names 99% (95/96). These rules
+  were written while looking at the bench, so it is no longer a held-out test: `tests/unit/test_redact_x23_leaks.py`
+  checks them on new examples and on look-alikes that must stay (Socket.io, Amazon.com, "Best Buy, Toronto",
+  "Camino Logistics, 2018", French work dates, a city that shares the first name). Not handled: a referee
+  list with no References heading, and a company name on a referee line that has no company word
+  ("Northgate Foods" stays, "Acme Ventures, HR" would be taken for a person on that line).
 - **Real-model effect not measured.** The eval runs use the fake provider, where removing the name changes no
   number; a run on Haiku after this change has not been done.

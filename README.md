@@ -274,14 +274,15 @@ exactly what the model would get, without uploading anything to a model:
 
 | Removed | Examples |
 |---|---|
-| Your name | the name line at the top (also in ALL CAPS, or after `Name:`), and later the full name, `J. Blake`, `Blake, Jordan`, `Ms. Blake`, and your first name after a sign-off like `Regards,` |
+| Your name | the name line at the top (also in ALL CAPS, or after `Name:`), and later the full name, `J. Blake`, `Blake, Jordan`, `Ms. Blake`, and the name after a sign-off like `Regards,` |
+| Referees' names | the name at the start of each line under a `References` heading |
 | Email | any address |
-| Links | `https://...`, `www....`, `linkedin.com/in/...`, `github.com/...`, `gitlab.com/...`, `behance.net/...`, `you.github.io`, personal sites ending in `.dev`, `.me`, `.site`, `.page`, `.design`, `.art`, ... and anything after `Portfolio:` or `Website:` |
+| Links | `https://...`, `www....`, `linkedin.com/in/...`, `github.com/...`, `gitlab.com/...`, `behance.net/...`, `you.github.io`, personal sites ending in `.dev`, `.me`, `.site`, `.page`, `.design`, `.art`, ..., `portfolio.you.com` / `resume.you.ca`, and anything after `Portfolio:` or `Website:` |
 | Social handles | `@you`, `GitHub: you`, `Twitter: you` |
-| Phone | North American numbers, international ones (`+44 20 ...`, `0044 ...`, `(+52) ...`), anything after `Phone:` or `Mobile:` |
-| Date of birth | `Date of birth: ...`, `DOB: ...`, `Born March 12, 1990`, `Age: 34` |
+| Phone | North American numbers, international ones (`+44 20 ...`, `0044 ...`, `(+52) ...`), UK local ones (`07911 123456`), anything after `Phone:` or `Mobile:` |
+| Date of birth | `Date of birth: ...`, `DOB: ...`, `Born March 12, 1990`, `Age: 34`, `Né le 3 février 1992`, `Fecha de nacimiento: 9 de mayo de 1995` |
 | ID numbers | SIN-shaped numbers that pass the SIN checksum, `123-45-6789`, and numbers after `SIN`, `SSN`, `Passport No`, `Driver's licence`, `Health card` |
-| Street address | `123 Example Street`, `Apt 4B,`, `P.O. Box 77`, postal and ZIP codes |
+| Street address | `123 Example Street`, `Apt 4B,`, `P.O. Box 77`, `Calle Mayor 14`, `14 rue de la Gauchetière`, postal and ZIP codes |
 
 **Kept on purpose**, because matching needs them: city and province (`Toronto, ON`), job titles, companies,
 skills, dates of work and study, credentials such as `RN` or `P.Eng.`, languages and work authorization.

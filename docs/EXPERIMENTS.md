@@ -102,7 +102,7 @@ held-out labels before choosing anything.
 | X20 | Who decides the fit | Lili + Brayan | weighted formula → LLM decides everything | strong-match F1 (+ calls, time) |
 | X21 | Company discovery (ingest reach, experiment) | Alejandro | board catalog → + employers from a local model, search and careers pages | role+area postings not already in the catalog (see below) |
 | X22 | Discovery for JavaScript job sites (ingest reach, experiment) | Alejandro | X21 discovery → + headless Chromium fallback and the Workday / Oracle Recruiting job-list endpoints (`--headless`) | role+area matches in the fields X21 found 0, same queries with headless off vs on (**scheduled, results pending**) |
-| X23 | CV privacy filter: second pass after the rules (privacy) | Alejandro | rules → + Presidio/spaCy, GLiNER PII, tiny local LLM (≤ 1B); **run: add qwen2.5:0.5b as an opt-in name pass, see "X23 result"** | name recall (leak rate), at no must-keep damage |
+| X23 | CV privacy filter: second pass after the rules (privacy) | Alejandro | rules → + Presidio/spaCy, GLiNER PII, tiny local LLM (≤ 1B); **run: add qwen2.5:0.5b as an opt-in name pass, see "X23 result"; follow-up rules: 84% → 98% overall** | name recall (leak rate), at no must-keep damage |
 
 Not run: **Tree of Thought**. It costs many model calls per answer, and none of our tasks (extraction, short
 grounded answers, a 4-step agent) has the search-over-plans shape where it helps. Self-consistency (X17)
@@ -940,6 +940,31 @@ First" and first-name sign-offs, a Spanish "Calle Falsa 123" street, a `portfoli
 and Spanish DOB labels ("Né le", "Fecha de nacimiento") and a UK local number with no label (`docs/KNOWN_ISSUES.md`).
 Synthetic CVs only: real CVs have layouts this generator does not make, so the absolute numbers are an upper
 bound; the comparison between arms is the result.
+
+### X23 follow-up: the leaks fixed with rules (fix/ai-redact-x23-leaks, 2026-12-07)
+
+The leaks the bench listed were fixed in `ai/redact.py` (README "Privacy check" and `docs/KNOWN_ISSUES.md` list
+what each rule covers), under one hard constraint: must-keep damage stays 0/1464 and facts kept 70/70.
+Same bench, same 50 CVs, before → after:
+
+| arm | name | email | phone | url | handle | address | postal | dob | id | all PII | must-keep damaged | facts | ms/CV |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| rules, before | 68% | 100% | 93% | 89% | 100% | 83% | 100% | 60% | 100% | 84% | 0/1464 | 70/70 | 4 |
+| **rules, after** | **93%** | 100% | **100%** | **100%** | 100% | **100%** | 100% | **100%** | 100% | **98%** | 0/1464 | 70/70 | 4 |
+| rules + qwen2.5:0.5b, before | 82% | 100% | 93% | 89% | 100% | 83% | 100% | 60% | 100% | 89% | 0/1464 | 70/70 | 1800-7000 |
+| **rules + qwen2.5:0.5b, after** | **99%** | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | **100%** | 0/1464 | 70/70 | 1866 (p95 3547) |
+
+Name recall with Wilson 95%: rules 89/96 = 0.93 (0.86-0.96), rules + qwen 95/96 = 0.99 (0.94-1.00). By position,
+the rules now catch referees 13/13, "Last, First" 8/8, sign-offs 3/3 and first-name sign-offs 5/5; what is
+left is the one-word name (0/5, the qwen pass gets 5/5) and a name below a job title with no sign-off (rules
+3/5, qwen 4/5). The after-run of the qwen pass ran with Ollama's default placement (GPU on this laptop), not
+`num_gpu 0`. The 65 CVs under `data/` and `evals/datasets/extraction.yaml` redact exactly as before.
+
+**Caveat:** these rules were written while reading the bench's leaks, so the bench is now a development set,
+not a held-out test, and 98% is optimistic. `tests/unit/test_redact_x23_leaks.py` checks each rule on new
+examples and on look-alikes that must stay; two of those tests caught real bugs before the bench did (an
+address regex that ran across lines and took "2024 ... REFERENCES Dr." for a street; "Camino Logistics, 2018"
+taken for a Spanish street). A fresh synthetic set with another seed and new name pools is the next check.
 
 ## X06 result: the RAG no-match floor (feat/ai-rag-floor, 2026-12-07)
 
