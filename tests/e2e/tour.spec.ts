@@ -91,6 +91,7 @@ test("a tour seen in another browser does not start again here (the flag is per 
   await expect(page.getByTestId("tour")).toHaveCount(0);
   // This browser now remembers it too, and the "?" button still replays it.
   expect(await page.evaluate(() => localStorage.getItem("autocv.tourSeen.990001"))).toBe("1");
+  await page.getByTestId("help-menu").click(); // the replay lives in the header's help menu (About PR)
   await page.getByTestId("tour-open").click();
   await expect(page.getByTestId("tour-step")).toHaveText("Step 1 of 4");
 });

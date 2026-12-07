@@ -73,6 +73,13 @@ class Settings(BaseSettings):
     JUDGE_MODEL: str = ""
     PROMPT_PINS: str = ""  # e.g. "cv_extract=1,agent_system=1"; empty = latest version
 
+    # Optional second pass of ai.redact (X23, docs/EXPERIMENTS.md): after the rules, a tiny local Ollama model
+    # lists the names they missed. off | llm. It only ever removes names, and fails open (rules output kept).
+    REDACT_SECOND_PASS: str = "off"
+    REDACT_LLM_MODEL: str = "qwen2.5:0.5b"
+    REDACT_LLM_BASE_URL: str = ""  # empty = http://localhost:11434
+    REDACT_LLM_TIMEOUT_S: int = 30
+
     EMBED_PROVIDER: str = "fake"
     EMBED_MODEL: str = "BAAI/bge-small-en-v1.5"
 
@@ -100,6 +107,11 @@ class Settings(BaseSettings):
     # MLflow (pip install -r requirements-extras.txt): every eval/experiment command logs its runs there.
     MLFLOW_TRACKING_URI: str = ""  # empty = the local, git-ignored store sqlite:///mlruns/mlflow.db
     MLFLOW_DISABLE: bool = False  # true = never import or log to mlflow (the tests set it)
+    # Logs (backend/app/observability.py, docs/OBSERVABILITY.md). stdout uses LOG_FORMAT; the file under LOG_DIR
+    # is always JSON Lines (app.jsonl, rotated at 5 MB, 5 old files kept). Empty LOG_DIR = stdout only.
+    LOG_LEVEL: str = "INFO"  # DEBUG | INFO | WARNING | ERROR
+    LOG_FORMAT: Literal["text", "json"] = "text"
+    LOG_DIR: str = "./var/logs"
 
     def path(self, value: str) -> Path:
         """Resolve a relative path setting against the repository root."""
