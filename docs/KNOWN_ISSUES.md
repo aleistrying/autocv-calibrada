@@ -234,6 +234,11 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 
 ## Product/logic caveats already known
 
+- Facts do not point at the CV they came from (found while drawing `docs/diagrams/schema.md`, 2026-12-07): a fact
+  has `source = cv` and its quote, but no `cv_document_id`, and there is no endpoint to delete an uploaded CV,
+  only single facts. Carlos's brief asks for "the facts reference it"; a nullable `facts.cv_document_id` is a
+  small additive contract change (models.py, a migration, CONTRACTS.md) for him to decide on.
+
 - Wider Canadian catalog (feat/ingest-canada-boards, measured 2026-12-07 with `scripts/fetch_canada.py`):
   - 578 of the 2,702 unique postings have no province (mostly "Remote - Canada" or "Canada"), and 931 have no
     parsed city: `CITY_PROVINCE` in `ingest/normalize.py` knows only about 35 cities (Banff, Lévis or Burlington, for example,
