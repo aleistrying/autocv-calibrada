@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import delete, func, or_, select
@@ -197,7 +198,8 @@ def analyze_private(session: Session, user: User, text: str, title: str | None,
     smin, smax, currency, unit = parse_salary(text)
     reqs = extract_requirements(text, session=session)
     posting = Posting(scope="private", owner_user_id=user.id, source="private",
-                      source_id=f"u{user.id}:{chash[:16]}:{int(datetime.now(UTC).timestamp())}", title=title,
+                      # A UUID, not the time in seconds: the same text pasted twice must get two rows.
+                      source_id=f"u{user.id}:{uuid.uuid4().hex}", title=title,
                       company=company, location_text=None, city=city, province=province, country=country or "CA",
                       work_mode=parse_work_mode(text[:3000]), salary_min=smin, salary_max=smax,
                       salary_currency=currency, salary_unit=unit, description=text,
