@@ -141,3 +141,26 @@ export interface EvalRun {
   id: number; run_id: string; suite: string; variant: string; dataset: string; dataset_hash: string;
   git_sha: string | null; created_at: string; n: number; metrics: Record<string, number>; notes: string;
 }
+
+/*
+ * AI re-rank (beta, opt-in). Added as interface merges at the end of the file, so the interfaces above stay as
+ * they are: TypeScript joins these fields onto Preferences, AuthConfig, FeedItem and Feed.
+ */
+export type RankMode = "rules" | "ai";
+/** The AI judge's line for one feed job: it only orders the feed; labels and gates stay the rules'. */
+export interface AiRerank { score: number; reason: string; quote: string }
+export interface Preferences {
+  /** "rules" (default) or "ai": an AI model re-orders the top matches (only if the server allows it). */
+  rank_mode?: RankMode;
+}
+export interface AuthConfig {
+  /** LLM_RERANK_ENABLED on the server: the "AI re-rank" choice can be picked. */
+  rerank_enabled?: boolean;
+}
+export interface FeedItem {
+  ai_rerank?: AiRerank | null;
+}
+export interface Feed {
+  /** The order actually used, and why AI order was not (or only partly) used. */
+  rank_mode?: RankMode; rank_note?: string | null;
+}

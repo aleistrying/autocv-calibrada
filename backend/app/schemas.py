@@ -34,6 +34,7 @@ class AuthConfigOut(BaseModel):
     google_client_id: str
     demo_login: bool
     dev_mode: bool = False  # DEV_MODE: the frontend shows the Lab and the developer panels only when true
+    rerank_enabled: bool = False  # LLM_RERANK_ENABLED: the Profile's "Order my matches" toggle can pick AI
 
 
 class GoogleLoginIn(BaseModel):
@@ -71,6 +72,8 @@ class PreferencesIn(BaseModel):
     # The onboarding's "what should rank first?" choice. None (or left out) keeps the saved value.
     fit_focus: FitFocus | None = None
     degree_strictness: Literal["strict", "aim_high"] = "strict"
+    # "rules" (default) or "ai" (beta re-rank). Changes only when sent, like degree_strictness.
+    rank_mode: Literal["rules", "ai"] = "rules"
 
 
 class PreferencesOut(PreferencesIn, ORM):
@@ -237,10 +240,20 @@ class PostingDetailOut(PostingOut):
     requirements: Requirements | None
 
 
+class AiRerankOut(BaseModel):
+    """The AI judge's view of one feed job (rank_mode "ai"). It only orders the feed: labels and gates are the
+    rules'. `quote` is copied from the posting (checked as a substring); the UI marks the line as AI."""
+
+    score: int  # 0..100
+    reason: str
+    quote: str
+
+
 class FeedItem(BaseModel):
     posting: PostingOut
     match: MatchOut
     application_status: AppStatus | None = None
+    ai_rerank: AiRerankOut | None = None  # set only for jobs the AI judge ordered (additive)
 
 
 class FeedOut(BaseModel):
@@ -250,6 +263,8 @@ class FeedOut(BaseModel):
     hidden_blocked: int  # FAIL gates (shown only with include_blocked=true)
     hidden_weak: int  # weak fit, never used to pad the feed
     active_scorer: str
+    rank_mode: Literal["rules", "ai"] = "rules"  # the order actually used (AI needs the user's choice + the server)
+    rank_note: str | None = None  # why AI order was not used, or only partly (switch off, limit reached)
 
 
 class JobDetailOut(BaseModel):

@@ -72,6 +72,16 @@ lead's GPU, and the evaluation model is now Claude Haiku. Which model seeds the 
 cross-encoder reranking). The days left before Dec 10 go to the must-haves above and the course deliverables.
 Both are listed in Phase 2 below.
 
+**Beta, opt-in: AI re-rank (feat/ai-rerank-mode, 2026-12-07; moved here from Phase 2).** Off by default twice:
+the server switch `LLM_RERANK_ENABLED` and each user's Profile choice "Order my matches: Rules / AI re-rank".
+The rules stay the source of truth: gates decide what is hidden and the weighted fit decides Strong/Possible;
+an LLM judge only re-orders the top 50 shown jobs and adds a "Why first (AI)" line with a quote from the
+posting. Judgments are cached per profile summary, posting text, prompt version and model, so a reload costs
+nothing. Why: in search3 a Claude judge's top 15 held 15 jobs worth applying to against 10 for the rules (that
+judge saw all 462 postings; this mode sees only what the rules show, see `docs/EXPERIMENTS.md`, "AI re-rank").
+Still Phase 2: a per-user daily budget, letting the judge see on-target jobs the rules call weak, and a nightly
+batch of only new postings.
+
 **Deferred: salary (#49).** Extract stated pay into requirements, a labelled estimate when it is missing, ask
 the user's minimum, show pay on cards with a stated/estimated badge, a salary filter. After the Phase 1
 must-haves; owner to be decided. Stated pay already counts in the preferences score (#43).
@@ -321,6 +331,7 @@ several scorers side by side, and the evaluation picks the winner:
 | `hybrid_rrf` | reciprocal rank fusion of BM25 + dense | robust across professions | less explainable |
 | `weighted` | category scores: skills/duties 40, experience 15, location 15, education 10, domain 10, preferences 10 (graded title similarity and salary curve, #43), unknown ≠ 0 | transparent | hand-tuned weights |
 | `learned` (**Phase 2**) | logistic regression over all the signals above + gate flags, trained per user from 👍/👎 | personal weights | needs each user's clicks; on today's labels it doesn't beat `weighted` (#44) |
+| AI re-rank (**beta, opt-in**) | `rerank_judge` prompt orders the rules' top 50 shown jobs; score + reason + quote | reads a posting the way a person does | cost, latency on first load; never hides a job or changes a label |
 | LLM fit judge (top + borderline jobs only) | `judge_match` rubric prompt; checked against the rubric labels (synthetic until the team's blind labels exist) | nuance, a readable reason | cost, bias: never overrides a FAIL |
 
 **Phase 1 decision: the ranker is the `weighted` formula.** It is deterministic (same input, same
@@ -476,4 +487,5 @@ the learned ranker in Phase 2, trained from each user's 👍/👎 (confirmed by 
 higher degree is a FAIL unless an exception in `docs/EDUCATION_RULES.md` applies (#40) · preferences are graded,
 not pass/fail (#43) · real-model evaluation on Claude Haiku via `openai_compat` (Sonnet compared, not kept) ·
 salary as a feature after the Phase 1 must-haves (#49) · Brayan owns the assistant plus AI validation and
-metrics; the LLM layer is Alejandro's (#41) · auto-apply in Phase 2 behind approval · learning module in Phase 4.
+metrics; the LLM layer is Alejandro's (#41) · auto-apply in Phase 2 behind approval · learning module in Phase 4 ·
+AI re-rank is beta and opt-in (server switch + user choice), re-orders only, never gates or labels.

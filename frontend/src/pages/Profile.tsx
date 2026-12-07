@@ -16,6 +16,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import type { Fact, FactPatch, Preferences } from "../api/types";
 import { Icon } from "../components/Icon";
+import { RankModeToggle } from "../components/RankMode";
 import { useToast } from "../components/toast";
 import { Button, Card, ErrorBox, Loading, PageTitle, Pill, SectionTitle, inputClass } from "../components/ui";
 import { DEGREE, FOCUS, MODES, money } from "./onboarding/choices";
@@ -580,6 +581,7 @@ function PreferencesSummary({ prefs }: { prefs: Preferences }) {
           ))}
         </dl>
       )}
+      <RankModeToggle prefs={prefs} />
     </Card>
   );
 }

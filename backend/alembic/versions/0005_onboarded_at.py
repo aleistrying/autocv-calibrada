@@ -3,8 +3,8 @@
 Kept on the server so a second browser does not show the onboarding again. Rows that already have a
 fit_focus went through the onboarding (only the wizard sets it), so they are marked done at their updated_at.
 
-Revision ID: 0004
-Revises: 0003
+Revision ID: 0005
+Revises: 0004_rank_mode
 Create Date: 2026-12-07 01:00:00
 """
 from collections.abc import Sequence
@@ -14,8 +14,8 @@ from alembic import op
 
 import backend.app.db
 
-revision: str = '0004'
-down_revision: str | None = '0003'
+revision: str = '0005'
+down_revision: str | None = '0004_rank_mode'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

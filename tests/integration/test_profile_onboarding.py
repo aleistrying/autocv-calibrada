@@ -219,7 +219,7 @@ def test_onboarded_is_kept_per_user_on_the_server(client, seeded):
     assert client.post("/v1/preferences/onboarded").status_code == 401
 
 
-def test_migration_0004_marks_onboarded_rows_and_downgrades(tmp_path: Path):
+def test_migration_0005_marks_onboarded_rows_and_downgrades(tmp_path: Path):
     db = tmp_path / "mig4.db"
     env = {**os.environ, "DATABASE_URL": f"sqlite:///{db}"}
     root = Path(__file__).resolve().parents[2]
@@ -228,7 +228,7 @@ def test_migration_0004_marks_onboarded_rows_and_downgrades(tmp_path: Path):
         subprocess.run([sys.executable, "-m", "alembic", "-c", "backend/alembic.ini", *args], cwd=root, env=env,
                        check=True, capture_output=True)
 
-    alembic("upgrade", "0003")
+    alembic("upgrade", "0004_rank_mode")
     engine = create_engine(f"sqlite:///{db}")
     with engine.begin() as c:
         for uid, focus in ((1, "mix"), (2, None)):
@@ -242,6 +242,6 @@ def test_migration_0004_marks_onboarded_rows_and_downgrades(tmp_path: Path):
     with engine.begin() as c:
         rows = dict(c.exec_driver_sql("SELECT user_id, onboarded_at FROM preferences").all())
     assert rows[1] is not None and rows[2] is None  # a saved fit_focus means the wizard was done
-    alembic("downgrade", "0003")
+    alembic("downgrade", "0004_rank_mode")
     assert "onboarded_at" not in {col["name"] for col in inspect(engine).get_columns("preferences")}
     engine.dispose()

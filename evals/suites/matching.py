@@ -10,6 +10,12 @@ Variant "feed_classes": the 3-class label the feed shows (strong / possible / no
 "not") vs the rubric label (labels_sample.csv, synthetic): class distribution n_<class>, accuracy, macro-F1,
 per-class precision and recall, and the majority baseline.
 The "gates" variant also reports the gate decision (FAIL vs not) against "the label says not" on every pair.
+Variants "rerank:rules" and "rerank:ai": the jobs the feed would show (no FAIL gate, strong or possible), in the
+feed's rules order and after the AI re-rank of the top RERANK_TOP_N (ai/rerank.py), on the same labels. Same jobs,
+same labels, only the order differs. "rerank_passing:*" does the same on every job with no FAIL gate (weak
+included): what the feed shows is small on these labels, so this is the view where the order can differ.
+With the fake provider (CI) the "AI" is a deterministic skill-and-title rule,
+so these numbers test the plumbing; real-model numbers come from the search3 experiment (docs/EXPERIMENTS.md).
 """
 
 from __future__ import annotations
@@ -28,6 +34,35 @@ from ml.fixture_views import (
     source_id_to_view_id,
 )
 from ml.score import score_many
+
+
+def rerank_metrics(ranked: list, labels: dict) -> dict[str, float]:
+    """Order metrics of one ranked list of MatchResults against {posting id: label}."""
+    gains = [GAIN[labels[m.posting_id]] for m in ranked]
+    rel = [g > 0 for g in gains]
+    return {"precision_at_5": precision_at_k(rel, 5), "precision_at_10": precision_at_k(rel, 10),
+            "ndcg_at_10": ndcg_at_k(gains, 10), "mrr": mrr(rel)}
+
+
+def rerank_user(profile, views: dict, results: list, labels: dict, shown_only: bool = True
+                ) -> tuple[dict, dict, int, int]:
+    """(rules metrics, AI metrics, jobs judged, judge failures) for one user's labelled jobs: the feed-visible ones
+    (shown_only) or every one with no FAIL gate."""
+    from ai.rerank import ai_order, judge, profile_summary
+    from backend.app.config import get_settings
+
+    shown = [m for m in results if m.eligibility != "FAIL"
+             and (m.fit_label in ("strong", "possible") or not shown_only)]
+    shown.sort(key=lambda m: (m.fit_label != "strong", -m.fit))  # the feed's "fit" sort (services/jobs.py)
+    top_n = get_settings().RERANK_TOP_N
+    head, tail = shown[:top_n], shown[top_n:]
+    summary = profile_summary(profile)
+    verdicts = {m.posting_id: judge(summary, views[m.posting_id]) for m in head}
+    scores = {pid: v.score for pid, v in verdicts.items() if v is not None}
+    by_id = {m.posting_id: m for m in head}
+    ai = [by_id[i] for i in ai_order([m.posting_id for m in head], scores)] + tail
+    failures = sum(v is None for v in verdicts.values())
+    return rerank_metrics(shown, labels), rerank_metrics(ai, labels), len(head), failures
 
 LABELS = REPO_ROOT / "data" / "labels" / "labels_sample.csv"
 GAIN = {"strong": 2.0, "possible": 1.0, "not": 0.0}
@@ -58,12 +93,23 @@ def run(run_id: str, labels_path=LABELS) -> list:
     excluded: dict[str, list[int]] = defaultdict(list)
     n_pairs = 0
     decisions: dict[str, list[int]] = defaultdict(list)
+    rerank: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
+    judged: dict[str, int] = defaultdict(int)
+    failures: dict[str, int] = defaultdict(int)
     for user in sorted({r["user"] for r in labels}):
         user_labels = {id_map[r["posting_source_id"]]: r["label"] for r in labels
                        if r["user"] == user and id_map.get(r["posting_source_id"]) in views}
         cands = [views[i] for i in user_labels]
         results = score_many(profile_view(user), cands, REFERENCE_NOW, active="weighted")
         n_pairs += len(results)
+        for pool, shown_only in (("rerank", True), ("rerank_passing", False)):
+            rules_m, ai_m, n_judged, n_failed = rerank_user(profile_view(user), views, results, user_labels,
+                                                            shown_only)
+            judged[pool] += n_judged
+            failures[pool] += n_failed
+            for order, metrics in (("rules", rules_m), ("ai", ai_m)):
+                for k, v in metrics.items():
+                    rerank[f"{pool}:{order}"][k].append(v)
         for m in results:
             human = user_labels[m.posting_id]
             visible = m.eligibility != "FAIL"
@@ -109,6 +155,14 @@ def run(run_id: str, labels_path=LABELS) -> list:
     runs.append(make_run("matching", "feed_classes", labels_path.name, h, n_pairs,
                          class_report(decisions["true_class"], decisions["pred_class"], labels=CLASSES), run_id,
                          "label shown by the feed (weak or FAIL = not) vs the rubric label"))
+    for variant, metrics in rerank.items():
+        pool = variant.split(":")[0]
+        values = {k: sum(v) / len(v) for k, v in metrics.items()}
+        values |= {"judged": float(judged[pool]), "judge_failures": float(failures[pool])}
+        which = "feed-visible" if pool == "rerank" else "gate-passing (weak included)"
+        runs.append(make_run("matching", variant, labels_path.name, h, judged[pool], values, run_id,
+                             f"{which} labelled jobs; same jobs and labels, only the order differs; the AI is the "
+                             "configured provider (fake in CI: a skill-and-title rule, not a model)"))
     all_ex = [x for xs in excluded.values() for x in xs]
     gate_metrics = {"false_exclusion_rate": sum(all_ex) / len(all_ex) if all_ex else 0.0}
     gate_metrics |= {f"false_exclusion_{p}": sum(x) / len(x) for p, x in sorted(excluded.items())}

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from backend.app.errors import AppError
 from backend.app.models import Application, Fact, FactEmbedding, IngestRun, Match, Posting, Preferences, User
 from backend.app.schemas import FeedItem, FeedOut, PostingOut
+from backend.app.services import rerank
 from backend.app.services.fact_dates import dates_from_quote
 from ingest.contracts import Requirements
 from ml.contracts import FactView, MatchResult, PostingView, ProfileView
@@ -180,14 +181,17 @@ def get_feed(session: Session, user: User, posted_within_days: int | None = None
            "date": lambda x: -(_aware(x[0].published_at).timestamp() if x[0].published_at else 0),
            "salary": lambda x: -(x[0].salary_max or 0) * (2000 if x[0].salary_unit == "hour" else 1)}[sort]
     good.sort(key=key)
+    # AI re-rank (beta, opt-in): only re-orders the shown jobs of the fit sort; the list itself does not change.
+    ranked = rerank.apply(session, user, prefs, good) if sort == "fit" else rerank.Reranked(good)
     apps = dict(session.execute(select(Application.posting_id, Application.status)
                                 .where(Application.user_id == user.id)).all())
-    items = [FeedItem(posting=PostingOut.model_validate(p), match=r, application_status=apps.get(p.id))
-             for p, r in good[:cap]]
+    items = [FeedItem(posting=PostingOut.model_validate(p), match=r, application_status=apps.get(p.id),
+                      ai_rerank=ranked.ai.get(p.id))
+             for p, r in ranked.rows[:cap]]
     last = session.scalar(select(func.max(IngestRun.finished_at)).where(IngestRun.status == "ok"))
     return FeedOut(items=items, checked_count=checked, last_checked_at=last,
                    hidden_blocked=0 if include_blocked else len(blocked), hidden_weak=weak,
-                   active_scorer=active_scorer_name())
+                   active_scorer=active_scorer_name(), rank_mode=ranked.mode, rank_note=ranked.note)
 
 
 # ------------------------------------------------------------------ private analysis ("Check a job")

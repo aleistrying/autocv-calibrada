@@ -47,6 +47,7 @@ flowchart TB
     G["hard gates<br/>PASS · FAIL · UNKNOWN"] --> SC["scorers: skill coverage · BM25 · TF-IDF<br/>dense cosine · maxsim · hybrid RRF · weighted"]
     SC --> LR2["Phase 1 ranker: weighted formula<br/>skills 40 · exp 15 · location 15<br/>edu 10 · domain 10 · prefs 10 + thresholds<br/>blended with direction fit (target titles, level)"]
     LR2 --> FEED["capped feed · 3 reasons each<br/>never padded"]
+    LR2 -.->|"opt-in, beta"| RR{{"LLM: rerank_judge<br/>re-orders the top 50 shown<br/>never hides or relabels"}} -.-> FEED
   end
   DB --> G
   FEED --> FE
@@ -103,6 +104,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `services/preferences_suggest.py` | prefilled onboarding answers from saved prefs, facts and the catalog |
 | | `services/intake.py` | Check a job's smart input: text/Markdown/link/file -> posting text + guessed title and company; link fetch with the SSRF guard |
 | | `services/applications.py` | tracker with transition rules + event log |
+| | `services/rerank.py` | AI re-rank (beta, opt-in): server switch, usage limit, `rerank_cache`, applies the AI order to the feed |
 | | `services/demo_data.py` | Ana/Ben + fixture catalog seeding, sample CV rendering |
 | `ingest` | `contracts.py` | `RawPosting`, `SourceAdapter`, `Requirements`, `NormalizedPosting` |
 | | `sources/{fixture,greenhouse,lever,ashby,smartrecruiters}.py`, `sources/http.py` | adapters; polite HTTP (1 req/s, 10 s, UA) |
@@ -122,6 +124,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `redact.py`, `extract.py` | PII removal; CV facts and job requirements |
 | | `embeddings.py`, `rag.py` | fake/fastembed; chunking, scoped vector search, RAG answer |
 | | `tools.py`, `agent.py`, `judge.py` | five tools; the tool loop + approve; LLM-as-judge |
+| | `rerank.py` | AI re-rank judge: redacted profile summary, posting input, quote check, `ai_order` |
 | `evals` | `contracts.py`, `history.py`, `run.py`, `report.py`, `suites/`, `sandbox.py`, `datasets/`, `metrics.py` | suites -> `EvalRun` -> `history/runs.jsonl` + `eval_runs` (+ MLflow) |
 | | `experiments.py`, `experiments.yaml`, `x19_cache.py` | baseline vs candidates (`dev.py exp`); the cache experiment |
 | | `agreement.py`, `model_zoo.py` | fit vs a person's own ratings (`dev.py agree`); weighted vs trained models (`dev.py zoo`) |
@@ -137,6 +140,11 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 only if the profile hash or catalog changed) → filter public active postings → drop FAIL
 (unless `include_blocked`) → keep only `strong`/`possible` → sort → cap at `feed_cap`.
 `checked_count` counts every posting considered; the feed is never padded with weak jobs.
+With `preferences.rank_mode="ai"`, `LLM_RERANK_ENABLED=true` and the fit sort, `services.rerank.apply` takes the
+sorted shown jobs (after gates and labels), reads `rerank_cache` for the top `RERANK_TOP_N`, judges only the
+uncached ones (`rerank_judge` prompt, one call per job, parallel on a real provider, one `LLM_RATE_LIMIT_*` request
+per feed load) and re-orders them by score; a failed judgment keeps its rules slot. Then the cap. The jobs and
+their labels are the same as in the rules order; each judged item carries its AI line (`ai_rerank`).
 
 **Ingest** `ingest.pipeline.run_source(session, adapter)`: fetch → for each posting, inside a savepoint:
 normalize → upsert (dedupe) → `job_extract` (skipped when a posting with the same content hash already has
