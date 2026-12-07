@@ -8,6 +8,7 @@ import { gateName } from "../design/tokens";
 import { formatDate, formatSalary, placeLine, rankedReasons } from "../format";
 import { Icon } from "./Icon";
 import { useJobDrawer } from "./JobDrawer";
+import { AiReason } from "./RankMode";
 import { MatchBadges } from "./StatusBadges";
 import { Pill } from "./ui";
 
@@ -65,6 +66,7 @@ export function JobCard({ item }: { item: FeedItem }) {
           )}
         </p>
       </div>
+      <AiReason item={item} />
       {match.reasons.length > 0 && (
         <ul className="flex flex-col gap-1.5 text-[0.9375rem]" aria-label="Why it fits">
           {/* A failed requirement listed as a reason is the blocker: red ✕, first. An open question gets the
@@ -73,6 +75,7 @@ export function JobCard({ item }: { item: FeedItem }) {
             <li key={i} className="flex items-start gap-2" data-testid="reason-chip" data-kind={kind}>
               {kind === "blocked" && <Icon name="x" size={16} className="mt-0.5 text-bad" />}
               {kind === "open" && <Icon name="help" size={16} className="mt-0.5 text-warn" />}
+              {kind === "lower" && <Icon name="chevronDown" size={16} className="mt-0.5 text-warn" />}
               {kind === "ok" && <Icon name="check" size={16} className="mt-0.5 text-ok" />}
               <span className={kind === "blocked" ? "font-medium text-bad" : ""}>{r.text}</span>
             </li>

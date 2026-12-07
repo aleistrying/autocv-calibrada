@@ -47,3 +47,10 @@ lever:
   enabled: true
   companies:
     - {company: spotify, display_name: Spotify}
+
+# More public boards with Canadian postings (Greenhouse, Lever, Ashby), measured by scripts/fetch_canada.py.
+# Off on purpose: turning it on sends every new posting from those boards to the LLM for requirement extraction,
+# which costs money. Boards already listed above are not added twice.
+canada_boards:
+  enabled: false
+  path: ingest/canada_boards.yaml

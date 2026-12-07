@@ -101,6 +101,9 @@ test("assistant: a failing call shows an error with retry; changes need Approve,
 
   // Ask again and approve (the server call is mocked).
   await page.route("**/v1/agent/approve", (route) => route.fulfill({ json: { ok: true, message: "Moved Data Analyst to Applied.", application: {} } }));
+  // The box empties after an answer (the question stays as a bubble), so it is typed again.
+  await expect(sheet.getByLabel("Your question")).toHaveValue("");
+  await sheet.getByLabel("Your question").fill("Please mark the Data Analyst job as applied");
   await sheet.getByTestId("assistant-send").click();
   await sheet.getByTestId("approve-button").click();
   await expect(sheet.getByTestId("action-result")).toHaveText("Moved Data Analyst to Applied.");

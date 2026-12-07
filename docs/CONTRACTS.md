@@ -35,7 +35,7 @@ autocv-calibrada/
       routers/           health, auth, profile, jobs, analyze, applications, agent, feedback, admin, evals
       services/          profile.py, jobs.py (feed assembly), applications.py
     alembic/ + alembic.ini
-  ingest/                contracts.py, sources/{fixture,greenhouse,lever}.py, normalize.py,
+  ingest/                contracts.py, sources/{fixture,greenhouse,lever,ashby,smartrecruiters}.py, normalize.py,
                          dedupe.py, lifecycle.py, pipeline.py, scheduler.py, alerts/slack.py, sources.yaml
   ml/                    contracts.py, taxonomy.py, gates.py, scorers.py, features.py,
                          score.py, train.py, artifacts/, reports/
@@ -59,16 +59,19 @@ autocv-calibrada/
 ## 2. Configuration (`.env.example` holds fake values only)
 
 ```
-APP_ENV=dev
+APP_ENV=dev                                         # dev | test accept the placeholder JWT_SECRET; anything else (prod) refuses it
 DATABASE_URL=sqlite:///./var/calibrada.db          # or postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada
-JWT_SECRET=change-me-in-your-env
-DEMO_LOGIN=true                                     # shows "Continue as Ana / Ben (demo)"
+JWT_SECRET=change-me-in-your-env                    # outside dev/test: >= 32 chars and not a "change-me" placeholder, or the API won't start
+DEMO_LOGIN=true                                     # shows "Continue as Ana / Ben (demo)"; the code default is false, so set it explicitly
 GOOGLE_CLIENT_ID=                                   # empty hides the Google button
 DEV_MODE=false                                      # developer view (Lab, scorer numbers, raw posting text); dev.py api/dev set true
 ALLOWED_EMAILS=                                     # Google invite list: emails and/or @domain; empty = anyone (2026-12-06)
 ADMIN_EMAILS=                                       # who may use /v1/admin; empty = every signed-in user (dev only)
 LLM_RATE_LIMIT_PER_HOUR=0                           # AI requests per user per rolling hour; 0 = off; 429 rate_limited
 LLM_RATE_LIMIT_GLOBAL_PER_DAY=0                     # AI requests from everyone per rolling 24 h; 0 = off
+LLM_RERANK_ENABLED=false                            # AI re-rank (beta): off = every feed in the rules order, whatever users chose
+RERANK_TOP_N=50                                     # the rules' top N shown jobs are judged and re-ordered
+RERANK_WORKERS=6                                    # parallel judge calls on a real provider (the fake runs one at a time)
 
 LLM_PROVIDER=fake                                   # fake | ollama | openai_compat | cli
 LLM_MODEL=                                          # e.g. qwen3:8b, qwen3:0.6b, gpt-4o-mini, llama-3.1-8b-instant
@@ -112,7 +115,7 @@ user. Timestamps are UTC.
 | Table | Columns |
 |---|---|
 | users | id, email unique, display_name, auth_provider (google/demo), google_sub null, is_demo, created_at |
-| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, fit_focus str null (skills/mix/direction; null = mix), degree_strictness str="strict" ("strict" \| "aim_high"; migration 0003), updated_at |
+| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, fit_focus str null (skills/mix/direction; null = skills since feat/ml-direction-fit), degree_strictness str="strict" ("strict" \| "aim_high"; migration 0003), rank_mode str="rules" ("rules" \| "ai"; migration 0004_rank_mode), onboarded_at datetime null (onboarding finished or skipped; migration 0005), updated_at |
 | cv_documents | id, user_id, filename, mime, sha256, size_bytes, stored_path, text_chars, uploaded_at |
 | facts | id, user_id, kind (skill/education/experience/domain/language/authorization/licence), value, level int null (0-3), years float null, evidence_quote, source (cv/user/application), confirmed bool, valid_until date null, start_date date null, end_date date null, created_at, updated_at |
 | postings | id, scope (public/private), owner_user_id null, source, source_id, url, title, company, location_text, city, province, country, work_mode (onsite/hybrid/remote/unknown), salary_min, salary_max, salary_currency, salary_unit (hour/year/unknown), description, requirements JSON (§4 `Requirements`) null, quality JSON null, published_at, deadline, first_seen, last_seen, misses int, status (active/gone), content_hash; UNIQUE(source, source_id) |
@@ -123,7 +126,8 @@ user. Timestamps are UTC.
 | application_events | id, application_id, from_status, to_status, at |
 | feedback | id, user_id, target_type (match/agent_answer), target_id, value (+1/-1), comment null, created_at |
 | agent_runs | id, user_id, question, steps JSON, answer JSON, prompt_version, provider, model, latency_ms, created_at |
-| llm_calls | id, purpose (extract_cv/extract_job/agent/judge/...), prompt_name, prompt_version, provider, model, input_tokens null, output_tokens null, latency_ms, ok bool, error null, cache_hit bool, created_at (never the prompt text or CV content) |
+| llm_calls | id, purpose (extract_cv/extract_job/agent/judge/rerank/...), prompt_name, prompt_version, provider, model, input_tokens null, output_tokens null, latency_ms, ok bool, error null, cache_hit bool, created_at (never the prompt text or CV content) |
+| rerank_cache | id, user_id, profile_hash (sha256 of the redacted profile summary the judge saw), content_hash (postings.content_hash), prompt_version, model, score int null (null = the judge failed: rules position), reason null, quote null, created_at; UNIQUE(user_id, profile_hash, content_hash, prompt_version, model) (migration 0004_rank_mode) |
 | ingest_runs | id, source, started_at, finished_at, status (running/ok/failed), counts JSON {fetched,new,updated,unchanged,duplicates,gone,skipped_non_canada,errors,retried,recovered,retry_failed}, error null |
 | eval_runs | id, run_id, suite, variant, dataset, dataset_hash, git_sha, created_at, n, metrics JSON, notes (mirrors `evals/history/runs.jsonl`) |
 
@@ -265,18 +269,20 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | Method | Path | Logic owner | Notes |
 |---|---|---|---|
 | GET | /health | Carlos | db, embedder, llm provider, scheduler status |
-| GET | /v1/auth/config | Carlos | `{google_client_id, demo_login, dev_mode}` for the login page; `dev_mode` = `DEV_MODE` (the app shows the Lab and the Dev panels only when true) |
+| GET | /v1/auth/config | Carlos | `{google_client_id, demo_login, dev_mode, rerank_enabled}` for the login page; `dev_mode` = `DEV_MODE` (the app shows the Lab and the Dev panels only when true); `rerank_enabled` = `LLM_RERANK_ENABLED` (the Profile's AI re-rank choice is selectable only when true) |
 | POST | /v1/auth/google | Carlos | `{id_token}` → verify audience → upsert user → `{access_token, user}` |
 | POST | /v1/auth/demo | Carlos | `{user: "ana" or "ben"}`, only when `DEMO_LOGIN=true` |
 | GET | /v1/me | Carlos | |
 | GET / PUT | /v1/profile | Carlos | preferences + facts (facts in the "fact order" below, each with `match_uses`) |
-| POST | /v1/profile/cv | Carlos → Alejandro `extract_facts` | multipart PDF/DOCX ≤ 10 MiB, ≤ 20 pages → unconfirmed facts |
+| POST | /v1/profile/cv | Carlos → Alejandro `extract_facts` | multipart PDF/DOCX ≤ 20 MiB (`MAX_CV_UPLOAD_BYTES`), ≤ 20 pages → unconfirmed facts; `redactions` = `ai.redact` counts |
+| POST | /v1/cv/redact-preview | Alejandro (feat/ai-redact-preview, 2026-12-07) | auth required; multipart `file` (PDF/DOCX, the same checks and parser as `/v1/profile/cv`) → `RedactPreviewOut {text: str, counts: {email, url, phone, address, postal_code, name, dob, id_number, handle: int}}`: the CV text exactly as the model would get it. Stores nothing, calls no model, not rate-limited, logs nothing about the content. Errors as the upload: `unsupported_type`, `empty_file`, `file_too_large`, `unreadable_file`, `too_many_pages`, `no_text`, `cv_too_long` |
 | PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit (value, dates, years), remove |
 | GET | /v1/preferences/suggest | Alejandro | prefilled onboarding answers, each `{value, why[, options]}` (read-only) |
-| GET | /v1/jobs/feed | Carlos → Lili `score` | posted_within_days, city, work_mode, education, sort=fit/date/salary, include_blocked=false; capped and never padded with weak jobs; returns `{items, checked_count, last_checked_at}` |
+| POST | /v1/preferences/onboarded | Alejandro (fix/frontend-ux-loop) | the user finished or skipped the onboarding: sets `preferences.onboarded_at` once (idempotent), 204; `PreferencesOut.onboarded_at` (read-only, not in `PreferencesIn`) tells every browser not to show it again |
+| GET | /v1/jobs/feed | Carlos → Lili `score` | posted_within_days, city, work_mode, education, sort=fit/date/salary, include_blocked=false; capped and never padded with weak jobs; returns `{items, checked_count, last_checked_at}`; with `preferences.rank_mode="ai"`, `LLM_RERANK_ENABLED` and sort=fit, the top `RERANK_TOP_N` shown jobs are re-ordered by the AI judge (same jobs, same labels) and each judged item has `ai_rerank {score, reason, quote}`; `rank_mode` says which order was used and `rank_note` why AI was not (switch off, limit reached) |
 | GET | /v1/jobs/{id} | Carlos | posting + `MatchOut` (a `MatchResult`; debug fields and `posting.description` only with `DEV_MODE`, see §8 "Dev mode") |
 | POST | /v1/analyze | Carlos → Alejandro extract → Lili score | `{text}` ≤ 20,000 chars; stored with scope=private |
-| POST | /v1/analyze/source | Carlos (intake added 2026-12-06) | multipart, exactly one of `text` (pasted text or Markdown; a lone link counts as `url`), `url` (http/https) or `file` (PDF, DOCX, TXT, MD, HTML ≤ 10 MiB; images refused) → `services/intake.py` turns it into posting text, guesses title/company, cuts it at 20,000 chars → same private path as `/v1/analyze`, under the same `LLM_RATE_LIMIT_*` limits (429 `rate_limited`) → `AnalyzeSourceOut` (`AnalyzeOut` + `source_kind`, `truncated`, `chars`). Errors: `no_input`, `too_many_inputs`, `too_little_text`, `empty_file`, `file_too_large`, `unsupported_type`, `image_not_supported`, `unreadable_file`, `no_text`, `too_many_pages`, `bad_url`, `url_not_allowed`, `url_unreadable`, `page_too_large` |
+| POST | /v1/analyze/source | Carlos (intake added 2026-12-06) | multipart, exactly one of `text` (pasted text or Markdown; a lone link counts as `url`), `url` (https, allowlisted job boards only, below) or `file` (PDF, DOCX, TXT, MD, HTML ≤ 10 MiB; images refused) → `services/intake.py` turns it into posting text, guesses title/company, cuts it at 20,000 chars → same private path as `/v1/analyze`, under the same `LLM_RATE_LIMIT_*` limits (429 `rate_limited`) → `AnalyzeSourceOut` (`AnalyzeOut` + `source_kind`, `truncated`, `chars`). Errors: `no_input`, `too_many_inputs`, `too_little_text`, `empty_file`, `file_too_large`, `unsupported_type`, `image_not_supported`, `unreadable_file`, `no_text`, `too_many_pages`, `bad_url`, `url_not_allowed`, `url_not_supported` (422: not an allowlisted board; paste the text or the page's HTML), `url_unreadable`, `page_too_large`. A pasted `text` that starts with an HTML tag is read as HTML (`source_kind: "html"`) |
 | PATCH | /v1/analyze/{id} | Carlos (2026-12-06) | `AnalyzeLabelsIn {title?, company?}` (1-300 chars each): fix the guessed labels of your own private posting; rescored without the LLM, so not rate-limited; `AnalyzeOut`. Anything else is 404 |
 | GET | /v1/skills/gaps | Lili | `posting_ids=`; skill, job_count, required/nice, job ids |
 | GET / POST | /v1/applications | Carlos | POST is idempotent per (user, posting) |
@@ -320,7 +326,8 @@ One file per version: `prompts/<name>.v<N>.md`, for example `prompts/cv_extract.
 starts with a small YAML header (name, version, purpose, inputs, output schema name, changes from
 the previous version). `ai.prompts.load(name, version=None)` returns the latest version unless one
 is pinned in `.env` or in an evaluation run. Starting prompt families:
-`cv_extract`, `job_extract`, `agent_system`, `rag_answer`, `judge_match`, `judge_answer`, `judge_faithfulness`.
+`cv_extract`, `job_extract`, `agent_system`, `rag_answer`, `judge_match`, `judge_answer`, `judge_faithfulness`;
+`rerank_judge` (AI re-rank, beta, 2026-12-07).
 
 ## 8. Day-0 implementation notes (additive changes, all reflected in code)
 
@@ -328,7 +335,8 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `/v1/admin`, dev only), `JWT_EXPIRE_MINUTES`, `LLM_CACHE_DIR`, `PROMPT_PINS` (`cv_extract=1,...`),
   `ACTIVE_SCORER` (default `weighted`, the Phase 1 ranker; `auto` = learned if `ml/artifacts/learned_v1.joblib`
   exists, else weighted),
-  `ML_ARTIFACT_DIR`, `RAG_MIN_SCORE` (empty = per-embedder default), `MAX_UPLOAD_BYTES`,
+  `ML_ARTIFACT_DIR`, `RAG_MIN_SCORE` (empty = per-embedder default), `MAX_UPLOAD_BYTES` (pasted-job files, 10 MiB),
+  `MAX_CV_UPLOAD_BYTES` (CV upload and redact preview, 20 MiB; feat/ai-redact-preview),
   `MAX_UPLOAD_PAGES`, `EVAL_HISTORY_PATH`; Docker: `SITE_ADDRESS`, `HTTP_PORT`, `HTTPS_PORT`,
   `POSTGRES_USER/PASSWORD/DB`, `SEED_ON_START`. `JWT_SECRET` example is now 32+ chars.
 - **`LLM_CACHE`** (`on` | `off`, default `on`; feat/ai-providers-hardening): `off` means `ai/llm.py` neither
@@ -453,8 +461,10 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
     `work_modes`, `hard_constraints` (`{value: [str], why, options: [{value, why}]}`), `fit_focus`
     (`{value, why}`), `min_salary_cad` and `feed_cap` (`{value: int|null, why, options: [int]}`). Saved
     preferences always win; otherwise titles come from past-role facts and the titles of public, active
-    postings that ask for at least two of the user's confirmed skills; the city is the most common city of
-    those postings; pay is the median yearly pay (hourly x 2000) of postings whose title contains every
+    postings that ask for at least two of the user's confirmed skills; the preselected city is the one the
+    CV names most often in the facts' evidence quotes (`ingest.normalize.parse_location`), else none and
+    the `why` asks ("Your CV names no city...") - since fix/frontend-ux-loop the cities of those postings
+    are only offered as options, never preselected (that set Ottawa for a Toronto CV); pay is the median yearly pay (hourly x 2000) of postings whose title contains every
     word of a target title, in the user's cities first, rounded down to 5,000, with options 10,000 below
     and above. Deterministic, no LLM. Saving still goes through `PUT /v1/profile`.
 - **DOCX page limit** is approximated (3,000 characters per page); PDFs use the real page count.
@@ -466,11 +476,11 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `AnalyzeIn`/`AnalyzeOut` and `POST /v1/analyze` are unchanged.
 - `backend/app/services/intake.py`: `intake(text, url, file_bytes, filename, fetcher) -> Intake`, `read_file`,
   `read_html`, `fetch_url`, `check_url`, `relabel_private`. The link fetcher is the `Fetcher` protocol
-  (`resolve(host) -> [ip]`, `get(url, max_bytes, timeout) -> FetchResult`) behind the FastAPI dependency
+  (`resolve(host) -> [ip]`, `get(url, ip, max_bytes, timeout) -> FetchResult`; `ip` added by
+  fix/backend-known-issues, see below) behind the FastAPI dependency
   `get_fetcher`; tests override it with `app.dependency_overrides[get_fetcher]`, so they never open a socket.
-- Link rules: http/https, ports 80/443, no user:password, every resolved address public (`is_global`, not
-  multicast; IPv4-mapped IPv6 unwrapped), at most 3 redirects each re-checked, 8 s timeout, 2 MiB page cap.
-  `linkedin.com` and `lnkd.in` are refused with "paste the text instead" (LinkedIn is a later phase).
+- Link rules (fix/backend-known-issues, 2026-12-07; replaces "any public site"): see "Check a job: link
+  allowlist" below.
 - File rules: the CV upload's checks (size `MAX_UPLOAD_BYTES`, empty, extension must match magic bytes `%PDF`
   / `PK`, pages `MAX_UPLOAD_PAGES`); text files must not contain NUL bytes; images are refused because there
   is no offline OCR dependency.
@@ -481,6 +491,54 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `intake-count`, `intake-submit`, `intake-progress`, `intake-error`, `intake-error-action`, `intake-result`,
   `intake-again`, `intake-edit`, `intake-edit-form`, `intake-edit-save`. A blocked result uses the shared
   `MatchBadges` rule (only "Blocked"; the failed requirement is a `reason-chip` with `data-kind="blocked"`).
+
+### Check a job: link allowlist (fix/backend-known-issues, 2026-12-07)
+
+Only links to these job boards are fetched (`ALLOWED_HOSTS` in `services/intake.py`, exact host names, no
+wildcards). Each was checked on a real posting on 2026-12-07:
+
+| Host | Board | How it is read |
+|---|---|---|
+| `boards.greenhouse.io`, `job-boards.greenhouse.io` | Greenhouse | `/<token>/jobs/<id>` or `/embed/job_app?for=<token>&token=<id>` is read from the public Job Board API `boards-api.greenhouse.io/v1/boards/<token>/jobs/<id>` (the same API as `ingest/sources/greenhouse.py`), because the job page often redirects to the employer's own site behind a bot check. Any other Greenhouse path: `url_unreadable` ("open one job and paste its link") |
+| `boards-api.greenhouse.io` | Greenhouse API | the API URL itself, same as above |
+| `jobs.lever.co` | Lever | the server-rendered page |
+| `jobs.ashbyhq.com` | Ashby | the page's JSON-LD JobPosting |
+| `jobs.smartrecruiters.com` | SmartRecruiters | the server-rendered page |
+
+Lever, Ashby and SmartRecruiters links must name one job (`/<company>/<job id>...`); a board's job list
+(`/<company>`) gets `url_unreadable` ("open one job and paste its link") instead of being scored as one job.
+
+Left out on purpose: Workday (`*.myworkdayjobs.com`) pages are built by JavaScript and answered a 429 bot check
+to a plain request; LinkedIn is a later phase (AGENTS.md); any employer's own careers site.
+
+Rules for an allowed link, in order: `https` only (`bad_url` otherwise), no user:password and port 443 only
+(`url_not_allowed`), host on the list (`url_not_supported`, 422, otherwise; LinkedIn gets its own message), the
+name is resolved ONCE and every address must be public (`is_global`, not multicast, IPv4-mapped IPv6 unwrapped:
+no private, loopback, link-local/cloud-metadata, carrier-NAT or reserved ranges; `url_not_allowed` otherwise).
+The request goes to that checked address (IPv4 preferred): the real `HttpFetcher` puts the address in the URL and
+keeps the board's name in the `Host` header and TLS SNI, so the certificate is still verified against the name
+and a DNS-rebinding second answer is never used. Proxy variables are ignored. At most 3 redirects, each one
+checked by the same rules (so a redirect off the list is `url_not_supported`), 8 s for the whole download,
+2 MiB cap.
+
+What the user sees for any other site: "We can only open job links from Greenhouse, Lever, Ashby and
+SmartRecruiters. Paste the text instead." with the "Paste text instead" button, which clears the box. Pasting
+the page's HTML works too (read by the standard library's `html.parser`: text only, scripts and styles dropped,
+nothing runs); the box takes 20,000 characters, so for a whole page "Save page as" `.html` and drop the file.
+No iframe: job sites forbid framing and it would add risk.
+
+### Startup and demo safety (fix/backend-known-issues, 2026-12-07)
+
+- `backend/app/config.py`: `DEMO_LOGIN` defaults to `false`. `.env.example`, `tests/conftest.py`,
+  `scripts/dev.py api|dev` (from `.env`, else true) and the slide demo's server set it to true explicitly;
+  `infra/docker-compose.yml` passes `${DEMO_LOGIN:-false}`; `render.yaml` sets false.
+- `check_secrets(settings)` runs in `create_app()`: with `APP_ENV` other than `dev`/`test`, a `JWT_SECRET` that
+  starts with "change-me" or is shorter than 32 characters stops the API with a `RuntimeError` that names the
+  key and the fix (`openssl rand -hex 32`) and never the value.
+- `requirements.txt` pins `opentelemetry-api==1.46.1` (fastapi 0.165 needs it; 1.46.0 breaks every request);
+  `requirements-extras.txt` pins mlflow's `opentelemetry-sdk`/`-proto` 1.46.1 and `-semantic-conventions`
+  0.67b1. Both Dockerfiles install one requirements file in one pip resolution and run `pip check`.
+  `pyproject.toml`, `dev.py setup` and `doctor.py` now ask for Python 3.12 (numpy 2.5.5 needs it).
 
 ## 9. Evaluation additions (feat/evals-grounding-experiments)
 
@@ -501,6 +559,16 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   them; `load_sources(path, live=None, replay_day=None, raw_dir=...)`; CLI `python -m ingest.pipeline
   --live` / `--replay <day>`. A location that names another country (or "London" with no province) is
   not Canadian.
+- **More Canadian boards** (2026-12-06, additive; no contract shape changed): `AshbySource(org, company)` and
+  `SmartRecruitersSource(company, display_name, max_postings=None)` implement `SourceAdapter` like the other
+  boards (`canada_only`, `get_json`, `on_payload`, `skipped_non_canada`). `RawPosting.source` gains the values
+  `"ashby"` and `"smartrecruiters"`; `source_id` is `<org or company>:<job id>`. A SmartRecruiters payload is
+  archived as one document `{"postings": [detail, ...]}` (list + one detail request per posting). Config:
+  `ingest/sources.yaml` may hold `ashby: {enabled, boards: [{org, company}]}` and `smartrecruiters: {enabled,
+  companies: [{company, display_name, max_postings}]}`, and `canada_boards: {enabled: false, path}` names a
+  plain board list (`ingest/canada_boards.yaml`, same shape as `diverse_boards.yaml`) that joins the daily run
+  only when enabled. `ingest.pipeline.board_adapters(cfg, io)` reads both shapes. `python -m ingest.pipeline
+  --check ashby:<org>` / `smartrecruiters:<company>`.
 - **Salary and work mode** (2026-12-06): `parse_salary` counts only amounts with a currency mark, prefers
   the range next to "CAD"/"Canada", and converts monthly pay to yearly (x 12; `salary_unit` stays
   hour/year/unknown). `parse_work_mode(..., full_description=...)` falls back to explicit phrases
@@ -549,6 +617,25 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `routers.admin.admin_user`): with `DEV_MODE` any signed-in user, or only `ADMIN_EMAILS` when set (403 for the
   rest); without it, `ADMIN_EMAILS` only and 404 `not_found` for everyone else. `python scripts/dev.py api` and
   `dev` run with `DEV_MODE=true` unless the shell sets it.
+- **Direction fit and dated student status** (feat/ml-direction-fit, 2026-12-07, additive; no table or HTTP change):
+  - `FactView.end_date: date | None = None`, filled by `services.jobs.profile_view` from `facts.end_date`, else
+    from the evidence quote (`services.jobs.fact_end_date`, using `services.fact_dates.dates_from_quote`).
+  - `ProfileView.fit_focus: Literal["skills", "mix", "direction"] | None = None`, from `preferences.fit_focus`
+    (None = skills, owner's decision 2026-12-07; `/v1/preferences/suggest` also suggests "skills").
+  - `ml.gates.gate_education(profile, posting, today=None)` and `education_profile(profile, today=None)`:
+    an education fact with an end date after `today` is in progress (a 1 January date counts to 31 December).
+    `evaluate_gates` passes `now.date()`. Row H4 passes only with `degree_strictness="aim_high"` (new row M8, a stretch like M1: reason `ml.gates.STUDENT_STRETCH_REASON`, which `is_degree_stretch` also recognises, so half education credit and Possible at most; strict still asks); rows H4b, H9-H13 added
+    (`docs/EDUCATION_RULES.md`).
+  - `ml.gates.SENIOR_TITLE`: "Staff" followed by up to two words and Engineer/Developer/Scientist is senior
+    ("Staff Fullstack Engineer"); "Staff Accountant" is still not.
+  - New `ml/direction.py` (`title_match` uses only target titles whose own level, if named, is within one level of
+    the job's): `target_levels`, `posting_level`, `level_match`, `direction_fit(profile, posting) ->
+    (value, words) | None`, `skill_weight`, `blend`, `strong_cap_reason`. `WeightedScorer.breakdown(...,
+    with_direction=True)` returns the blended fit; `with_direction=False` the skill side alone. Without target
+    titles every value is unchanged.
+  - `ml.score.weighted_explanations(cats, preference_note="", direction_part=None)`: an `Explanation` with
+    `feature="direction"` can appear. When a direction cap applies, the label is at most "possible" and the third
+    `Reason` (source "preference") says why. `LABEL_RULES_VERSION` = "2026-12-07-direction-fit".
 - **Threshold sweep** (fix/ai-real-model-findings, 2026-12-06, additive): `ml.score.fit_label(fit, cov, thresholds,
   elig="PASS", skill_floor=None)`; `skill_floor` replaces `SKILL_FLOOR` for that call (default unchanged).
   `evals/threshold_sweep.py` (`python scripts/dev.py sweep`) reports macro-F1, accuracy, strong precision /
@@ -569,3 +656,43 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
     licence facts, at the weakest matched skill's level (`phrase_weight`). No signature change.
   - `evals/grid_search.py` (`python scripts/dev.py grid`): cross-validated search over thresholds, floors, section
     minimums and weights; writes a CSV outside the repo (`~/autocv-local/evals/grid/`); never changes defaults.
+- **AI re-rank, beta, opt-in** (feat/ai-rerank-mode, 2026-12-07, additive):
+  - `preferences.rank_mode: "rules" | "ai"` (default "rules"; `PreferencesIn`/`PreferencesOut`; like
+    degree_strictness, a PUT that omits it keeps the saved value). Table `rerank_cache` (§3). Both in migration
+    `0004_rank_mode` (down_revision 0003).
+  - Settings `LLM_RERANK_ENABLED` (default false), `RERANK_TOP_N` (50), `RERANK_WORKERS` (6). AI order is used only
+    when the user chose "ai" AND the switch is on AND the sort is "fit".
+  - `ai/rerank.py`: `RerankVerdict {score: int 0..100, reason: str, quote: str}` (the `rerank_judge` prompt's
+    schema); `profile_summary(ProfileView) -> str` (confirmed facts without evidence quotes + saved preferences,
+    JSON, always through `ai.redact`); `summary_hash`; `posting_input(PostingView) -> str` (title, company, place,
+    work mode, requirements without evidence, description cut at 2,500 chars); `quote_in_posting(quote, posting)`;
+    `judge(summary, posting, provider=None) -> RerankVerdict | None` (None = LLMError, invalid JSON after the one
+    retry, or a quote not copied from the posting); `ai_order(rules_order, scores) -> list` (judged keys by score,
+    ties in rules order; an unjudged key keeps its rules slot).
+  - `backend/app/services/rerank.py`: `apply(session, user, prefs, rows) -> Reranked(rows, ai, mode, note)`; the
+    cache key is (user, profile summary hash, posting content hash, prompt version, model), failures included. A
+    feed load with at least one uncached job calls `ratelimit.check_llm_quota` once; a 429 there is caught and
+    the uncached jobs keep their rules slots (`rank_note` says so).
+  - Schemas: `AiRerankOut {score, reason, quote}`; `FeedItem.ai_rerank: AiRerankOut | None`;
+    `FeedOut.rank_mode` ("rules" | "ai", the order used), `FeedOut.rank_note: str | None`;
+    `AuthConfigOut.rerank_enabled: bool`. Frontend mirrors them as interface merges at the end of
+    `frontend/src/api/types.ts`.
+  - Fake provider: `ai.fake_llm.rerank_judge` = 60 x must-skill coverage + 40 x best title word overlap with a
+    target title; the quote is the first description line naming a skill the candidate has, else the title.
+  - Eval: the matching suite adds variants `rerank:rules` / `rerank:ai` (feed-visible labelled jobs) and
+    `rerank_passing:rules` / `rerank_passing:ai` (every labelled job with no FAIL gate), each with precision@5,
+    precision@10, nDCG@10, MRR, `judged`, `judge_failures`.
+- **Privacy check: stronger redaction and a preview** (feat/ai-redact-preview, 2026-12-07, additive):
+  - `ai.redact.redact(text) -> (text, counts)` keeps its signature; `counts` always has every key: the old
+    `email`, `url`, `phone`, `address`, `postal_code` plus `name`, `dob`, `id_number`, `handle`. Tags in the text
+    are `[NAME]`, `[EMAIL]`, `[URL]`, `[HANDLE]`, `[DOB]`, `[PHONE]`, `[ID_NUMBER]`, `[ADDRESS]`, `[POSTAL_CODE]`.
+    `ai.redact.detect_name(text) -> list[str]` (the name's words from the header block, or `[]`). What each key
+    covers and what is kept: README "Privacy check". Callers unchanged (`ai/extract.py`, `ai/rerank.py`,
+    `ingest/diverse.py`, the extraction eval).
+  - `backend.app.services.profile.read_cv_file(file) -> (data, ext, text)` runs every upload check once for
+    `upload_cv` and the preview; `redact_preview(text) -> RedactPreviewOut`. Router `backend/app/routers/cv.py`.
+  - CLI: `python -m ai.redact <file.pdf|.docx|.txt>` prints the redacted text and the counts; PDF/DOCX are read
+    with `services.profile.extract_text`, the upload's parser. Exit code 2 and a usage line without a file.
+  - `MAX_CV_UPLOAD_BYTES` = 20 MiB (was the shared 10 MiB `MAX_UPLOAD_BYTES`, which still limits pasted-job
+    files). The frontend's own CV size constant is changed on its own branch.
+

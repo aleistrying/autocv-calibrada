@@ -25,7 +25,7 @@ Status words used below: **Done (#PR)** = merged into `main`; **Open** = still P
 | **Check a job (core)** | paste any job description → same gates, score and reasons, marked "Private, source not verified" | private jobs never reach other users, the shared catalog or RAG for others | Done: skeleton + UI #8 |
 | Assistant | ask about your jobs; shows the tool it used, why, and the sources; says "I couldn't find that…" when it can't; write actions need Approve | 18-question suite reported per prompt version | Done: 18 questions #19, `agent_system` v2/v3 #21, #26, safety #23; real-model run (Claude Haiku and Sonnet, `docs/EXPERIMENTS.md` X12). **Open (Brayan):** RAG floor tuning, the LLM judge vs human labels, low groundedness on a real model |
 | Applications | saved → applied → interview → offer/rejected, deadlines list | full journey test passes: sign in → CV → match → applied → tracker | Done: #9, e2e `tests/e2e/journey.spec.ts` |
-| Daily automation | scheduled ingest + rescore + Slack digest of new strong matches; "Run now" button | idempotent: running twice adds no duplicates | Done: 15 live boards #10, normalization #11, daily job + alert #12, Block Kit digest #35. **Open:** the Slack webhook is not created (Alejandro); the scheduler is off by default |
+| Daily automation | scheduled ingest + rescore + Slack digest of new strong matches; "Run now" button | idempotent: running twice adds no duplicates | Done: 15 live boards #10, normalization #11, daily job + alert #12, Block Kit digest #35; a wider Canadian board list (84 more boards on Greenhouse, Lever, Ashby and SmartRecruiters, new Ashby and SmartRecruiters adapters) measured at 2,702 unique Canadian postings with the current 15, against 463 today (feat/ingest-canada-boards). **Open:** turning that list on (`canada_boards.enabled` in `ingest/sources.yaml`) is a cost decision, since every new posting is extracted by the LLM; the Slack webhook is not created (Alejandro); the scheduler is off by default |
 | Lab (internal) | charts of evaluation metrics over time per scorer / prompt / model; LLM call stats; ingest runs | every eval run is recorded and visible | Done: CI eval job #14, #15; X19 cache tracing #37; MLflow logging for every eval command #44. **Open (David):** rag_quality and retrieval charts (`docs/briefs/david.md`) |
 | Skill gaps (lite) | "skills missing across the jobs you saved" with checkboxes to pick the ones you care about | gaps cite which jobs they came from | Done: skeleton + UI #9 |
 | **Cloud deployment** | a public HTTPS link the professor and classmates can open on demo day, running the same Docker images we run locally | `docker compose up -d` on one EC2 instance; stays up through Dec 10 | **Open (Alejandro):** runbook, images and `infra/deploy/demo_day.sh` ready (its `plan` dry-run passes); no instance launched yet. Free public test (Render + Neon) and the Phase 3 AWS plan (`docs/CLOUD_PLAN.md`) written, not deployed |
@@ -72,6 +72,16 @@ lead's GPU, and the evaluation model is now Claude Haiku. Which model seeds the 
 cross-encoder reranking). The days left before Dec 10 go to the must-haves above and the course deliverables.
 Both are listed in Phase 2 below.
 
+**Beta, opt-in: AI re-rank (feat/ai-rerank-mode, 2026-12-07; moved here from Phase 2).** Off by default twice:
+the server switch `LLM_RERANK_ENABLED` and each user's Profile choice "Order my matches: Rules / AI re-rank".
+The rules stay the source of truth: gates decide what is hidden and the weighted fit decides Strong/Possible;
+an LLM judge only re-orders the top 50 shown jobs and adds a "Why first (AI)" line with a quote from the
+posting. Judgments are cached per profile summary, posting text, prompt version and model, so a reload costs
+nothing. Why: in search3 a Claude judge's top 15 held 15 jobs worth applying to against 10 for the rules (that
+judge saw all 462 postings; this mode sees only what the rules show, see `docs/EXPERIMENTS.md`, "AI re-rank").
+Still Phase 2: a per-user daily budget, letting the judge see on-target jobs the rules call weak, and a nightly
+batch of only new postings.
+
 **Deferred: salary (#49).** Extract stated pay into requirements, a labelled estimate when it is missing, ask
 the user's minimum, show pay on cards with a stated/estimated badge, a salary filter. After the Phase 1
 must-haves; owner to be decided. Stated pay already counts in the preferences score (#43).
@@ -86,7 +96,8 @@ prep package for each job: answers to common questions, which get saved as reusa
 fills forms on a mock portal first, then on permitted real portals; it pauses for missing answers,
 CAPTCHA or MFA and submits only after you approve that exact form. Status tracking from email
 (read-only Gmail) and portal checks. Deadline export to calendar (ICS). More sources: the Job Bank
-open-data CSV and Adzuna (free key). **Learned ranker (moved here from Phase 1, #4):** thumbs up/down and application outcomes become each
+open-data CSV (Open Government Licence - Canada; monthly, no job descriptions, so wage and location context only)
+and Adzuna (free key). **Learned ranker (moved here from Phase 1, #4):** thumbs up/down and application outcomes become each
 user's own training labels; a logistic regression over the same signals learns *that user's* weights,
 starting from the Phase 1 formula and only replacing it once it beats it on that user's held-out clicks. The
 model zoo (#44) backs the move: on today's 64 labelled pairs no trained model ranks better than the formula.
@@ -142,8 +153,17 @@ the normal ranking. Measured with the human agreement eval (`evals/agreement.py`
 `combined_fit` Spearman before and after, plus the false-strong count.
 **Status:** the onboarding wizard asks the three-button question and stores the answer
 (`preferences.fit_focus`); the target-titles step offers suggested chips from the fact sheet and the catalog.
-The `direction_fit` score, theme chips, "Never show" chips and assistant-suggested chips are not built, so the
-ranking does not use the choice yet (the screen says so).
+**Built (feat/ml-direction-fit, 2026-12-07): `direction_fit` from target titles and the level they name**
+(`ml/direction.py`): direction = 0.6 x best title similarity + 0.4 x level match (same level 1, one away 0.5,
+two away 0; a target title that names a level only counts for jobs within one level of it); fit = w x weighted
+fit + (1 - w) x direction with w from `fit_focus` (null = skills, the owner's decision). Two caps, never gates: a
+job two levels above the level your target titles name, or one whose title is unlike all of them, can't be Strong;
+the card's third reason says which. A user with no target titles gets exactly the old fit. On one real job
+seeker's 462 postings the top 15 went from 0 yes / 7 possible / 8 no to 0 / 9 / 6 with the default and 0 / 10 / 5
+with "Where I want to go", ML internships first; numbers and trade-offs in `docs/EXPERIMENTS.md` ("Direction
+fit").
+Theme chips, "Never show" chips and assistant-suggested chips are not built, and the target seniority
+preference (#31) is still read from the target titles' level words, not asked.
 
 UI rules for this and every AutoCV onboarding screen (`docs/UI_PRINCIPLES.md`): one decision per screen; at most
 3-4 options (G5, Hick's law); big tinted buttons (G3) with short labels whose first word carries the meaning (G7);
@@ -159,6 +179,11 @@ and it is matched against timed profile facts: program, school, expected graduat
 **It is not a hard FAIL by default:** FAIL only when the posting states it as a must ("only open to", "must be
 enrolled"). Softer wording ("preferred", "typically", "exceptional candidates considered") and any missing
 profile fact give UNKNOWN, with an "ask the recruiter" reason that quotes the line.
+**Partly built (feat/ml-direction-fit):** an education fact whose end date is after today makes the user a
+current student (`docs/EDUCATION_RULES.md` rows H9-H13), so "currently pursuing a Bachelor's or Master's" passes
+for a dated degree student; a graduate-certificate student passes it only with `degree_strictness="aim_high"`
+(row M8) and is asked under the default. The `student_requirements` block, graduation
+windows ("graduating between Dec 2027 and Summer 2028"), terms left and co-op-only rules are not built.
 
 **"Show jobs where I'm missing the required degree" filter (frontend, #40).** A required degree above the user's is
 an education FAIL (`docs/EDUCATION_RULES.md`), so those jobs are hidden like any blocked job. One plain filter
@@ -306,6 +331,7 @@ several scorers side by side, and the evaluation picks the winner:
 | `hybrid_rrf` | reciprocal rank fusion of BM25 + dense | robust across professions | less explainable |
 | `weighted` | category scores: skills/duties 40, experience 15, location 15, education 10, domain 10, preferences 10 (graded title similarity and salary curve, #43), unknown ≠ 0 | transparent | hand-tuned weights |
 | `learned` (**Phase 2**) | logistic regression over all the signals above + gate flags, trained per user from 👍/👎 | personal weights | needs each user's clicks; on today's labels it doesn't beat `weighted` (#44) |
+| AI re-rank (**beta, opt-in**) | `rerank_judge` prompt orders the rules' top 50 shown jobs; score + reason + quote | reads a posting the way a person does | cost, latency on first load; never hides a job or changes a label |
 | LLM fit judge (top + borderline jobs only) | `judge_match` rubric prompt; checked against the rubric labels (synthetic until the team's blind labels exist) | nuance, a readable reason | cost, bias: never overrides a FAIL |
 
 **Phase 1 decision: the ranker is the `weighted` formula.** It is deterministic (same input, same
@@ -461,4 +487,5 @@ the learned ranker in Phase 2, trained from each user's 👍/👎 (confirmed by 
 higher degree is a FAIL unless an exception in `docs/EDUCATION_RULES.md` applies (#40) · preferences are graded,
 not pass/fail (#43) · real-model evaluation on Claude Haiku via `openai_compat` (Sonnet compared, not kept) ·
 salary as a feature after the Phase 1 must-haves (#49) · Brayan owns the assistant plus AI validation and
-metrics; the LLM layer is Alejandro's (#41) · auto-apply in Phase 2 behind approval · learning module in Phase 4.
+metrics; the LLM layer is Alejandro's (#41) · auto-apply in Phase 2 behind approval · learning module in Phase 4 ·
+AI re-rank is beta and opt-in (server switch + user choice), re-orders only, never gates or labels.

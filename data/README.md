@@ -12,7 +12,14 @@ job-board APIs with invented content. No real people, no real CVs, no real compa
 | `labels/labels_sample.csv` | 76 labelled pairs, see `labels/README.md` | synthetic |
 | `personas/cv_*.txt`, `personas/personas.yaml` | 10 synthetic personas in 8 professions (supply chain, physician, nurse, neuroscience, psychology, accounting, teaching, trades) for the cross-profession eval, `evals/crossdomain.py` | synthetic |
 | `taxonomy/skills.csv` | canonical skills, aliases, category | written for this project |
-| `../tests/fixtures/*_sample.json` | Greenhouse / Lever API responses (real shape, invented jobs) | synthetic |
+| `../tests/fixtures/*_sample.json` | Greenhouse / Lever / Ashby / SmartRecruiters API responses (real shape, invented jobs) | synthetic |
+
+Live postings are never committed. They come from the public Greenhouse, Lever, Ashby and SmartRecruiters job-board
+APIs (boards in `ingest/sources.yaml` and `ingest/canada_boards.yaml`) and are archived under the git-ignored
+`var/raw/<day>/`. Canada's Job Bank open data ("Job Postings Advertised on Canada's National Job Bank Website",
+open.canada.ca, Employment and Social Development Canada) is published under the Open Government Licence - Canada,
+which allows reuse with attribution; it is a monthly CSV with title, NOC, location, wage and terms but no job
+description, so it is not used for matching (Phase 2: wage and location context).
 
 Regenerate fixtures after editing the specs: `python data/synthetic/generate_fixtures.py`.
 Fixture dates are relative to 2026-12-01; the fixture source shifts them so that day is "today".

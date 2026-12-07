@@ -62,6 +62,7 @@ class FactView(BaseModel):
     years: float | None = None
     evidence_quote: str | None = None
     valid_until: date | None = None
+    end_date: date | None = None  # education: the (expected) graduation date; after today = a current student
     embedding: list[float] | None = None
 
 
@@ -80,6 +81,9 @@ class ProfileView(BaseModel):
     # "strict": a required degree above yours blocks the job. "aim_high": a master's asked of a bachelor's holder
     # is shown lower (Possible at most) instead of blocked; see docs/EDUCATION_RULES.md, rows M1-M6.
     degree_strictness: Literal["strict", "aim_high"] = "strict"
+    # Onboarding's "what should rank first?" (skills / mix / direction); None means "skills". Only used when the
+    # user has target titles: see ml/direction.py.
+    fit_focus: Literal["skills", "mix", "direction"] | None = None
 
     def facts_of(self, kind: str) -> list[FactView]:
         return [f for f in self.facts if f.kind == kind]

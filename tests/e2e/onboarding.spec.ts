@@ -6,14 +6,30 @@
  * user, so (as in tour.spec.ts) the sign-in answer is rewritten to look like a new real user. That user is
  * Ana underneath, with confirmed facts, so the onboarding opens at sign-in. Every test that saves puts Ana's
  * preferences back, so the other specs see the seeded values.
+ *
+ * The "onboarding done" flag also lives on the server (preferences.onboarded_at). These tests keep Ana's real
+ * flag untouched: the profile answer is rewritten to "not done yet" and POST /v1/preferences/onboarded is
+ * answered here, unless a test asks for the server's answer.
  */
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 let nextId = 991000 + Math.floor(Math.random() * 1000);
 
 /** Sign in through the real button, but as a user id the browser has never seen and with is_demo false. */
-async function signInAsNewUser(page: Page) {
+async function signInAsNewUser(page: Page, opts: { onboardedAt?: string | null } = {}) {
   const id = nextId++;
+  const onboarded: string[] = [];
+  await page.route("**/v1/preferences/onboarded", async (route) => {
+    onboarded.push(route.request().method());
+    await route.fulfill({ status: 204 });
+  });
+  await page.route("**/v1/profile", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const body = await response.json();
+    body.preferences.onboarded_at = opts.onboardedAt ?? null;
+    await route.fulfill({ response, json: body });
+  });
   const asRealUser = async (route: Parameters<Parameters<Page["route"]>[1]>[0], wrap: boolean) => {
     const response = await route.fetch();
     const body = await response.json();
@@ -28,7 +44,7 @@ async function signInAsNewUser(page: Page) {
   await page.addInitScript((uid) => localStorage.setItem(`autocv.tourSeen.${uid}`, "1"), id);
   await page.goto("/login");
   await page.getByTestId("login-ana").click();
-  return id;
+  return { id, onboarded };
 }
 
 type Prefs = Record<string, unknown>;
@@ -74,7 +90,8 @@ test("guess for me: one summary screen, change a line, save, and the Radar follo
     await expect(page.getByRole("heading", { name: "Radar" })).toBeVisible();
     await expect(page.getByTestId("toast").filter({ hasText: "Preferences saved" })).toBeVisible();
     await expect(page.getByTestId("job-card").first()).toBeVisible();
-    expect(await page.getByTestId("job-card").count()).toBeLessThanOrEqual(5);
+    // The Radar keeps the previous list on screen while the new one loads, so wait for the refetch.
+    await expect.poll(() => page.getByTestId("job-card").count()).toBeLessThanOrEqual(5);
   } finally {
     await restore(request, before);
   }
@@ -143,9 +160,11 @@ test("I'll choose: one question per screen, prefilled, with Back, keys and the s
 });
 
 test("Skip leaves without saving and the onboarding does not come back", async ({ page }) => {
-  await signInAsNewUser(page);
+  const { onboarded } = await signInAsNewUser(page);
   await expect(page.getByTestId("onboarding")).toBeVisible();
   await page.getByTestId("onboarding-skip").click();
+  // Skip is remembered on the server too, so another browser does not show it again.
+  await expect.poll(() => onboarded).toEqual(["POST"]);
   await expect(page.getByRole("heading", { name: "Radar" })).toBeVisible();
   await page.reload();
   await expect(page.getByTestId("job-card").first()).toBeVisible();
@@ -217,4 +236,44 @@ test("the seeded demo user never gets the onboarding on its own (the auto-demo s
   await expect(page.getByRole("heading", { name: "Your facts" })).toBeVisible();
   await page.waitForTimeout(500);
   await expect(page.getByTestId("onboarding")).toHaveCount(0);
+});
+
+test("done in another browser (the server says so): the onboarding does not open", async ({ page }) => {
+  await signInAsNewUser(page, { onboardedAt: "2026-12-07T01:00:00Z" });
+  await expect(page.getByTestId("job-card").first()).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(page.getByTestId("onboarding")).toHaveCount(0);
+});
+
+test("guess for me: Back on the summary returns to the welcome screen, and no toast covers the wizard", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInAsNewUser(page);
+  const wizard = page.getByTestId("onboarding");
+  await expect(wizard).toHaveAttribute("data-step", "welcome");
+  // The sign-in toast ("Welcome Ana") is not drawn over the full-screen wizard and its Back/Next bar.
+  await expect(page.getByTestId("toast")).toHaveCount(0);
+  await page.getByTestId("onboarding-guess").click();
+  await expect(wizard).toHaveAttribute("data-step", "summary");
+  await page.getByTestId("onboarding-back").click();
+  await expect(wizard).toHaveAttribute("data-step", "welcome");
+  // From there, "I'll choose" starts at the first question.
+  await page.getByTestId("onboarding-choose").click();
+  await expect(wizard).toHaveAttribute("data-step", "work");
+});
+
+test("guess for me with no city on the CV: the Where line asks instead of guessing", async ({ page }) => {
+  await page.route("**/v1/preferences/suggest", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.locations = { value: [], why: "Your CV names no city. Pick where you can work.", options: body.locations.options };
+    await route.fulfill({ response, json: body });
+  });
+  await signInAsNewUser(page);
+  await page.getByTestId("onboarding-guess").click();
+  const where = page.getByTestId("summary-place");
+  await expect(where).toContainText("Anywhere");
+  await expect(where).toContainText("Your CV names no city");
+  await where.getByRole("button", { name: "Change where" }).click();
+  await expect(page.getByTestId("onboarding")).toHaveAttribute("data-step", "place");
+  await expect(page.getByRole("heading", { name: "Where can you work?" })).toBeVisible();
 });

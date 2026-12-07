@@ -17,11 +17,13 @@ PAGE = ("<html><head><title>Junior Data Analyst - Northwind Careers</title></hea
 
 
 class FakeFetcher:
-    def resolve(self, host):
-        return {"intranet.example.com": ["10.0.0.7"]}.get(host, ["93.184.215.14"])
+    """jobs.ashbyhq.com stands in for a board whose DNS was pointed at a private address."""
 
-    def get(self, url, max_bytes, timeout):
-        if url in ("https://jobs.example.com/42", "https://jobs.example.com/43"):
+    def resolve(self, host):
+        return {"jobs.ashbyhq.com": ["10.0.0.7"]}.get(host, ["93.184.215.14"])
+
+    def get(self, url, ip, max_bytes, timeout):
+        if url in ("https://jobs.lever.co/northwind/42", "https://jobs.lever.co/northwind/43"):
             page = PAGE.replace("</body>", f"<p>Ref {url[-2:]}</p></body>")  # distinct text per page
             return FetchResult(200, {"content-type": "text/html"}, page.encode())
         return FetchResult(404, {}, b"")
@@ -79,21 +81,25 @@ def test_company_is_read_from_the_text(client, ana, fake_fetch):
 
 
 def test_url_with_fake_fetcher(client, ana, fake_fetch):
-    r = post(client, ana, url="https://jobs.example.com/42")
+    r = post(client, ana, url="https://jobs.lever.co/northwind/42")
     assert r.status_code == 201, r.text
     body = r.json()
-    assert body["source_kind"] == "url" and body["posting"]["url"] == "https://jobs.example.com/42"
+    assert body["source_kind"] == "url" and body["posting"]["url"] == "https://jobs.lever.co/northwind/42"
     assert body["posting"]["title"] == "Junior Data Analyst"
     assert body["posting"]["company"] == "Northwind Example Co (fictional)"  # the labelled line beats <title>
-    pasted = post(client, ana, text="https://jobs.example.com/43")  # a link pasted in the text box
+    pasted = post(client, ana, text="https://jobs.lever.co/northwind/43")  # a link pasted in the text box
     assert pasted.status_code == 201 and pasted.json()["source_kind"] == "url"
 
 
 @pytest.mark.parametrize("kw,status,code", [
-    (dict(url="http://intranet.example.com/"), 400, "url_not_allowed"),
-    (dict(url="http://127.0.0.1:8000/v1/me"), 400, "url_not_allowed"),
-    (dict(url="https://www.linkedin.com/jobs/view/1"), 422, "url_unreadable"),
-    (dict(url="https://jobs.example.com/missing"), 422, "url_unreadable"),
+    (dict(url="https://jobs.ashbyhq.com/northwind/1"), 400, "url_not_allowed"),  # resolves to 10.0.0.7
+    (dict(url="https://127.0.0.1:8000/v1/me"), 400, "url_not_allowed"),
+    (dict(url="https://127.0.0.1/v1/me"), 422, "url_not_supported"),
+    (dict(url="http://jobs.lever.co/northwind/42"), 400, "bad_url"),
+    (dict(url="https://jobs.example.com/42"), 422, "url_not_supported"),
+    (dict(text="https://careers.example.com/42"), 422, "url_not_supported"),  # a link pasted in the text box
+    (dict(url="https://www.linkedin.com/jobs/view/1"), 422, "url_not_supported"),
+    (dict(url="https://jobs.lever.co/northwind/missing"), 422, "url_unreadable"),
     (dict(text="too short"), 422, "too_little_text"),
     (dict(), 400, "no_input"),
     (dict(file=("pic.png", b"\x89PNG\r\n\x1a\n0000", "image/png")), 415, "image_not_supported"),
@@ -103,6 +109,15 @@ def test_errors_are_plain(client, ana, fake_fetch, kw, status, code):
     r = post(client, ana, **kw)
     assert r.status_code == status and r.json()["code"] == code, r.text
     assert r.json()["message"] and r.json()["trace_id"]
+
+
+def test_pasted_html_is_scored_as_html(client, ana, fake_fetch):
+    """The way forward for a site we don't fetch: paste the page's HTML (or drop the saved .html file)."""
+    r = post(client, ana, text=PAGE.replace("</body>", "<script>steal()</script><p>Ref html</p></body>"))
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["source_kind"] == "html" and body["posting"]["title"] == "Junior Data Analyst"
+    assert body["posting"]["scope"] == "private" and body["posting"]["url"] is None
 
 
 def test_needs_sign_in(client):
@@ -156,7 +171,7 @@ def test_source_route_shares_the_llm_limits(client, fake_fetch, limits):
     assert client.post("/v1/analyze", headers=ana, json={"text": TEXT + " Limit 2."}).status_code == 201
     r = post(client, ana, text=TEXT + " Limit 3.")
     assert r.status_code == 429 and r.json()["code"] == "rate_limited"
-    assert post(client, ana, url="https://jobs.example.com/42").status_code == 429  # links too
+    assert post(client, ana, url="https://jobs.lever.co/northwind/42").status_code == 429  # links too
     assert post(client, ben, text=TEXT + " Limit 4.").status_code == 201  # per user
     # Fixing a title rescores without the LLM, so it stays available after the AI budget is used up.
     pid = first.json()["posting"]["id"]

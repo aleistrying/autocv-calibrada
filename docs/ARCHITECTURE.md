@@ -27,7 +27,7 @@ flowchart TB
 
   subgraph ING["① Daily ingest · scheduled job"]
     direction LR
-    SRC["Greenhouse · Lever · fixtures"] --> NRM["normalize · dedupe<br/>gone after 2 misses"]
+    SRC["Greenhouse · Lever · Ashby<br/>SmartRecruiters · fixtures"] --> NRM["normalize · dedupe<br/>gone after 2 misses"]
     NRM --> JX{{"LLM: job_extract<br/>must / nice skills, education, licences"}}
     JX --> EMB["chunk + embed<br/>bge-small"]
   end
@@ -45,8 +45,9 @@ flowchart TB
   subgraph MAT["③ Matching · the core"]
     direction LR
     G["hard gates<br/>PASS · FAIL · UNKNOWN"] --> SC["scorers: skill coverage · BM25 · TF-IDF<br/>dense cosine · maxsim · hybrid RRF · weighted"]
-    SC --> LR2["Phase 1 ranker: weighted formula<br/>skills 40 · exp 15 · location 15<br/>edu 10 · domain 10 · prefs 10 + thresholds"]
+    SC --> LR2["Phase 1 ranker: weighted formula<br/>skills 40 · exp 15 · location 15<br/>edu 10 · domain 10 · prefs 10 + thresholds<br/>blended with direction fit (target titles, level)"]
     LR2 --> FEED["capped feed · 3 reasons each<br/>never padded"]
+    LR2 -.->|"opt-in, beta"| RR{{"LLM: rerank_judge<br/>re-orders the top 50 shown<br/>never hides or relabels"}} -.-> FEED
   end
   DB --> G
   FEED --> FE
@@ -101,16 +102,20 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `services/profile.py` | preferences, facts, CV upload -> text -> redaction -> extraction |
 | | `services/fact_dates.py`, `services/fact_order.py` | fact dates read from the evidence quote; the Profile's fact order |
 | | `services/preferences_suggest.py` | prefilled onboarding answers from saved prefs, facts and the catalog |
-| | `services/intake.py` | Check a job's smart input: text/Markdown/link/file -> posting text + guessed title and company; link fetch with the SSRF guard |
+| | `services/intake.py` | Check a job's smart input: text/Markdown/link/file -> posting text + guessed title and company; link fetch from allowlisted job boards only, with the SSRF guard and a pinned address |
 | | `services/applications.py` | tracker with transition rules + event log |
+| | `services/rerank.py` | AI re-rank (beta, opt-in): server switch, usage limit, `rerank_cache`, applies the AI order to the feed |
 | | `services/demo_data.py` | Ana/Ben + fixture catalog seeding, sample CV rendering |
 | `ingest` | `contracts.py` | `RawPosting`, `SourceAdapter`, `Requirements`, `NormalizedPosting` |
-| | `sources/{fixture,greenhouse,lever}.py`, `sources/http.py` | adapters; polite HTTP (1 req/s, 10 s, UA) |
+| | `sources/{fixture,greenhouse,lever,ashby,smartrecruiters}.py`, `sources/http.py` | adapters; polite HTTP (1 req/s, 10 s, UA) |
+| | `sources.yaml`, `canada_boards.yaml` | the daily catalog's boards; the wider Canadian board list (off until `canada_boards.enabled`) |
+| | `canada.py` (+ `scripts/fetch_canada.py`) | catalog size by board, province, city, work mode and profession group; fetch and normalize only, no DB, no LLM |
 | | `normalize.py`, `dedupe.py`, `lifecycle.py` | HTML->text, location/mode/salary; content-hash dedupe + reposts; 2 misses -> gone |
 | | `pipeline.py`, `scheduler.py`, `alerts/slack.py` | orchestration + CLI; daily job; digest |
 | `ml` | `contracts.py` | `Gate`, `MatchResult`, `ProfileView`, `PostingView`, `Scorer` |
 | | `gates.py` | PASS / FAIL / UNKNOWN per requirement |
 | | `scorers.py` | skill_coverage, jaccard, tfidf_cosine, bm25, dense_cosine, maxsim, hybrid_rrf, weighted; graded preferences (title similarity, salary curve) |
+| | `direction.py` | direction fit (#39): target titles + the level they name; blended into the weighted fit by `fit_focus`, and the two "can't be Strong" caps |
 | | `features.py`, `train.py` | the 13 learned-scorer features; LogisticRegression training -> `artifacts/learned_v1.joblib` (Phase 2 path, off by default) |
 | | `score.py` | runs gates + all scorers, picks the active one, labels, reasons, explanations |
 | | `gaps.py`, `taxonomy.py`, `fixture_views.py` | skill gaps; alias -> canonical skills; DB-free views for evals |
@@ -119,6 +124,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `redact.py`, `extract.py` | PII removal; CV facts and job requirements |
 | | `embeddings.py`, `rag.py` | fake/fastembed; chunking, scoped vector search, RAG answer |
 | | `tools.py`, `agent.py`, `judge.py` | five tools; the tool loop + approve; LLM-as-judge |
+| | `rerank.py` | AI re-rank judge: redacted profile summary, posting input, quote check, `ai_order` |
 | `evals` | `contracts.py`, `history.py`, `run.py`, `report.py`, `suites/`, `sandbox.py`, `datasets/`, `metrics.py` | suites -> `EvalRun` -> `history/runs.jsonl` + `eval_runs` (+ MLflow) |
 | | `experiments.py`, `experiments.yaml`, `x19_cache.py` | baseline vs candidates (`dev.py exp`); the cache experiment |
 | | `agreement.py`, `model_zoo.py` | fit vs a person's own ratings (`dev.py agree`); weighted vs trained models (`dev.py zoo`) |
@@ -134,6 +140,11 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 only if the profile hash or catalog changed) → filter public active postings → drop FAIL
 (unless `include_blocked`) → keep only `strong`/`possible` → sort → cap at `feed_cap`.
 `checked_count` counts every posting considered; the feed is never padded with weak jobs.
+With `preferences.rank_mode="ai"`, `LLM_RERANK_ENABLED=true` and the fit sort, `services.rerank.apply` takes the
+sorted shown jobs (after gates and labels), reads `rerank_cache` for the top `RERANK_TOP_N`, judges only the
+uncached ones (`rerank_judge` prompt, one call per job, parallel on a real provider, one `LLM_RATE_LIMIT_*` request
+per feed load) and re-orders them by score; a failed judgment keeps its rules slot. Then the cap. The jobs and
+their labels are the same as in the rules order; each judged item carries its AI line (`ai_rerank`).
 
 **Ingest** `ingest.pipeline.run_source(session, adapter)`: fetch → for each posting, inside a savepoint:
 normalize → upsert (dedupe) → `job_extract` (skipped when a posting with the same content hash already has
@@ -147,6 +158,8 @@ stored. Logs carry posting ids and error types only. A posting that still fails 
 **Scoring** `ml.score.score_many(profile, candidates)`: gates (`ml/gates.py`) → every scorer
 (corpus scorers fitted on the candidate set) → active scorer (`ACTIVE_SCORER`, default `weighted`; `auto` picks
 `learned` if its artifact exists) → label = thresholds + must-skill floor → 3 reasons + 3 explanations.
+With target titles, the weighted fit is `w x fit + (1 - w) x direction` (`ml/direction.py`, w = 0.8 / 0.6 / 0.4
+for `fit_focus` skills / mix / direction) and a wrong-level or off-target job is capped below Strong.
 
 **CV upload** `POST /v1/profile/cv` → validate type/size/empty/pages → store under
 `FILE_STORE_DIR/<user>` → text (pypdf / python-docx) → `ai.redact` → `cv_extract` prompt →
@@ -158,8 +171,11 @@ appear in the feed or in anyone else's search: the scope filter is in the SQL qu
 The page itself uses `POST /v1/analyze/source`: one input that takes pasted text or Markdown, a link or a
 file (PDF, DOCX, TXT, MD, HTML). `services/intake.py` reads it into plain text offline (pypdf,
 python-docx, the standard library's `html.parser`, JSON-LD JobPosting when a page has one), guesses the
-title and company, and hands it to the same `analyze_private`. A link is fetched only after the SSRF
-guard (public addresses only, every redirect re-checked, timeout and size cap); LinkedIn is refused.
+title and company, and hands it to the same `analyze_private`. A link is fetched only from the allowlisted
+job boards (Greenhouse through its job API, Lever, Ashby, SmartRecruiters; docs/CONTRACTS.md), after the SSRF
+guard (https, public addresses only, the checked address pinned for the request, every redirect re-checked,
+timeout and size cap). Any other site, LinkedIn included, gets `url_not_supported`: paste the text or the
+page's HTML instead.
 `PATCH /v1/analyze/{id}` lets the owner fix the guessed title or company, and rescores.
 
 **Assistant** `POST /v1/agent/ask` → `ai.agent.ask`: up to 4 steps of `agent_system` →

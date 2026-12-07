@@ -23,11 +23,13 @@ export interface Health {
 export interface Preferences {
   target_titles: string[]; locations: string[]; work_modes: WorkMode[]; min_salary_cad: number | null;
   education_level: Education | null; hard_constraints: string[]; feed_cap: number; posted_within_days: number;
-  /** The onboarding's "what should rank first?" choice; null = the default, "mix". */
+  /** The onboarding's "what should rank first?" choice; null = the default, "skills". */
   fit_focus?: FitFocus | null;
   /** Jobs that ask for a degree above the user's: "strict" hides them (blocked), "aim_high" shows them lower. */
   degree_strictness?: DegreeStrictness;
   updated_at?: string | null;
+  /** When the user finished or skipped the onboarding (any browser); null = not yet. Read-only. */
+  onboarded_at?: string | null;
 }
 export type FitFocus = "skills" | "mix" | "direction";
 export type DegreeStrictness = "strict" | "aim_high";
@@ -138,4 +140,27 @@ export interface LLMStats { total_calls: number; error_rate: number; cache_hit_r
 export interface EvalRun {
   id: number; run_id: string; suite: string; variant: string; dataset: string; dataset_hash: string;
   git_sha: string | null; created_at: string; n: number; metrics: Record<string, number>; notes: string;
+}
+
+/*
+ * AI re-rank (beta, opt-in). Added as interface merges at the end of the file, so the interfaces above stay as
+ * they are: TypeScript joins these fields onto Preferences, AuthConfig, FeedItem and Feed.
+ */
+export type RankMode = "rules" | "ai";
+/** The AI judge's line for one feed job: it only orders the feed; labels and gates stay the rules'. */
+export interface AiRerank { score: number; reason: string; quote: string }
+export interface Preferences {
+  /** "rules" (default) or "ai": an AI model re-orders the top matches (only if the server allows it). */
+  rank_mode?: RankMode;
+}
+export interface AuthConfig {
+  /** LLM_RERANK_ENABLED on the server: the "AI re-rank" choice can be picked. */
+  rerank_enabled?: boolean;
+}
+export interface FeedItem {
+  ai_rerank?: AiRerank | null;
+}
+export interface Feed {
+  /** The order actually used, and why AI order was not (or only partly) used. */
+  rank_mode?: RankMode; rank_note?: string | null;
 }

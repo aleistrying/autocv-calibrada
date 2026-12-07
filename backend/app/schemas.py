@@ -34,6 +34,7 @@ class AuthConfigOut(BaseModel):
     google_client_id: str
     demo_login: bool
     dev_mode: bool = False  # DEV_MODE: the frontend shows the Lab and the developer panels only when true
+    rerank_enabled: bool = False  # LLM_RERANK_ENABLED: the Profile's "Order my matches" toggle can pick AI
 
 
 class GoogleLoginIn(BaseModel):
@@ -71,10 +72,13 @@ class PreferencesIn(BaseModel):
     # The onboarding's "what should rank first?" choice. None (or left out) keeps the saved value.
     fit_focus: FitFocus | None = None
     degree_strictness: Literal["strict", "aim_high"] = "strict"
+    # "rules" (default) or "ai" (beta re-rank). Changes only when sent, like degree_strictness.
+    rank_mode: Literal["rules", "ai"] = "rules"
 
 
 class PreferencesOut(PreferencesIn, ORM):
     updated_at: datetime | None = None
+    onboarded_at: datetime | None = None  # set by POST /v1/preferences/onboarded; null = show the onboarding
 
 
 class FactCreate(BaseModel):
@@ -175,7 +179,14 @@ class PreferencesSuggestOut(BaseModel):
 class CVUploadOut(BaseModel):
     document: CVDocumentOut
     facts: list[FactOut]  # new, unconfirmed
-    redactions: dict[str, int]  # how many emails/phones/addresses were removed before the LLM
+    redactions: dict[str, int]  # how many names/emails/phones/links/... were removed before the LLM (ai/redact.py)
+
+
+class RedactPreviewOut(BaseModel):
+    """What the AI would see of a CV: the redacted text and how many items of each kind were removed."""
+
+    text: str
+    counts: dict[str, int]  # email, url, phone, address, postal_code, name, dob, id_number, handle
 
 
 # ---------- jobs ----------
@@ -236,10 +247,20 @@ class PostingDetailOut(PostingOut):
     requirements: Requirements | None
 
 
+class AiRerankOut(BaseModel):
+    """The AI judge's view of one feed job (rank_mode "ai"). It only orders the feed: labels and gates are the
+    rules'. `quote` is copied from the posting (checked as a substring); the UI marks the line as AI."""
+
+    score: int  # 0..100
+    reason: str
+    quote: str
+
+
 class FeedItem(BaseModel):
     posting: PostingOut
     match: MatchOut
     application_status: AppStatus | None = None
+    ai_rerank: AiRerankOut | None = None  # set only for jobs the AI judge ordered (additive)
 
 
 class FeedOut(BaseModel):
@@ -249,6 +270,8 @@ class FeedOut(BaseModel):
     hidden_blocked: int  # FAIL gates (shown only with include_blocked=true)
     hidden_weak: int  # weak fit, never used to pad the feed
     active_scorer: str
+    rank_mode: Literal["rules", "ai"] = "rules"  # the order actually used (AI needs the user's choice + the server)
+    rank_note: str | None = None  # why AI order was not used, or only partly (switch off, limit reached)
 
 
 class JobDetailOut(BaseModel):

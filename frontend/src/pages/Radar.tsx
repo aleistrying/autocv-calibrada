@@ -2,7 +2,8 @@
  * Radar: the daily feed. Capped and never padded with weak jobs. Filters map 1:1 to the
  * /v1/jobs/feed query parameters; sort is a segmented control that stays in view, the filters sit one click
  * deep in a popover, and the applied ones stay visible as removable chips (components/RadarFilters.tsx).
- * Empty state tells the user how many jobs we checked.
+ * Empty state says why it is empty (what was checked, how many were weak or blocked) and offers the next step:
+ * show the blocked ones, clear the filters, or change preferences.
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
@@ -11,7 +12,7 @@ import { api } from "../api/client";
 import type { FeedParams } from "../api/types";
 import { Icon } from "../components/Icon";
 import { JobCard } from "../components/JobCard";
-import { ActiveFilters, FiltersButton, SortControl, activeCount } from "../components/RadarFilters";
+import { ActiveFilters, FiltersButton, SortControl } from "../components/RadarFilters";
 import { Button, Card, ErrorBox, Loading, PageTitle } from "../components/ui";
 
 const defaults: FeedParams = { sort: "fit", include_blocked: false };
@@ -27,7 +28,8 @@ export function Radar() {
     queryFn: () => api.feed(params),
     placeholderData: keepPreviousData,
   });
-  const active = activeCount(params);
+  // Filters that narrow the jobs checked ("Show blocked" widens the list, so it does not count here).
+  const narrowed = !!(params.city || params.work_mode || params.education || params.posted_within_days);
   // Stable callbacks: the filter popover's debounced city field depends on `set`.
   const reset = useCallback(() => setParams((p) => ({ ...defaults, sort: p.sort })), []);
   const set = useCallback((patch: Partial<FeedParams>) => setParams((p) => ({ ...p, ...patch })), []);
@@ -48,7 +50,7 @@ export function Radar() {
           data && (
             <span data-testid="feed-summary">
               <strong className="font-semibold text-ink">{data.items.length} matches</strong> · {data.checked_count} jobs
-              checked · {timeOf(data.last_checked_at)}
+              {narrowed ? " in these filters" : " checked"} · {timeOf(data.last_checked_at)}
             </span>
           )
         }
@@ -81,16 +83,14 @@ export function Radar() {
         </Card>
       )}
       {data && data.items.length === 0 && profileKnown && !noFacts && (
-        <Card className="flex flex-col items-center gap-2 py-10 text-center">
-          <Icon name="radar" size={32} className="text-ink-muted" />
-          <p className="text-lg font-semibold">No strong matches today. We checked {data.checked_count} jobs.</p>
-          <p className="text-sm text-ink-muted">We never pad the list with weak jobs.</p>
-          {active > 0 && (
-            <Button className="mt-2" onClick={reset}>
-              Clear filters
-            </Button>
-          )}
-        </Card>
+        <EmptyFeed
+          checked={data.checked_count}
+          weak={data.hidden_weak}
+          blocked={data.hidden_blocked}
+          narrowed={narrowed}
+          onShowBlocked={() => set({ include_blocked: true })}
+          onClear={reset}
+        />
       )}
       {data && data.items.length > 0 && (
         <>
@@ -101,11 +101,80 @@ export function Radar() {
           </ul>
           <p className="mt-4 flex items-center gap-2 text-sm text-ink-muted" data-testid="feed-hidden">
             <Icon name="eyeOff" size={16} />
-            Hidden: {data.hidden_weak} weak
-            {!params.include_blocked && `, ${data.hidden_blocked} blocked`}
+            {/* Only the counts that are not zero. */}
+            Hidden:{" "}
+            {[`${data.hidden_weak} weak`, !params.include_blocked && data.hidden_blocked > 0 && `${data.hidden_blocked} blocked`]
+              .filter(Boolean)
+              .join(", ")}
           </p>
         </>
       )}
     </>
+  );
+}
+
+/**
+ * No match to show. Three different causes, each with its own next step:
+ * - the filters left no job at all ("checked" counts jobs after the filters) -> Clear filters;
+ * - jobs were checked but were weak or blocked -> say how many, offer Show blocked (no count on the button:
+ *   most blocked jobs are also weak, and those stay hidden even then);
+ * - no job to check yet -> nothing to do but wait for the next daily check.
+ */
+function EmptyFeed({
+  checked,
+  weak,
+  blocked,
+  narrowed,
+  onShowBlocked,
+  onClear,
+}: {
+  checked: number;
+  weak: number;
+  blocked: number;
+  narrowed: boolean;
+  onShowBlocked: () => void;
+  onClear: () => void;
+}) {
+  const filteredOut = narrowed && checked === 0;
+  const title = filteredOut ? "No jobs match these filters." : checked === 0 ? "No jobs to check yet." : "No matches today.";
+  const parts = [weak > 0 && `${weak} weak`, blocked > 0 && `${blocked} blocked`].filter(Boolean).join(", ");
+  const detail = filteredOut
+    ? "Clear a filter to see more."
+    : checked === 0
+      ? "New jobs arrive every day."
+      : `We checked ${checked} ${narrowed ? "filtered " : ""}jobs${parts ? `: ${parts}` : ""}. We never pad the list with weak jobs.`;
+  return (
+    <Card className="flex flex-col items-center gap-2 py-10 text-center" data-testid="feed-empty">
+      <Icon name="radar" size={32} className="text-ink-muted" />
+      <p className="text-lg font-semibold">{title}</p>
+      <p className="text-sm text-ink-muted" data-testid="feed-empty-detail">
+        {detail}
+      </p>
+      <div className="mt-2 flex flex-wrap justify-center gap-2">
+        {blocked > 0 && (
+          <Button onClick={onShowBlocked} data-testid="feed-show-blocked">
+            <Icon name="ban" size={16} />
+            Show blocked
+          </Button>
+        )}
+        {narrowed && (
+          <Button onClick={onClear} data-testid="feed-clear-filters">
+            <Icon name="x" size={16} />
+            Clear filters
+          </Button>
+        )}
+        {!narrowed && !filteredOut && checked > 0 && (
+          <Link
+            to="/welcome?edit=1"
+            state={{ from: "/" }}
+            className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-card px-4 text-[0.9375rem] font-medium hover:bg-sunken"
+            data-testid="feed-edit-prefs"
+          >
+            <Icon name="sliders" size={16} />
+            Edit preferences
+          </Link>
+        )}
+      </div>
+    </Card>
   );
 }

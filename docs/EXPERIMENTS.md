@@ -604,6 +604,148 @@ Next (for the scoring work on `feat/ml-strong-calibration`, not done here): no S
 must-have skill; and a softer skill match (embedding or token overlap) so non-tech must-haves can be covered at all.
 Re-run with `python scripts/dev.py crossdomain --data DIR` on that branch for the after numbers.
 
+## Direction fit: rank by where the user wants to go (feat/ml-direction-fit, 2026-12-07)
+
+**Why.** In a head-to-head on one real job seeker (looking for ML/AI/data internships or co-ops in Canada, a
+current student with several years of work), AutoCV fetched the right postings (two Lyft 2027 internships,
+Pinterest's ML Intern in Toronto) but rated them weak because the student gate stayed UNKNOWN, and its top 15 held
+out-of-reach senior ML roles and two non-technical roles (an executive business partner, a sales account
+executive). Coverage was fine; ranking was not.
+
+**What changed** (`ml/direction.py`, `ml/gates.py`; every rule is one sentence, tests written first:
+`tests/unit/test_direction_fit.py`, `tests/unit/test_student_status.py`):
+- an education fact whose end date is after today is in progress; a graduate-certificate student passes
+  "currently pursuing a Bachelor's or Master's" only with `degree_strictness="aim_high"` and is asked under the
+  default `strict` (`docs/EDUCATION_RULES.md` rows H4, M8, H9-H13);
+- direction = 0.6 x best title similarity to a target title + 0.4 x level match (same level 1, one away 0.5,
+  two away 0; a title with no level word is mid; target levels are the level words in the target titles);
+- a target title that names a level only counts for jobs within one level of it, so "AI Intern" no longer matches
+  "Staff Fullstack Engineer, Okta Secures AI" through the word AI; "Staff <one or two words> Engineer" is senior;
+- fit = w x weighted fit + (1 - w) x direction, w = 0.8 / 0.6 / 0.4 for `fit_focus` skills / mix / direction;
+  no answer counts as skills (owner's decision);
+- a job two levels above the target level, or with a title unlike every target, can't be Strong;
+- no target titles: the fit is the weighted fit, unchanged.
+
+**How it was measured.** No paid calls: the saved extractions and CV facts in DB copies, fake LLM and embeddings,
+main = fe2f69c run from its own worktree. The seeker's own stored target titles were used; his profile has no
+`fit_focus` (so the default) and `degree_strictness="strict"`. His saved education facts carry no date, so other
+copies add the graduation year the user would type on the Profile, and one also sets what he would pick in
+onboarding ("Where I want to go"). Labels are Claude acting as a careful reader with one rubric, not the seeker;
+jobs that entered a top 15 for the first time (13) were labelled after unblinding.
+
+**Arm 3 of the head-to-head: 462 live postings, the feed's top 15.**
+
+| code and profile | top 15 yes / possible / no | top 15 Strong / Possible | all 462: Strong / Possible / Not / Blocked |
+|---|---:|---:|---:|
+| main fe2f69c | 0 / 7 / 8 | 1 / 14 | 1 / 57 / 253 / 151 |
+| branch, default (skills), saved facts | 0 / 9 / 6 | 0 / 15 | 0 / 44 / 267 / 151 |
+| branch, default, + graduation year | 0 / 9 / 6 | 0 / 15 | 0 / 44 / 267 / 151 |
+| branch, "Where I want to go", saved facts | 0 / 10 / 5 | 0 / 15 | 0 / 24 / 287 / 151 |
+| branch, "Where I want to go", + graduation year | 0 / 10 / 5 | 0 / 15 | 0 / 24 / 287 / 151 |
+| branch, "Where I want to go", + year, aim_high | 0 / 11 / 4 | 0 / 15 | 0 / 26 / 285 / 151 |
+
+- Default (skills): Pinterest ML Intern #1 (was #4), Lyft SWE Intern (Machine Learning) #6 (was hidden). The
+  account executive left; the executive business partner is still in, at #11 (was #7); 7 senior roles stay.
+- "Where I want to go": the two ML internships are #1 and #2, then Lyft Data Science (Metrics), Lyft Data
+  Engineer, Affirm ML Engineer II; 5 senior roles remain, below them. The two Instacart "Measurement Science
+  Manager" roles enter at #14-15 (their title shares "science" with "Data Science Intern"): that variant's misses.
+- The graduation year changes nothing under `strict`: the Lyft internships ask for university Bachelor's or
+  Master's students, which a graduate-certificate student only passes with aim_high. With aim_high (row M8: half education credit, Possible at most),
+  Lyft Data Engineer Intern enters at #9.
+- The only Strong on main (a senior search/recommendation ML scientist role) is Possible in every branch run, and
+  the two Okta "Staff ... Secures AI" roles are out of every top 15 (they were #7-8 before the level rule).
+- Still hidden: Lyft Data Science Intern (Algorithms) asks for Master's or PhD students (row H4b, UNKNOWN) and only
+  11% of its must-haves are found.
+
+**The 173 postings a careful reader labelled** (same person, older real run; Strong -> yes, Possible -> possible,
+Not or Blocked -> no):
+
+| code and profile | accuracy | macro-F1 | Strong precision | reader "yes" shown | reader "yes" hidden |
+|---|---:|---:|---:|---:|---:|
+| main fe2f69c | 0.393 | 0.303 | 2 / 3 | 18 / 37 | 19 |
+| branch, default (skills), saved facts or + year | 0.399 | 0.306 | 2 / 2 | 15 / 37 | 22 |
+| branch, "Where I want to go" | 0.399 | 0.304 | 2 / 2 | 13 / 37 | 24 |
+
+The three reader-"yes" jobs lost under the default are developer roles on his core stack whose titles are unlike
+his targets (ShyftLabs Software Developer, Thomson Reuters Software Engineer, TMX Full Stack Developer): they match
+his skills, not his direction. The one Strong the reader called possible (a credit-risk intern) is now Possible,
+and two research internships for PhD students are Blocked once his graduation year is on the profile.
+
+**Committed fixture eval** (`python scripts/dev.py eval`, matching suite, 64 labelled pairs; before = run
+20261207T031726-c43910 from #73, after = 20261207T040653-e75706):
+
+| metric | before | after |
+|---|---:|---:|
+| feed_classes accuracy | 0.906 | 0.891 |
+| feed_classes macro-F1 | 0.838 | 0.798 |
+| feed_classes recall, possible | 0.40 | 0.30 |
+| feed_classes precision, strong | 1.00 | 1.00 |
+| weighted nDCG@10 | 0.905 | 0.903 |
+| weighted PR-AUC | 0.964 | 0.965 |
+
+One possible pair is lost: Ana (targets Data Analyst, BI Analyst) no longer sees the Staff Accountant job. The
+agent suite's q07 expected names drop the three accounting gaps that came from that job; with `agent_system.v1`,
+q17 now passes.
+
+**Cross-profession set** (`python scripts/dev.py crossdomain --data ~/autocv-local/datasets/diverse`, 10 personas x
+510 postings, no `fit_focus`, scorer label):
+
+| code | cross Strong / Possible (of 3458) | same Strong / Possible (of 642) | adjacent Strong / Possible |
+|---|---:|---:|---:|
+| main fe2f69c | 1 / 26 | 24 / 55 | 10 / 36 |
+| branch | 0 / 20 | 22 / 53 | 6 / 35 |
+| main, personas' target titles removed | 3 / 37 | 25 / 57 | 16 / 34 |
+| branch, personas' target titles removed | 3 / 37 | 25 / 57 | 16 / 34 (all 5100 pairs identical to main) |
+
+**UI check.** The onboarding line under "What should rank first?" and the null default (now "Jobs I'm good at")
+were walked by hand at 1366x768 light and 390x844 dark, with the Radar, a job drawer and the Profile summary; the
+slides' auto demo finished OK against the same build.
+
+**Limits.** One job seeker; AI labels by one model family; the extra top-15 jobs were labelled after unblinding;
+small n (one job is about 7 points of a top 15); the graduation year was added by hand to mirror a Profile edit.
+Raw outputs stay outside the repo (`~/autocv-local/experiments/search3/rescore/direction-fit/`,
+`~/autocv-local/evals/labels_claude/scoring/direction-fit/`).
+
+## AI re-rank: rules order vs an LLM judge's order (feat/ai-rerank-mode, 2026-12-07)
+
+**Question.** If an LLM judge re-orders the jobs the rules already show (same jobs, same labels), is the top of the
+list better? Background: in search3 (one seeker, 462 live postings) a Claude Haiku judge's 15 highest scores held
+15 jobs worth applying to (5 yes / 10 possible / 0 no), against 10 for the rules as run. That judge saw every
+posting; the beta mode only re-orders what the rules show, so it was measured again.
+
+**CI numbers (fake provider).** `python scripts/dev.py eval`, matching suite, 64 rubric pairs. The "AI" here is
+`ai.fake_llm.rerank_judge` (skill coverage + title overlap), not a model: these rows test the plumbing.
+
+| Variant | n | P@5 | P@10 | nDCG@10 | MRR |
+|---|---:|---:|---:|---:|---:|
+| rerank:rules (feed-visible) | 8 | 0.800 | 0.400 | 1.000 | 1.000 |
+| rerank:ai (feed-visible) | 8 | 0.800 | 0.400 | 1.000 | 1.000 |
+| rerank_passing:rules (no FAIL gate, weak included) | 32 | 1.000 | 0.600 | 0.994 | 1.000 |
+| rerank_passing:ai | 32 | 0.900 | 0.600 | 0.989 | 1.000 |
+
+On the fixtures the feed shows only 8 labelled jobs, all relevant, so any order scores the same; on the wider
+gate-passing pool the fake rule is slightly worse than the weighted formula. Every existing matching, agent,
+extraction, retrieval and RAG metric is unchanged against main's last run (only timing columns moved).
+
+**Real numbers come from the experiment, not CI.** One run (2026-12-07) of this branch's code on search3's
+saved arm-3 data (the direction-fit re-score DB, saved extractions, no new extraction), feed cap 50 so the
+re-rank sees every shown job, `rerank_judge.v1` on Claude Haiku 5.5, labels = search3's blind labels joined by
+title and company:
+
+| Top 15 | Yes | Possible | No | Unlabelled | Worth applying |
+|---|---:|---:|---:|---:|---:|
+| Rules order | 1 | 10 | 3 | 1 | 11 |
+| AI re-rank (top 24 shown, all judged) | 1 | 12 | 1 | 1 | 13 |
+
+24 calls, 0 failures (every quote found in its posting), 56,201 input / 12,195 output tokens, about $0.012 at
+the search3 price constants ($0.10 / $0.50 per Mtok), 12.2 s first load with 6 workers; the reload took 0.09 s
+with 0 calls and the same order. The judge's first pick was a "no" (a senior ML engineer role, score 70); two
+"no" manager roles left the top 15 and two "possible" developer roles came in; the one "yes" in the rules' top 15
+(#13) fell out and another "yes" came in at #15. **Reading:** a small gain inside what the rules show (11 -> 13),
+nowhere near search3's 15/15, because the rules showed only 24 jobs here and the judge never sees the others.
+Caveats: one profile, one day, the labeller is the owner and the judge is the same model family as search3's
+judge, so this is a smoke test, not a result.
+
 ## Metrics glossary
 
 Every number in this repo's eval tables is one of these. The code is `evals/metrics.py` unless another file

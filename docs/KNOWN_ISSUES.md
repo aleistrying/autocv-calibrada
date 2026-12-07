@@ -2,7 +2,7 @@
 
 Started on Day 0 as a list of predicted problems; since then every entry comes from something we hit or
 measured. An item is removed once it is fixed **and** the fix is written down elsewhere (the PR, `prompts/CHANGELOG.md`,
-`docs/CONTRACTS.md` or a test); open caveats stay here. Last checked against `main` after #44 (2026-12-06).
+`docs/CONTRACTS.md` or a test); open caveats stay here. Last checked against `main` after #44 (2026-12-06); UI/UX loop notes added 2026-12-07; backend/infra items rechecked on fix/backend-known-issues (2026-12-07).
 
 ## Setup and platforms
 
@@ -43,7 +43,10 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Ollama ignores the GPU (`ollama ps` shows `size_vram 0`) | CPU-only inference is ~10x slower and requests queue behind each other; check the NVIDIA driver/CUDA build of Ollama, or use a hosted provider for evals |
 | `RAG_MIN_SCORE` differs per embedder | fake ~0.15, bge-small ~0.6; calibrate with the retrieval suite and the no-match questions |
 | Rate limits (429) on free API tiers | the eval runs many calls; run suites one at a time, keep the cache, use `JUDGE_PROVIDER` for a cheaper judge |
-| Public job boards change or disappear | check tokens with `python -m ingest.pipeline --check greenhouse:<token>`; a failed fetch is recorded and never marks postings gone |
+| Public job boards change or disappear | check tokens with `python -m ingest.pipeline --check greenhouse:<token>` (also `lever:`, `ashby:`, `smartrecruiters:`); a failed fetch is recorded and never marks postings gone |
+| Lever's API sometimes times out or refuses connections for a few minutes (2026-12-06: a 10 s ReadTimeout on one board, then ConnectError on 57 requests in a row) | the board's run is marked failed and nothing is marked gone; the next day's run, or `--check lever:<company>`, tries again |
+| Workable's public widget API answers 429 after about 70 requests even at 1 request/second | no Workable adapter (it also had few Canadian postings); see the notes at the top of `ingest/canada_boards.yaml` |
+| SmartRecruiters needs one request per posting (the list has no description) | Accor alone has ~260 Canadian postings, about 4-5 minutes at 1 request/second; `max_postings` caps a board in the config |
 
 ## Auth, CORS, browsers
 
@@ -53,10 +56,11 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Google button missing | `GOOGLE_CLIENT_ID` empty, or the API was not restarted after editing `.env` |
 | CORS errors in dev | use the Vite proxy (relative `/v1` URLs) instead of calling `http://localhost:8000` directly; through Caddy there is no CORS at all |
 | Token expired after 12 h | `JWT_EXPIRE_MINUTES`; the client logs out on 401 |
+| API stops at start with "JWT_SECRET is the example placeholder or shorter than 32 characters" | `APP_ENV` is not `dev`/`test` (a server): set `JWT_SECRET` to the output of `openssl rand -hex 32`. On a laptop keep `APP_ENV=dev` |
+| No "Continue as Ana (demo)" button | `DEMO_LOGIN` defaults to false since fix/backend-known-issues: set `DEMO_LOGIN=true` in `.env` (`.env.example` and `python scripts/dev.py api` do) and restart the API |
 | `/v1/admin/*` is open to any signed-in user | only with `DEV_MODE=true` (local dev); otherwise it answers 404 except to `ADMIN_EMAILS`. Set `ADMIN_EMAILS` on any shared dev server |
 | The Lab link or "How it was scored" is missing | the API runs without `DEV_MODE` (the deployed default). `python scripts/dev.py api` turns it on; restart the API after editing `.env` |
 | Rate limits reset on restart, and each process counts alone | `LLM_RATE_LIMIT_*` counters live in memory (`backend/app/ratelimit.py`); fine for one container, and Render's sleep resets them. The LLM key's own spend limit is the real cap; Phase 3 moves the counters to a shared store |
-| Pasting the same job text twice within one second returns 500 | `/v1/analyze` builds the private posting's `source_id` from the user, the text hash and the time in whole seconds, so the second insert hits the unique key (found 2026-12-06 while writing the rate-limit tests, not fixed): wait a second between identical pastes; fix: add a random suffix or reuse the existing private posting |
 
 ## Team workflow: merge-conflict hotspots
 
@@ -144,39 +148,101 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 - **Big-company boards are mostly senior.** 137 of the 462 live postings FAIL on stated years (7+ for a CV
   showing 5) and 17 on required French: those blocks are correct; more boards with junior roles is the fix.
 
+## Direction fit (feat/ml-direction-fit, 2026-12-07)
+
+`ml/direction.py` reads only target titles and their level words. Measured limits (numbers in
+`docs/EXPERIMENTS.md`, "Direction fit"):
+
+- **A one-word role target still matches loosely within one level.** "AI Intern" no longer matches a staff role
+  (a target title that names a level only counts for jobs within one level of it), but it still matches any mid
+  title containing "AI", and "Data Science Intern" matches "Measurement Science Manager" by half through
+  "science". Next: count how much of the job title the target covers too.
+- **Level comes from the title only.** "Data Science, Metrics" (3+ years) has no level word, so it counts as mid;
+  stated years are the experience gate's job. A target title with no level word ("Machine Learning Engineer")
+  matches any level and adds no target level.
+- **Skill-led matches off the target titles drop.** On the 173 reader labels, three "yes" developer roles on the
+  seeker's core stack fell from Possible to Not even with the default (skills, w = 0.8): reader-labelled "yes"
+  hidden went 19 -> 22 (24 with "Where I want to go") while accuracy and macro-F1 rose slightly.
+- **The default keeps some off-target jobs.** With no `fit_focus` (skills), the executive business partner stays
+  in that seeker's top 15 (#11); "Where I want to go" removes it but lets two "Measurement Science Manager" roles in.
+- **Same-profession jobs with other titles lose a little.** On the cross-profession set, same-group Strong or
+  Possible went 79 -> 75 of 642 (cross-group 27 -> 20 of 3458). The committed fixture eval: feed macro-F1
+  0.838 -> 0.798 (Ana's Staff Accountant, labelled possible, is now Not).
+- **Student status needs a date or a word, and a certificate needs aim_high.** An education fact counts as current
+  only if its quote says "expected/in progress/..." or its end date is after today; a profile saved before
+  cv_extract v6 has neither until the user adds the date. A graduate-certificate student passes "pursuing a
+  Bachelor's or Master's" only with `degree_strictness="aim_high"` (row M8). Graduation windows ("Dec 2027 to Summer
+  2028") are not read.
+- **UI/UX loop (fix/frontend-ux-loop, 2026-12-07), left open (Low):**
+  - The assistant's proposal for a job that is already applied reads "Mark ... as applied (now applied)"
+    (the agent's own text); the approved result also shows twice, inline and as a toast.
+  - The Profile's CV input is a styled native file input: the browser still writes "No file chosen" next to it.
+  - Soft preference misses ("In Windsor, outside your preferred cities.", "Onsite; you prefer hybrid") and the
+    direction/degree "shown lower" reasons are recognised in `frontend/src/format.ts` by their words, like the
+    open-question reasons. A reworded matcher reason falls back to the green check; a `kind` on `Reason` would fix it.
+  - A user signing in from the deck's demo server as a rewritten "new" Ana (as `onboarding.spec.ts` does) shares
+    Ana's server flag: the specs answer `POST /v1/preferences/onboarded` themselves so Ana's real flag stays unset.
+- **e2e against the slides' demo server:** `radar.spec.ts` "drawer ... dev data" expects a dev-mode API; serve.py
+  runs without `DEV_MODE`, so that one test fails there (it passes against `python scripts/dev.py api`).
+
+## AI re-rank (beta, opt-in; feat/ai-rerank-mode, 2026-12-07)
+
+| Problem | Why | Avoid / fix |
+|---|---|---|
+| First feed load in AI mode is slow (measured 12.2 s for 24 jobs on Claude Haiku 5.5, 6 workers) | one judge call per uncached job, inside the feed request | reloads read `rerank_cache` (0.09 s, 0 calls); a profile edit re-judges every shown job. Phase 2: judge new postings in the nightly batch instead of in the request |
+| Cost grows with users x new postings | ~2.3k input + ~500 output tokens per job (measured) | ~$0.0005 per job at the search3 price constants ($0.10 / $0.50 per Mtok): ~$0.012 for 24 jobs, ~$0.025 for a first top 50. The only cap today is `LLM_RATE_LIMIT_*` (one request per feed load with new judgments); a per-user daily dollar cap is Phase 2 |
+| It can only re-order what the rules show | by design: gates hide, labels stay | in the real check the rules showed 24 jobs; AI order took the top 15 from 11 to 13 worth applying, not the 15/15 of the search3 judge, which saw all 462 postings. Letting the judge see on-target "weak" jobs is a Phase 2 product decision |
+| The judge can put a wrong job first | it scored "Senior ML Engineer, Fulfillment" (labelled no) 70, top of the list, for a student profile | the rules label stays on the card next to the AI line, so a disagreement is visible; the prompt is versioned (`rerank_judge.v1`) and changes ship with the eval table |
+| Quota counts one request per feed load, not per call | a feed load makes up to `RERANK_TOP_N` calls | set `LLM_RATE_LIMIT_GLOBAL_PER_DAY` with that in mind; when it is used up the feed falls back to the rules order with a note |
+| Worker threads log `llm_calls` with their own short sessions | the request's session can't be shared across threads | on SQLite a busy moment can drop a log row (warning only; the feature is unaffected); the fake provider runs single-threaded |
+
 ## Product/logic caveats already known
 
+- Wider Canadian catalog (feat/ingest-canada-boards, measured 2026-12-07 with `scripts/fetch_canada.py`):
+  - 578 of the 2,702 unique postings have no province (mostly "Remote - Canada" or "Canada"), and 931 have no
+    parsed city: `CITY_PROVINCE` in `ingest/normalize.py` knows only about 35 cities (Banff, Lévis or Burlington, for example,
+    are missed). The province filter in the Radar therefore misses them.
+  - Still no Canadian nurse, physician or teacher postings: Canadian hospitals, school boards and most large
+    employers (big banks, telecoms, grocers, airlines) use Workday or their own sites, not these public APIs.
+  - About 11% of the new postings are in French (264 of 2,307, mostly Ubisoft, Accor and SGS in Quebec); extraction and the title rules
+    were tuned on English text.
+  - For SmartRecruiters boards, "postings on boards" counts only the Canadian list (the API is asked for
+    country=ca), so the total-vs-Canadian ratio is not comparable with the other platforms.
 - Check a job intake (feat/frontend-check-job-intake, 2026-12-06), limits by design:
   - Images are refused: there is no offline OCR dependency (tesseract may exist on a laptop, but it is not a
     project dependency). Scanned PDFs get "no text, paste the text instead".
-  - Links: only ports 80/443, at most 3 redirects, 8 s, 2 MiB. Pages built by JavaScript, sign-in walls and
-    LinkedIn (a later phase in AGENTS.md) get "Couldn't read that page. Paste the text instead." The login-wall
-    test is a heuristic (a short page that mentions signing in).
-  - The SSRF guard resolves the host and checks every address, but httpx resolves it again when it connects,
-    so a DNS-rebinding host could in theory answer differently the second time. Pinning the checked address
-    in the connection is the fix if the app is ever hosted for strangers (Phase 3).
+  - Links open only on Greenhouse, Lever, Ashby and SmartRecruiters (the allowlist and its rules are in
+    `docs/CONTRACTS.md`, since fix/backend-known-issues). Every other site, LinkedIn, Workday and employers' own
+    careers pages included, gets "We can only open job links from ... Paste the text instead." A Greenhouse job
+    whose employer has its own careers site still works (read from the Greenhouse API); a link copied from that
+    careers site (`?gh_jid=`) does not, because its host is not on the list. The login-wall test is a heuristic
+    (a short page that mentions signing in).
+  - SmartRecruiters pages name the board, not the employer, in their page metadata, so the company is guessed
+    as "SmartRecruiters" (seen on an SGS posting, 2026-12-07); the user fixes it under the result.
+  - Pasted HTML is read like an .html file, but the text box holds 20,000 characters and a real job page's
+    source is far longer (Lever: about 700 KB), so a pasted page is cut. "Save page as" .html and drop the file.
   - Title and company are guesses (JSON-LD, page title, "Title:"/"Company:" lines, "X at Y", the first
     sentence cut before "in <place>"); the user fixes them under the result.
   - Documents over 20,000 characters are cut, and the result says so.
-  - Checking exactly the same text twice within one second fails on the private posting's `source_id`
-    (`services/jobs.py`, issue #48, Carlos's fix pending); the page blocks resending an unchanged input,
-    which covers the common case (a double click).
   - The fake offline extractor reads a line that starts with "Requirements:" as a heading and drops the rest
     of that line, so a one-line posting like "... Requirements: Python, SQL and a bachelor degree. ..." gets
     no degree requirement offline. A real model reads it. (`ai/fake_llm.py`, not changed here.)
 
 - With `agent_system.v1` (pin `PROMPT_PINS=agent_system=1`) the fake provider still misses q06 "What
   does the CAD Technician job pay?" and q18 "What do I need to study to be ready for mechanical
-  engineering jobs?" (both go to `search_jobs`); v2 and v3 (the default) route both. Since the skill-gap
-  questions are checked on content (fix/ai-real-model-findings) v1 also misses q17: without the role filter its
-  answer lists the top five gaps of every job, none of them a data-role gap. The fake provider's v2
+  engineering jobs?" (both go to `search_jobs`); v2 and v3 (the default) route both. From fix/ai-real-model-findings
+  until feat/ml-direction-fit v1 also missed q17 (without the role filter its answer lists the top five gaps of
+  every job); with direction fit Ana's feed follows her data-analyst targets, the gaps it lists include R, and q17
+  passes. The fake provider's v2
   rules are keyword lists written from the same prompt, so the fake's 18/18 only shows the rules are
   consistent; the real-model runs above are the evidence that v2/v3 help. See `prompts/CHANGELOG.md`.
 - q13 still cites the Full-Stack Developer intro sentence instead of its React requirement: the quote
   comes from `ai.rag.best_sentence`, which scores the intro highest because it repeats the job title.
-- Profile and onboarding (feat/frontend-profile-onboarding): "onboarding seen" is kept per user in the browser's
-  localStorage, like the tour, so a second browser shows the wizard once more. The skills / mix / direction answer
-  is stored but not scored yet (docs/PLAN.md, #39). Fact dates come from the evidence quote only: a CV whose
+- Profile and onboarding (feat/frontend-profile-onboarding): "onboarding seen" is kept on the server since
+  fix/frontend-ux-loop (`preferences.onboarded_at`), so a second browser no longer shows it; the spotlight tour's
+  flag is still per browser. A user who skipped the wizard before migration 0005 has no `fit_focus`, so they see it
+  once more. The skills / mix / direction answer
+  is scored together with the target titles since feat/ml-direction-fit (docs/PLAN.md, #39). Fact dates come from the evidence quote only: a CV whose
   dates sit on a different line than the quoted one gets no dates until the user adds them, and a real
   "Jan 2021" start is shown as "2021" (a date on 1 January means "that year"). Postgres runs the same migration
   in CI; the up/down test runs on SQLite.
@@ -209,9 +275,10 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
   qualification", while Ben's gold says "eit"). Still open: the 2 inline postings and 3 new CVs in
   `evals/datasets/extraction.yaml` (plus the Ana/Ben CV labels) are model-drafted and need a human review, which
   should also settle those spellings. See `prompts/CHANGELOG.md`.
-- Redaction is not what drops CV terms (checked on the 5 eval CVs: only contact words removed), but the address
-  pattern has a narrow false positive: a number, capitalised words and a street suffix such as "Dr", "Pl" or "Ct"
-  ("2 Machine Learning Projects Dr. Smith supervised") is replaced by [ADDRESS]. Rare in real CVs; not changed.
+- Redaction is not what drops CV terms (checked on the 5 eval CVs: only contact words removed; rechecked after
+  feat/ai-redact-preview, see "Privacy check" below), but the address pattern has a narrow false positive: a
+  number, capitalised words and a street suffix such as "Dr", "Pl" or "Ct" ("2 Machine Learning Projects Dr. Smith
+  supervised") is replaced by [ADDRESS]. Rare in real CVs; not changed.
 - Requirements are cached by content hash with no prompt version attached: a posting extracted with
   `job_extract.v1` keeps those requirements after v3 becomes the default. Re-extract (clear
   `postings.requirements`) after changing the prompt if you want old postings to use the new one.
@@ -267,3 +334,31 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
     is left to skills and domain fit, and "recent graduate" asks (UNKNOWN).
   - Postings already in a database keep the requirements extracted before this fix until they are extracted
     again; the gate reading the quoted line covers "MSc or PhD"-style lines either way.
+
+## Privacy check: redaction (feat/ai-redact-preview, 2026-12-07)
+
+`ai/redact.py` now also removes the name, scheme-less profile links, international phones, date of birth,
+SIN/SSN-like numbers and social handles (README "Privacy check"). On the 16 synthetic CVs in `data/fixtures`,
+`data/personas`, `evals/datasets/extraction.yaml` and the e2e DOCX, each lost exactly one more line (its name);
+nothing else changed and every eval number stayed the same. It is still a heuristic. Known gaps:
+
+- **Name.** Found only on the first line of the header block (after a "Resume"/"CV" title) or after `Name:`,
+  with 2 to 4 capitalised words. A one-word name, a name below the job title, a "Last, First" header, or a first
+  line that starts with a job-title word ("Data", "Senior", "Analyst"...) is not detected, and then the name
+  stays everywhere (the preview shows `name: 0`). A nickname or a different spelling later in the CV ("Jo" for
+  "Jordan") is not matched. Outside the header and sign-offs, a first name or a surname alone is kept on purpose
+  ("Jordan River Foundation", "Sage 50"), so "Blake presented to the board" keeps "Blake".
+- **References.** Other people's names, emails and phones are removed only when they match the patterns; a
+  referee's name is kept.
+- **Links.** A personal site on `.com`, `.ca` or `.io` without `www.`, `https://` or a `Website:` label is kept,
+  because "Amazon.com" and "Socket.io" are not personal links. Lowercase text like "team.design" is taken for a
+  link.
+- **Phones.** A local number with no `+`/`00` prefix, no label and not in North American 3-3-4 shape
+  (e.g. a UK "07700 900123" on its own) is kept.
+- **IDs.** An unlabelled 9-digit number is removed only when it passes the SIN checksum; other countries'
+  ID formats are only caught after a label.
+- **Not covered:** nationality, gender, marital status, religion and photos' captions are not removed (photos
+  themselves never reach the text: the PDF and DOCX parsers drop images; tested). DOCX text in tables, headers
+  and footers is not read at all by the upload parser, so it is neither sent nor checked.
+- **Real-model effect not measured.** The eval runs use the fake provider, where removing the name changes no
+  number; a run on Haiku after this change has not been done.

@@ -3,7 +3,8 @@
 People skip forms, so every onboarding step starts filled in. Each answer comes from, in order:
 1. what the user already saved (their own choice always wins);
 2. their confirmed facts (past job titles, skills);
-3. the jobs in our catalog that use those skills (their titles, cities and pay).
+3. the jobs in our catalog that use those skills (their titles and pay; their cities only as chips, the
+   preselected city comes from the CV or the step asks).
 
 Plain Python and deterministic: the same facts and catalog always give the same suggestions, and each one
 carries a one-line `why` that the wizard shows next to it. No LLM, no network.
@@ -28,6 +29,7 @@ from backend.app.schemas import (
 )
 from backend.app.services.jobs import get_preferences
 from ingest.contracts import Requirements
+from ingest.normalize import parse_location
 from ml.scorers import HOURS_PER_YEAR
 from ml.taxonomy import canonical_set
 
@@ -111,11 +113,12 @@ def suggest(session: Session, user: User) -> PreferencesSuggestOut:
     fitting = _fitting_postings(postings, skills)
 
     titles = _suggest_titles(prefs.target_titles, facts, fitting)
-    locations = _suggest_locations(prefs.locations, fitting)
+    locations = _suggest_locations(prefs.locations, facts, fitting)
     return PreferencesSuggestOut(
         target_titles=titles,
-        fit_focus=FocusSuggestion(value=prefs.fit_focus or "mix",
-                                  why="Your saved choice." if prefs.fit_focus else "Most people start with a mix."),
+        fit_focus=FocusSuggestion(value=prefs.fit_focus or "skills",
+                                  why="Your saved choice." if prefs.fit_focus
+                                  else "We start with your strongest skills. Pick a mix to lean toward your targets."),
         locations=locations,
         work_modes=ListSuggestion(
             value=list(prefs.work_modes) or ALL_MODES,
@@ -156,19 +159,37 @@ def _suggest_titles(saved: list[str], facts: list[Fact], fitting: list[tuple[Pos
     return ListSuggestion(value=value, why=why, options=options)
 
 
-def _suggest_locations(saved: list[str], fitting: list[tuple[Posting, int]]) -> ListSuggestion:
+def _cv_cities(facts: list[Fact]) -> list[str]:
+    """Cities the CV names in its quotes ("Mechanical Engineer | Toronto, ON"), most often named first.
+    There is no location fact kind, so the quotes are the only place the user's own city can come from."""
+    counts: Counter[str] = Counter()
+    for f in facts:
+        city, province, _ = parse_location(f.evidence_quote)
+        if city:
+            counts[f"{city}, {province}" if province else city] += 1
+    return [c for c, _ in counts.most_common()]
+
+
+def _suggest_locations(saved: list[str], facts: list[Fact], fitting: list[tuple[Posting, int]]) -> ListSuggestion:
+    """Saved cities, else the city the CV names. Never a city guessed from where the jobs are: that set Ottawa
+    for a Toronto CV. The job cities stay as chips to tap, and with no city on the CV the step asks."""
     options = [SuggestOption(value=c, why="You saved it.") for c in saved]
+
+    def add(value: str, why: str) -> None:
+        if len(options) < MAX_CITY_CHIPS and all(o.value.lower() != value.lower() for o in options):
+            options.append(SuggestOption(value=value, why=why))
+
+    cv = _cv_cities(facts)
+    for city in cv[:1]:
+        add(city, "Named on your CV.")
     counts = Counter(c for p, _ in fitting if (c := city_label(p)))
     for city, n in counts.most_common():
-        if len(options) >= MAX_CITY_CHIPS:
-            break
-        if all(o.value.lower() != city.lower() for o in options):
-            options.append(SuggestOption(value=city, why=f"{_plural(n, 'job')} that use your skills."))
+        add(city, f"{_plural(n, 'job')} that use your skills.")
     if saved:
         return ListSuggestion(value=list(saved), why="Your saved cities.", options=options)
-    top = [o.value for o in options[:1]]
-    why = "Where most jobs that use your skills are." if top else "Add the cities you can work in."
-    return ListSuggestion(value=top, why=why, options=options)
+    if cv:
+        return ListSuggestion(value=cv[:1], why="The city on your CV.", options=options)
+    return ListSuggestion(value=[], why="Your CV names no city. Pick where you can work.", options=options)
 
 
 def _suggest_salary(saved: int | None, titles: list[str], cities: list[str],

@@ -23,6 +23,7 @@ from backend.app.schemas import (
     PreferencesOut,
     ProfileOut,
     ProfilePut,
+    RedactPreviewOut,
     UserOut,
 )
 from backend.app.services.fact_dates import fill_missing
@@ -65,6 +66,8 @@ def update_profile(session: Session, user: User, body: ProfilePut) -> ProfileOut
         # degree_strictness changes only when sent, so a form that doesn't show it can't reset "aim_high".
         if "degree_strictness" not in body.preferences.model_fields_set:
             values.pop("degree_strictness")
+        if "rank_mode" not in body.preferences.model_fields_set:  # same rule: the wizard never resets it
+            values.pop("rank_mode")
         for key, value in values.items():
             setattr(prefs, key, value)
     create_facts(session, user, body.new_facts, source="user", confirmed=True)
@@ -146,25 +149,48 @@ def extract_text(data: bytes, ext: str) -> tuple[str, int]:
     return text, pages
 
 
-async def upload_cv(session: Session, user: User, file: UploadFile) -> CVUploadOut:
-    """Validate (type, size, empty, pages), store, extract text, redact, extract facts (unconfirmed)."""
-    from ai.extract import extract_facts
-
+async def read_cv_file(file: UploadFile) -> tuple[bytes, str, str]:
+    """(data, ext, text) of an uploaded CV after every check: type, size, empty, magic bytes, pages, no text,
+    too long. Shared by the upload and the redact preview, so the preview shows exactly what the upload sends."""
     s = get_settings()
     ext = Path(file.filename or "").suffix.lower()
     if ext not in ALLOWED:
         raise AppError(415, "unsupported_type", "Upload a PDF or DOCX file.")
-    data = await file.read(s.MAX_UPLOAD_BYTES + 1)
+    data = await file.read(s.MAX_CV_UPLOAD_BYTES + 1)
     if not data:
         raise AppError(400, "empty_file", "The file is empty.")
-    if len(data) > s.MAX_UPLOAD_BYTES:
-        raise AppError(413, "file_too_large", f"The limit is {s.MAX_UPLOAD_BYTES // (1024 * 1024)} MiB.")
+    if len(data) > s.MAX_CV_UPLOAD_BYTES:
+        raise AppError(413, "file_too_large", f"The limit is {s.MAX_CV_UPLOAD_BYTES // (1024 * 1024)} MiB.")
     magic_ok = data.startswith(b"%PDF") if ext == ".pdf" else data.startswith(b"PK")
     if not magic_ok:
         raise AppError(415, "unsupported_type", "The file content doesn't match its extension.")
     text, _pages = extract_text(data, ext)
     if not text.strip():
         raise AppError(422, "no_text", "We found no text. Is it a scanned image? Try a text-based PDF or DOCX.")
+    # The model reads at most MAX_CV_CHARS. Refuse a longer CV instead of cutting it without telling the user.
+    from ai.extract import MAX_CV_CHARS
+
+    if len(text) > MAX_CV_CHARS:
+        raise AppError(422, "cv_too_long",
+                       f"This CV has {len(text)} characters; the most we can read is {MAX_CV_CHARS}. "
+                       "Shorten it and upload it again.")
+    return data, ext, text
+
+
+def redact_preview(text: str) -> RedactPreviewOut:
+    """The CV text exactly as the model would get it. Stores nothing, calls no model, logs nothing."""
+    from ai.redact import redact
+
+    redacted, counts = redact(text)
+    return RedactPreviewOut(text=redacted, counts=counts)
+
+
+async def upload_cv(session: Session, user: User, file: UploadFile) -> CVUploadOut:
+    """Validate (type, size, empty, pages), store, extract text, redact, extract facts (unconfirmed)."""
+    from ai.extract import extract_facts
+
+    s = get_settings()
+    data, ext, text = await read_cv_file(file)
     sha = hashlib.sha256(data).hexdigest()
     folder = s.path(s.FILE_STORE_DIR) / str(user.id)
     folder.mkdir(parents=True, exist_ok=True)

@@ -86,9 +86,9 @@ test("a pasted link switches to link mode and gets a result", async ({ page }) =
   await page.route("**/v1/analyze/source", async (route) => {
     const body = route.request().postData() ?? "";
     expect(body).toContain('name="url"');
-    expect(body).toContain("https://jobs.example.com/42");
+    expect(body).toContain("https://jobs.lever.co/northwind/42");
     const posting = {
-      id: 999001, scope: "private", source: "private", url: "https://jobs.example.com/42", title: "Junior Data Analyst",
+      id: 999001, scope: "private", source: "private", url: "https://jobs.lever.co/northwind/42", title: "Junior Data Analyst",
       company: "Northwind Example Co", location_text: null, city: "Toronto", province: "ON", work_mode: "hybrid",
       salary_min: 60000, salary_max: 70000, salary_currency: "CAD", salary_unit: "year", published_at: null,
       deadline: null, status: "active", last_seen: new Date().toISOString(), description: postingText, requirements: null,
@@ -107,8 +107,8 @@ test("a pasted link switches to link mode and gets a result", async ({ page }) =
       }),
     });
   });
-  await page.getByTestId("intake-input").fill("https://jobs.example.com/42");
-  await expect(page.getByTestId("intake-url-mode")).toHaveText("Link · jobs.example.com");
+  await page.getByTestId("intake-input").fill("https://jobs.lever.co/northwind/42");
+  await expect(page.getByTestId("intake-url-mode")).toHaveText("Link · jobs.lever.co");
   await page.getByTestId("intake-submit").click();
   await expect(page.getByTestId("job-open")).toHaveText("Junior Data Analyst");
   await expect(page.getByText("Read from link.")).toBeVisible();
@@ -127,4 +127,16 @@ test("an image or a LinkedIn link gets a plain error with a way forward", async 
   await page.getByTestId("intake-error-action").click();
   await expect(page.getByTestId("intake-input")).toBeFocused();
   await expect(page.getByTestId("intake-input")).toHaveValue("");
+});
+
+test("a job off the user's target titles says so with an amber 'lower' mark, never a green check", async ({ page }) => {
+  await signIn(page);
+  await page.getByTestId("intake-input").fill(
+    `Office Coordinator at Example Logistics (fictional), Toronto, ON. On-site.\nRequirements: Excel, scheduling, customer service. High school diploma. 2+ years of experience. Ref ${Date.now()}.`,
+  );
+  await page.getByTestId("intake-submit").click();
+  await expect(page.getByTestId("intake-result")).toBeVisible();
+  const reason = page.getByTestId("reason-chip").filter({ hasText: "Not like your target titles." });
+  await expect(reason).toHaveAttribute("data-kind", "lower");
+  await expect(page.locator('[data-testid="reason-chip"][data-kind="ok"]').filter({ hasText: "target titles" })).toHaveCount(0);
 });
