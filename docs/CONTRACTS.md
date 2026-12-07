@@ -73,6 +73,10 @@ LLM_RATE_LIMIT_GLOBAL_PER_DAY=0                     # AI requests from everyone 
 LLM_RERANK_ENABLED=false                            # AI re-rank (beta): off = every feed in the rules order, whatever users chose
 RERANK_TOP_N=50                                     # the rules' top N shown jobs are judged and re-ordered
 RERANK_WORKERS=6                                    # parallel judge calls on a real provider (the fake runs one at a time)
+RERANK_SCOPE=visible                                # visible | wide (experimental): wide also judges on-target rule-weak jobs
+RERANK_WIDE_CAP=150                                 # wide: most jobs judged per feed load (shown + weak)
+RERANK_WIDE_MIN_DIRECTION=0.5                       # wide: a weak job is judged only with direction fit >= this
+RERANK_WIDE_MIN_SCORE=60                            # wide: a judged weak job is shown only with an AI score >= this
 
 LLM_PROVIDER=fake                                   # fake | ollama | openai_compat | cli
 LLM_MODEL=                                          # e.g. qwen3:8b, qwen3:0.6b, gpt-4o-mini, llama-3.1-8b-instant
@@ -715,12 +719,23 @@ was added: the app never imports the package.
     licence facts, at the weakest matched skill's level (`phrase_weight`). No signature change.
   - `evals/grid_search.py` (`python scripts/dev.py grid`): cross-validated search over thresholds, floors, section
     minimums and weights; writes a CSV outside the repo (`~/autocv-local/evals/grid/`); never changes defaults.
+- **job_extract v4** (feat/ml-extract-v4, 2026-12-07; no schema change): `Requirements.must_skills` may now hold an
+  alternatives item written "x or y or z" (one requirement met by any alternative, as `ml.scorers.must_weight`
+  already reads it), and generic CS fundamentals (data structures, algorithms, OOP, SDLC) are left out when the
+  posting asks for a computing degree or 2+ years of software work. Postings extracted with v3 keep their stored
+  requirements until they are re-extracted.
 - **AI re-rank, beta, opt-in** (feat/ai-rerank-mode, 2026-12-07, additive):
   - `preferences.rank_mode: "rules" | "ai"` (default "rules"; `PreferencesIn`/`PreferencesOut`; like
     degree_strictness, a PUT that omits it keeps the saved value). Table `rerank_cache` (§3). Both in migration
     `0004_rank_mode` (down_revision 0003).
   - Settings `LLM_RERANK_ENABLED` (default false), `RERANK_TOP_N` (50), `RERANK_WORKERS` (6). AI order is used only
     when the user chose "ai" AND the switch is on AND the sort is "fit".
+  - `RERANK_SCOPE` (default "visible"; feat/ml-extract-v4, 2026-12-07, additive): "wide" also judges rule-"weak"
+    jobs (never FAIL) whose `ml.direction.direction_fit` is at least `RERANK_WIDE_MIN_DIRECTION` (0.5), up to
+    `RERANK_WIDE_CAP` (150) jobs in all; such a job joins the feed, still labelled weak, only with an AI score of
+    `RERANK_WIDE_MIN_SCORE` (60) or more, and `hidden_weak` drops by the number shown.
+    `services.rerank.apply(session, user, prefs, rows, weak=None)` (new optional `weak`), `wide_extras(profile,
+    weak, room, min_direction)`, `Reranked.extra_shown`. No schema or API shape change.
   - `ai/rerank.py`: `RerankVerdict {score: int 0..100, reason: str, quote: str}` (the `rerank_judge` prompt's
     schema); `profile_summary(ProfileView) -> str` (confirmed facts without evidence quotes + saved preferences,
     JSON, always through `ai.redact`); `summary_hash`; `posting_input(PostingView) -> str` (title, company, place,
