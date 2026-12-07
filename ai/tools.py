@@ -176,14 +176,15 @@ def update_application(session: Session, user: User, posting_query: str = "", st
     source = Source(kind="posting", id=posting.id, title=f"{posting.title} - {posting.company}", quote=posting.title)
     name = f"\"{posting.title}\" at {posting.company}"
     if current == status:  # nothing to change: say so instead of proposing "applied (now applied)"
-        return ToolResult({"proposed_action": None, "posting_id": posting.id,
+        return ToolResult({"proposed_action": None, "posting_id": posting.id, "job": name, "current_status": current,
                            "already": f"{name} is already marked as {status}. Nothing to change."}, [source])
     action = {"type": "update_application",
               "args": {"posting_id": posting.id, "status": status, "notes": notes},
               "summary": f"Mark {name} as {status}" + (f" (currently {current})." if current else "."),
               # What the approval says once done (backend/app/routers/agent.py), without the "currently" part.
               "done": f"Marked {name} as {status}."}
-    return ToolResult({"proposed_action": action}, [source], proposed_action=action)
+    return ToolResult({"proposed_action": action, "posting_id": posting.id, "job": name, "current_status": current},
+                      [source], proposed_action=action)
 
 
 REGISTRY: dict[str, tuple[Callable[..., ToolResult], str]] = {

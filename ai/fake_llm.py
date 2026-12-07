@@ -498,6 +498,8 @@ def _final_from(tool: str, data: dict) -> dict:
         action = data.get("proposed_action")
         if not action and data.get("already"):  # the job already has that status: nothing to approve
             return {"answer": data["already"], "confidence": "high", "source_ids": [data["posting_id"]]}
+        if not action and data.get("not_proposed"):  # the agent dropped a proposal nobody asked for
+            return {"answer": data["not_proposed"], "confidence": "high", "source_ids": [data["posting_id"]]}
         if not action:
             return {"answer": "", "confidence": "low", "source_ids": []}
         return {"answer": action["summary"] + " Click Approve to confirm.", "confidence": "high",
