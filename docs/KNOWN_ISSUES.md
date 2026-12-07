@@ -196,13 +196,16 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
     (the preferences say no OS widgets); a custom picker like the Profile's kind picker is the fix.
   - Check a job keeps its explanatory subtitle ("Paste text or a link, or drop a file. Private to you."): that
     page was being changed on another branch at the same time, so the one-title-per-level pass skipped it.
-  - The Radar's fit stays on each card (coloured left edge + "Strong fit"); grouping the list under "Strong
+  - The Radar's fit stays on each card (coloured top edge + "Strong fit"); grouping the list under "Strong
     matches" / "Worth a look" headers was left out because the AI re-rank order can interleave the labels.
+    (Since feat/frontend-field-notes-theme the Best-fit list opens with "Today's 3" and then "Also worth a
+    look", which split by position and tracking, not by label.)
   - A user signing in from the deck's demo server as a rewritten "new" Ana (as `onboarding.spec.ts` does) shares
     Ana's server flag: the specs answer `POST /v1/preferences/onboarded` themselves so Ana's real flag stays unset.
 - **e2e against the slides' demo server:** `radar.spec.ts` "drawer ... dev data" expects a dev-mode API; serve.py
   runs without `DEV_MODE`, so that one test fails there (it passes against `python scripts/dev.py api`). The two
-  Lab specs need eval runs in the database (`python scripts/dev.py db` backfills them); the demo server's
+  Lab specs need eval runs in the database: `python scripts/dev.py db` does **not** add them (checked on a fresh
+  database, 2026-12-07: 0 rows, both Lab specs fail); run `python scripts/dev.py eval` once (fake providers, about 15 s); the demo server's
   template database has none, so they fail there too (also with `DEV_MODE=true` on that database). `full-journey.spec.ts` needs a fresh database: a run that
   was killed halfway leaves Ben's CV facts behind and the next upload finds nothing new to review.
 
@@ -490,6 +493,15 @@ nothing else changed and every eval number stayed the same. It is still a heuris
   names (68% → 82%), at ~1.8 s per CV on CPU; the rest needs rule work.
 - **Real-model effect not measured.** The eval runs use the fake provider, where removing the name changes no
   number; a run on Haiku after this change has not been done.
+- **Field notes theme + Today's 3 (feat/frontend-field-notes-theme, 2026-12-07), left open (Low):**
+  - "Today's 3" is chosen in the browser from the feed the API already sends (Best-fit order, first three not
+    blocked, not weak and not yet tracked). There is no snooze or "not today": saving or marking a job applied is
+    what moves it down and refills the three. A real snooze needs an API field and is a later change.
+  - In Newest and Salary order there is no Today's 3 (there is no "best" there); the list stays plain cards.
+  - `scripts/contrast_audit.py` and the contrast table in `docs/UI_PRINCIPLES.md` still list the pre-dark-mode
+    navy palette; the current values and ratios are in `frontend/src/design/tokens.ts` and `src/index.css`.
+  - Many hand-made boxes outside the shared `Card` (About, Profile tiles, menus) keep `rounded-xl`; the shared
+    Card, the job cards and the status tags moved to the flatter, squarer Field notes shapes.
 
 ## Frontend feature review (fix/frontend-feature-review, 2026-12-07)
 
@@ -512,3 +524,8 @@ WCAG's 3:1), marigold kept in dark mode (8.5:1). Left as known:
   form on purpose (RedactPreview.tsx); it is not an error the user sees.
 - **The Lab charts were not exercised:** the demo database has no eval runs, so the Lab shows its empty state.
 
+## CI paused (Dec 7)
+
+GitHub Actions is disabled to save the month's Actions minutes. Nothing checks a PR automatically: run
+`python scripts/dev.py test` (and `npm run lint && npm run build` plus the Playwright specs for frontend changes)
+before every push and paste the output in the PR. Re-enable with `gh workflow enable CI` when minutes reset.

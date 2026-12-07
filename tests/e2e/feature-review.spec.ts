@@ -121,7 +121,7 @@ test("focus ring: at least 3:1 on the light paper (dark brown), marigold in dark
     return () => page.evaluate(() => getComputedStyle(document.activeElement as Element).outlineColor);
   };
   await page.emulateMedia({ colorScheme: "light" });
-  await expect.poll(await ring()).toBe("rgb(154, 90, 0)"); // #9a5a00, 5.1:1 on #faf7f2 (marigold was 2.0:1)
+  await expect.poll(await ring()).toBe("rgb(154, 90, 0)"); // #9a5a00, 4.8:1 on the Field notes paper #f5efe3 (marigold was 2.0:1)
   await page.emulateMedia({ colorScheme: "dark" });
-  await expect.poll(await ring()).toBe("rgb(232, 163, 61)"); // #e8a33d, 8.5:1 on #10151f
+  await expect.poll(await ring()).toBe("rgb(234, 166, 64)"); // #eaa640, the Field notes dark marigold: 8.9:1 on #15120e
 });
