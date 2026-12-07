@@ -86,5 +86,5 @@ What the auto-demo shows, as Ana:
 - `docs/slides/deck.html`: the deck (13 slides); `anim/*/scene.html`: the animations;
   `presenter.html`: the presenter view
 - `docs/slides/demo/`: `serve.py`, `autodemo.js` (the cursor script), `seed_demo.py`, `record.py`
-  (re-records the backup video), `check_deck.py` (58 browser checks)
+  (re-records the backup video), `check_deck.py` (59 browser checks)
 - `docs/slides/media/demo-ana.{webm,mp4}`: the backup video
