@@ -386,6 +386,16 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
   optimistic until a held-out, human-labelled split exists.
 - Corpus scorers (tfidf, bm25, hybrid_rrf) are relative to the candidate set, so a value is not
   comparable across users or days.
+  `hybrid_rrf` is rank-only fusion: since fix/ml-taxonomy-followups an empty profile and a posting with no
+  evidence on either side score 0, and a lone candidate 0.5 (neutral), instead of 1.0 for "first of one".
+- Skill taxonomy (fix/ml-taxonomy-followups, from the Dec 7 QA review): everyday-word skills (go, excel, spring,
+  rust, swift, ruby, rails, node) need context in free text (`ml/taxonomy.py` `_ambiguous_ok`). Still open: the
+  "not the skill" word lists are short and hand-written, so a new idiom ("Excel in a fast-paced role" at a
+  sentence start with no other skill near) can still be missed or misread; a sentence-start capitalised
+  "Spring Hiring Event" next to a real skill still reads as spring boot unless the next word is in the list.
+- Licences (fix/ml-taxonomy-followups): an abbreviation is matched as a whole word inside a held licence name, and
+  "candidate/former/expired/pending" in the held value blocks the match. A licence written with a word we don't
+  list (e.g. "RN, inactive") still matches; the gate asks only when nothing matches.
 - `rescore_user` recomputes every visible posting when anything changes: fine for hundreds of
   postings, too slow for tens of thousands (Phase 3 workers).
 - The first Playwright run raced when two browser projects saved the same job; POST /v1/applications

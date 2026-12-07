@@ -823,3 +823,34 @@ was added: the app never imports the package.
     no place saves as No. The wizard summary adds "Would move ..." under Where (`summary-place-extra`); the
     Profile summary has a "Relocate" row. Labels in `frontend/src/pages/onboarding/choices.ts`.
 
+- **ML/taxonomy QA follow-ups** (fix/ml-taxonomy-followups, 2026-12-07; no schema or API shape change):
+  - `ml.taxonomy.find_skills`: skills that are also everyday words (`AMBIGUOUS_TERMS`: go, excel, spring, rust,
+    swift, ruby, rails, node) count in free text only with context: not followed by a "not the skill" word
+    ("go-to", "excel at", "spring season"), and either a cue word within two words (`SKILL_CUES`: programming,
+    language, developer, framework, spreadsheet...), or written capitalised mid-sentence, or a list item that is
+    only the skill ("Excel (advanced)"), or capitalised at a sentence start with another skill within
+    `NEIGHBOUR_WINDOW` (60) characters. "SAS" counts only in capitals (`UPPERCASE_TERMS`). `canonicalize` is
+    unchanged (a CV fact names the skill on purpose).
+  - `data/taxonomy/skills.csv`: "ml" and "machine-learning" are aliases of machine learning and "node" of node.js,
+    so the CV side (`canonicalize("ML")`) and the posting side (`find_skills("ML engineer")`) give the same name;
+    new rows sas, spss, scala, agile, jira, ruby on rails (alias "rails").
+  - `ml.qualifications.licences_match(required, held)`: punctuation and spacing are ignored ("P. Eng" = "P.Eng."),
+    a piece of the held value split at parentheses, commas or slashes can be the known alias, and a one-word
+    required abbreviation matches as a whole word inside the held value ("RN" in "Registered Nurse (RN)"). A held
+    value with `NOT_HELD` words (candidate, former, expired, pending...) never matches. `normalize_licence` also
+    ignores punctuation.
+  - `ml.qualifications.normalize_education`: high school / secondary school / GED is "none" (rank 0, so "High
+    school diploma" is no longer read as a college diploma), and "<level> in/of <field>" ("Diploma in IT",
+    "Master of Data Science") is that level. A value naming two levels is still None (the gates read every level).
+  - `ml.qualifications.normalize_language(value) -> str` (new): lower case, accents removed, endonyms in English
+    (`LANGUAGE_ENDONYMS`: "Français" -> "french", "Español" -> "spanish", "中文" -> "chinese"...). The language
+    gate applies it to the posting's and the profile's languages.
+  - `ml.scorers.HybridRRFScorer`: an empty profile (no target titles, no scoring facts) scores 0.0, a posting with
+    BM25 0 and dense cosine 0 scores 0.0, and a single candidate scores `HybridRRFScorer.NEUTRAL` (0.5) instead of
+    1.0. Other values are unchanged.
+  - `services.rerank.wide_extras` and `services.jobs.get_feed` never pass a FAIL row as a wide extra, also with
+    `include_blocked=true`.
+  - `ml.labels.read_label_rows(path) -> list[dict]` (new): a labels CSV read as utf-8-sig with trimmed column
+    names and cells and a lower-case `label`; used by `ml/train.py`, `evals/model_zoo.py` and
+    `evals/threshold_sweep.py`. `evals.agreement.load_ratings` reads utf-8-sig and trims column names.
+  - `data/labels/generate_pairs.py` writes LF line endings; `pairs_unlabelled.csv` is byte-identical on a rerun.
