@@ -100,6 +100,7 @@ held-out labels before choosing anything.
 | X18 | LLM adjudication of borderline matches | Lili | off → borderline only | strong-match F1 |
 | X19 | LLM cache (tracing / cost) | Alejandro | no cache → cache | p95 latency, at equal quality |
 | X20 | Who decides the fit | Lili + Brayan | weighted formula → LLM decides everything | strong-match F1 (+ calls, time) |
+| X21 | Company discovery (ingest reach, experiment) | Alejandro | board catalog → + employers from a local model, search and careers pages | role+area postings not already in the catalog (see below) |
 
 Not run: **Tree of Thought**. It costs many model calls per answer, and none of our tasks (extraction, short
 grounded answers, a 4-step agent) has the search-over-plans shape where it helps. Self-consistency (X17)
@@ -745,6 +746,127 @@ with 0 calls and the same order. The judge's first pick was a "no" (a senior ML 
 nowhere near search3's 15/15, because the rules showed only 24 jobs here and the judge never sees the others.
 Caveats: one profile, one day, the labels are Claude's (careful-reader rubric), not the owner's, and the judge is the same model family as search3's
 judge, so this is a smoke test, not a result.
+
+## Company discovery: reach employers the job boards miss (feat/ingest-company-discovery, 2026-12-07)
+
+**Question.** The catalog reads ~140 public ATS boards, mostly tech. Can we start from a role and a city instead,
+list the employers that hire for it, find their careers pages, and read open postings there, for free? And does
+"search the job title, open each result" find real postings?
+
+**How it runs** (`python -m ingest.discovery.run`, CLI only; the app never imports it; zero spend):
+
+1. Employers per (role, area) from three sources, merged by normalised name or shared domain: qwen2.5:7b on
+   local Ollama (temperature 0, JSON mode, up to 15 names with a domain and a type), DuckDuckGo's HTML results for
+   "<role> <city> careers" and "<role> jobs <city>" (aggregators, staffing agencies and social sites dropped; an ATS
+   link names its board), and catalog boards whose archived postings match the role in the city. At most 25
+   employers per query are examined.
+2. Per employer: probe Greenhouse, Lever, Ashby and SmartRecruiters with up to 2 slug guesses (a guessed board is
+   kept only when its Canadian postings name the employer); fetch the homepage, follow its best "Careers" link (or
+   `/careers`), detect ATS and public-sector job-site links (30 patterns), read JobPosting JSON-LD or microdata on
+   the careers page, else open up to 5 single-job links (the role's first), going one hop to a "Current
+   opportunities" list when needed; a SuccessFactors career site is asked for the role through its own search page.
+3. Postings are read by the existing adapters (Canada filter included) or from JSON-LD/microdata, normalised
+   (`ingest.normalize`), and flagged: role match (title regex per query), area match (city, or remote in Canada),
+   in catalog (from a board in `sources.yaml`/`canada_boards.yaml`/`diverse_boards.yaml`, or an employer name
+   there).
+4. Click path: up to 12 result links per query (never LinkedIn, Indeed or Glassdoor) are opened once and
+   classified posting / listing / neither: JSON-LD first, the model second (title + first 2,500 characters).
+
+Every request goes through `net.Web`: https only (a redirect to http is retried as https), port 443, the name
+resolved once and refused if any address is not public (the link-intake check), the request pinned to that
+address, robots.txt obeyed (RFC 9309), 1 request/second per host (search: 1 per 20 s), 10 s timeout, 2 MiB page /
+12 MiB JSON cap, and a host that answers 429 (or the search bot check) is not asked again in the run. User-Agent:
+`AutoCV-Calibrada-discovery/0.1 (student research project; obeys robots.txt)`, no e-mail. Raw data
+(`companies.jsonl`, `postings.jsonl`, `clicks.jsonl`, `matched.local.jsonl`, reports, the search cache) is under
+`~/autocv-local/experiments/discovery/`, never in the repo.
+
+**Run.** 2026-12-07, one live run of the 9 queries (commit `35d644c` plus the employer-kind prompt of
+`2327657`), qwen2.5:7b, catalog = the 3 board lists plus 2,171 archived Canadian catalog postings (the daily
+boards, the diverse boards and the `canada_boards.yaml` Greenhouse/Lever/Ashby boards fetched the same day).
+**DuckDuckGo was in its bot check for the whole run** (it blocked us after about 5 manual test queries at
+~11:00 and still answered 202 at 12:14), so every "search" column is 0: this run measures the model + catalog
+path only. The click path was measured separately on the two real result pages saved before the block.
+
+| Query (field) | Employers proposed: model / search / catalog (merged) | Careers page found | Readable ATS board | ATS detected (by type, employers) | Postings read | Role + area match | Match not in catalog | Time | Requests |
+|---|---|---|---|---|---:|---:|---:|---:|---:|
+| data analyst, Toronto (tech) | 15 / 0 / 3 (18) | 10 | 4 | workday 3, greenhouse 3, lever 1 | 175 | 3 | 0 | 253 s | 178 |
+| ML intern, Toronto + Waterloo (tech) | 15 / 0 / 3 (18) | 8 | 4 | greenhouse 3, workday 1, ashby 1 | 178 | 6 | 0 | 285 s | 158 |
+| psychometrist / research assistant, Toronto + Ottawa (psychology) | 15 / 0 / 1 (15) | 5 | 1 | successfactors 1, njoyn 1, greenhouse 1 | 13 | 2 | 0 | 137 s | 134 |
+| clinical psychologist, Toronto + Ottawa (psychology) | 15 / 0 / 0 (14) | 6 | 0 | - | 0 | 0 | 0 | 142 s | 116 |
+| registered nurse, Ottawa (nursing) | 15 / 0 / 0 (14) | 2 | 0 | workday 1 | 0 | 0 | 0 | 132 s | 100 |
+| staff accountant, Toronto (accounting) | 15 / 0 / 8 (22) | 8 | 8 | greenhouse 5, lever 3, workday 1, taleo 1 | 206 | 8 | 0 | 148 s | 139 |
+| marketing coordinator, Toronto (marketing) | 15 / 0 / 1 (16) | 10 | 2 | workday 2, greenhouse 1, lever 1 | 68 | 1 | 0 | 195 s | 161 |
+| policy analyst, Ottawa (public sector) | 14 / 0 / 0 (14) | 0 | 0 | - | 0 | 0 | 0 | 99 s | 84 |
+| electrician, Toronto (trades) | 15 / 0 / 0 (12) | 2 | 0 | - | 0 | 0 | 0 | 109 s | 93 |
+| **Total** | 134 / 0 / 16 (143) | 51 | 19 | | 640 | **20** | **0** | 25 min | 1,163 |
+
+"Postings read" are the Canadian postings of every board and page reached (most are other roles). Time includes
+one model call per query (57-172 s; another agent was using the same Ollama). Requests are sent requests,
+robots.txt included; another 221 SmartRecruiters probes and 125 calls to blocked hosts were refused locally.
+
+**Where the 20 matches came from.** All 20 came from boards already in our lists: 3 from the daily
+`sources.yaml` boards (Lyft, Pinterest) and 17 from `canada_boards.yaml` boards (Stripe, Clutch, Maple, League,
+HelloFresh, Achievers, Wave, Fullscript, Headlands Research, Gusto, EQ Bank), which the daily run does not read
+yet (`canada_boards.enabled` is off). The model's employers (127 after merging) gave 0 matches: 80 came with a domain, 51 careers
+pages were found, 3 readable boards were reached (Airbnb and Hootsuite on Greenhouse, Xero on Ashby), and 43
+postings not in the catalog were read (Xero 26, Shopify 5 from its careers page's structured data, University of Toronto 5
+microdata postings, Hootsuite 2; Shopify counted in two queries), none in the role and city asked for.
+
+**The matches, read one by one (AI judgements, not human labels).** I read all 20 instead of a sample of 10:
+16 are the role in the city (Stripe data analyst intern; Clutch and Maple senior data analysts; 6 ML/data-science
+internships at Pinterest, Lyft and Stripe in Toronto; 7 accountant roles at Achievers, Headlands, HelloFresh,
+League, Clutch, Wave and Fullscript, five of them "Senior"); 3 are near (two Headlands clinical research
+coordinators for "research assistant", one multi-location; EQ Bank's senior event marketing specialist for
+"marketing coordinator"); 1 is wrong (Gusto "Partner Sales (CPA & Accounting Firm Experience)", matched on
+"CPA"). Title-regex precision 16/20 strict, 19/20 counting near roles.
+
+**Click path (the two result pages saved before the block, AI judgements).** 20 results, 8 skipped (LinkedIn,
+Indeed), 12 followed (19 requests, 199 s, model time included):
+
+| Page class | Links | Notes |
+|---|---:|---|
+| posting (model) | 2 | Toronto Brain Health "Psychometrist" (a real, open contract posting: correct, and not in any catalog); EY "Staff Accountant - FSO Audit" (the page says "The Job is no longer available": wrong) |
+| listing (model) | 3 | Robert Half x2, SimplyHired: correct |
+| refused | 7 | Workopolis x4 and broxer.com answered 403 to our agent; Job Bank x2 did not answer (network error) |
+
+Precision of "posting": 1/2. The expired EY page is now caught before the model (`closed_notice`: the notice
+sat past the 2,500-character excerpt, behind the page's menus). Neither page had JSON-LD.
+
+**An earlier prompt (v1, 3 queries before it was changed).** The first prompt listed hospitals, school boards and
+government as examples for every role; for "psychometrist" the model then proposed RBC, Manulife, Sobeys, PwC
+and a staffing firm, and for "ML intern" the city, school boards and hospitals. The current prompt asks it to
+decide the kinds of employer first; for the same query it proposed CAMH, the Ottawa Hospital, Holland Bloorview,
+school boards and the Ministry of Health, the right kinds. Same 3/6/2 matches: they came from the catalog.
+
+**What works.**
+- The catalog-side probing: an employer whose board is on Greenhouse, Lever or Ashby is read in a few requests
+  with the existing adapters, and the role/area filter is precise (16/20, 19/20 near).
+- JSON-LD and microdata where they exist: Shopify's careers page, the University of Toronto's SuccessFactors
+  site (microdata, plus its own search page) and an independent clinic's posting page were read without a model.
+- The model names the right kinds of employer once asked to, and it never touches private data.
+- Safety held: no LinkedIn/Indeed/Glassdoor request, robots.txt obeyed (it ruled out SmartRecruiters' API), 429
+  hosts left alone (3 Workday tenants), no private address reached, 1,163 requests in 25 minutes.
+
+**What does not.**
+- Reach outside tech: hospitals, school boards, cities, ministries and the big banks and accounting firms the
+  model names run Workday (429 to a plain request), Taleo, njoyn or their own JavaScript sites; 0 matches in
+  psychology (clinical), nursing, public sector and trades. The model's domains were often missing (47 of 127)
+  or wrong (6 redirected to an unrelated site; 18 requests refused because the name did not resolve).
+- Free search: one engine allows bots in robots.txt and it blocks after a few queries, so neither the employer
+  search nor the click path can run unattended for free.
+- Added value: 0 matching postings that the board lists did not already have. The 17 matches from
+  `canada_boards.yaml` are the real finding: turning that list on adds more than this whole pipeline.
+
+**Recommendation.** Do not productise discovery as a nightly catalog job now. Instead: (1) turn on
+`canada_boards.enabled` (already measured, adds most of these matches); (2) keep `ingest/discovery` as an
+offline tool to grow the board lists: run it per field, keep employers whose board probes or JSON-LD gave
+Canadian postings (e.g. Xero on Ashby, Hootsuite on Greenhouse, Shopify's structured-data careers page), review them, and
+add them to `canada_boards.yaml` like any board; (3) for hospitals, school boards and the public sector, the
+sources that work are the sector's own public feeds (Job Bank's open data, the Government of Canada and Ontario
+Public Service job sites, the provincial health job boards), each a separate adapter with its own terms check,
+not a generic crawler; (4) the click path needs a search API whose terms allow automated use, which costs money,
+so it waits for a budget. If a nightly job is wanted later: catalog + a reviewed "discovered boards" list,
+weekly, never the model or search on the hot path.
 
 ## Metrics glossary
 
