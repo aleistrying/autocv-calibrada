@@ -30,6 +30,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import unquote, urlencode, urlsplit
 
+from backend.app.observability import configure, log_event
 from ingest.contracts import RawPosting
 from ingest.discovery import ats, catalog, companies, headless, pages, search
 from ingest.discovery import llm as llm_mod
@@ -496,8 +497,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--headless", action="store_true",
                     help="headless Chromium (Playwright, an experiment extra) for pages that need JavaScript")
     args = ap.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    configure()  # the app's log format and file (backend/app/observability.py)
 
     out_dir = args.out.expanduser() / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -534,8 +534,8 @@ def main(argv: list[str] | None = None) -> None:
         report["llm_seconds"] = round(sum(c["seconds"] for c in llm_calls[calls_before:]), 1)
         (out_dir / q.id / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         reports.append(report)
-        log.info("[%s] done: %s", q.id, json.dumps({k: report[k] for k in ("postings_found", "postings_matching",
-                                                                            "seconds", "requests")}))
+        log_event("discovery.query", duration_ms=report["seconds"] * 1000, query_id=q.id,
+                  **{k: report[k] for k in ("postings_found", "postings_matching", "requests", "llm_calls")})
     if browser is not None:
         browser.close()
     summary = {"model": None if args.no_llm else args.model, "headless": args.headless, "queries": reports,
@@ -545,6 +545,8 @@ def main(argv: list[str] | None = None) -> None:
                "refused_by_host": dict(web.refused_hosts.most_common()),
                "blocked_hosts": sorted(web.blocked), "requests_total": web.total}
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    log_event("discovery.run", queries_count=len(reports), requests_total=web.total,
+              refused_counts=dict(web.refused), bot_checks=web.bot_checks, blocked_hosts=sorted(web.blocked))
     (out_dir / "summary.md").write_text(markdown(reports) + "\n", encoding="utf-8")
     print(markdown(reports))
     print(f"\nrefused: {dict(web.refused)}; blocked hosts: {sorted(web.blocked)}; output: {out_dir}")

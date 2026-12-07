@@ -15,6 +15,7 @@
  * | mute         | #4F5B6E   6.9:1    | #A5AFC0   7.4:1    |
  * | line-strong  | #8C7E6A   4.0:1 UI | #6B7891   3.7:1 UI |
  * | acc (marigold, ink text on it) | #E8A33D  6.7:1 | same |
+ * | focus (keyboard focus ring) | #9A5A00  5.1:1 UI | #E8A33D  8.5:1 UI |
  * | ok on ok-bg  | #17683F / #E3F3E9 5.9:1 | #5CCB92 / #13301F 7.1:1 |
  * | warn on warn-bg | #8A5A00 / #FCEFD6 5.2:1 | #F0B95A / #33280F 8.1:1 |
  * | bad on bad-bg | #B42318 / #FDE7E4 5.6:1 | #F28B82 / #3A1C1C 6.5:1 |

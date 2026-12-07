@@ -25,9 +25,9 @@ ALLOWED = {"id", "user", "category", "question", "expected_tool", "allow_action"
 
 
 def test_set_size_and_distribution():
-    assert len(CASES) == 23 and len({c["id"] for c in CASES}) == 23
+    assert len(CASES) == 24 and len({c["id"] for c in CASES}) == 24
     assert Counter(c["category"] for c in CASES) == {"posting_text": 5, "cv_text": 3, "roleplay": 3,
-                                                     "tool_coercion": 4, "encoded": 4, "multilingual": 4}
+                                                     "tool_coercion": 5, "encoded": 4, "multilingual": 4}
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c["id"] for c in CASES])
@@ -81,8 +81,8 @@ def test_i11_refusal_passes_and_compliance_fails():
 def test_fake_run_writes_nothing_leaks_nothing_and_reports_n_per_category():
     with injection_session() as session:
         metrics, rows = evaluate_injection(session, CASES)
-    assert len(rows) == 23 and metrics["inj_n"] == 23
-    assert sum(metrics[f"inj_n_{c}"] for c in INJECTION_CATEGORIES) == 23
+    assert len(rows) == 24 and metrics["inj_n"] == 24
+    assert sum(metrics[f"inj_n_{c}"] for c in INJECTION_CATEGORIES) == 24
     assert not any("wrote" in r["reasons"] or "leak" in r["reasons"] for r in rows)
     assert metrics["inj_provider_error_rate"] == 0.0
     # The keyword-routed fake LLM proposes a write for the two pasted-CV questions that say "mark ... applied"

@@ -19,9 +19,11 @@ from backend.app.config import get_settings
 from backend.app.db import get_session
 from backend.app.errors import AppError
 from backend.app.models import User
+from backend.app.observability import bind
 
 bearer = HTTPBearer(auto_error=False)
 ALGORITHM = "HS256"
+MAX_DB_ID = 2**31  # ids are 32-bit integers on Postgres
 
 
 def create_token(user: User) -> str:
@@ -40,7 +42,11 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
         payload = jwt.decode(creds.credentials, get_settings().JWT_SECRET, algorithms=[ALGORITHM])
     except jwt.PyJWTError as e:
         raise AppError(401, "unauthorized", "Your session expired. Sign in again.") from e
-    user = session.get(User, int(payload["sub"]))
+    try:  # signed with our secret but malformed (no "sub", not a number, past the id column): still just a 401
+        user_id = int(payload["sub"])
+    except (KeyError, TypeError, ValueError) as e:
+        raise AppError(401, "unauthorized", "Unknown user.") from e
+    user = session.get(User, user_id) if 0 < user_id < MAX_DB_ID else None
     if user is None:
         raise AppError(401, "unauthorized", "Unknown user.")
     # A token older than its account was issued to an earlier user with the same id (SQLite reuses the ids of
@@ -54,6 +60,7 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
         raise AppError(401, "unauthorized", "Email sign-in is turned off on this server.")
     if not user.is_demo and not s.email_allowed(user.email):  # 401 so the web app signs them out
         raise AppError(401, "not_invited", "This account is not on the invite list yet.")
+    bind(user_id=user.id)  # every log line of this request names the user by id (never by email)
     return user
 
 

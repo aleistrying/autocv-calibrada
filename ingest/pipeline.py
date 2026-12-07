@@ -21,6 +21,7 @@ import subprocess
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time
 from pathlib import Path
+from time import monotonic
 
 import httpx
 import yaml
@@ -29,6 +30,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.config import REPO_ROOT
 from backend.app.models import IngestRun, Posting
+from backend.app.observability import configure, log_event, log_exception
 from ingest.contracts import IngestCounts, RawPosting, SourceAdapter
 from ingest.dedupe import upsert_posting
 from ingest.lifecycle import apply_misses
@@ -214,13 +216,15 @@ def run_source(session: Session, adapter: SourceAdapter, now: datetime | None = 
     session.add(run)
     session.flush()
     counts = IngestCounts()
+    start = monotonic()
     try:
         raws = list(adapter.fetch())
     except Exception as e:  # noqa: BLE001 - any fetch error = failed run, no lifecycle
         run.status, run.error, run.finished_at = "failed", f"{type(e).__name__}: {e}"[:500], datetime.now(UTC)
         run.counts = counts.model_dump()
         session.commit()
-        log.warning("ingest %s failed: %s", adapter.name, e)
+        log_exception("ingest.source", e, level="warning", source=adapter.name, run_id=run.id, status="failed",
+                      duration_ms=(monotonic() - start) * 1000)
         return run
     counts.fetched = len(raws)
     counts.skipped_non_canada = getattr(adapter, "skipped_non_canada", 0)
@@ -253,6 +257,8 @@ def run_source(session: Session, adapter: SourceAdapter, now: datetime | None = 
     counts.gone = apply_misses(session, source, prefix, seen, now)
     run.status, run.finished_at, run.counts = "ok", datetime.now(UTC), counts.model_dump()
     session.commit()
+    log_event("ingest.source", level="warning" if counts.errors else "info", duration_ms=(monotonic() - start) * 1000,
+              source=adapter.name, run_id=run.id, status="ok", run_counts=counts.model_dump())
     return run
 
 
@@ -290,7 +296,7 @@ def main() -> None:
     ap.add_argument("--replay", type=date.fromisoformat, metavar="YYYY-MM-DD",
                     help="rebuild from the payloads saved under var/raw/<day>/ instead of fetching")
     args = ap.parse_args()
-    logging.basicConfig(level=logging.INFO)
+    configure()
     if args.check:
         print(json.dumps(check(args.check), indent=2))
         return

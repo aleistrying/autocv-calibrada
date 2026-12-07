@@ -62,6 +62,22 @@ Full component diagram (frontend, API, database, assistant, training):
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#component-diagram). Interactive version:
 [`docs/diagram/index.html`](docs/diagram/index.html) (open in a browser, works offline).
 
+## Screens
+
+The demo account (Ana, synthetic) on a laptop. Every picture also exists at 360 px wide
+(`docs/screenshots/*-mobile-360.png`). Refresh them all with
+`cd frontend && SHOTS=1 npx playwright test screens.spec full-journey.spec` (API running, see Quick start).
+
+| Radar: only jobs that fit, three reasons each | Why it fits: requirements with the posting's own words |
+|---|---|
+| ![Radar](docs/screenshots/radar-desktop.png) | ![Job drawer](docs/screenshots/radar-drawer-desktop.png) |
+| **Check a job: paste any posting, private to you** | **Profile: facts from your CV, each one confirmed by you** |
+| ![Check a job](docs/screenshots/check-job-desktop.png) | ![Profile](docs/screenshots/profile-desktop.png) |
+| **Assistant: the tool it used, why, and its sources** | **A change waits for Approve** |
+| ![Assistant](docs/screenshots/assistant-desktop.png) | ![Approve](docs/screenshots/assistant-approve-desktop.png) |
+| **Applications: status and deadlines** | **Lab (developer mode): every eval over time** |
+| ![Applications](docs/screenshots/applications-desktop.png) | ![Lab](docs/screenshots/lab-desktop.png) |
+
 ## Quick start
 
 **With Docker (primary):** needs Docker Desktop or Docker Engine.
@@ -148,6 +164,7 @@ FREE_PUBLIC_TEST.md).
 | Infra | `infra/` | Caddy -> web + api, Postgres | `infra/docker-compose.yml` |
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Expected problems: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+Something failed? Errors show "(trace <id>)": `grep <id> var/logs/app.jsonl` ([docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)).
 
 ## Data model
 
