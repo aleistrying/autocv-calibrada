@@ -7,3 +7,7 @@ fastembed==0.9.1
 #             local store mlruns/mlflow.db; view it with (from the repo root, http://127.0.0.1:5000)
 #             mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db
 mlflow==3.18.0
+# mlflow's OpenTelemetry packages, pinned to the same release as opentelemetry-api in requirements.txt
+opentelemetry-sdk==1.46.1
+opentelemetry-proto==1.46.1
+opentelemetry-semantic-conventions==0.67b1

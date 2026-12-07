@@ -445,7 +445,7 @@ function Progress({ stage }: { stage: Stage }) {
 function IntakeError({ message, code, traceId, onPaste, onChooseFile, onRetry }: {
   message: string; code: string | null; traceId?: string; onPaste: () => void; onChooseFile: () => void; onRetry: () => void;
 }) {
-  const linkProblem = code !== null && ["url_unreadable", "url_not_allowed", "bad_url", "page_too_large"].includes(code);
+  const linkProblem = code !== null && ["url_not_supported", "url_unreadable", "url_not_allowed", "bad_url", "page_too_large"].includes(code);
   const fileProblem = code !== null && ["local_file", "empty_file", "file_too_large", "image_not_supported",
     "unsupported_type", "unreadable_file", "no_text", "too_many_pages"].includes(code);
   const transient = code === "network" || code === "http_error" || code === "internal_error";
