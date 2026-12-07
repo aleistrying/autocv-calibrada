@@ -6,7 +6,7 @@
 - the host is resolved once; if ANY address is not public (private, loopback, link-local such as the cloud
   metadata address, carrier NAT, multicast, reserved) the request is refused; the request is then sent to that
   checked address, with the name in the Host header and TLS SNI, so a DNS-rebinding answer can't swap it. The
-  address check is the one Check a job's link intake uses (`backend.app.services.intake`);
+  address check is the one Check a job's link intake uses (`backend.app.netsafe`);
 - robots.txt is read once per host, BEFORE any other request to it, and obeyed for our agent name (RFC 9309: a
   4xx robots.txt allows all, a 5xx, 429 or unreachable one disallows all); its Crawl-delay, when longer than our
   interval, is used (a delay over 30 s means we skip the host);
@@ -30,11 +30,11 @@ import urllib.robotparser
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Protocol
-from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
+from urllib.parse import urlencode, urljoin, urlsplit
 
 import httpx
 
-from backend.app.services.intake import _pick_address, _public_ip  # same address rules as link intake
+from backend.app.netsafe import pick_address, pinned_url, public_ip, resolve_host  # same rules as link intake
 
 USER_AGENT = "AutoCV-Calibrada-discovery/0.1 (student research project; obeys robots.txt)"
 ROBOTS_AGENT = "AutoCV-Calibrada-discovery"
@@ -92,12 +92,7 @@ class PinnedTransport:
     """The real network: GET one URL from an already-checked address, no redirects followed, no proxies."""
 
     def resolve(self, host: str) -> list[str]:
-        import socket
-
-        try:
-            return sorted({info[4][0] for info in socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)})
-        except (socket.gaierror, UnicodeError):
-            return []
+        return resolve_host(host)
 
     def get(self, url: str, ip: str, max_bytes: int, timeout: float) -> Response:
         return self._send("GET", url, ip, max_bytes, timeout)
@@ -109,7 +104,7 @@ class PinnedTransport:
               content_type: str | None = None) -> Response:
         parts = urlsplit(url)
         host = parts.hostname or ""
-        pinned = urlunsplit(("https", f"[{ip}]" if ":" in ip else ip, parts.path or "/", parts.query, ""))
+        pinned = pinned_url(url, ip)
         headers = {"Host": host, "User-Agent": USER_AGENT, "Accept-Language": "en-CA,en;q=0.8",
                    "Accept": "text/html,application/json,application/xhtml+xml,text/plain;q=0.8"}
         if content_type:
@@ -197,9 +192,9 @@ class Web:
         addresses = self.transport.resolve(host)
         if not addresses:
             return "dns_failed"
-        if not all(_public_ip(a) for a in addresses):
+        if not all(public_ip(a) for a in addresses):
             return "private_address"
-        return host, _pick_address(addresses)
+        return host, pick_address(addresses)
 
     def _wait(self, host: str) -> None:
         interval = self.host_intervals.get(host, self.min_interval)

@@ -40,7 +40,6 @@ from __future__ import annotations
 import argparse
 import csv
 import itertools
-import json
 import sys
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -49,6 +48,7 @@ from pathlib import Path
 import numpy as np
 
 from backend.app.config import REPO_ROOT
+from backend.app.shared import read_jsonl
 from ml.contracts import FactView, PostingView, ProfileView
 from ml.gates import eligibility, evaluate_gates
 from ml.score import cap_label
@@ -222,23 +222,18 @@ def counts(a: dict[str, np.ndarray], pred: np.ndarray, idx: dict[str, np.ndarray
 
 
 # ------------------------------------------------------------------ sources
-def _jsonl(path: Path) -> list[dict]:
-    with open(path, encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
-
-
 def persona_profiles() -> dict[str, ProfileView]:
     """The 50 synthetic personas of data/labels (users.jsonl + facts.jsonl), like ml.fixture_views.profile_view."""
     from ai.embeddings import embed_one
 
     facts: dict[str, list[FactView]] = {}
-    for i, f in enumerate(_jsonl(LABELS_DIR / "facts.jsonl"), start=1):
+    for i, f in enumerate(read_jsonl(LABELS_DIR / "facts.jsonl"), start=1):
         if f.get("confirmed", True):
             facts.setdefault(f["user"], []).append(FactView(
                 id=i, kind=f["kind"], value=f["value"], level=f["level"], years=f["years"],
                 evidence_quote=f.get("evidence_quote"), embedding=list(embed_one(f["value"]))))
     return {u["key"]: ProfileView(user_id=n, facts=facts.get(u["key"], []), **u["preferences"])
-            for n, u in enumerate(_jsonl(LABELS_DIR / "users.jsonl"), start=100)}
+            for n, u in enumerate(read_jsonl(LABELS_DIR / "users.jsonl"), start=100)}
 
 
 def silver_labels(path: str) -> tuple[dict[tuple[str, str], str], dict[str, int]]:

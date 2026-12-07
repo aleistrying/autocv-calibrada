@@ -98,7 +98,7 @@ python scripts/dev.py down        # stop; the data stays in the pg_data volume
 Inspect it: `docker exec -it calibrada-db-1 psql -U calibrada` (`\dt`, `\dx` for the pgvector version).
 `up-pg` works with any `.env`: it sets `DATABASE_URL` only for its own steps.
 
-Checks: `python scripts/dev.py test` (ruff + pytest) and `python scripts/dev.py eval`. Other commands:
+Checks: `python scripts/dev.py test` (ruff + layer rules + pytest), `python scripts/dev.py arch` (layer rules + copy-paste detector) and `python scripts/dev.py eval`. Other commands:
 `doctor`, `logs`, `exp` (experiments), `zoo` (model comparison), `agree` (fit vs a 1-5 score column, e.g. a tracker's), `backfill`
 (old runs into MLflow), `train` (Phase 2 learned ranker). Everything runs offline with the `fake` LLM and
 embeddings.

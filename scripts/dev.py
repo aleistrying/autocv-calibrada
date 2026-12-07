@@ -11,7 +11,8 @@
     python scripts/dev.py api       FastAPI on http://localhost:8000 (reload)
     python scripts/dev.py web       Vite on http://localhost:5173
     python scripts/dev.py dev       api + web together (Ctrl+C stops both)
-    python scripts/dev.py test      ruff + pytest
+    python scripts/dev.py test      ruff + Python layer rules (import-linter) + pytest
+    python scripts/dev.py arch      architecture guard: Python layer rules + copy-paste detector (jscpd, Python + TS)
     python scripts/dev.py eval      run every eval suite with fake providers, then print the report
     python scripts/dev.py train     train the learned scorer from data/labels
     python scripts/dev.py agree     AutoCV fit vs one person's own ratings: agree --email E --ratings PATH
@@ -192,9 +193,26 @@ def dev() -> None:
                 p.kill()
 
 
+def lint_imports() -> str:
+    """import-linter's command, installed next to the venv's python by requirements-dev.txt."""
+    return str(Path(py()).parent / ("lint-imports.exe" if IS_WIN else "lint-imports"))
+
+
 def test() -> None:
     run([py(), "-m", "ruff", "check", "."])
+    run([lint_imports()])  # layer rules in pyproject.toml [tool.importlinter]
     run([py(), "-m", "pytest", *sys.argv[2:]])
+
+
+def arch() -> None:
+    """The architecture guard (docs/ARCHITECTURE.md "Where shared code lives"): fails on a Python layer violation
+    or on any copied block of 5+ lines / 50+ tokens in Python or TypeScript (jscpd: `npm run dup` in frontend/,
+    settings in .jscpd.json). Fix a clone by moving the code to the module the table names, not by raising the
+    threshold."""
+    run([lint_imports()])
+    if not (FRONTEND / "node_modules" / ".bin").exists():
+        sys.exit("frontend/node_modules missing. Run: cd frontend && npm ci")
+    run([npm(), "run", "dup"], cwd=FRONTEND)
 
 
 def eval_() -> None:
@@ -240,7 +258,8 @@ def doctor() -> None:
 
 COMMANDS = {
     "up": up, "down": down, "logs": logs, "setup": setup, "doctor": doctor, "db": db, "seed": seed,
-    "up-pg": up_pg, "api": api, "web": web, "dev": dev, "test": test, "eval": eval_, "exp": exp, "train": train,
+    "up-pg": up_pg, "api": api, "web": web, "dev": dev, "test": test, "arch": arch, "eval": eval_, "exp": exp,
+    "train": train,
     "agree": agree, "zoo": zoo, "sweep": sweep, "grid": grid, "backfill": backfill,
     "crossdomain": crossdomain,
 }

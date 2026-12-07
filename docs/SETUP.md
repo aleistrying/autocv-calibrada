@@ -59,7 +59,7 @@ python scripts/dev.py dev
 ```
 
 Sign in with "Continue as Ana (demo)" or "Ben (demo)". Run the checks with
-`python scripts/dev.py test` (ruff + pytest) and `python scripts/dev.py eval`.
+`python scripts/dev.py test` (ruff + layer rules + pytest), `python scripts/dev.py arch` (layer rules + copy-paste detector) and `python scripts/dev.py eval`.
 
 To use PostgreSQL without running the whole app in Docker: set
 `DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada` in `.env`;

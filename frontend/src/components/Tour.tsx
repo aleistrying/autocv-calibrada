@@ -24,6 +24,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import { isSeededDemo, useAuth } from "../auth";
 import { Button } from "./ui";
+import { readFlag, writeFlag } from "../lib/storage";
 
 interface Step {
   /** CSS selectors tried in order; the first visible match is outlined. No match: the step is skipped. */
@@ -58,21 +59,9 @@ const STEPS: Step[] = [
 
 const seenKey = (userId: number) => `autocv.tourSeen.${userId}`;
 
-function seenHere(userId: number): boolean {
-  try {
-    return localStorage.getItem(seenKey(userId)) === "1";
-  } catch {
-    return true; // storage blocked: better no tour than one on every visit
-  }
-}
-
-function rememberHere(userId: number): void {
-  try {
-    localStorage.setItem(seenKey(userId), "1");
-  } catch {
-    /* storage blocked: the server flag still holds */
-  }
-}
+// Blocked storage reads as seen: better no tour than one on every visit.
+const seenHere = (userId: number) => readFlag(seenKey(userId));
+const rememberHere = (userId: number) => writeFlag(seenKey(userId));
 
 const PAD = 6; // space between the element and the ring, in px
 

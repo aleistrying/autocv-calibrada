@@ -35,17 +35,15 @@ from __future__ import annotations
 
 import html
 import io
-import ipaddress
 import json
 import logging
 import re
-import socket
 import time
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Protocol
-from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 import httpx
 from sqlalchemy import select
@@ -54,6 +52,7 @@ from sqlalchemy.orm import Session
 from backend.app.config import get_settings
 from backend.app.errors import AppError
 from backend.app.models import Match, Posting, User
+from backend.app.netsafe import pick_address, pinned_url, public_ip, resolve_host
 
 log = logging.getLogger("calibrada.intake")
 
@@ -116,15 +115,12 @@ class HttpFetcher:
         self.transport = transport  # tests pass an httpx.MockTransport; None = the real network
 
     def resolve(self, host: str) -> list[str]:
-        try:
-            return sorted({info[4][0] for info in socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)})
-        except (socket.gaierror, UnicodeError):
-            return []
+        return resolve_host(host)
 
     def get(self, url: str, ip: str, max_bytes: int, timeout: float) -> FetchResult:
         parts = urlsplit(url)
         host = parts.hostname or ""
-        pinned = urlunsplit(("https", f"[{ip}]" if ":" in ip else ip, parts.path or "/", parts.query, ""))
+        pinned = pinned_url(url, ip)
         headers = {"Host": host, "User-Agent": "AutoCV-Calibrada/1.0 (job posting reader)",
                    "Accept": "text/html,text/plain,application/pdf,application/json"}
         deadline = time.monotonic() + timeout  # httpx's timeout is per read; this caps the whole download
@@ -171,21 +167,6 @@ class Target:
     ip: str
 
 
-def _public_ip(value: str) -> bool:
-    try:
-        ip = ipaddress.ip_address(value.split("%")[0])  # drop an IPv6 zone id
-    except ValueError:
-        return False
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:  # ::ffff:127.0.0.1 is 127.0.0.1
-        ip = ip.ipv4_mapped
-    return ip.is_global and not ip.is_multicast
-
-
-def _pick_address(addresses: list[str]) -> str:
-    """IPv4 first: many hosts (and containers) have no IPv6 route."""
-    return next((a for a in addresses if ":" not in a), addresses[0])
-
-
 def check_url(url: str, fetcher: Fetcher) -> Target:
     """Return where to fetch the URL from, else raise a plain AppError. Run on EVERY redirect hop.
 
@@ -211,9 +192,9 @@ def check_url(url: str, fetcher: Fetcher) -> Target:
     addresses = fetcher.resolve(host)
     if not addresses:
         raise AppError(422, "url_unreadable", "Couldn't reach that site. Check the link, or paste the text.")
-    if not all(_public_ip(a) for a in addresses):
+    if not all(public_ip(a) for a in addresses):
         raise AppError(400, "url_not_allowed", "That link points to a private network. Use a public job page.")
-    return Target(url=url.strip(), host=host, ip=_pick_address(addresses))
+    return Target(url=url.strip(), host=host, ip=pick_address(addresses))
 
 
 def _follow(target: Target, fetcher: Fetcher) -> tuple[str, FetchResult]:
