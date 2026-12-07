@@ -549,6 +549,22 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `routers.admin.admin_user`): with `DEV_MODE` any signed-in user, or only `ADMIN_EMAILS` when set (403 for the
   rest); without it, `ADMIN_EMAILS` only and 404 `not_found` for everyone else. `python scripts/dev.py api` and
   `dev` run with `DEV_MODE=true` unless the shell sets it.
+- **Direction fit and dated student status** (feat/ml-direction-fit, 2026-12-07, additive; no table or HTTP change):
+  - `FactView.end_date: date | None = None`, filled by `services.jobs.profile_view` from `facts.end_date`, else
+    from the evidence quote (`services.jobs.fact_end_date`, using `services.fact_dates.dates_from_quote`).
+  - `ProfileView.fit_focus: Literal["skills", "mix", "direction"] | None = None`, from `preferences.fit_focus`
+    (None = mix).
+  - `ml.gates.gate_education(profile, posting, today=None)` and `education_profile(profile, today=None)`:
+    an education fact with an end date after `today` is in progress (a 1 January date counts to 31 December).
+    `evaluate_gates` passes `now.date()`. Row H4 changed to PASS; rows H4b, H9-H13 added
+    (`docs/EDUCATION_RULES.md`).
+  - New `ml/direction.py`: `target_levels`, `posting_level`, `level_match`, `direction_fit(profile, posting) ->
+    (value, words) | None`, `skill_weight`, `blend`, `strong_cap_reason`. `WeightedScorer.breakdown(...,
+    with_direction=True)` returns the blended fit; `with_direction=False` the skill side alone. Without target
+    titles every value is unchanged.
+  - `ml.score.weighted_explanations(cats, preference_note="", direction_part=None)`: an `Explanation` with
+    `feature="direction"` can appear. When a direction cap applies, the label is at most "possible" and the third
+    `Reason` (source "preference") says why. `LABEL_RULES_VERSION` = "2026-12-07-direction-fit".
 - **Threshold sweep** (fix/ai-real-model-findings, 2026-12-06, additive): `ml.score.fit_label(fit, cov, thresholds,
   elig="PASS", skill_floor=None)`; `skill_floor` replaces `SKILL_FLOOR` for that call (default unchanged).
   `evals/threshold_sweep.py` (`python scripts/dev.py sweep`) reports macro-F1, accuracy, strong precision /

@@ -604,6 +604,101 @@ Next (for the scoring work on `feat/ml-strong-calibration`, not done here): no S
 must-have skill; and a softer skill match (embedding or token overlap) so non-tech must-haves can be covered at all.
 Re-run with `python scripts/dev.py crossdomain --data DIR` on that branch for the after numbers.
 
+## Direction fit: rank by where the user wants to go (feat/ml-direction-fit, 2026-12-07)
+
+**Why.** In a head-to-head on one real job seeker (looking for ML/AI/data internships or co-ops in Canada, a
+current student with several years of work), AutoCV fetched the right postings (two Lyft 2027
+internships, Pinterest's ML Intern in Toronto) but rated them weak because the student gate stayed UNKNOWN, and its
+top 15 held out-of-reach senior ML roles and two non-technical roles (an executive business partner, a sales account
+executive). Coverage was fine; ranking was not.
+
+**What changed** (`ml/direction.py`, `ml/gates.py`; every rule is one sentence, tests written first:
+`tests/unit/test_direction_fit.py`, `tests/unit/test_student_status.py`):
+- an education fact whose end date is after today is in progress, and a graduate-certificate student passes
+  "currently pursuing a Bachelor's or Master's" (`docs/EDUCATION_RULES.md` rows H4, H9-H13);
+- direction = 0.6 x best title similarity to a target title + 0.4 x level match (same level 1, one away 0.5,
+  two away 0; a title with no level word is mid; target levels are the level words in the target titles);
+- fit = w x weighted fit + (1 - w) x direction, w = 0.8 / 0.6 / 0.4 for `fit_focus` skills / mix (default) /
+  direction;
+- a job two levels above the target level, or with a title unlike every target, can't be Strong;
+- no target titles: the fit is the weighted fit, unchanged.
+
+**How it was measured.** No paid calls: the saved extractions and CV facts in DB copies, fake LLM and embeddings,
+main = fe2f69c run from its own worktree. The seeker's own stored target titles were used (no `fit_focus`, so
+"mix"). His saved education facts carry no date, so a second copy adds the graduation year the user would type on
+the Profile. Labels are Claude acting as a careful reader
+with one rubric, not the seeker; jobs that entered the top 15 for the first time were labelled after unblinding.
+
+**Arm 3 of the head-to-head: 462 live postings, the feed's top 15.**
+
+| code | top 15 yes / possible / no | top 15 Strong / Possible | all 462: Strong / Possible / Not / Blocked |
+|---|---:|---:|---:|
+| main fe2f69c | 0 / 7 / 8 | 1 / 14 | 1 / 57 / 253 / 151 |
+| branch, saved facts | 0 / 8 / 7 | 0 / 15 | 0 / 36 / 275 / 151 |
+| branch, + graduation year | 0 / 9 / 6 | 0 / 15 | 0 / 38 / 273 / 151 |
+
+- Top 4 on the branch: Pinterest ML Intern 2027, Lyft SWE Intern (Machine Learning), Lyft Data Science (Metrics),
+  Lyft Data Engineer (Corporate Data, Analytics & AI); with the graduation year, Lyft Data Engineer Intern enters
+  at #11. On main the internship was #4 and the only one.
+- The two non-technical roles left the top 15 (executive business partner #7 -> #28, account executive #13 ->
+  Not). The only Strong on main (a senior search/recommendation ML scientist role needing 3+ years of production
+  ML) is Possible at #5.
+- Still wrong: 8 senior or staff roles remain in the top 15 (7 on main), now below the on-target ones. Two Okta
+  "Staff ... Secures AI" roles match an "AI ..." target title through the word AI (`docs/KNOWN_ISSUES.md`).
+  Lyft's Data Science Intern (Algorithms) stays hidden: it asks for Master's or PhD students (row H4b, UNKNOWN)
+  and only 11% of its must-haves are found.
+- Sensitivity, same copy: title share 0.5 or 0.4 instead of 0.6 gives 0 / 9 / 6 as well; a multiplicative
+  title x level hides all but 8 jobs. `fit_focus` skills gives 0 / 8 / 7, direction 0 / 8 / 6 plus one unlabelled.
+
+**The 173 postings a careful reader labelled** (same person, older real run; Strong -> yes, Possible -> possible,
+Not or Blocked -> no):
+
+| code | accuracy | macro-F1 | Strong precision | reader "yes" shown (Strong+Possible) | reader "yes" hidden |
+|---|---:|---:|---:|---:|---:|
+| main fe2f69c | 0.393 | 0.303 | 2 / 3 | 18 / 37 | 19 |
+| branch, saved facts | 0.399 | 0.306 | 2 / 2 | 15 / 37 | 22 |
+| branch, + graduation year | 0.410 | 0.318 | 2 / 2 | 15 / 37 | 22 |
+
+Changes on the dated copy (10 postings): two AI/ML internships Not -> Possible (reader: possible), a credit-risk
+intern Strong -> Possible (reader: possible), two research internships for PhD students Not -> Blocked (reader:
+no), two DevOps developer roles Possible -> Not (reader: one possible, one no); and three reader-"yes" developer roles with titles unlike his
+targets (ShyftLabs Software Developer, Thomson Reuters Software Engineer, TMX Full Stack Developer) Possible -> Not.
+That last group is the cost of "mix": they match his skills, not his direction.
+
+**Committed fixture eval** (`python scripts/dev.py eval`, matching suite, 64 labelled pairs; before = run
+20261207T031726-c43910 from #73, after = 20261207T034825-f2dcfa):
+
+| metric | before | after |
+|---|---:|---:|
+| feed_classes accuracy | 0.906 | 0.891 |
+| feed_classes macro-F1 | 0.838 | 0.798 |
+| feed_classes recall, possible | 0.40 | 0.30 |
+| feed_classes precision, strong | 1.00 | 1.00 |
+| weighted nDCG@10 | 0.905 | 0.901 |
+| weighted PR-AUC | 0.964 | 0.956 |
+
+One possible pair is lost: Ana (targets Data Analyst, BI Analyst) no longer sees the Staff Accountant job. The
+agent suite's q07 expected names drop the three accounting gaps that came from that job; with `agent_system.v1`,
+q17 now passes.
+
+**Cross-profession set** (`python scripts/dev.py crossdomain --data ~/autocv-local/datasets/diverse`, 10 personas x
+510 postings, scorer label):
+
+| code | cross Strong / Possible (of 3458) | same Strong / Possible (of 642) | adjacent Strong / Possible |
+|---|---:|---:|---:|
+| main fe2f69c | 1 / 26 | 24 / 55 | 10 / 36 |
+| branch | 0 / 5 | 17 / 52 | 4 / 11 |
+| main, personas' target titles removed | 3 / 37 | 25 / 57 | 16 / 34 |
+| branch, personas' target titles removed | 3 / 37 | 25 / 57 | 16 / 34 (all 5100 pairs identical to main) |
+
+With target titles, cross-profession mistakes fall from 27 to 5, and same-profession Strong or Possible from 79 to
+69. Without target titles nothing changes.
+
+**Limits.** One job seeker; AI labels by one model family; the extra top-15 jobs were labelled after unblinding;
+small n (one job is about 7 points of a top 15); the graduation year was added by hand to mirror a Profile edit.
+Raw outputs stay outside the repo (`~/autocv-local/experiments/search3/rescore/direction-fit/`,
+`~/autocv-local/evals/labels_claude/scoring/direction-fit/`).
+
 ## Metrics glossary
 
 Every number in this repo's eval tables is one of these. The code is `evals/metrics.py` unless another file

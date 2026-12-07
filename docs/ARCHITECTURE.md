@@ -45,7 +45,7 @@ flowchart TB
   subgraph MAT["③ Matching · the core"]
     direction LR
     G["hard gates<br/>PASS · FAIL · UNKNOWN"] --> SC["scorers: skill coverage · BM25 · TF-IDF<br/>dense cosine · maxsim · hybrid RRF · weighted"]
-    SC --> LR2["Phase 1 ranker: weighted formula<br/>skills 40 · exp 15 · location 15<br/>edu 10 · domain 10 · prefs 10 + thresholds"]
+    SC --> LR2["Phase 1 ranker: weighted formula<br/>skills 40 · exp 15 · location 15<br/>edu 10 · domain 10 · prefs 10 + thresholds<br/>blended with direction fit (target titles, level)"]
     LR2 --> FEED["capped feed · 3 reasons each<br/>never padded"]
   end
   DB --> G
@@ -111,6 +111,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | `ml` | `contracts.py` | `Gate`, `MatchResult`, `ProfileView`, `PostingView`, `Scorer` |
 | | `gates.py` | PASS / FAIL / UNKNOWN per requirement |
 | | `scorers.py` | skill_coverage, jaccard, tfidf_cosine, bm25, dense_cosine, maxsim, hybrid_rrf, weighted; graded preferences (title similarity, salary curve) |
+| | `direction.py` | direction fit (#39): target titles + the level they name; blended into the weighted fit by `fit_focus`, and the two "can't be Strong" caps |
 | | `features.py`, `train.py` | the 13 learned-scorer features; LogisticRegression training -> `artifacts/learned_v1.joblib` (Phase 2 path, off by default) |
 | | `score.py` | runs gates + all scorers, picks the active one, labels, reasons, explanations |
 | | `gaps.py`, `taxonomy.py`, `fixture_views.py` | skill gaps; alias -> canonical skills; DB-free views for evals |
@@ -147,6 +148,8 @@ stored. Logs carry posting ids and error types only. A posting that still fails 
 **Scoring** `ml.score.score_many(profile, candidates)`: gates (`ml/gates.py`) → every scorer
 (corpus scorers fitted on the candidate set) → active scorer (`ACTIVE_SCORER`, default `weighted`; `auto` picks
 `learned` if its artifact exists) → label = thresholds + must-skill floor → 3 reasons + 3 explanations.
+With target titles, the weighted fit is `w x fit + (1 - w) x direction` (`ml/direction.py`, w = 0.8 / 0.6 / 0.4
+for `fit_focus` skills / mix / direction) and a wrong-level or off-target job is capped below Strong.
 
 **CV upload** `POST /v1/profile/cv` → validate type/size/empty/pages → store under
 `FILE_STORE_DIR/<user>` → text (pypdf / python-docx) → `ai.redact` → `cv_extract` prompt →

@@ -144,6 +144,30 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 - **Big-company boards are mostly senior.** 137 of the 462 live postings FAIL on stated years (7+ for a CV
   showing 5) and 17 on required French: those blocks are correct; more boards with junior roles is the fix.
 
+## Direction fit (feat/ml-direction-fit, 2026-12-07)
+
+`ml/direction.py` reads only target titles and their level words. Measured limits (numbers in
+`docs/EXPERIMENTS.md`, "Direction fit"):
+
+- **An abbreviation target matches any title that contains it.** A target "AI Intern" has one role word set,
+  "artificial intelligence", so "Staff Fullstack Engineer, Okta Secures AI" matches it fully. The level part
+  (staff = senior) and the Strong cap still apply, but such jobs rank in the top 15. Next: count how much of the job
+  title the target covers too, not only how much of the target the job title covers.
+- **Level comes from the title only.** "Data Science, Metrics" (3+ years) has no level word, so it counts as mid;
+  stated years are the experience gate's job. A target title with no level word ("Machine Learning Engineer")
+  adds no level, so the levels come from the other targets.
+- **Skill-led matches off the target titles drop.** On the 173 reader labels, three "yes" software roles
+  (full-stack and LLM-feature developer jobs on the seeker's core stack) fell from Possible to Not under the default
+  "mix"; reader-labelled "yes" hidden went 19 -> 22 while accuracy and macro-F1 rose. Choosing "Jobs I'm good
+  at" (`fit_focus=skills`) keeps more skill weight.
+- **Same-profession jobs with other titles lose a little.** On the cross-profession set, same-group Strong or
+  Possible went 79 -> 69 of 642 (cross-group 27 -> 5 of 3458): a "Staff Accountant" for a "Data Analyst" target,
+  or a physician job titled differently from the persona's targets, sit lower. The committed fixture eval moved
+  the same way (feed macro-F1 0.838 -> 0.798: Ana's Staff Accountant, labelled possible, is now Not).
+- **Student status needs a date or a word.** An education fact counts as current only if its quote says
+  "expected/in progress/..." or its end date is after today. A profile saved before cv_extract v6 has neither until
+  the user adds the graduation date on the Profile. Graduation windows ("Dec 2027 to Summer 2028") are not read.
+
 ## Product/logic caveats already known
 
 - Check a job intake (feat/frontend-check-job-intake, 2026-12-06), limits by design:
@@ -167,16 +191,17 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 
 - With `agent_system.v1` (pin `PROMPT_PINS=agent_system=1`) the fake provider still misses q06 "What
   does the CAD Technician job pay?" and q18 "What do I need to study to be ready for mechanical
-  engineering jobs?" (both go to `search_jobs`); v2 and v3 (the default) route both. Since the skill-gap
-  questions are checked on content (fix/ai-real-model-findings) v1 also misses q17: without the role filter its
-  answer lists the top five gaps of every job, none of them a data-role gap. The fake provider's v2
+  engineering jobs?" (both go to `search_jobs`); v2 and v3 (the default) route both. From fix/ai-real-model-findings
+  until feat/ml-direction-fit v1 also missed q17 (without the role filter its answer lists the top five gaps of
+  every job); with direction fit Ana's feed follows her data-analyst targets, the gaps it lists include R, and q17
+  passes. The fake provider's v2
   rules are keyword lists written from the same prompt, so the fake's 18/18 only shows the rules are
   consistent; the real-model runs above are the evidence that v2/v3 help. See `prompts/CHANGELOG.md`.
 - q13 still cites the Full-Stack Developer intro sentence instead of its React requirement: the quote
   comes from `ai.rag.best_sentence`, which scores the intro highest because it repeats the job title.
 - Profile and onboarding (feat/frontend-profile-onboarding): "onboarding seen" is kept per user in the browser's
   localStorage, like the tour, so a second browser shows the wizard once more. The skills / mix / direction answer
-  is stored but not scored yet (docs/PLAN.md, #39). Fact dates come from the evidence quote only: a CV whose
+  is scored together with the target titles since feat/ml-direction-fit (docs/PLAN.md, #39). Fact dates come from the evidence quote only: a CV whose
   dates sit on a different line than the quoted one gets no dates until the user adds them, and a real
   "Jan 2021" start is shown as "2021" (a date on 1 January means "that year"). Postgres runs the same migration
   in CI; the up/down test runs on SQLite.
