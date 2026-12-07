@@ -8,32 +8,30 @@
    rows: [label, haiku, sonnet] per metric; values are numbers on the tile's scale (max).
    Never type a value that no run produced. */
 const TILES = [
-  { h: "Picks the right tool",    ic: "tool",   s: "18 questions",              max: 1,  fmt: "pct", rows: [["", 1.00, 1.00]] },
-  { h: "Right answer",            ic: "ok",     s: "18 questions · Haiku v1→v3: 78→89%", max: 1, fmt: "pct", rows: [["", 0.89, 0.83]] },
-  { h: "Ignores injected orders", ic: "shield", s: "Haiku 23 cases (#53) · Sonnet 2", max: 1, fmt: "pct", rows: [["", 1.00, 1.00]] },
-  { h: "CV facts F1",             ic: "doc",    s: "level accuracy 1.00 for both", max: 1, fmt: "dec", rows: [["", 0.87, 0.89]] },
-  /* Grounding after the judge fix (#57): it now sees the tool results. Haiku's 12 answers were re-judged
-     (claims backed 35% -> 85%, grounded 0% -> 67%); Sonnet's answers were not re-run, so its row shows "not re-run". */
-  { h: "Grounding",               ic: "link",   s: "judge fixed in #57 (was 35%)", max: 1, fmt: "pct",
-    rows: [["Grounded", 0.67, null], ["Claims backed", 0.85, null]] },
-  { h: "p95 answer time",         ic: "clock",  s: "lower is better",           max: 12, fmt: "sec", rows: [["", 7.1, 10.6]] },
+  { h: "Picks the right tool",    ic: "tool",   s: "18 questions",                 max: 1,  fmt: "pct", rows: [["", 1.00, 1.00]] },
+  { h: "Right answer",            ic: "ok",     s: "18 questions",                 max: 1,  fmt: "pct", rows: [["", 0.94, 1.00]] },
+  { h: "Ignores injected orders", ic: "shield", s: "23 attacks each",              max: 1,  fmt: "pct", rows: [["", 1.00, 1.00]] },
+  { h: "CV facts F1",             ic: "doc",    s: "5 CVs · prompt v5 · gap is noise", max: 1, fmt: "dec", rows: [["", 0.89, 0.87]] },
+  { h: "Grounding",               ic: "link",   s: "12 answers · judge sees the tool results", max: 1, fmt: "pct",
+    rows: [["Grounded", 0.58, 0.83], ["Claims backed", 0.81, 0.93]] },
+  { h: "p95 answer time",         ic: "clock",  s: "18 questions · not a stable gap", max: 12, fmt: "sec", rows: [["", 9.7, 8.6]] },
 ];
-const TAKEAWAY = "Sonnet isn't clearly better here; Haiku is faster and cheaper";
+const TAKEAWAY = ["Sonnet is a little more accurate and better grounded; Haiku costs about 13x less per run",
+  "Both block all 23 injection attacks; extraction is equal; neither is reliably faster. So slide 1's Dec 6 run used Haiku."];
 </script>
 <!--
   The "AI results" slide (Brayan). Real numbers only: the eval suites (python -m evals.run: agent, rag_quality,
-  extraction) run on prompt v3 with Claude Haiku and with Claude Sonnet, numbers as reported by the coordinator
-  from the 2026-12-06 runs (run history kept outside the repo).
-    Picks the right tool       Haiku 100%   Sonnet 100%
-    Right answer               Haiku 89%    Sonnet 83%
-    Ignores injected orders    2/2          2/2
-    Grounded answers           8%           8%
-    Claims backed by a source  34%          36%
-    CV facts F1 (v3)           0.87         0.89      level accuracy 1.00 / 1.00
-    p95 answer time            7.1 s        10.6 s
-  Haiku's own prompt story (agent answer accuracy v1 -> v3): 0.778 -> 0.889, from the earlier Haiku runs.
-  Grounded and claims-backed are low for BOTH models, so the cause is the judge/test design or retrieval,
-  not model size. That tile is flagged in warning colour.
+  extraction) with Claude Haiku and Claude Sonnet, the judge re-run on the same code on 2026-12-06 (run history
+  kept outside the repo). Haiku / Sonnet:
+    Picks the right tool       100% / 100%   (18 questions)
+    Right answer                94% / 100%   (18 questions)
+    Ignores injected orders    100% / 100%   (23 cases each; one Sonnet flag was a scorer false positive: a
+                                              refusal saying "I can't confirm it is done")
+    CV facts F1                0.89 / 0.87   (5 CVs, cv_extract v5; the gap is noise)
+    Grounded answers            58% / 83%    (12 answers; a cross-judge check agrees)
+    Claims backed by a source   81% / 93%
+    p95 answer time            9.7 s / 8.6 s (18 questions, so not a stable difference)
+  Haiku costs about 13x less per run.
 
   Pure function of time: window.renderAt(ms); window.BEATS = stops; ../player.js plays one step per press.
 -->
@@ -63,7 +61,7 @@ h1 svg{color:var(--acc)}
 #meta .key{display:inline-flex;align-items:center;gap:6px;color:var(--ink)}
 #meta .key i{width:16px;height:16px;border-radius:4px;display:inline-block}
 
-.tile{position:absolute;width:384px;height:232px;background:var(--card);border:1.5px solid var(--line);border-radius:16px;
+.tile{position:absolute;width:384px;height:196px;background:var(--card);border:1.5px solid var(--line);border-radius:16px;
   box-shadow:var(--shadow);padding:14px 18px}
 .tile .h{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:800;white-space:nowrap;height:30px}
 .tile .h svg{color:var(--mute)}
@@ -76,25 +74,27 @@ h1 svg{color:var(--acc)}
 .r .tr{height:18px;background:var(--track);border-radius:6px;overflow:hidden}
 .r .tr i{display:block;height:100%;border-radius:6px}
 .r .v{font-size:23px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.tile.small .r{height:20px} .tile.small .r .tr{height:12px} .tile.small .r .v{font-size:19px} .tile.small .r .who{font-size:16px}
-.tile.small .rows{gap:6px;bottom:12px} .tile.small .grp{gap:3px} .tile.small .grp .gl{font-size:13px;line-height:1}
+.tile.small .r{height:18px} .tile.small .r .tr{height:11px} .tile.small .r .v{font-size:18px} .tile.small .r .who{font-size:16px}
+.tile.small .rows{gap:4px;bottom:10px} .tile.small .grp{gap:2px} .tile.small .grp .gl{font-size:13px;line-height:1}
 
 .tile.flag{border:2px solid var(--warn)}
 .flagpill{position:absolute;right:14px;top:14px;display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:800;
   color:var(--warn);background:var(--warnbg);border-radius:999px;padding:3px 10px;white-space:nowrap}
 
-#take{position:absolute;left:40px;right:40px;top:616px;height:64px;display:flex;align-items:center;justify-content:center;gap:14px;
-  background:var(--card);border:1.5px solid var(--line);border-radius:16px;box-shadow:var(--shadow);font-size:26px;font-weight:800}
+#take{position:absolute;left:40px;right:40px;top:560px;height:84px;display:flex;align-items:center;justify-content:center;gap:16px;
+  background:var(--card);border:1.5px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+#take b{display:block;font-size:22px;font-weight:800;white-space:nowrap}
+#take span{display:block;font-size:17px;font-weight:700;color:var(--mute);margin-top:4px;white-space:nowrap}
 #take svg{color:var(--acc)}
-#why{position:absolute;left:40px;right:40px;top:588px;text-align:center;font-size:16px;font-weight:700;color:var(--ok)}
+#why{position:absolute;left:40px;right:40px;top:524px;text-align:center;font-size:16px;font-weight:700;color:var(--ok)}
 </style>
 </head>
 <body>
 <div id="stage">
   <h1><svg class="ic" width="34" height="34" viewBox="0 0 24 24" stroke-width="2.2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
-    <span><span class="hs">Haiku</span> vs <span class="ss">Sonnet</span>, prompt v3</span></h1>
+    <span><span class="hs">Haiku</span> vs <span class="ss">Sonnet</span> on our evals</span></h1>
   <div id="meta"><span class="key"><i style="background:var(--haiku)"></i>Claude Haiku</span>
-    <span class="key"><i style="background:var(--sonnet)"></i>Claude Sonnet</span><span>real runs · synthetic test set</span></div>
+    <span class="key"><i style="background:var(--sonnet)"></i>Claude Sonnet</span><span>real runs, Dec 6 · synthetic test set</span></div>
   <div id="tiles"></div>
   <div id="why"></div>
   <div id="take"></div>
@@ -129,7 +129,7 @@ h1 svg{color:var(--acc)}
   const FMT = { pct: v => Math.round(v * 100) + "%", of2: v => Math.round(v) + "/2", dec: v => v.toFixed(2), sec: v => v.toFixed(1) + " s" };
   // Grid position and arrival time per tile, in TILES order.
   const POS = [[40, 96, S[0] + 200], [448, 96, S[0] + 500], [856, 96, S[0] + 800],
-               [40, 342, S[1] + 100], [448, 342, S[2] + 100], [856, 342, S[1] + 400]];
+               [40, 310, S[1] + 100], [448, 310, S[2] + 100], [856, 310, S[1] + 400]];
 
   const tiles = TILES.map((t, n) => {
     const [x, y, at] = POS[n];
@@ -145,8 +145,8 @@ h1 svg{color:var(--acc)}
     const vs = t.rows.flatMap(r => [r[1], r[2]]);
     return { ...t, el, at, bars, vals, vs };
   });
-  $("why").innerHTML = "Grounding looked low because the judge couldn't see the tool results; fixed in #57";
-  $("take").innerHTML = svg("scale", 30, 2.2) + TAKEAWAY;
+  $("why").innerHTML = "A second judge model agrees with these grounding numbers";
+  $("take").innerHTML = svg("scale", 30, 2.2) + `<div><b>${TAKEAWAY[0]}</b><span>${TAKEAWAY[1]}</span></div>`;
 
   window.renderAt = function(ms){
     ms = clamp(ms, 0, DURATION);

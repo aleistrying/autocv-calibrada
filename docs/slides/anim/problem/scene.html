@@ -4,39 +4,45 @@
 <meta charset="utf-8">
 <title>The problem: job boards show everything</title>
 <script>
-/* ==== EDIT HERE: the copy of the slide. Job titles are illustrative, not real postings. ================== */
-const TITLE = 'Job boards show everything. <span class="hl">You filter by hand.</span>';
-const BOARD = { name: "A job board", total: 50, meta: "results · newest first" };
-/* Screening time, modelled on the 173 real postings of the Dec 6 run (script outside the repo,
-   reading_time.py): a rejected posting costs page overhead (~15 s) + skimming to where its dealbreaker
-   actually sits in the text (~550 wpm) + reading that sentence; a kept one is read fully at 238 wpm
-   (Brysbaert 2019); 15% of dealbreakers are missed and read in full. Rejected ~1.4 min, kept ~4.3 min;
-   a realistic 3 kept : 5 rejected mix averages ~2.5 min, so 50 postings take about 2 h (range 1.7-2.6 h).
-   The five rows below are all rejections, so they cost the rejected rate. */
+/* ==== EDIT HERE: the copy of the slide. Every job below is a real posting from the Dec 6 run of 173 public
+   postings, with its real reason from the calibrated scorer (PR #70); titles shortened only to fit.
+   Provenance: docs/slides/NUMBERS.md. ==================================================================== */
+const TITLE = 'Job boards show everything. <span class="hl">You filter by hand.</span><span class="h1sub">For job seekers in Canada, especially career changers</span>';
+const BOARD = { name: "One real search", total: 173, meta: "postings · Dec 6" };
+/* Screening time, modelled on the same 173 postings (script outside the repo, reading_time.py): a rejected
+   posting costs page overhead (~15 s) + skimming to where its dealbreaker actually sits in the text (~550 wpm)
+   + reading that sentence; a kept one is read fully at 238 wpm (Brysbaert 2019); 15% of dealbreakers are
+   missed and read in full. Rejected ~1.4 min, kept ~4.3 min; all 173 take about 5.8 h (range 4.1-7.8 h), so
+   "about 6 h". The five rows below are all rejections, so they cost the rejected rate. */
 const MIN_PER_REJECT = 1.4;
-const ALL_LABEL = "about 2 h";
-// The job board list, newest first. Each row is read by hand and rejected for its reason.
+const ALL_LABEL = "about 6 h";
+// AutoCV's time for the same postings, measured on the Dec 6 run of 462 postings (49 min wall, about 6.3 s a
+// posting with Claude Haiku, run overnight in the background) and the scorer (under 1 s for all). The person
+// then reads only the 3 Strong, at 4.3 min each (the same reading model as the left side): about 13 min.
+const AUTO_DETAIL = "Read overnight: ~6 s a job · scored in under 1 s";
+const AUTO_LABEL = "AutoCV: 0 min waiting, about 13 min reading the 3 Strong";
+// Read by hand, each rejected for its real reason (gate FAIL or a low fit score).
 const BOARD_ROWS = [
-  { title: "Senior Mechanical Engineer", why: "Needs P.Eng" },
-  { title: "Software Developer III",     why: "10+ years" },
-  { title: "Registered Nurse",           why: "Not your field" },
-  { title: "Data Analyst",               why: "Vancouver only" },
-  { title: "Data Analyst Intern",        why: "Students only" },
+  { title: "Stagiaire, données",     why: "French required" },
+  { title: "Full Stack Engineer",    why: "Deadline passed" },
+  { title: "Software Developer",               why: "Master's or 7+ yrs" },
+  { title: "Data & AI Engineer",               why: "Needs 8+ years" },
+  { title: "Platform Developer",               why: "0 of 6 skills" },
 ];
-// The same flood through AutoCV's hard-requirement check, in arrival order. A passing job lands at the
-// top of the feed and pushes earlier ones down, so the last one to pass ends on top.
+// The same postings through AutoCV's hard-requirement check, in arrival order, plus the run's 3 Strong. A
+// passing job lands at the top of the feed and pushes earlier ones down, so the last one to pass ends on top.
 const FLOOD = [
-  { title: "Data Scientist · Montreal", fit: "warn", label: "Possible",
-    chips: [["ok", "2 of 3 skills"], ["ok", "Montreal"], ["ask", "Work permit?"]] },
-  { title: "Senior Mechanical Engineer", why: "Needs P.Eng" },
-  { title: "Software Developer III",     why: "10+ years" },
-  { title: "BI Developer · Toronto", fit: "ok", label: "Strong",
-    chips: [["ok", "Power BI"], ["ok", "3 years"], ["ok", "Hybrid"]] },
-  { title: "Registered Nurse",           why: "Not your field" },
-  { title: "Data Analyst",               why: "Vancouver only" },
-  { title: "Data Analyst Intern",        why: "Students only" },
-  { title: "Data Analyst · Ottawa", fit: "ok", label: "Strong",
-    chips: [["ok", "Python"], ["ok", "SQL"], ["ok", "Ottawa"]] },
+  { title: "Forward Deployed Intern · Toronto", fit: "ok", label: "Strong",
+    chips: [["ok", "Python"], ["ok", "Toronto"], ["ask", "Students only?"]] },
+  { title: "Stagiaire, données",     why: "French required" },
+  { title: "Full Stack Engineer",    why: "Deadline passed" },
+  { title: "Intern, Credit Risk · Toronto", fit: "ok", label: "Strong",
+    chips: [["ok", "Python"], ["ok", "SQL"], ["ok", "Bachelor's"]] },
+  { title: "Software Developer",               why: "Master's or 7+ yrs" },
+  { title: "Data & AI Engineer",               why: "Needs 8+ years" },
+  { title: "Platform Developer",               why: "0 of 6 skills" },
+  { title: "AI Intern, Supply Chain · Toronto", fit: "ok", label: "Strong",
+    chips: [["ok", "Python"], ["ok", "Toronto"], ["ok", "No degree asked"]] },
 ];
 const EMPTY = { caption: "If nothing fits, the feed says so.", card: "No strong matches today" };
 </script>
@@ -67,6 +73,7 @@ html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:v
 svg.ic{flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 h1{position:absolute;left:40px;top:26px;font-size:34px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
 h1 .hl{background:linear-gradient(transparent 62%,var(--acc) 62%);padding:0 4px}
+h1 .h1sub{display:block;margin:2px 0 0 2px;font-size:17px;font-weight:700;color:var(--mute);letter-spacing:0;line-height:1.2}
 @media (prefers-color-scheme: dark){h1 .hl{background:linear-gradient(transparent 88%,var(--acc) 88%);padding:0 0 6px}}
 
 /* Column headers */
@@ -90,6 +97,11 @@ h1 .hl{background:linear-gradient(transparent 62%,var(--acc) 62%);padding:0 4px}
   color:var(--mute);white-space:nowrap}
 #counter b{color:var(--ink)} #counter .zero{color:var(--bad)}
 #counter .all{flex-basis:100%;width:max-content;max-width:max-content;padding:2px 10px;border-radius:999px;background:var(--badbg);color:var(--bad)}
+/* AutoCV's time, same counter and pill style as the manual side, under the feed */
+#acounter{position:absolute;left:672px;top:636px;display:flex;flex-direction:column;gap:6px;font-size:17px;font-weight:700;
+  color:var(--mute);white-space:nowrap}
+#acounter .row{display:flex;align-items:center;gap:8px}
+#acounter .all{width:max-content;padding:2px 10px;border-radius:999px;background:var(--okbg);color:var(--ok);font-size:19px}
 
 /* AutoCV side */
 #cap{position:absolute;left:672px;top:146px;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;
@@ -185,6 +197,7 @@ for (let k = 0; k < SKEL; k++) {
 }
 const eye = el("", EYE); eye.id = "eye";
 const counter = el("", ""); counter.id = "counter";
+const acounter = el("", ""); acounter.id = "acounter";
 
 // The flood: a rejected job is a plain row with its reason; a passing job is a card that grows from a row.
 let passIdx = 0;
@@ -244,7 +257,7 @@ function renderAt(ms) {
   // Counter: rows read so far, fits found so far (none).
   const read = BOARD_ROWS.reduce((c, _, k) => c + (ms >= SCAN0 + k * READ + 220 ? 1 : 0), 0);
   counter.innerHTML = `${CLOCK}<span>Read by hand: <b>${read} of ${BOARD.total}</b></span><span>·</span><span><b>${Math.round(read * MIN_PER_REJECT)} min</b></span><span>·</span><span>Fits: <b class="zero">0</b></span>`
-    + (read === BOARD_ROWS.length ? `<span class="all">All ${BOARD.total}: ${ALL_LABEL}</span>` : "");
+    + (read === BOARD_ROWS.length ? `<span class="all">By hand: ${ALL_LABEL} for ${BOARD.total}</span>` : "");
   counter.style.opacity = easeOut(prog(ms, SCAN0 - 200, 300)) * dimL;
 
   // ---------- Step 2: the same flood through the hard-requirement check ----------
@@ -253,7 +266,7 @@ function renderAt(ms) {
     e.style.opacity = rIn * (1 - easeOut(prog(ms, B2, 300)) * (id === "hdR" ? 0 : .6));
     e.style.transform = `translateX(${lerp(14, 0, rIn)}px)`; });
   const landed = passes.filter(o => ms >= I0 + o.i * PER + EXIT + EXD).length;
-  document.getElementById("ameta").textContent = ms < B2 + 350 ? `${landed} worth a look` : "0 worth a look today";
+  document.getElementById("ameta").textContent = ms < B2 + 350 ? `${landed} worth a look` : "0 worth a look";
 
   const feedOut = easeOut(prog(ms, B2, 350));               // step 3 clears the feed for the empty state
   items.forEach(o => {
@@ -282,13 +295,17 @@ function renderAt(ms) {
     o.why.style.opacity = easeOut(prog(ms, s + EXIT + EXD - 40, 200));
   });
 
+  // AutoCV's time for the same 50, once the three cards have landed; it clears with the feed at step 3.
+  acounter.innerHTML = `<span class="row">${CLOCK}<span>${AUTO_DETAIL}</span></span><span class="all">${AUTO_LABEL}</span>`;
+  acounter.style.opacity = easeOut(prog(ms, I0 + (FLOOD.length - 1) * PER + EXIT + EXD, 300)) * (1 - feedOut);
+
   // Once the flood has passed, the lane keeps a quiet summary instead of sitting empty.
   const nKept = passes.length, nOut = FLOOD.length - nKept;
   const sum = document.getElementById("lanesum");
   const sumIn = easeOut(prog(ms, I0 + (FLOOD.length - 1) * PER + EXIT + EXD, 300));
   const swap = prog(ms, B2 + 300, 1) >= 1;                  // step 3 swaps in the empty-day summary
   sum.innerHTML = swap
-    ? `<span>Checked today</span><span>·</span><span class="bad">${X_ICON}none passed</span>`
+    ? `<span>When none pass</span><span>·</span><span class="bad">${X_ICON}0 shown</span>`
     : `<span>${FLOOD.length} checked</span><span>·</span><span class="bad">${X_ICON}${nOut} removed</span><span>·</span><span class="ok">${CHECK_ICON}${nKept} kept</span>`;
   sum.style.opacity = sumIn * (1 - easeOut(prog(ms, B2, 300)) + easeOut(prog(ms, B2 + 300, 400)));
 

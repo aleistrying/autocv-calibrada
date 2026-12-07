@@ -8,7 +8,7 @@
   press. 15 job boards (Greenhouse and Lever, ingest/sources.yaml) -> ingest (normalize, dedupe, a posting
   is "gone" after 2 missed fetches, ingest/lifecycle.py) -> the LLM reads each posting into requirements
   (prompts/job_extract.v3.md) -> your confirmed CV facts join -> the 9 hard gates of ml/gates.py, a score
-  and 3 reasons -> the Radar feed in the app -> the eval suites measure every change. The Slack digest, CI
+  and 3 reasons -> the Radar feed in the app, as cards. The Slack digest, the eval suites in CI
   and deploy are on the "Under the hood" slide, so this one does not repeat them. Job titles and companies
   in the feed are invented.
 
@@ -113,9 +113,6 @@ h1 svg{color:var(--acc)}
 #radar{display:flex;align-items:center;gap:10px;padding:0 16px;height:48px;border-radius:999px}
 #radar .sub{margin-left:auto}
 #slack{padding:12px 14px}
-.app{display:flex;align-items:center;gap:8px;font-size:20px;font-weight:800;white-space:nowrap;height:26px}
-.app .av{width:24px;height:24px;border-radius:6px;background:var(--acc);display:flex;align-items:center;justify-content:center;color:#1B2A41}
-.app .badge{font-size:20px;font-weight:700;color:var(--mute);margin-left:auto}
 .dh{display:flex;align-items:center;gap:8px;font-size:22px;font-weight:800;margin-top:6px;white-space:nowrap;height:30px}
 .dh svg{color:var(--bad)}
 .job{position:relative;height:62px;margin-top:6px;border-radius:8px;background:var(--bg);padding:5px 10px 0 16px}
@@ -130,16 +127,10 @@ h1 svg{color:var(--acc)}
 .sq i{width:14px;height:14px;border-radius:3px;background:var(--line)}
 .job .pl{font-size:20px;color:var(--mute);font-weight:600;margin-left:auto;white-space:nowrap}
 
-#loop{display:flex;align-items:center;gap:10px;height:48px;padding:0 18px;border-radius:999px;border:2px dashed var(--acc);
-  background:var(--card);font-size:22px;font-weight:800;white-space:nowrap;z-index:2}
-#loop .sub{font-weight:600}
-#loop svg{color:var(--acc)}
 
 #wires{position:absolute;left:0;top:0;z-index:1;overflow:visible}
 #wires .w{fill:none;stroke:var(--wire);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 #wires .h{fill:var(--wire)}
-#wires .lp{fill:none;stroke:var(--acc);stroke-width:2.5;stroke-dasharray:7 7;stroke-linecap:round}
-#wires .lh{fill:var(--acc)}
 .tile{position:absolute;left:0;top:0;width:26px;height:20px;border-radius:4px;background:var(--card);border:1.5px solid var(--mute);z-index:3}
 .tile::before,.tile::after{content:"";position:absolute;left:4px;height:3px;border-radius:2px;background:var(--mute);opacity:.6}
 .tile::before{top:4px;width:14px}
@@ -154,9 +145,6 @@ h1 svg{color:var(--acc)}
     <span>The daily pipeline</span></h1>
 
   <svg id="wires" width="1280" height="720" viewBox="0 0 1280 720">
-    <defs><mask id="lm" maskUnits="userSpaceOnUse" x="0" y="0" width="1280" height="720">
-      <path id="lmask" d="" stroke="#fff" stroke-width="8" fill="none" pathLength="1" stroke-dasharray="1 1"/>
-      <path id="lmask2" d="" stroke="#fff" stroke-width="8" fill="none" pathLength="1" stroke-dasharray="1 1"/></mask></defs>
     <g id="wg"></g>
   </svg>
 
@@ -188,7 +176,7 @@ h1 svg{color:var(--acc)}
 
   <div id="json" class="box" style="left:850px;top:96px;width:390px;padding:12px 12px;height:200px">
     <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><path d="M8 4c-2 0-3 1-3 3v2c0 1.5-1 3-2 3 1 0 2 1.5 2 3v2c0 2 1 3 3 3M16 4c2 0 3 1 3 3v2c0 1.5 1 3 2 3-1 0-2 1.5-2 3v2c0 2-1 3-3 3"/></svg>JSON</div>
-    <div class="code"><span class="ln"><span class="k">"must_skills"</span><span class="p">:</span></span><span class="ln"><span class="p">   [</span><span class="s">"sql"</span><span class="p">, </span><span class="s">"python"</span><span class="p">],</span></span><span class="ln"><span class="k">"years_experience_min"</span><span class="p">:</span> <span class="n">3</span><span class="p">,</span></span><span class="ln"><span class="k">"education_min"</span><span class="p">:</span> <span class="s">"bachelor"</span><span class="p">,</span></span><span class="ln"><span class="k">"evidence"</span><span class="p">: {</span><span class="s">…quotes</span><span class="p">}</span></span></div>
+    <div class="code"><span class="ln"><span class="k">"must_skills"</span><span class="p">:</span></span><span class="ln"><span class="p">   [</span><span class="s">"sql"</span><span class="p">, </span><span class="s">"excel"</span><span class="p">, </span><span class="s">"python"</span><span class="p">],</span></span><span class="ln"><span class="k">"years_experience_min"</span><span class="p">:</span> <span class="n">2</span><span class="p">,</span></span><span class="ln"><span class="k">"education_min"</span><span class="p">:</span> <span class="s">"bachelor"</span><span class="p">,</span></span><span class="ln"><span class="k">"evidence"</span><span class="p">: {</span><span class="s">…quotes</span><span class="p">}</span></span></div>
   </div>
 
   <!-- Row 2: CV facts, match, outputs -->
@@ -197,14 +185,16 @@ h1 svg{color:var(--acc)}
     <div class="sub" style="margin-top:2px">you confirmed</div>
     <div class="fact" id="f0">SQL<span class="ck"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3.5"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
     <div class="fact" id="f1">Python<span class="ck"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3.5"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
-    <div class="fact" id="f2">2 years<span class="ck"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3.5"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+    <div class="fact" id="f2">4 years<span class="ck"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3.5"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
   </div>
 
-  <!-- Synthetic breakdown, real weights (ml/scorers.py WEIGHTS, WeightedScorer.breakdown): skills = must 2/2 * .85 +
-       nice 1/2 * .15 = .925 -> 37/40; experience 2 of 3 years (short by 1, so the gate passes) -> 2/3 -> 10/15;
-       location in city + hybrid ok -> 15; education PASS -> 10; domain 1 of 2 -> 5; preferences = mean of
-       (title matches a target title: 1) and (salary max >= your minimum: 0) -> 0.5 -> 5/10. All six known, so the
-       fit is the plain sum: 82. Live ranking is this weighted scorer (backend/app/config.py ACTIVE_SCORER=weighted);
+  <!-- Real output: the weighted scorer (ml/scorers.py WeightedScorer.breakdown) on the synthetic demo user Ana
+       (data/fixtures/facts.jsonl) and fixture posting fx-023, "Insurance Data Analyst" at Bluewater Assurance
+       (data/fixtures/postings.jsonl, remote, must-haves sql, excel, python; 2+ years; bachelor's; insurance).
+       Points per category, rounded: skills 37.2 -> 37/40; experience 14.1 -> 14/15 (4 years against 2, weighted by
+       skill coverage); location 15 (remote, a mode Ana accepts); education 10; domain 0/10 (insurance is not one of
+       Ana's fields); preferences 10 (title and pay both match). All six known, so the fit is the sum: 86.
+       Recompute with docs/slides/NUMBERS.md's command. Live ranking is this weighted scorer (backend/app/config.py ACTIVE_SCORER=weighted);
        the Logistic Regression "learned" scorer (ml/score.py LearnedScorer, ml/train.py) is compared in the Lab. -->
   <div id="match" class="box" style="left:296px;top:338px;width:516px;height:292px">
     <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Match<span class="act" id="act">live: weighted scorer</span></div>
@@ -219,9 +209,9 @@ h1 svg{color:var(--acc)}
       <div class="lbl" id="scL"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>Strong</div></div>
     <div class="col" id="whyCol" style="left:184px;top:98px;width:316px;height:150px">
       <div id="reasons"><div class="colh" id="whyH" style="line-height:26px;margin-bottom:4px">3 reasons</div>
-      <div class="why" id="w0"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg>Has SQL, Python</div>
-      <div class="why" id="w1"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg>2 years, asks 3</div>
-      <div class="why" id="w2"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg>Hybrid, Ottawa</div></div>
+      <div class="why" id="w0"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg>Has SQL, Excel, Python</div>
+      <div class="why" id="w1"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg>4 years, asks 2</div>
+      <div class="why" id="w2"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg>Remote in Canada</div></div>
       <div id="cats"></div>
     </div>
     <div id="lab"><div><span class="ml"><svg class="ic" width="18" height="18" viewBox="0 0 24 24"><path d="M4 19l5-6 4 3 7-9"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="7" r="1.5"/></svg><b>ML model: Logistic Regression</b></span>in the Lab</div><div>compared with cosine · BM25 · TF-IDF</div></div>
@@ -233,15 +223,10 @@ h1 svg{color:var(--acc)}
   </div>
 
   <div id="slack" class="box" style="left:840px;top:400px;width:400px;height:286px">
-    <div class="app"><span class="av"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/></svg></span>AutoCV Calibrada<span class="badge">today</span></div>
     <div class="dh"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" stroke-width="2.2"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M3 13h18"/></svg>3 jobs worth a look</div>
     <div id="jobs"></div>
   </div>
 
-  <div id="loop" class="abs" style="left:296px;top:642px">
-    <svg class="ic" width="26" height="26" viewBox="0 0 24 24" stroke-width="2.2" id="loopIc"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M8.5 15h7"/></svg>
-    Each change re-tested before merge
-  </div>
 </div>
 
 <script>
@@ -255,9 +240,9 @@ h1 svg{color:var(--acc)}
   const $ = id => document.getElementById(id);
 
   // ---- steps (ms): each one is only motion; player.js waits at every BEATS stop --------------------
-  // 1 boards, 2 ingest, 3 LLM -> JSON, 4 CV facts join, 5 gates + score + reasons, 6 why 82 (breakdown),
-  // 7 Radar feed, 8 each change re-tested before merge (CI runs the eval suites).
-  const S = [0, 1900, 3700, 6000, 7700, 10100, 12300, 14700, 16300];
+  // 1 boards, 2 ingest, 3 LLM -> JSON, 4 CV facts join, 5 gates + score + reasons, 6 why 86 (breakdown),
+  // 7 Radar feed (cards only; Slack and CI live on the "Under the hood" slide).
+  const S = [0, 1900, 3700, 6000, 7700, 10100, 12300, 14700];
   window.BEATS = S.slice(1);
   const DURATION = S[S.length - 1];
   window.DURATION_MS = DURATION;
@@ -287,20 +272,6 @@ h1 svg{color:var(--acc)}
     matOut:  wire("M814 470H822Q828 470 828 464V368Q828 362 834 362H838", right(838, 362)),
     matOut2: wire("M814 470H838", right(838, 470)),
   };
-  // The last step closes the loop: from the CI check, a dashed accent line runs around the left edge and
-  // back up into the LLM (prompts) with a branch down into Match (scoring), the two things every PR re-tests.
-  // It uses the free lanes (x 22 and y 316), so it never crosses another wire. Revealed by two masks.
-  const LOOP_D = "M296 666H32Q22 666 22 656V326Q22 316 32 316H610Q620 316 620 306V298";
-  const BRANCH_D = "M330 316V334";
-  const loopP2 = document.createElementNS(NS, "path");
-  loopP2.setAttribute("d", LOOP_D + BRANCH_D.replace("M", " M")); loopP2.setAttribute("class", "lp");
-  loopP2.setAttribute("mask", "url(#lm)"); wg.appendChild(loopP2);
-  $("lmask").setAttribute("d", LOOP_D);
-  $("lmask2").setAttribute("d", BRANCH_D);
-  const loopHead = document.createElementNS(NS, "path");
-  loopHead.setAttribute("d", up(620, 297)); loopHead.setAttribute("class", "lh"); wg.appendChild(loopHead);
-  const loopHead2 = document.createElementNS(NS, "path");
-  loopHead2.setAttribute("d", down(330, 337)); loopHead2.setAttribute("class", "lh"); wg.appendChild(loopHead2);
 
   function drawWire(w, p){
     w.p.setAttribute("stroke-dashoffset", String(1 - p));
@@ -323,11 +294,11 @@ h1 svg{color:var(--acc)}
     gatesEl.appendChild(g);
     gates.push({ f: g.querySelector(".f"), c: g.querySelector("svg") });
   }
-  // Why 82: the weighted scorer's six categories (ml/scorers.py WEIGHTS). Track length = weight, fill = points
-  // earned. Synthetic values that match the three reasons and the JSON above; they add up to the 82.
-  const CATS = [["skills", 40, 37, "all must-haves"], ["experience", 15, 10, "2 of 3 years"],
-                ["location", 15, 15, "Ottawa, hybrid"], ["education", 10, 10, "degree meets"],
-                ["domain", 10, 5, "1 of 2 fields"], ["preferences", 10, 5, "title " + TICK + ", pay low"]];
+  // Why 86: the weighted scorer's six categories (ml/scorers.py WEIGHTS). Track length = weight, fill = points
+  // earned. Real values for Ana and fixture fx-023 (see the comment above the Match box); they add up to 86.
+  const CATS = [["skills", 40, 37, "3 of 3 must-haves"], ["experience", 15, 14, "4 years, asks 2"],
+                ["location", 15, 15, "remote, Canada"], ["education", 10, 10, "degree meets"],
+                ["domain", 10, 0, "insurance: new"], ["preferences", 10, 10, "title " + TICK + ", pay " + TICK]];
   const cats = CATS.map(([nm, w, v, note], i) => {
     const el = document.createElement("div");
     el.className = "cat"; el.style.top = i * 22 + "px";
@@ -337,11 +308,11 @@ h1 svg{color:var(--acc)}
     $("cats").appendChild(el);
     return { el, fill: el.querySelector(".tr i"), frac: v / w };
   });
-  // Synthetic digest: invented companies and roles.
+  // Ana's real top results on the fixture catalog (weighted scorer): fit 100, 86 and 78; squares = fit / 20.
   const JOBS = [
-    { t: "Data Analyst", co: "Northwind", fit: "strong", sq: 5, pl: "Ottawa" },
-    { t: "BI Developer", co: "Maple Labs", fit: "strong", sq: 4, pl: "Remote" },
-    { t: "ML Engineer", co: "Bluefin", fit: "possible", sq: 3, pl: "Toronto" },
+    { t: "Data Analyst", co: "Rideau Health", fit: "strong", sq: 5, pl: "Ottawa" },
+    { t: "Insurance Data Analyst", co: "Bluewater", fit: "strong", sq: 4, pl: "Remote" },
+    { t: "Financial Analyst", co: "Ottawa Transit", fit: "possible", sq: 4, pl: "Ottawa" },
   ];
   const jobs = JOBS.map(j => {
     const el = document.createElement("div");
@@ -447,14 +418,14 @@ h1 svg{color:var(--acc)}
       g.f.style.opacity = a; g.c.style.opacity = a; g.c.style.transform = `scale(${.6 + .4 * a})`;
     });
     const sc = easeOut(prog(ms, S[4] + 1100, 600));
-    $("scN").textContent = Math.round(82 * sc) + "%";
-    $("scB").style.width = (82 * sc) + "%";
+    $("scN").textContent = Math.round(86 * sc) + "%";
+    $("scB").style.width = (86 * sc) + "%";
     $("scL").style.opacity = easeOut(prog(ms, S[4] + 1600, 250));
     show($("canApply"), easeOut(prog(ms, S[4] + 1150, 250)), 0);
     show($("act"), easeOut(prog(ms, S[4] + 1100, 300)), 0);
     ["w0", "w1", "w2"].forEach((id, i) => show($(id), easeOut(prog(ms, S[4] + 1700 + i * 200, 300)), 8));
 
-    // 6. Why 82: the reasons give way to the six weighted categories; the gaps are what is missing.
+    // 6. Why 86: the reasons give way to the six weighted categories; the gaps are what is missing.
     const out = easeInOut(prog(ms, S[5], 300));
     $("reasons").style.opacity = 1 - out;
     $("reasons").style.transform = `translateY(${-10 * out}px)`;
@@ -479,14 +450,6 @@ h1 svg{color:var(--acc)}
       });
     });
 
-    // 8. Before any change merges, CI re-runs the evals on it.
-    show($("loop"), easeOut(prog(ms, S[7], 400)), 8);
-    const lp = easeInOut(prog(ms, S[7] + 300, 900));
-    $("lmask").setAttribute("stroke-dashoffset", String(1 - lp));
-    loopHead.style.opacity = clamp((lp - .9) * 10);
-    const bp = prog(ms, S[7] + 1000, 200);    // the branch drops into Match once the line has passed it
-    $("lmask2").setAttribute("stroke-dashoffset", String(1 - bp));
-    loopHead2.style.opacity = clamp((bp - .6) * 3);
   };
 
   // Opened directly (or with reduced motion), show the complete still.

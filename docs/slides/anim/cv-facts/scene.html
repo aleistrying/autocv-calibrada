@@ -10,12 +10,14 @@
     3. it is hidden: the boxes become redaction bars ("Hidden from the model")
     4. the details that matter for jobs are outlined in amber
     5. those details lift off the CV and go into the model, which streams JSON
-    6. the JSON comes out as fact chips; the work permit is not guessed
+    6. the JSON comes out as fact chips; a detail the CV does not state (years of R) is null, not guessed
     7. the user confirms each chip; the unknown one stays "?"
 
   Pure function of time: window.renderAt(ms) sets every position and opacity from `ms` alone, so
   docs/slides/anim/render.py can render it frame by frame and player.js can step it. No transitions,
-  timers or animation frames here. All personal data is invented.
+  timers or animation frames here. The CV is the synthetic fixture data/fixtures/cv_ana.txt, condensed; the
+  chips are its ground-truth facts in data/fixtures/facts.jsonl (levels 3 = advanced, 2 = working). All
+  personal data is invented.
 -->
 <style>
 :root{
@@ -102,8 +104,8 @@ svg.box rect{fill:none}
   <div id="cv" class="abs">
     <div class="cvline name"    id="pName"  style="left:28px;top:26px">Ana Demo</div>
     <div class="cvline role"                style="left:28px;top:64px">Data Analyst</div>
-    <div class="cvline contact" id="pMail"  style="left:28px;top:98px">ana@example.com</div>
-    <div class="cvline contact" id="pPhone" style="left:232px;top:98px">613-555-0100</div>
+    <div class="cvline contact" id="pMail"  style="left:28px;top:98px">ana.demo@example.com</div>
+    <div class="cvline contact" id="pPhone" style="left:232px;top:68px">(613) 555-0142</div>
     <div class="redact" id="rName"></div><div class="redact" id="rMail"></div><div class="redact" id="rPhone"></div>
 
     <div class="tag" id="tagBad" style="left:22px;top:132px">
@@ -121,18 +123,18 @@ svg.box rect{fill:none}
     </div>
 
     <div class="cvline sec" style="left:28px;top:234px">SKILLS</div>
-    <div class="cvline src" id="s0" style="left:28px;top:262px">Python, SQL (advanced)</div>
-    <div class="cvline src" id="s1" style="left:28px;top:298px">Power BI dashboards</div>
+    <div class="cvline src" id="s0" style="left:28px;top:262px">SQL, Python, Excel, R (basic)</div>
+    <div class="cvline src" id="s1" style="left:28px;top:298px">25 Power BI dashboards</div>
 
     <div class="cvline sec" style="left:28px;top:342px">EXPERIENCE</div>
-    <div class="cvline src" id="s2" style="left:28px;top:370px">Data Analyst · 2022–2025</div>
+    <div class="cvline src" id="s2" style="left:28px;top:370px">Data Analyst · 4 years</div>
     <div class="bar" style="left:28px;top:404px;width:300px"></div>
 
     <div class="cvline sec" style="left:28px;top:430px">EDUCATION</div>
     <div class="cvline src" id="s3" style="left:28px;top:458px">B.Sc. Statistics</div>
 
-    <div class="cvline sec" style="left:28px;top:500px">LOCATION</div>
-    <div class="cvline src" id="s4" style="left:28px;top:528px">Ottawa, ON · hybrid</div>
+    <div class="cvline sec" style="left:28px;top:500px">STATUS</div>
+    <div class="cvline src" id="s4" style="left:28px;top:528px">Permanent resident</div>
   </div>
 
   <svg class="flow abs" id="flowIn" style="left:436px;top:380px" viewBox="0 0 40 28" aria-hidden="true"><path d="M6 14h24M22 6l9 8-9 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -156,7 +158,7 @@ svg.box rect{fill:none}
         <circle cx="24" cy="24" r="7" fill="var(--card)"/>
       </g>
     </svg>
-    <div class="abs" id="prompt"><span class="lbl">prompt</span><span class="val mono">cv_extract v4</span></div>
+    <div class="abs" id="prompt"><span class="lbl">prompt</span><span class="val mono">cv_extract v5</span></div>
     <div class="abs" id="jsonLbl">JSON out</div>
     <div class="abs" id="term"></div>
   </div>
@@ -242,13 +244,13 @@ svg.box rect{fill:none}
 
   // JSON lines the model streams, and the fact chip each one becomes. `from` = which ghost feeds it.
   const FACTS = [
-    {k:"Python",      v:"advanced",   from:0, json:[["python","\"advanced\""]]},
-    {k:"SQL",         v:"advanced",   from:0, json:[["sql","\"advanced\""]]},
-    {k:"Power BI",    v:"working",    from:1, json:[["power_bi","\"working\""]]},
-    {k:"3 years",     v:"experience", from:2, json:[["years_exp","3"]]},
-    {k:"B.Sc.",       v:"Statistics", from:3, json:[["degree","\"BSc Stats\""]]},
-    {k:"Ottawa",      v:"hybrid",     from:4, json:[["loc","\"Ottawa/hybrid\""]]},
-    {k:"Work permit", v:"",           from:null, unknown:true, json:[["work_permit","null"]]},
+    {k:"Python",      v:"working",    from:0, json:[["python","2"]]},
+    {k:"SQL",         v:"advanced",   from:0, json:[["sql","3"]]},
+    {k:"Power BI",    v:"advanced",   from:1, json:[["power_bi","3"]]},
+    {k:"4 years",     v:"experience", from:2, json:[["years","4"]]},
+    {k:"B.Sc.",       v:"Statistics", from:3, json:[["education","\"bachelor\""]]},
+    {k:"Resident",    v:"permanent",  from:4, json:[["authorization","\"PR\""]]},
+    {k:"Years of R",  v:"",           from:null, unknown:true, json:[["r_years","null"]]},
   ];
 
   // ---- step 5 timing: machine in, ghosts travel, lines type --------------------------------------
@@ -260,7 +262,7 @@ svg.box rect{fill:none}
   FACTS.forEach((f, i) => {
     if (f.from !== null) f.tType = ghostArrive(f.from) + (f.k === "SQL" ? TYPE : 30);
   });
-  FACTS[6].tType = FACTS[5].tType + TYPE + 60;   // the permit: nothing fed it, so it comes last, as null
+  FACTS[6].tType = FACTS[5].tType + TYPE + 60;   // years of R: nothing states it, so it comes last, as null
 
   // Terminal lines.
   const term = $("term");

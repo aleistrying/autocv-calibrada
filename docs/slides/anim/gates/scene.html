@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <title>Gates: hard requirements first</title>
 <!--
-  Three synthetic job cards slide out of the pile of job listings and pass through the nine hard gates
-  of ml/gates.py (same order as evaluate_gates). One passes everything and reaches the feed as Strong,
-  one FAILs the years gate and is hidden without a score, one is UNKNOWN on years and still reaches the
-  feed as Possible with its open question. Five steps (window.BEATS): setup, one step per job, legend.
+  Three postings from the synthetic demo catalog (data/fixtures/postings.jsonl plus the demo-only posting) pass
+  through the nine hard gates of ml/gates.py (same order as evaluate_gates), with the real results for the
+  synthetic demo user Ana: one passes everything and scores 86 (Strong), one is UNKNOWN on a PMP licence and is
+  still shown with its question (the same posting as in the demo), one FAILs location (Toronto) and is hidden
+  without a score. Five steps (window.BEATS): setup, one step per job, legend.
   renderAt(ms) is a pure function of time: no transitions, timers or animation frames.
 -->
 <style>
@@ -58,7 +59,7 @@ h1 .h1sub{margin-left:18px;font-size:18px;font-weight:700;color:var(--mute);lett
 .post{position:absolute;width:230px;height:109px;border-radius:10px;background:var(--card);border:1.5px solid var(--line);
   box-shadow:var(--shadow);padding:16px 16px}
 .post i{display:block;height:11px;border-radius:6px;background:var(--line);margin-bottom:11px}
-.srcnote{position:absolute;left:310px;top:162px;line-height:1.3}
+.srcnote{position:absolute;left:840px;top:136px;line-height:1.3}
 .srcnote b{display:block;font-size:22px;font-weight:800}
 .srcnote span{display:block;font-size:20px;color:var(--mute);font-weight:600}
 #wire{position:absolute;left:0;top:0;overflow:visible}
@@ -97,7 +98,7 @@ h1 .h1sub{margin-left:18px;font-size:18px;font-weight:700;color:var(--mute);lett
   <div class="post" id="post2" style="left:56px;top:124px"><i style="width:60%"></i><i style="width:85%"></i><i style="width:40%"></i></div>
   <div class="post" id="post1" style="left:48px;top:132px"><i style="width:55%"></i><i style="width:80%"></i><i style="width:45%"></i></div>
   <div class="post" id="post0" style="left:40px;top:140px"><i style="width:65%"></i><i style="width:90%"></i><i style="width:35%"></i></div>
-  <div class="srcnote" id="srcnote"><b>15 job boards</b><span>fetched daily</span></div>
+  <div class="srcnote" id="srcnote"><b>The same question</b><span>you saw in the demo</span></div>
   <svg id="flow" class="abs" width="1280" height="720" style="left:0;top:0;overflow:visible" fill="none"
     stroke="var(--mute)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
     <path d="M 155 262 C 155 330, 280 305, 482 305" stroke-dasharray="2 9"/>
@@ -136,12 +137,12 @@ const CHIP_ICON = {ok: '<svg class="ic" width="20" height="20" viewBox="0 0 24 2
 const P = "PASS";
 // Left to right, so the slots fill in reading order and no empty box sits between two filled ones.
 const JOBS = [
-  {title: "Data Analyst", emp: "Rideau Health", gates: [P,P,P,P,P,P,P,P,P], slot: 40,
-   chip: ["ok", "Strong"], why: "9 of 9 passed", fit: 82},
-  {title: "Data Analyst II", emp: "Bluewater", gates: [P,P,P,P,P,P,P,P,"UNKNOWN"], slot: 450,
-   bubble: "Years not on CV", chip: ["warn", "Possible"], why: "Years on CV?", fit: 68},
-  {title: "Senior ML Engineer", emp: "Northwind", gates: [P,P,P,P,P,P,P,P,"FAIL"], slot: 880,
-   bubble: "Needs 5+ years", chip: ["bad", "Blocked"], why: "Needs 5+ years", fit: null},
+  {title: "Insurance Data Analyst", emp: "Bluewater Assurance · Remote", gates: [P,P,P,P,P,P,P,P,P], slot: 40,
+   chip: ["ok", "Strong"], why: "9 of 9 passed", fit: 86},
+  {title: "Data Analyst, Projects", emp: "Ottawa Example Projects", gates: [P,P,P,"UNKNOWN",P,P,P,P,P], slot: 450,
+   bubble: "PMP not on the CV", chip: ["warn", "Unknown"], why: "Hold a PMP?", fit: 93},
+  {title: "BI Analyst", emp: "Harbourline Retail · Toronto", gates: ["FAIL",P,P,P,P,P,P,P,P], slot: 880,
+   bubble: "Toronto: not your city", chip: ["bad", "Blocked"], why: "Outside your cities", fit: null},
 ];
 
 // Geometry. The top posting of the pile sits at PILE_X/Y at scale PILE_S (230 px wide instead of 370).
@@ -175,7 +176,8 @@ const rows = GATES.map((g, i) => {
   return {row: r, mark: r.querySelector(".mark")};
 });
 const bubble = el("bubble", "");
-bubble.style.top = (ROW0 + 8 * ROWH - 3) + "px";
+// The bubble sits beside the first gate that did not pass (the licence for the PMP posting, location for Toronto).
+const firstMiss = j => j.gates.findIndex(g => g !== P);
 
 const cards = JOBS.map(j => {
   const c = el("job", `<div class="t">${j.title}</div><div class="e">${j.emp}</div>
@@ -197,7 +199,9 @@ function renderAt(ms) {
   });
   const src = easeOut(prog(ms, 150, 400));
   document.getElementById("srchead").style.opacity = src;
-  const note = easeOut(prog(ms, 600, 400));
+  // The callback note to the demo appears once the Unknown job has landed, and clears when the next job
+  // starts (its Location bubble uses the same corner).
+  const note = easeOut(prog(ms, T(1) + FLY0 + FLY, 400)) * (1 - prog(ms, T(2), 250));
   document.getElementById("srcnote").style.opacity = note;
   document.getElementById("srcnote").style.transform = `translateX(${lerp(-10, 0, note)}px)`;
 
@@ -229,9 +233,11 @@ function renderAt(ms) {
   // Reason bubble next to the gate that did not pass.
   let ba = 0;
   if (shown >= 0 && JOBS[shown].bubble) {
-    const at = T(shown) + SCAN0 + 8 * STEP + 80;
+    const gi = firstMiss(JOBS[shown]);
+    const at = T(shown) + SCAN0 + gi * STEP + 80;
     ba = easeOut(prog(ms, at, 200)) * clearFade(ms, shown);
-    const st = JOBS[shown].gates[8];
+    const st = JOBS[shown].gates[gi];
+    bubble.style.top = (ROW0 + gi * ROWH - 3) + "px";
     bubble.className = "bubble " + st;
     bubble.innerHTML = `<span>${ICON[st]}</span><span>${JOBS[shown].bubble}</span>`;
   }

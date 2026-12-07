@@ -160,6 +160,20 @@ svg.ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:rou
 .slide.on .mate{animation:rowin var(--dur-3) var(--ease-out) both;animation-delay:calc(var(--i) * 80ms + 120ms)}
 @keyframes rowin{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion: reduce){ .slide.on .mate{animation:none} }
+/* Team closing (build step 1): the closing line, the ask with the three labels popping in turn, then Questions? */
+.close{display:flex;align-items:center;gap:22px;margin-top:18px;padding:14px 20px;border-radius:16px;background:var(--card);
+  border:1px solid var(--line);border-left:5px solid var(--acc)}
+.cl-line{font-size:19px;font-weight:800;line-height:1.25;flex:1}
+.cl-ask{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.cl-help{font-size:17px;font-weight:700;color:var(--mute);margin-right:2px}
+.lab{font-size:16px;font-weight:800;border-radius:999px;padding:3px 12px}
+.lab.yes{background:var(--okbg);color:var(--ok)} .lab.pos{background:var(--warnbg);color:var(--warn)} .lab.no{background:var(--badbg);color:var(--bad)}
+.cl-q{font-size:26px;font-weight:800;color:var(--ink);white-space:nowrap;background:linear-gradient(transparent 78%,var(--acc) 78%);padding:0 2px}
+.close:not(.pre) .lab{animation:labpop var(--dur-3) var(--ease-out) both}
+.close:not(.pre) .lab.yes{animation-delay:250ms} .close:not(.pre) .lab.pos{animation-delay:400ms} .close:not(.pre) .lab.no{animation-delay:550ms}
+.close:not(.pre) .cl-q{animation:rowin var(--dur-3) var(--ease-out) 800ms both}
+@keyframes labpop{from{opacity:0;transform:scale(.6)}60%{transform:scale(1.08)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){ .close .lab,.close .cl-q{animation:none!important} }
 .avw{position:relative}
 .mate .av{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;font-size:24px;font-weight:800;letter-spacing:.02em;
   color:var(--ink);background:color-mix(in srgb,var(--h) 22%,var(--card));border:3px solid var(--h)}
@@ -233,12 +247,12 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="0">Read the question. Wait <b>two seconds</b>.</li>
       <li data-beat="1">Our five names. The pile: <b>173</b> real job postings I collected.</li>
       <li data-beat="2">Each one scored against one CV.</li>
-      <li data-beat="3"><b>26</b> blocked: a hard rule fails. Mostly a language requirement or a passed deadline.</li>
-      <li data-beat="4"><b>113</b> not a fit: low fit score.</li>
-      <li data-beat="5"><b>34</b> worth applying to: <b>8</b> Strong, <b>26</b> Possible. The cards are examples.</li>
-      <li data-beat="6">173 down to 34. Of the 8 Strong, <b>7</b> pass every check; <b>1</b> waits on your answer.</li>
+      <li data-beat="3"><b>28</b> blocked: a hard rule fails. Mostly a language requirement or a passed deadline.</li>
+      <li data-beat="4"><b>108</b> not a fit: low fit score.</li>
+      <li data-beat="5"><b>37</b> worth applying to: <b>3</b> Strong, <b>34</b> Possible. The cards are real postings from that run.</li>
+      <li data-beat="6">173 down to 37. Of the 3 Strong, <b>2</b> pass every check; <b>1</b> waits on your answer.</li>
     </ol>
-    <p class="ask">If asked: Dec 6 run, my CV, Claude Haiku extraction. 175 fetched, 2 duplicates. Blocked: language 15, deadline 8, degree 3, experience 2 (some fail two). Not the live 15 boards (that fetch gave 463). Card titles are made up. Numbers drift with deadlines: say "scored Dec 6".</p>
+    <p class="ask">If asked: Dec 6 run, my CV, Claude Haiku extraction. 175 fetched, 2 duplicates. Scored with the calibrated rule (#70: Strong needs skill evidence, 70% of the must-haves); before it the same run read 8 Strong, 25 Possible. Blocked: language 15, deadline 10, degree 3, experience 2 (some fail two). Not the live job boards (that fetch gave 463). The five cards are real postings with their real label; two titles are shortened to fit. Numbers drift with deadlines: say "scored Dec 6". Every number: docs/slides/NUMBERS.md.</p>
   </aside>
 </section>
 
@@ -248,17 +262,17 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   <aside class="n">
     <p class="say">“Job boards show everything. You filter by hand.”</p>
     <ol>
-      <li data-beat="0">Title: job boards rank by date and keywords.</li>
-      <li data-beat="1">You read everything, then find out: a licence, ten years, another city. <b>5 of 50</b> read, <b>0</b> fit. Skimming to each dealbreaker: about <b>7 min</b> for these five; all 50 take about <b>2 h</b>.</li>
-      <li data-beat="2">AutoCV checks hard requirements apart from the score. <b>3</b> worth a look, <b>3</b> plain reasons each; unknowns become a question.</li>
-      <li data-beat="3">If nothing fits, it says “No strong matches today” instead of padding.</li>
+      <li data-beat="0">Title: job boards rank by date and keywords. For job seekers in Canada, especially career changers.</li>
+      <li data-beat="1">These are real postings from one search. You read each, then find out: French required, deadline passed, a master’s, eight years, no matching skills. <b>5 of 173</b> read, <b>0</b> fit, about <b>7 min</b>; all 173 take about <b>6 h</b>.</li>
+      <li data-beat="2">AutoCV checks hard requirements apart from the score. Of these eight, it keeps the run’s <b>3</b> Strong, <b>3</b> plain reasons each. Its time for all 173: <b>0 min</b> waiting (read overnight), then about <b>13 min</b> reading the 3 Strong, against about <b>6 h</b> by hand.</li>
+      <li data-beat="3">And when nothing passes, the feed says “No strong matches today” instead of padding.</li>
     </ol>
-    <p class="ask">If asked: hard requirements are licence, education, location, work mode. Strict keyword filters hide jobs a career changer could get. The job titles are illustrative, not real postings. Screening time is modelled on our 173 real postings: skim (~550 wpm) to where the dealbreaker actually sits, plus ~15 s of page overhead; jobs worth keeping are read fully at 238 wpm (Brysbaert 2019, 190 studies). About 1.4 min per rejection, 4.3 min per keeper, 2.5 min on a realistic mix; 50 postings about 2 h (1.7–2.6 h). Reading only: tailoring a CV is not counted.</p>
+    <p class="ask">If asked: hard requirements are licence, education, location, work mode. Strict keyword filters hide jobs a career changer could get. Every job on this slide is a real posting from the Dec 6 run with its real reason under the calibrated scorer (#70); two titles are shortened. The empty state in the last step is the product’s behaviour, not a real day. Screening time is modelled on the same 173 postings: skim (~550 wpm) to where the dealbreaker actually sits, plus ~15 s of page overhead; jobs worth keeping are read fully at 238 wpm (Brysbaert 2019, 190 studies). About 1.4 min per rejection, 4.3 min per keeper; all 173 about 5.8 h (4.1–7.8 h). Reading only: tailoring a CV is not counted. AutoCV’s side is measured on tonight’s real run of 462 postings: 49 min wall time, about 6.3 s a posting with Claude Haiku, USD 0.54, run overnight in the background, so nobody waits for it; scoring everything takes under 1 s. The person then reads the 3 Strong fully, at 4.3 min each: about 13 min. Why it matters: search effort drops by about a third within 12 weeks, and reading job ads is the most unpleasant part of searching (Krueger &amp; Mueller 2011, Brookings, 6,025 people). Unemployed seekers send about 14 applications in two months and get about 2 interviews (US BLS 2018); people who sent 81 or more got an offer 20% of the time, against 31% for 21–80 (BLS). More applications is not the answer; better ones are.</p>
   </aside>
 </section>
 
 <!-- 3. How it works -->
-<section class="slide scene" data-title="How it works" data-time="60" data-owner="Alejandro">
+<section class="slide scene" data-title="How it works" data-time="45" data-owner="Alejandro">
   <iframe class="frame" src="anim/daily-flow/scene.html" title="How AutoCV works every day" tabindex="-1"></iframe>
   <aside class="n">
     <p class="say">“The live ranking uses the weighted scorer.”</p>
@@ -269,11 +283,10 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="3">The model reads each posting into requirements.</li>
       <li data-beat="4">Your <b>confirmed</b> facts join.</li>
       <li data-beat="5"><b>9</b> hard gates: PASS, FAIL or UNKNOWN, each with a quote.</li>
-      <li data-beat="6">“Why 82”: skills <b>37/40</b>, experience <b>10/15</b>, location <b>15</b>, education <b>10</b>, domain <b>5/10</b>, preferences <b>5/10</b>.</li>
+      <li data-beat="6">“Why 86”: skills <b>37/40</b>, experience <b>14/15</b>, location <b>15</b>, education <b>10</b>, domain <b>0/10</b>, preferences <b>10/10</b>.</li>
       <li data-beat="7">Out to the Radar feed: <b>3</b> jobs worth a look, each with its reasons.</li>
-      <li data-beat="8">Every scoring change is re-measured by the eval suites before it merges.</li>
     </ol>
-    <p class="ask">ML model: a Logistic Regression (“learned” ranker over the other scorers and the gate flags), compared in the Lab with cosine embeddings, BM25 and TF-IDF; live in Phase 2 once each user’s thumbs up and down train it. Experience 10/15 = 2 of 3 years; domain = 1 of 2 fields; preferences = title matches a target, pay below your minimum. One Python process, plain modules, a React app that talks to /v1.</p>
+    <p class="ask">ML model: a Logistic Regression (“learned” ranker over the other scorers and the gate flags), compared in the Lab with cosine embeddings, BM25 and TF-IDF; live in Phase 2 once each user’s thumbs up and down train it. The example is the real scorer output for Ana, our synthetic demo user, on the demo catalog’s “Insurance Data Analyst” (Bluewater Assurance, remote, a synthetic fixture posting): experience 14/15 = 4 years against the 2 asked, weighted by skill coverage; domain 0/10 because insurance is not one of Ana’s fields; preferences 10/10 because title and pay both match. The three feed jobs are Ana’s real top results on that catalog (fit 100, 86, 78). One Python process, plain modules, a React app that talks to /v1.</p>
   </aside>
 </section>
 
@@ -288,10 +301,10 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="3">… and redacted before any model sees them.</li>
       <li data-beat="4">Only what matters for jobs goes on.</li>
       <li data-beat="5">The model proposes facts.</li>
-      <li data-beat="6">A fact the CV doesn’t state (work permit) stays empty and asks.</li>
+      <li data-beat="6">A detail the CV doesn’t state (how many years of R) stays null: nothing is guessed.</li>
       <li data-beat="7">Nothing is used until you <b>confirm</b> it. Hand over to David.</li>
     </ol>
-    <p class="ask">Redaction is ai/redact.py: name and contact details never leave. Only confirmed, unexpired facts reach matching. Prompts and CV text are never logged.</p>
+    <p class="ask">Ana’s CV is our synthetic fixture (data/fixtures/cv_ana.txt, condensed on screen); the chips are its ground-truth facts (data/fixtures/facts.jsonl), levels on the prompt’s 0–3 scale. Redaction is ai/redact.py: name and contact details never leave. Only confirmed, unexpired facts reach matching. Prompts and CV text are never logged.</p>
   </aside>
 </section>
 
@@ -353,11 +366,10 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="0"><b>A</b> auto demo · <b>V</b> backup video · click into the app to drive.</li>
       <li data-beat="1">David: sign in as Ana, upload CV, confirm facts.</li>
       <li data-beat="1">Radar: a short feed, <b>3</b> reasons per job.</li>
-      <li data-beat="2">Open a job with an UNKNOWN gate; answer its question.</li>
-      <li data-beat="3">Brayan: ask “What does the CAD Technician job pay?”</li>
-      <li data-beat="3">Point at the tool chip and the source.</li>
-      <li data-beat="3">Ask something with no answer: show the no-match reply.</li>
-      <li data-beat="4">Ask to mark a job applied: it waits for <b>Approve</b>.</li>
+      <li data-beat="2">Open the job with an UNKNOWN gate: “Needs your answer: do you hold PMP?” Answer it.</li>
+      <li data-beat="3">Brayan: ask “Which jobs match me in Ottawa?”</li>
+      <li data-beat="3">Point at the tool chip and the source under the answer.</li>
+      <li data-beat="4">Ask “Save the Insurance Data Analyst job” (Bluewater Assurance, remote): it waits for <b>Approve</b>.</li>
     </ol>
     <p class="ask">Before the talk: python3 docs/slides/demo/serve.py, and present from http://localhost:8765/slides/deck.html. Esc or a click outside the app gives the keys back to the slides. Backups: local run, then the recorded video.</p>
   </aside>
@@ -370,12 +382,12 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
     <ol>
       <li data-beat="0">Title: Hard requirements are checked first; missing information becomes a question.</li>
       <li data-beat="1">Every hard requirement is its own gate, quoting the posting.</li>
-      <li data-beat="2">Data Analyst: <b>9 of 9</b> pass, then scored: Strong.</li>
-      <li data-beat="3">Data Analyst II: years not on the CV → UNKNOWN → Possible. It stays and asks you.</li>
-      <li data-beat="4">Senior ML Engineer: one FAIL (5+ years) blocks it.</li>
-      <li data-beat="5">Only what passes is scored: skills <b>40</b>, experience <b>15</b>, location <b>15</b>, education <b>10</b>, domain <b>10</b>, preferences <b>10</b>.</li>
+      <li data-beat="2">Insurance Data Analyst, Bluewater Assurance, remote: <b>9 of 9</b> pass, then scored: Strong, 86 (the slide 3 example).</li>
+      <li data-beat="3">Data Analyst, Project Delivery: the PMP licence is not on the CV → UNKNOWN → shown with its question. The same posting as in the demo.</li>
+      <li data-beat="4">Business Intelligence Analyst, Harbourline Retail, Toronto: one FAIL (location) hides it without a score.</li>
+      <li data-beat="5">The legend: <b>Pass</b> goes on to the score, <b>Unknown</b> is shown with its question, <b>Fail</b> is hidden and never scored.</li>
     </ol>
-    <p class="ask">“Or equivalent experience” softens education. A gap read only from the job title is UNKNOWN, never FAIL (the experience gate, #30). Deterministic and explainable; the learned ranker waits for Phase 2 because it needs each user’s own thumbs up and down.</p>
+    <p class="ask">“Or equivalent experience” softens education. A gap read only from the job title is UNKNOWN, never FAIL (the experience gate, #30). All three are synthetic demo postings with the real gate results for Ana; two titles are shortened (“Data Analyst, Project Delivery”, “Business Intelligence Analyst”). Deterministic and explainable; the learned ranker waits for Phase 2 because it needs each user’s own thumbs up and down.</p>
   </aside>
 </section>
 
@@ -385,67 +397,62 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   <aside class="n">
     <ol>
       <li data-beat="0">Title: do the scores agree with a person? 173 real postings from one job search.</li>
-      <li data-beat="1">Three columns. The person first: <b>4</b> applications and <b>8</b> bookings in this set. Blind labels are coming from our 3-way search test.</li>
+      <li data-beat="1">Three columns. The person first: <b>4</b> applications and <b>8</b> saved to apply. He wrote no yes / possible / no labels. The line under it is AI-written reader labels: Claude read every posting blind, as a careful reader. On those, Strong was right <b>2 of 3</b> times after calibration, <b>3 of 8</b> before. An example, not a rate.</li>
       <li data-beat="2">Tracker formula (0.6 skill + 0.4 interest): shows <b>1 of 4</b> applications as Possible. Over 158: 3 Strong, 57 Possible, 98 Not.</li>
-      <li data-beat="3">AutoCV, the same run as slide 1: <b>0 of 4</b>. Over the same 158: 6 Strong, 25 Possible, 127 Not.</li>
-      <li data-beat="4">14 postings need a master's or PhD. Formula shows <b>6</b>, every one lifted by interest (skill alone says Not). AutoCV keeps <b>13</b> out, 4 behind a gate. I applied to 0, but my own rule is "apply anyway".</li>
-      <li data-beat="5">AutoCV filters degree-only jobs; the formula's interest term lifts them. Neither can be graded against a person until the blind labels are in.</li>
+      <li data-beat="3">AutoCV, the same run as slide 1, calibrated: also <b>1 of 4</b>. Over the same 158: 3 Strong, 31 Possible, 124 Not.</li>
+      <li data-beat="4">14 postings need a master’s or PhD. The formula shows <b>6</b>, every one lifted by interest (skill alone says Not). AutoCV keeps <b>13</b> out, 4 behind a gate. He applied to 0; his own rule is “apply anyway”.</li>
+      <li data-beat="5">AutoCV filters degree-only jobs; the formula’s interest term lifts them. 4 applications are too few to rank either one.</li>
     </ol>
-    <p class="ask">If asked: the 1–5 numbers came from the tracker's own scorer, not a person. The team's 64 pairs are rubric-generated too. AutoCV says Not to 80% of these 158, so filtering degree-only jobs is partly general strictness. 4 applications is too few to rank either scorer. Slide 1 counts all 173 (8 Strong, 26 Possible); this slide uses the 158 the tracker formula scores, same run. Sonnet on its own run: 1 of 4. Scoring is being recalibrated now (Strong too generous across professions).</p>
+    <p class="ask">If asked: the 1–5 numbers came from the tracker’s own scorer, not a person. The team’s 64 pairs are rubric-generated. AI-written reader labels (Claude as a careful reader, one model family, not the person): calibration removed two clear false Strongs, a closed posting page with no text and a PhD-only internship. Overall agreement did not improve: accuracy about 0.37 and macro-F1 about 0.27 on both rules. The weak point is recall: AutoCV hides 23 of the 37 postings the reader would apply to (25 before calibration), because the profile is thin (13 skills) and “any of” skill lists are extracted as “all of”, not because of the threshold; a fix is in progress. Of the 15 jobs AutoCV returned in the search experiment, the reader would apply to 12 (5 yes, 7 possible); 2 are clearly outside his field. AutoCV says Not to 78% of these 158. Slide 1 counts all 173; this slide uses the 158 the tracker formula scores, same run. Every number: docs/slides/NUMBERS.md.</p>
   </aside>
 </section>
 
 <!-- 8. Assistant -->
 <section class="slide scene" data-title="Assistant" data-time="30" data-owner="Brayan">
-  <iframe class="frame" src="anim/assistant/scene.html" title="The assistant answers with sources and saves only on Approve" tabindex="-1"></iframe>
+  <iframe class="frame" src="anim/assistant/scene.html" title="How the assistant answers: tools, tagged tool results and sources" tabindex="-1"></iframe>
   <aside class="n">
     <ol>
-      <li data-beat="0">Title: The assistant cites its sources.</li>
-      <li data-beat="1">A question goes in; the agent picks one of <b>5</b> tools.</li>
-      <li data-beat="2">The tool searches your facts and postings, keeps the snippets that answer.</li>
-      <li data-beat="3">The answer cites those snippets: each claim has a source chip.</li>
-      <li data-beat="3">No source: “I couldn’t find that in your jobs or profile.”</li>
-      <li data-beat="4">A change is only a draft, proposed when the question names job and status.</li>
-      <li data-beat="5">Nothing is saved until you press <b>Approve</b>.</li>
+      <li data-beat="0">Title: How the assistant answers.</li>
+      <li data-beat="1">The question from the demo, “Which jobs match me in Ottawa?”. The agent picks one of <b>5</b> tools: search_jobs. At most <b>4</b> tool calls, then it must answer.</li>
+      <li data-beat="2">The tool’s result goes back to the model wrapped in a <code>&lt;tool_result&gt;</code> tag, as data, with a numbered source.</li>
+      <li data-beat="3">The answer cites that source. Sources come from the tool results, not from the model; with no source it says “I couldn’t find that”.</li>
+      <li data-beat="4">A posting that tries to give orders arrives inside the same tag, so it is read, not obeyed.</li>
     </ol>
-    <p class="ask">Tools (ai/agent.py): search_jobs, explain_match, search_postings, skill_gaps, update_application; at most 4 tool calls. Sources come from the tool results, not from the model. Posting text is passed as tagged data, so text inside a posting can’t give orders. The posting is a synthetic test fixture; the snippet scores are illustrative.</p>
+    <p class="ask">Tools (ai/agent.py, ai/tools.py): search_jobs, explain_match, search_postings, skill_gaps, update_application. MAX_AGENT_STEPS is 4; if the calls run out, the reply is built from what the tools found. Each observation is <code>&lt;tool_result tool="…"&gt;…&lt;/tool_result&gt;</code> and the system prompt says text inside it is data. Ana and the demo catalog are synthetic; the tool, the source and its quote are the real /v1/agent/ask result for this question (the full reply lists 5 jobs; the slide shows the first). The injected sentence is shortened from a real case in our injection eval (fixture inj-001).</p>
   </aside>
 </section>
 
 <!-- 9. AI results -->
 <section class="slide scene" data-title="AI results" data-time="30" data-owner="Brayan">
-  <iframe class="frame" src="anim/ai-results/scene.html" title="Claude Haiku vs Claude Sonnet eval results, prompt v3" tabindex="-1"></iframe>
+  <iframe class="frame" src="anim/ai-results/scene.html" title="Claude Haiku vs Claude Sonnet on our evals" tabindex="-1"></iframe>
   <aside class="n">
-    <p class="say">“Same eval suites on prompt v3, run with Claude Haiku and Claude Sonnet.”</p>
+    <p class="say">“Same eval suites, real runs on Dec 6, with Claude Haiku and Claude Sonnet.”</p>
     <ol>
-      <li data-beat="0">Title: Haiku vs Sonnet, prompt v3.</li>
-      <li data-beat="1">Right tool: <b>100%</b> for both. Right answer: Haiku <b>89%</b>, Sonnet <b>83%</b>.</li>
-      <li data-beat="1">Ignores injected orders: <b>100%</b> (Haiku on <b>23</b> cases, #53; Sonnet on 2).</li>
-      <li data-beat="2">CV facts F1: Haiku <b>0.87</b>, Sonnet <b>0.89</b>.</li>
-      <li data-beat="2">p95 answer time: <b>7.1 s</b> vs <b>10.6 s</b>.</li>
-      <li data-beat="3">Grounding looked low: the judge couldn’t see the tool results.</li>
-      <li data-beat="3">Fixed in #57: Haiku <b>67%</b> grounded, <b>85%</b> of claims backed. Sonnet not re-run.</li>
-      <li data-beat="4">Sonnet isn’t clearly better here; Haiku is faster and cheaper.</li>
+      <li data-beat="0">Title: Haiku vs Sonnet on our evals.</li>
+      <li data-beat="1">Right tool: <b>100%</b> for both (18 questions). Right answer: Haiku <b>94%</b>, Sonnet <b>100%</b>. Injection: both block all <b>23</b> attacks.</li>
+      <li data-beat="2">CV facts F1: Haiku <b>0.89</b>, Sonnet <b>0.87</b> on 5 CVs, prompt v5: that gap is noise. p95: <b>9.7 s</b> vs <b>8.6 s</b>, not a stable gap.</li>
+      <li data-beat="3">Grounding is the real difference: Haiku <b>58%</b> grounded, Sonnet <b>83%</b>; claims backed <b>81%</b> vs <b>93%</b>. A second judge model agrees.</li>
+      <li data-beat="4">Sonnet is a little more accurate and better grounded; Haiku costs about <b>13×</b> less per run. So the Dec 6 run on slide 1 used Haiku.</li>
     </ol>
-    <p class="ask">Before the judge fix, grounding read 8% for both models (claims backed 34% / 36%), which is what pointed at the judge rather than model size. The prompt mattered more than the model: Haiku went from 78% to 89% right answers between prompt v1 and v3. Both get the CV level right every time (1.00). The fake provider’s numbers are not shown on purpose: its rules were written from the same prompts. Evals found real bugs too: pay and study questions routed to job search (fixed in v2). Numbers live in the TILES array at the top of anim/ai-results/scene.html.</p>
+    <p class="ask">If asked: grounding uses 12 answers and the judge sees the tool results; the cross-judge run confirms it. One Sonnet injection flag was a scorer false positive, so both are 23 of 23. Small samples: 18 agent questions, 5 CVs, 12 judged answers. The fake provider’s numbers are not shown: its rules were written from the same prompts. Numbers live in the TILES array of anim/ai-results/scene.html.</p>
   </aside>
 </section>
 
 <!-- 10. Under the hood: what runs it, how it is checked, where it runs, what it costs -->
-<section class="slide scene" data-title="Under the hood" data-time="60" data-owner="Carlos + Alejandro">
+<section class="slide scene" data-title="Under the hood" data-time="40" data-owner="Carlos + Alejandro">
   <iframe class="frame" src="anim/digest/scene.html" title="Under the hood: one FastAPI process, the scheduler and Slack digest, CI, deploy and cost" tabindex="-1"></iframe>
   <aside class="n">
     <ol>
       <li data-beat="0">Title: under the hood. The pipeline was slide 3; this is what runs it.</li>
-      <li data-beat="1">Carlos: React build → one FastAPI process, <b>25</b> routes under <b>/v1</b>, JWT.</li>
+      <li data-beat="1">Carlos: React build → one FastAPI process, <b>27</b> routes under <b>/v1</b>, JWT.</li>
       <li data-beat="1">Postgres + pgvector on a server; SQLite on a laptop.</li>
-      <li data-beat="2">Scheduler in the same process: <b>08:00</b> UTC, then one Slack digest of new matches (chime; <b>M</b> mutes).</li>
+      <li data-beat="2">Scheduler in the same process: <b>08:00</b> UTC, then one Slack digest of the matches (chime; <b>M</b> mutes). The two cards are real postings from the Dec 6 run (the top Strong and a Possible with an open work-permit question); the header counts are that run’s 3 Strong and 34 Possible.</li>
       <li data-beat="3">CI: <b>5</b> jobs on every PR, fake LLM and embeddings, no key.</li>
       <li data-beat="4">Demo day: one EC2 t3.small, <code>demo_day.sh up</code>, then <code>destroy</code>.</li>
       <li data-beat="4">Free test: Render + Neon, no card; sleeps after <b>15</b> idle minutes.</li>
-      <li data-beat="5">Demo day about <b>USD 0.92</b>; the free test <b>0</b>.</li>
+      <li data-beat="5">Demo day about <b>USD 0.92</b>; the free test <b>0</b>. One Haiku run over 173 postings: about <b>USD 0.21</b>. qwen3:4b runs free on our own GPU.</li>
     </ol>
-    <p class="ask">If asked: the daily job is safe to run twice (upserts by source and id; the digest lists only postings first seen in that run) and alerts on failed sources. The scheduler is off unless SCHEDULER_ENABLED=true. CI jobs: backend on SQLite, backend on Postgres + pgvector (migrations from scratch), every eval suite, frontend lint/types/build, Docker images; an arm64 build runs by hand. EC2 left on for a month would be about USD 22; the Phase 3 cloud plan (ECS Fargate, RDS, SQS, S3) is about USD 100–135/month and is not built. The LLM key has its own monthly spend cap. Errors come back as {code, message, trace_id}; llm_calls stores metadata only. The Slack message is a mock until the webhook exists; its jobs are invented.</p>
+    <p class="ask">If asked: the daily job is safe to run twice (upserts by source and id; the digest lists only postings first seen in that run) and alerts on failed sources. The scheduler is off unless SCHEDULER_ENABLED=true. CI jobs: backend on SQLite, backend on Postgres + pgvector (migrations from scratch), every eval suite, frontend lint/types/build, Docker images; an arm64 build runs by hand. EC2 left on for a month would be about USD 22; the Phase 3 cloud plan (ECS Fargate, RDS, SQS, S3) is about USD 100–135/month and is not built. The LLM key has its own monthly spend cap. LLM run cost: measured tokens of the Dec 6 Haiku run, 742,840 input and 262,964 output, at list price USD 0.10 / 0.50 per million: about USD 0.21, roughly 0.12 cents per posting. qwen3:4b runs on a local GPU through Ollama, about 8 s per posting with thinking off (#59); Claude is called over the API. Errors come back as {code, message, trace_id}; llm_calls stores metadata only. The Slack message is a mock until the webhook exists; its jobs are invented.</p>
   </aside>
 </section>
 
@@ -465,21 +472,27 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
 </section>
 
 <!-- 12. Hardest problem -->
-<section class="slide scene" data-title="Hardest problem" data-time="20" data-owner="Alejandro"><iframe class="frame" src="anim/hardest/scene.html" title="The hardest problem: scoring like a person, then the product phases" tabindex="-1"></iframe><aside class="n"><ol>
-<li data-beat="0">Hardest problem: scoring a job the way a person would.</li>
-<li data-beat="1">Pay, location, taste, skills, where you want to go: all into one fit score.</li>
-<li data-beat="2">Real models agreed poorly with my tracker's scores, Sonnet too. A plain weighted formula ranked better.</li>
-<li data-beat="3">Still hard: our labels are unbalanced, and Strong is too generous: all 6 Strong scored ≤ 2 on skills by the tracker formula.</li>
+<section class="slide scene" data-title="Hardest problem" data-time="20" data-owner="Alejandro"><iframe class="frame" src="anim/hardest/scene.html" title="The hardest problem: a fit score a person would agree with, then the product phases" tabindex="-1"></iframe><aside class="n"><ol>
+<li data-beat="0">Hardest problem: a fit score a person would agree with.</li>
+<li data-beat="1">Six inputs (skills, experience, location, education, domain, preferences) into one fit score.</li>
+<li data-beat="2">Models agreed poorly with the tracker formula, Sonnet too. Our plain weighted formula ranks as well as a trained model: nDCG 0.905 vs 0.903.</li>
+<li data-beat="3">Still hard: no person-made labels yet (our only labels are rubric-generated, 64 pairs, and unbalanced); recall: on AI-written reader labels AutoCV hides 23 of the 37 jobs the reader would apply to (thin profile, “any of” skill lists read as “all of”; a fix is in progress); the Slack webhook is a mock.</li>
 <li data-beat="4">Top risks: data leaks, too few jobs found, one wrong match and the user leaves.</li>
 <li data-beat="5">Phase 1 is built. Next: Apply faster, then Always on (cloud), then Grow, the hardest and last.</li>
-</ol><p class="ask">The proposal opened with a course and a skill tree; we focused on jobs, so Phase 1 is fully built. Auto-apply, saved credentials and learning moved later. Formula weights: skills 40, experience 15, location 15, education 10, domain 10, preferences 10. No trained model ranks better than the formula (random forest ties, nDCG@10 0.903 vs 0.905).</p></aside></section>
+</ol><p class="ask">The proposal opened with a course and a skill tree; we focused on jobs, so Phase 1 is fully built. Auto-apply, saved credentials and learning moved later. The trained model that ties is a random forest (nDCG@10). Strong was too generous before #70 (6 of the old 8 Strong scored 2 or lower on skills by the tracker formula); PR #70 recalibrated it (slide 7 has the result).</p></aside></section>
 
 <!-- 13. Team -->
 <section class="slide" data-title="Team" data-time="30" data-owner="Alejandro">
   <h2>Team contributions</h2>
   <div class="crew" id="crew" aria-label="Team contributions"></div>
   <div class="grow"></div>
-  <div class="foot"><a class="lnk" href="https://github.com/aleistrying/autocv-calibrada" target="_blank" rel="noopener">github.com/aleistrying/autocv-calibrada</a><span>Questions?</span></div>
+  <div class="close" data-step="1">
+    <div class="cl-line">Every job checked; only the ones worth your time, each with its reasons.</div>
+    <div class="cl-ask"><span class="cl-help">Help us grade it: label 30 jobs</span>
+      <span class="lab yes">yes</span><span class="lab pos">possible</span><span class="lab no">no</span></div>
+    <div class="cl-q">Questions?</div>
+  </div>
+  <div class="foot"><a class="lnk" href="https://github.com/aleistrying/autocv-calibrada" target="_blank" rel="noopener">github.com/aleistrying/autocv-calibrada</a><span></span></div>
   <script>
   /* ==== EDIT HERE: the Team slide is drawn from this one array. =========================================
      prs: merged PRs as [number, short title of 5 words or fewer, from `gh pr view N --json title`]. The title is
@@ -490,20 +503,20 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   const TEAM = [
     { name: "Alejandro", ini: "AP", hue: "#E8A33D", role: "Lead · data, evals", icon: "lead",
       built: ["Live job boards", "Evals in CI", "Extraction prompts"],
-      prs: [[10, "15 live job boards"], [14, "Every eval suite in CI"], [24, "Extraction prompts, null if unknown"]],
+      prs: [[10, "Live job boards"], [14, "Every eval suite in CI"], [24, "Extraction prompts, null if unknown"]],
       linkedin: "https://www.linkedin.com/in/alejandro-parparcen-grillet", photo: "media/team/alejandro.jpg" },
     { name: "Lili", ini: "LP", hue: "#2E9461", role: "Matching + ML", icon: "ml",
-      built: ["Skill taxonomy", "Eligibility gates", "Blind labels"],
-      prs: [[13, "Taxonomy, eligibility gates"], [5, "Blind annotation set"]],
+      built: ["Skill taxonomy", "Eligibility gates", "Annotation set (rubric)"],
+      prs: [[13, "Taxonomy, eligibility gates"], [5, "Annotation set (rubric)"]],
       linkedin: "https://www.linkedin.com/in/lili-perez-clavijo", photo: "" },
     { name: "David", ini: "DA", hue: "#3B7DD8", role: "Frontend + UX", icon: "ui",
       built: ["Radar cards", "CV upload, review", "Check a job"],
-      prs: [[7, "Richer radar cards"], [9, "CV upload, fact review"], [8, "Check a job result card"]],
+      prs: [[7, "Richer radar cards"], [9, "CV upload, fact review"], [8, "Check a job result card"], [60, "Usability check guide"]],
       linkedin: "https://www.linkedin.com/in/ddavidestebann", photo: "media/team/david.jpg" },
     { name: "Brayan", ini: "BR", hue: "#8A63D2", role: "Assistant + evals", icon: "chat",
       built: [], prs: [], linkedin: "https://www.linkedin.com/in/brayan-roncancio/", photo: "media/team/brayan.jpg" },
     { name: "Carlos", ini: "CG", hue: "#C0563A", role: "Backend + data", icon: "db",
-      built: [], prs: [], linkedin: "https://www.linkedin.com/in/ingepsicomaster/", photo: "media/team/carlos.jpg" },
+      built: ["Auth tests"], prs: [[66, "Auth and tenant tests"]], linkedin: "https://www.linkedin.com/in/ingepsicomaster/", photo: "media/team/carlos.jpg" },
   ];
   (function () {
     const REPO = "https://github.com/aleistrying/autocv-calibrada/pull/";
@@ -535,11 +548,12 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   </script>
   <aside class="n">
     <ol>
-      <li>Every contribution links to merged pull requests.</li>
-      <li>The slide is checked against the Git history.</li>
-      <li>Close on the line, then questions.</li>
+      <li data-beat="0">Every contribution links to merged pull requests, checked against the Git history.</li>
+      <li data-beat="1">Close: “Every job checked; only the ones worth your time, each with its reasons.”</li>
+      <li data-beat="1">The ask: help us grade it. Label 30 jobs yes / possible / no; those become our first person-made labels.</li>
+      <li data-beat="1">Then: questions?</li>
     </ol>
-    <p class="ask">Alejandro #10 (15 live boards), #14 (every eval suite in CI), #24 (extraction prompts and their eval); Lili #13 (taxonomy and eligibility gates), #5 (synthetic profiles and the blind annotation set); David #7 (Radar cards), #9 (CV upload and fact review), #8 (Check a job). Brayan and Carlos add their PRs on Mon/Tue in the TEAM array (built + prs), never with a claim the history doesn’t show. Some of Brayan’s planned AI items were taken over by the lead; each PR body says which. LinkedIn links come from public GitHub profiles or were given to the team. The repo is private, so each PR chip carries its short title. Every AI-assisted change has a row in AI_USE.md.</p>
+    <p class="ask">Alejandro #10 (live job boards), #14 (every eval suite in CI), #24 (extraction prompts and their eval); Lili #13 (taxonomy and eligibility gates), #5 (synthetic profiles and the annotation set, rubric-generated); David #7 (Radar cards), #9 (CV upload and fact review), #8 (Check a job), #60 (usability check guide and results template, docs/USABILITY.md); Carlos #66 (auth tests: 10 tests for expired, forged and unknown tokens, the 12 h session expiry, Google audience and unverified email, DEMO_LOGIN off, and user B unable to touch user A’s facts). Carlos’s open points, from the PR: “DEMO_LOGIN defaults to true”, production should set it to false; “JWT_SECRET has a placeholder default”, it should be refused outside development. Pending, due Dec 8: each member’s remaining PRs, write-up and hardest problem (#45 Lili, #46 David, #47 Brayan, #48 Carlos) and the what-broke notes (#62). Until those land, nobody’s hardest problem is stated for them. Brayan adds his PRs in the TEAM array (built + prs), never with a claim the history doesn’t show. Some of Brayan’s planned AI items were taken over by the lead; each PR body says which. LinkedIn links come from public GitHub profiles or were given to the team. The repo is private, so each PR chip carries its short title. Every AI-assisted change has a row in AI_USE.md.</p>
   </aside>
 </section>
 

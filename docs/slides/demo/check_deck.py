@@ -130,7 +130,7 @@ def main() -> None:
               and slide() == 3)
         key("ArrowRight", 2600)
         check("presenter: shows the deck's slide and step",
-              pres.inner_text("#num") == f"3 / {total}" and "step 1 of 8" in pres.inner_text("#steps"))
+              pres.inner_text("#num") == f"3 / {total}" and "step 1 of 7" in pres.inner_text("#steps"))
         check("presenter: highlights the same cue", pres.inner_text("#cues li.now") == b.split(" | ")[0])
         pres.keyboard.press("ArrowRight")
         page.wait_for_timeout(2600)

@@ -2,28 +2,28 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Out of 173 jobs, which 34 are worth your time? 173 real postings filtered to 34</title>
+<title>Out of 173 jobs, which 37 are worth your time? 173 real postings filtered to 37</title>
 <!-- Slide 1 of the deck (hook + "we did" in one): step 1 asks the hook question with the team's names; step 2
      moves it out and the funnel starts at full size; then one funnel step per press. -->
 <script>
-/* Funnel numbers: the Dec 6 Claude Haiku run of docs/EXPERIMENTS.md ("Ranking real public postings vs one team
-   member's own ratings"), rescored on Dec 6 with the code now on main. One team member's CV against the 173
-   public postings that person had collected (175 fetched, 2 duplicates). They are NOT the 15 live boards (that
-   live fetch gave 463 postings), and "open" was never checked for them, so the copy says "real postings", never
-   "open" or "this week". Blocked = eligibility FAIL (language 15, deadline passed or closed 8, degree 3,
-   experience 2; some fail two). Not a fit = label weak, not blocked. 8 Strong = 7 that pass every gate + 1 with
-   an open education question. The status gate compares deadlines with "now", so a later rescore moves postings
-   into Blocked; the slide says "scored Dec 6". blocked + weak + strong + possible must equal total. The five
-   cards below are illustrative and labelled "examples" on screen. */
-const N = { total: 173, blocked: 26, weak: 113, strong: 8, possible: 26, placeholder: false };
+/* Funnel numbers: the Dec 6 Claude Haiku run of docs/EXPERIMENTS.md (173 public postings one team member had
+   collected, scored against that person's CV; 175 fetched, 2 duplicates), rescored on Dec 6 with the calibrated
+   scorer of PR #70 (Strong needs skill evidence and 70% of the must-haves). They are NOT the live boards, and
+   "open" was never checked for them, so the copy says "real postings". Blocked = eligibility FAIL: 28 (language
+   15, deadline passed 10, degree 3, experience 2; some fail two). Not a fit = label weak, not blocked: 108.
+   3 Strong (2 pass every gate, 1 has an open "students only?" question) + 34 Possible = 37. The status gate
+   compares deadlines with "now", so a later rescore moves postings into Blocked; the slide says "scored Dec 6".
+   blocked + weak + strong + possible must equal total. See docs/slides/NUMBERS.md. */
+const N = { total: 173, blocked: 28, weak: 108, strong: 3, possible: 34, placeholder: false };
 
-/* The example cards (strong first, then possible). Made-up titles, not real postings. */
+/* The example cards are real postings from that run, with their real calibrated label and first reason
+   (titles shortened only where they would not fit). Strong first, then possible. */
 const CARDS = [
-  { title: "Data Analyst · Ottawa",        reason: "3 of 3 must-have skills", fit: "strong" },
-  { title: "ML Engineer · Remote",         reason: "Python, SQL, ML match",   fit: "strong" },
-  { title: "BI Developer · Toronto",       reason: "4 of 4 must-have skills", fit: "strong" },
-  { title: "Data Scientist · Montreal",    reason: "2 of 3 must-have skills", fit: "possible" },
-  { title: "Analytics Engineer · Remote",  reason: "dbt not on your CV",      fit: "possible", ask: true },
+  { title: "AI Intern, Supply Chain · Toronto",        reason: "1 of 1 must-have skill",  fit: "strong" },
+  { title: "Intern, Credit Risk · Toronto",            reason: "2 of 2 must-have skills", fit: "strong" },
+  { title: "Forward Deployed Intern · Toronto",        reason: "Students only?",          fit: "strong", ask: true },
+  { title: "Sr. Full Stack Engineer · Toronto",        reason: "Work permit?",            fit: "possible", ask: true },
+  { title: "Data Scientist II · Toronto",              reason: "3 of 5 must-have skills", fit: "possible" },
 ];
 </script>
 <style>
@@ -98,6 +98,8 @@ html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:v
 #big .l2{font-size:30px;font-weight:700;margin-top:16px}
 #big .l3{font-size:24px;font-weight:700;color:var(--mute);margin-top:12px}
 #big .l3 b{color:var(--ok)} #big .l3 b.p{color:var(--warn)}
+#big .l4{font-size:19px;font-weight:700;color:var(--mute);margin-top:10px;white-space:normal;line-height:1.35}
+#big .l4 b{color:var(--ink)}
 #big .l2 span{background:linear-gradient(transparent 84%,var(--acc) 84%);padding:0 4px}
 
 /* Hook (step 1): the question, then it moves up and out for the funnel */
@@ -130,7 +132,7 @@ svg.ic{flex:none}
   <div id="head" class="abs"><span class="num" id="cnt">0</span><span class="lbl">real postings</span></div>
 
   <div id="binB" class="bin abs">
-    <div class="hd"><span class="name"><svg class="ic" width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M6.5 6.5l7 7M13.5 6.5l-7 7" stroke="var(--bg)" stroke-width="2.4" stroke-linecap="round"/></svg>Blocked</span><span class="cnt" id="cB">0</span></div>
+    <div class="hd"><span class="name"><svg class="ic" width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M4.9 4.9l10.2 10.2" stroke="var(--bg)" stroke-width="2.4" stroke-linecap="round"/></svg>Blocked</span><span class="cnt" id="cB">0</span></div>
     <div class="cap">fails a hard rule</div>
   </div>
   <div id="binW" class="bin abs">
@@ -138,7 +140,7 @@ svg.ic{flex:none}
     <div class="cap">low fit score</div>
   </div>
 
-  <div id="colHead" class="abs"><svg class="ic" width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="var(--ok)"/><path d="M5.8 10.3l2.8 2.8 5.6-5.8" stroke="var(--bg)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Worth applying<span class="ex">examples</span></div>
+  <div id="colHead" class="abs"><svg class="ic" width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="var(--ok)"/><path d="M5.8 10.3l2.8 2.8 5.6-5.8" stroke="var(--bg)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Worth applying<span class="ex">real examples</span></div>
 
   <div id="big" class="abs">
     <div class="l1"><span class="from" id="bigFrom"></span>
@@ -146,10 +148,11 @@ svg.ic{flex:none}
       <span class="to" id="bigTo"></span></div>
     <div class="l2"><span>worth applying to</span></div>
     <div class="l3" id="bigStrong"></div>
+    <div class="l4">Of the 3 Strong, <b>2</b> pass every check; <b>1</b> waits on your answer.</div>
   </div>
 
   <div id="more" class="abs"></div>
-  <div id="src" class="abs">One CV · scored Dec 6 · example titles made up</div>
+  <div id="src" class="abs">173 real postings from one job search, scored Dec 6 · cards are real postings</div>
   <div id="pileLbl"><span class="n" id="pileN">0</span><span class="s">real postings</span></div>
   <div id="hook">
     <div class="top"><div class="kicker">AutoCV Calibrada</div><div class="kicker">Final demo · Dec 10, 2026</div></div>
@@ -248,7 +251,7 @@ svg.ic{flex:none}
     return { el, bg: el.querySelector(".bgc"), txt: el.querySelector(".txt"), x: CX, y: CY + i * (CH + CG) };
   });
   const moreEl = document.getElementById("more");
-  // Real totals, so nobody has to subtract the examples: "34 in all · 8 Strong, 26 Possible".
+  // Real totals, so nobody has to subtract the examples: "37 in all · 3 Strong, 34 Possible".
   moreEl.innerHTML = `<b>${N.strong + N.possible} in all</b> · ${N.strong} Strong, ${N.possible} Possible`;
   moreEl.style.top = (CY + cardsUsed.length * (CH + CG) + 8) + "px";
   document.getElementById("bigFrom").textContent = N.total;

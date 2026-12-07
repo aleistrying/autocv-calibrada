@@ -13,7 +13,7 @@
 const ITEMS = [
   { who: "Alejandro", viz: "cut",   problem: "Prompts cut at 4,096 tokens", cause: "Ollama /v1 ignored the context size",
     fix: "Native API, 8k context", pr: 27 },
-  { who: "Alejandro", viz: "drop",  problem: "Our fix made ranking worse",  cause: "Agreement with the tracker scores (Spearman)",
+  { who: "Alejandro", viz: "drop",  problem: "Our fix made ranking worse",  cause: "Agreement with tracker (Spearman)",
     fix: "Caught, shipped 0.22", pr: 30 },
   { who: "Alejandro", viz: "timer", problem: "Local model timed out",       cause: "Hidden reasoning left on",
     fix: "Thinking off: 8 s", pr: 59 },

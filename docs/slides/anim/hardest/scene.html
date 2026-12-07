@@ -7,21 +7,28 @@
 /* ==== EDIT HERE: everything this scene says. Keep labels to a few words; the presenter says the rest. ====
    Sources: the old "Hardest problem" slide and its notes, and docs/PLAN.md (section 1 "Phases" for the
    roadmap, section 4 "Matching" for the weights and the 6 Strong labels). Nothing here is new. */
-const INPUTS = [["pay", "pay"], ["location", "pin"], ["taste", "heart"], ["skills", "wrench"], ["where you want to go", "sign"]];
-const ONE_NUMBER = ["Five inputs, combined", "into one fit score"];
+/* The six inputs are the weighted formula's six categories, in the same order as the weight bar below. */
+const INPUTS = [["skills", "wrench"], ["experience", "case"], ["location", "pin"], ["education", "cap"], ["domain", "building"],
+  ["preferences (pay, title)", "sliders"]];
+const ONE_NUMBER = ["Six inputs, combined", "into one fit score"];
 const TRIED = { h: "What didn't work, what did",
-  before: "Real models scored low, Sonnet too",
-  after: "A plain weighted formula ranked better" };
+  before: "Models agreed poorly with the tracker formula",
+  after: "Our formula ranks as well (nDCG 0.905 vs 0.903)" };
 /* The weighted formula's category weights (PLAN.md section 4): skills/duties, experience, location,
    education, domain, preferences. */
 const WEIGHTS = [[40, "wrench"], [15, "case"], [15, "pin"], [10, "cap"], [10, "building"], [10, "sliders"]];
-const HARD = { h: "Still hard", labels: "Our labels are unbalanced",
-  strong: "Strong is too generous", strongWhy: "All 6 Strong: tracker skill score ≤ 2" };
+/* Every known limit in one place. Recall: on AI-written reader labels (Claude reading all 173 postings blind),
+   the calibrated scorer (PR #70) hides 23 of the 37 postings the reader would apply to; the cause is a thin
+   profile (13 skills) and "any of" skill lists extracted as "all of" (docs/slides/NUMBERS.md). */
+const HARD = { h: "Still hard", rows: [
+  ["person", "No person-made labels yet", "only 64 rubric-generated pairs, unbalanced"],
+  ["gauge", "Recall: good jobs get hidden", "AI reader labels: 23 of 37 “apply” jobs hidden"],
+  ["bell", "Slack webhook is a mock", "the digest is built; the webhook is not set up yet"]] };
 const RISKS = [["Data leaks", "lock"], ["Too few jobs found", "search"], ["One wrong match, user leaves", "userx"]];
 /* Roadmap: phase names and order exactly as docs/PLAN.md section 1. No dates (the plan gives none after Dec 10). */
 const PHASES = [
   { n: 1, name: "Career Radar", status: "Built", done: true, chips: [["Job feed", "list"], ["Hard gates", "filter"],
-    ["Explainable score", "gauge"], ["Assistant", "chat"], ["Daily digest", "bell"]] },
+    ["Explainable score", "gauge"], ["Assistant", "chat"], ["Daily digest|Slack webhook pending", "bell"]] },
   { n: 2, name: "Apply faster", status: "Not built", chips: [["Tailored CV", "doc"], ["Auto-apply, you approve", "send"],
     ["Learned ranker", "trend"]] },
   { n: 3, name: "Always on (cloud)", status: "Not built", chips: [["Cloud workers", "cloud"], ["Per-user schedules", "clock"],
@@ -29,15 +36,15 @@ const PHASES = [
   { n: 4, name: "Grow", status: "Hardest, last", chips: [["Skill roadmap", "route"], ["Resources and tutor", "book"],
     ["Career-path agent", "compass"]] },
 ];
-const TITLE_A = ["The hardest problem:", "scoring like a person"];
+const TITLE_A = ["The hardest problem:", "a fit score a person would agree with"];
 const TITLE_B = ["What's next:", "the phases"];
 </script>
 <!--
   Replaces the plain-text "Hardest problem" slide. Six stops (window.BEATS), one idea per press:
     0  title only, static (arrival animates nothing else)
-    1  five inputs flow along wires and merge into one number (the problem, shown)
+    1  six inputs flow along wires and merge into one number (the problem, shown)
     2  what didn't work (real models) vs what did (the plain weighted formula, with its weights)
-    3  still hard: unbalanced labels, and Strong is too generous (all 6 Strong scored <= 2 on skills by the tracker formula)
+    3  still hard, every known limit in one card: no person-made labels, recall, Slack webhook a mock
     4  top 3 risks land
     5  everything clears, the fit disc shrinks into the Phase 1 node, and the phase timeline draws left to right
   renderAt(ms) is a pure function of time: no CSS transitions, timers or animation frames.
@@ -82,7 +89,7 @@ h1 svg{color:var(--acc)}
 /* Cards for steps 2 and 3 */
 .ch{position:absolute;left:20px;top:14px;display:flex;align-items:center;gap:10px;font-size:21px;font-weight:800}
 .ch svg{color:var(--acc)}
-.row{position:absolute;left:20px;right:20px;height:44px;display:flex;align-items:center;gap:12px;font-size:19px;font-weight:700}
+.row{position:absolute;left:20px;right:20px;height:44px;display:flex;align-items:center;gap:12px;font-size:18px;font-weight:700;white-space:nowrap}
 .ibox{width:40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex:none}
 .ibox.bad{background:var(--badbg);color:var(--bad)} .ibox.ok{background:var(--okbg);color:var(--ok)}
 .mk{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;margin-left:auto}
@@ -93,12 +100,12 @@ h1 svg{color:var(--acc)}
 .wbar i{display:flex;align-items:center;justify-content:center;font-style:normal;font-size:15px;font-weight:800;color:var(--ink);
   border-radius:6px;overflow:hidden;white-space:nowrap}
 .wic{position:absolute;display:flex;justify-content:center;color:var(--mute)}
-.pill{position:absolute;width:84px;height:32px;border-radius:999px;display:flex;align-items:center;justify-content:center;
-  font-size:16px;font-weight:800;border:1.5px solid var(--ok);background:var(--okbg);color:var(--ok)}
-.pill .r2{position:absolute;right:-10px;top:-10px;height:22px;padding:0 6px;border-radius:999px;background:var(--bad);color:var(--card);
-  font-size:14px;font-weight:800;display:flex;align-items:center}
-.lbl{position:absolute;font-size:19px;font-weight:800;white-space:nowrap}
-.lbl.m{font-weight:600;color:var(--mute);font-size:17px}
+.lim{position:absolute;left:20px;right:20px;height:52px;display:flex;align-items:center;gap:12px}
+.lim .ibox{background:var(--warnbg);color:var(--warn)}
+.lim b{display:block;font-size:19px;font-weight:800;white-space:nowrap}
+.lim span{display:block;font-size:15px;font-weight:600;color:var(--mute);white-space:nowrap;margin-top:1px}
+.rchip .two{display:flex;flex-direction:column;line-height:1.1}
+.rchip .two small{font-size:13px;font-weight:700;color:var(--mute)}
 /* Risks */
 .rk-h{position:absolute;left:40px;top:596px;display:flex;align-items:center;gap:10px;font-size:22px;font-weight:800;color:var(--bad)}
 .risk{position:absolute;height:84px;width:322px;display:flex;align-items:center;gap:14px;padding:0 16px;font-size:20px;font-weight:800;line-height:1.2}
@@ -199,9 +206,9 @@ h1 svg{color:var(--acc)}
 
   // ---- step 1: five inputs flow into one number ----------------------------------------------------------
   const wires = document.getElementById("wires");
-  const CH_X = 40, CH_W = 278, CH_H = 34, MX = 612, MY = 197, DISC_C = [780, 197];
+  const CH_X = 40, CH_W = 278, CH_H = 31, MX = 612, MY = 197, DISC_C = [780, 197];
   const chips = INPUTS.map(([t, ic], i) => {
-    const top = 98 + i * 41;
+    const top = 96 + i * 36;
     const c = el("chip", `${svg(ic, 22)}${esc(t)}`, { left: CH_X + "px", top: top + "px", height: CH_H + "px" });
     const y = top + CH_H / 2, x0 = CH_X + CH_W + 6;
     const p = mk("path", { d: `M${x0} ${y} C${x0 + 150} ${y} ${MX - 150} ${MY} ${MX} ${MY}`, fill: "none", stroke: "var(--wire)",
@@ -249,33 +256,10 @@ h1 svg{color:var(--acc)}
 
   // ---- step 3: still hard ------------------------------------------------------------------------------------
   const cardB = el("card", "", { left: "650px", top: CT + "px", width: "590px", height: CHh + "px" });
-  cardB.innerHTML = `<div class="ch">${svg("warn", 24)}${esc(HARD.h)}</div>
-    <svg class="scale" width="230" height="120" viewBox="0 0 230 120" style="position:absolute;left:24px;top:56px;overflow:visible">
-      <path d="M115 30v78M80 112h70" stroke="var(--mute)" stroke-width="3.5" fill="none" stroke-linecap="round"/>
-      <circle cx="115" cy="26" r="6" fill="var(--mute)"/>
-      <g class="beam">
-        <path d="M30 30h170" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/>
-        <g class="panL"><path d="M30 30l-22 38h44z" fill="none" stroke="var(--mute)" stroke-width="2"/>
-          <path d="M6 68h48" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/>
-          <g class="many"></g></g>
-        <g class="panR"><path d="M200 30l-22 38h44z" fill="none" stroke="var(--mute)" stroke-width="2"/>
-          <path d="M176 68h48" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/>
-          <circle class="few" cx="200" cy="60" r="6" fill="var(--ok)"/></g>
-      </g></svg>
-    <div class="lbl" style="left:20px;top:192px">${esc(HARD.labels)}</div>
-    <div class="lbl" style="left:296px;top:170px">${esc(HARD.strong)}</div>
-    <div class="lbl m" style="left:296px;top:196px">${esc(HARD.strongWhy)}</div>`;
-  const qb = c => cardB.querySelector(c);
-  // the heavy pan: many label dots (a picture of "unbalanced", not a count)
-  const manyG = qb(".many"), manyDots = [];
-  [[16, 60], [28, 60], [40, 60], [22, 50], [34, 50], [28, 40], [10, 60], [46, 60]].forEach(([x, y]) =>
-    manyDots.push(mk("circle", { cx: x + 2, cy: y, r: 5.5, fill: "var(--mute)" }, manyG)));
-  const pills = [0, 1, 2, 3, 4, 5].map(i => {
-    const p = document.createElement("div"); p.className = "pill";
-    p.innerHTML = `Strong<span class="r2">≤ 2</span>`;
-    Object.assign(p.style, { left: 296 + (i % 3) * 96 + "px", top: 64 + Math.floor(i / 3) * 46 + "px" });
-    cardB.appendChild(p); return p;
-  });
+  cardB.innerHTML = `<div class="ch">${svg("warn", 24)}${esc(HARD.h)}</div>` +
+    HARD.rows.map(([ic, t, sub], k) => `<div class="lim" style="top:${52 + k * 58}px"><span class="ibox">${svg(ic, 22)}</span>
+      <div><b>${esc(t)}</b><span>${esc(sub)}</span></div></div>`).join("");
+  const lims = [...cardB.querySelectorAll(".lim")];
 
   // ---- step 4: top risks land -------------------------------------------------------------------------------
   const rkH = el("rk-h", `${svg("warn", 26, 2.2)}Top risks`);
@@ -294,7 +278,9 @@ h1 svg{color:var(--acc)}
       { left: CX[k] - 28 + "px", top: NY - 28 + "px" });
     const lab = el("ph", `<small>Phase ${p.n}</small><b>${esc(p.name)}</b>`, { left: CX[k] - 142.5 + "px", top: "266px" });
     const st = el("st" + (p.done ? " done" : ""), (p.done ? svg("check", 15, 3) : "") + esc(p.status), { top: "326px" });
-    const chipsK = p.chips.map(([t, ic], j) => el("rchip" + (p.done ? " done" : ""), `${svg(ic, 22)}${esc(t)}`,
+    // "Title|note" puts a small second line under the chip title.
+    const chipTxt = t => t.includes("|") ? `<span class="two">${esc(t.split("|")[0])}<small>${esc(t.split("|")[1])}</small></span>` : esc(t);
+    const chipsK = p.chips.map(([t, ic], j) => el("rchip" + (p.done ? " done" : ""), `${svg(ic, 22)}${chipTxt(t)}`,
       { left: CX[k] - 138 + "px", top: 374 + j * 54 + "px" }));
     return { node, lab, st, chips: chipsK };
   });
@@ -361,24 +347,7 @@ h1 svg{color:var(--acc)}
     // step 3 ------------------------------------------------------------------------------------------
     const a3 = easeOut(prog(ms, s3, 400));
     set(cardB, a3 * keep, 0, 16 * (1 - a3) + 10 * out);
-    const tilt = -13 * back(prog(ms, s3 + 450, 700));
-    qb(".beam").setAttribute("transform", `rotate(${tilt} 115 30)`);
-    // pans stay level while the beam tilts
-    qb(".panL").setAttribute("transform", `rotate(${-tilt} 30 30)`);
-    qb(".panR").setAttribute("transform", `rotate(${-tilt} 200 30)`);
-    manyDots.forEach((d, i) => d.style.opacity = easeOut(prog(ms, s3 + 250 + i * 25, 200)));
-    qb(".few").style.opacity = easeOut(prog(ms, s3 + 300, 200));
-    cardB.querySelectorAll(".lbl")[0].style.opacity = easeOut(prog(ms, s3 + 700, 300));
-    pills.forEach((p, i) => {
-      const t = easeOut(prog(ms, s3 + 500 + i * 90, 300)); set(p, t, 0, 0, lerp(.6, 1, t));
-      const f = easeOut(prog(ms, s3 + 1250 + i * 90, 260));
-      p.style.background = f > .5 ? "var(--badbg)" : "var(--okbg)";
-      p.style.borderColor = f > .5 ? "var(--bad)" : "var(--ok)";
-      p.style.color = f > .5 ? "var(--bad)" : "var(--ok)";
-      set(p.querySelector(".r2"), f, 0, 0, lerp(.4, 1, f));
-    });
-    cardB.querySelectorAll(".lbl")[1].style.opacity = easeOut(prog(ms, s3 + 1000, 300));
-    cardB.querySelectorAll(".lbl")[2].style.opacity = easeOut(prog(ms, s3 + 1800, 300));
+    lims.forEach((r, k) => { const t = easeOut(prog(ms, s3 + 350 + k * 450, 350)); set(r, t, -14 * (1 - t)); });
 
     // step 4 ------------------------------------------------------------------------------------------
     const h4 = easeOut(prog(ms, s4, 300)); set(rkH, h4 * keep, -12 * (1 - h4));

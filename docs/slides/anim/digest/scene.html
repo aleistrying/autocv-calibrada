@@ -7,14 +7,16 @@
   The "Under the hood" slide (Carlos + Alejandro). Slide 3 tells the pipeline story (boards, extraction,
   matching); this slide does not replay it. It shows what runs the app, how it is checked and where it runs.
   Step 0 is the title alone; then one step per press:
-    1. the app: a React build served on the same origin, one FastAPI process (25 routes under /v1, JWT),
+    1. the app: a React build served on the same origin, one FastAPI process (27 routes under /v1, JWT),
        PostgreSQL + pgvector on a server or SQLite on a laptop
     2. the scheduler inside that process (APScheduler, INGEST_CRON "0 8 * * *", off unless SCHEDULER_ENABLED):
        refresh, rescore, alert on failure, then one Slack digest of the new matches (with the chime)
     3. CI on every pull request: 5 jobs (.github/workflows/ci.yml), fake LLM and embeddings
     4. deploy (#64): demo day on one EC2 t3.small with infra/deploy/demo_day.sh; a free public test on
        Render + Neon (infra/deploy/FREE_PUBLIC_TEST.md)
-    5. cost: the figures in infra/deploy/README.md and README.md (checked 2026-12-06)
+    5. cost: the figures in infra/deploy/README.md and README.md (checked 2026-12-06); the LLM row is the measured
+     tokens of the Dec 6 Haiku run over 173 postings (742,840 in, 262,964 out) at list price, about 0.12 cents a
+     posting
   The Slack message is a mock of the message ingest/alerts/slack.py sends, until the webhook exists; its jobs are
   invented. A sixth CI job (arm64 images) runs only when started by hand, so it is not counted.
 
@@ -94,7 +96,7 @@ h1 svg{color:var(--acc)}
 
 
 /* 3-5. Checked, deployed, paid for */
-.card{top:376px;width:380px;height:268px;padding:16px 18px}
+.card{top:376px;width:380px;height:292px;padding:16px 18px}
 .card .hd{display:flex;align-items:center;gap:10px;font-size:21px;font-weight:800;white-space:nowrap}
 .card .hd svg{color:var(--acc)}
 .card .hd small{margin-left:auto;font-size:15px;font-weight:800;color:var(--mute)}
@@ -134,7 +136,7 @@ h1 svg{color:var(--acc)}
     <span class="sub">+ pgvector</span><span class="sub">SQLite on a laptop</span></div>
 
   <div class="box" id="api">
-    <div class="hd"><span class="nm"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>FastAPI · one process</span><span class="meta">25 routes under /v1 · JWT</span></div>
+    <div class="hd"><span class="nm"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>FastAPI · one process</span><span class="meta">27 routes under /v1 · JWT</span></div>
     <div class="mods">
       <div class="mod" id="m0"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>routers → services<small>thin HTTP layer</small></span></div>
       <div class="mod" id="m1"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/></svg><span>ai/<small>LLM, redaction, RAG</small></span></div>
@@ -151,9 +153,9 @@ h1 svg{color:var(--acc)}
       </svg>Slack<span class="mock">mock</span></div>
     <div class="from"><span class="logo"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></span>
       <span class="nm">AutoCV</span><span class="app">APP</span><span class="tm">08:00 UTC</span></div>
-    <div class="msg">2 new matches since yesterday</div>
-    <div class="att" id="a0"><b>Data Analyst · Northwind</b><div class="m"><em>Strong</em> · Python, SQL, Ottawa</div></div>
-    <div class="att amber" id="a1"><b>Data Scientist · Bluefin</b><div class="m"><em>Possible</em> · work permit?</div></div>
+    <div class="msg">Dec 6 run: 3 Strong · 34 Possible</div>
+    <div class="att" id="a0"><b>AI Intern, Supply Chain · Toronto</b><div class="m"><em>Strong</em> · Python, Toronto</div></div>
+    <div class="att amber" id="a1"><b>Sr. Full Stack Engineer · Toronto</b><div class="m"><em>Possible</em> · work permit?</div></div>
   </div>
   <div id="pulse"></div>
 
@@ -181,10 +183,10 @@ h1 svg{color:var(--acc)}
     <ul class="cost">
       <li id="k0">Demo day, about 30 h<b>0.92</b></li>
       <li id="k1">Free public test<b>0</b></li>
-      <li id="k2">EC2 left on for a month<b>about 22</b></li>
+      <li id="k2">LLM, Haiku, 173 postings<b>about 0.21</b></li>
       <li id="k3" class="plan">Phase 3 cloud, planned<b>100–135/mo</b></li>
     </ul>
-    <div class="foot" id="costFoot">LLM key: a monthly spend cap at the provider</div>
+    <div class="foot" id="costFoot">qwen3:4b: free on a local GPU, ~8 s a job<br>Claude: paid API, monthly spend cap</div>
   </div>
 </div>
 
