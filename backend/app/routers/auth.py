@@ -1,6 +1,6 @@
 from contextlib import contextmanager
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from backend.app import auth, ratelimit
@@ -61,14 +61,17 @@ def register(body: PasswordRegisterIn, session: Session = Depends(get_session)) 
 
 
 @router.post("/auth/login", response_model=TokenOut)
-def password_login(body: PasswordLoginIn, session: Session = Depends(get_session)) -> TokenOut:
-    """One answer for a wrong password and an unknown email, so the form does not reveal who has an account."""
+def password_login(body: PasswordLoginIn, request: Request, session: Session = Depends(get_session)) -> TokenOut:
+    """One answer for a wrong password and an unknown email, so the form does not reveal who has an account.
+
+    Failed attempts are counted per email + client address and per client address (backend/app/ratelimit.py)."""
     with _logged("password"):
         auth.check_password_login_enabled()
-        ratelimit.check_login_attempts(body.email)
+        ip = request.client.host if request.client else ""
+        ratelimit.check_login_attempts(body.email, ip)
         user = auth.authenticate_password(session, body.email, body.password)
         if user is None:
-            ratelimit.record_login_failure(body.email)
+            ratelimit.record_login_failure(body.email, ip)
             raise AppError(401, "invalid_credentials", "Email or password is wrong.")
         auth.check_invited(user.email)
         return _signed_in(user)

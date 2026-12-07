@@ -91,3 +91,18 @@ def test_suite_runs_on_annotation_pairs_and_on_one_split(tmp_path, monkeypatch):
     assert everything["weighted"].dataset == "team.csv"
     assert dev["weighted"].dataset == "team.csv:dev"
     assert 0 < dev["weighted"].n < everything["weighted"].n <= len(rows)
+
+
+def test_labels_saved_by_excel_or_sheets_with_a_bom_and_padded_labels_are_read(tmp_path):
+    """Excel's "CSV UTF-8" starts the file with a byte-order mark, which hid the `user` column; a label typed as
+    " Strong " was refused. Found in the backend review of Dec 7."""
+    path = tmp_path / "labels.csv"
+    path.write_text("﻿user,posting_source_id,label\r\nana,fx-001, Strong \r\nben,fx-002,not\r\n", encoding="utf-8")
+    rows = matching.load_labels(path)
+    assert [(r["user"], r["label"]) for r in rows] == [("ana", "strong"), ("ben", "not")]
+
+
+def test_header_without_rows_says_the_file_is_empty(tmp_path):
+    path = _write(tmp_path / "labels.csv", [])
+    with pytest.raises(ValueError, match="no label rows"):
+        matching.load_labels(path)
