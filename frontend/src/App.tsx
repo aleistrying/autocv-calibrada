@@ -1,10 +1,11 @@
 /**
  * Routes. Every page except Login requires a signed-in user. The Lab page (Recharts) is lazy
- * loaded so the chart library is not in the main bundle.
+ * loaded so the chart library is not in the main bundle, and only reachable in dev mode.
  */
 import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth";
+import { useDevMode } from "./components/DevMode";
 import { Layout } from "./components/Layout";
 import { ErrorBox, Loading } from "./components/ui";
 import { Applications } from "./pages/Applications";
@@ -16,6 +17,13 @@ import { Profile } from "./pages/Profile";
 import { Radar } from "./pages/Radar";
 
 const Lab = lazy(() => import("./pages/Lab").then((m) => ({ default: m.Lab })));
+
+/** The Lab exists only in dev mode (its endpoints answer 404 otherwise): anyone else is sent to the Radar. */
+function DevOnly({ children }: { children: ReactNode }) {
+  const { devMode, known } = useDevMode();
+  if (!known) return <Loading />;
+  return devMode ? <>{children}</> : <Navigate to="/" replace />;
+}
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading, error, retry } = useAuth();
@@ -60,9 +68,11 @@ export function App() {
         <Route
           path="lab"
           element={
-            <Suspense fallback={<Loading />}>
-              <Lab />
-            </Suspense>
+            <DevOnly>
+              <Suspense fallback={<Loading />}>
+                <Lab />
+              </Suspense>
+            </DevOnly>
           }
         />
       </Route>

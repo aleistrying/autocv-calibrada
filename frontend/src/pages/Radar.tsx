@@ -1,16 +1,18 @@
 /**
  * Radar: the daily feed. Capped and never padded with weak jobs. Filters map 1:1 to the
- * /v1/jobs/feed query parameters; sort stays in view, the rarer filters sit one click deep.
+ * /v1/jobs/feed query parameters; sort is a segmented control that stays in view, the filters sit one click
+ * deep in a popover, and the applied ones stay visible as removable chips (components/RadarFilters.tsx).
  * Empty state tells the user how many jobs we checked.
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { FeedParams } from "../api/types";
 import { Icon } from "../components/Icon";
 import { JobCard } from "../components/JobCard";
-import { Button, Card, ErrorBox, Field, Loading, PageTitle, inputClass } from "../components/ui";
+import { ActiveFilters, FiltersButton, SortControl, activeCount } from "../components/RadarFilters";
+import { Button, Card, ErrorBox, Loading, PageTitle } from "../components/ui";
 
 const defaults: FeedParams = { sort: "fit", include_blocked: false };
 
@@ -19,16 +21,16 @@ const timeOf = (iso: string | null) =>
 
 export function Radar() {
   const [params, setParams] = useState<FeedParams>(defaults);
-  const [showFilters, setShowFilters] = useState(false);
   // Keep the previous list on screen while a new filter loads, so typing a city does not flash.
   const feed = useQuery({
     queryKey: ["feed", params],
     queryFn: () => api.feed(params),
     placeholderData: keepPreviousData,
   });
-  const active = [params.city, params.work_mode, params.education, params.posted_within_days, params.include_blocked].filter(Boolean).length;
-  const reset = () => setParams((p) => ({ ...defaults, sort: p.sort }));
-  const set = (patch: Partial<FeedParams>) => setParams((p) => ({ ...p, ...patch }));
+  const active = activeCount(params);
+  // Stable callbacks: the filter popover's debounced city field depends on `set`.
+  const reset = useCallback(() => setParams((p) => ({ ...defaults, sort: p.sort })), []);
+  const set = useCallback((patch: Partial<FeedParams>) => setParams((p) => ({ ...p, ...patch })), []);
   const data = feed.data;
   // A brand-new account has no confirmed facts, so nothing can match yet. Without this the empty state
   // said "No strong matches today" and a first-time user had no idea the next step is the Profile.
@@ -51,97 +53,15 @@ export function Radar() {
           )
         }
         actions={
-          <div className="flex items-end gap-2">
-            <label className="flex items-center gap-2 text-sm">
-              <span className="font-semibold">Sort</span>
-              <select
-                className={inputClass}
-                value={params.sort}
-                onChange={(e) => set({ sort: e.target.value as FeedParams["sort"] })}
-                aria-label="Sort by"
-              >
-                <option value="fit">Best fit</option>
-                <option value="date">Newest</option>
-                <option value="salary">Salary</option>
-              </select>
-            </label>
-            <Button
-              onClick={() => setShowFilters((s) => !s)}
-              aria-expanded={showFilters}
-              aria-controls="feed-filters"
-              data-testid="filters-toggle"
-            >
-              <Icon name="sliders" size={16} />
-              Filters
-              {active > 0 && (
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-acc px-1 text-xs font-bold text-acc-ink">
-                  {active}
-                </span>
-              )}
-            </Button>
+          // Sort and Filters share one row; on phones it spans the width so the popover can, too.
+          <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
+            <SortControl value={params.sort} onChange={(sort) => set({ sort })} />
+            <FiltersButton params={params} set={set} onClear={reset} />
           </div>
         }
       />
-
-      {showFilters && (
-        <Card className="anim-rise mb-4">
-          <form
-            id="feed-filters"
-            className="grid grid-cols-2 items-end gap-3 sm:grid-cols-3 lg:grid-cols-5"
-            onSubmit={(e) => e.preventDefault()}
-            aria-label="Feed filters"
-          >
-            <Field label="City">
-              <input className={inputClass} value={params.city ?? ""} onChange={(e) => set({ city: e.target.value || undefined })} placeholder="Any" />
-            </Field>
-            <Field label="Work mode">
-              <select className={inputClass} value={params.work_mode ?? ""} onChange={(e) => set({ work_mode: e.target.value || undefined })}>
-                <option value="">Any</option>
-                <option value="remote">Remote</option>
-                <option value="hybrid">Hybrid</option>
-                <option value="onsite">On-site</option>
-              </select>
-            </Field>
-            <Field label="Education">
-              <select className={inputClass} value={params.education ?? ""} onChange={(e) => set({ education: e.target.value || undefined })}>
-                <option value="">Any</option>
-                <option value="none">None required</option>
-                <option value="diploma">Diploma</option>
-                <option value="bachelor">Bachelor</option>
-                <option value="master">Master</option>
-              </select>
-            </Field>
-            <Field label="Posted within">
-              <select
-                className={inputClass}
-                value={params.posted_within_days ?? ""}
-                onChange={(e) => set({ posted_within_days: e.target.value ? Number(e.target.value) : undefined })}
-              >
-                <option value="">Default</option>
-                <option value="7">7 days</option>
-                <option value="14">14 days</option>
-                <option value="30">30 days</option>
-              </select>
-            </Field>
-            <div className="col-span-2 flex flex-wrap items-center gap-3 sm:col-span-1">
-              <label className="flex min-h-10 items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                 
-                  checked={!!params.include_blocked}
-                  onChange={(e) => set({ include_blocked: e.target.checked })}
-                />
-                Show blocked
-              </label>
-              {active > 0 && (
-                <Button variant="ghost" size="sm" onClick={reset}>
-                  Clear
-                </Button>
-              )}
-            </div>
-          </form>
-        </Card>
-      )}
+      {/* Applied filters stay in view as removable chips, even with the popover closed. */}
+      <ActiveFilters params={params} set={set} onClear={reset} />
 
       {feed.isPending && <Loading label="Checking your jobs…" />}
       {feed.isPlaceholderData && feed.isFetching && <Loading label="Updating the list…" />}

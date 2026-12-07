@@ -8,19 +8,20 @@ import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../auth";
 import { AssistantSheet } from "./AssistantSheet";
+import { DevBadge, useDevMode } from "./DevMode";
 import { Icon, type IconName } from "./Icon";
 import { JobDrawerProvider } from "./JobDrawer";
 import { TourProvider, useTour } from "./Tour";
 import { useToast } from "./toast";
 import { Button } from "./ui";
 
-const NAV: { to: string; label: string; short: string; icon: IconName; phone: boolean }[] = [
+const NAV: { to: string; label: string; short: string; icon: IconName; phone: boolean; dev?: boolean }[] = [
   { to: "/", label: "Radar", short: "Radar", icon: "radar", phone: true },
   { to: "/check", label: "Check a job", short: "Check", icon: "search", phone: true },
   { to: "/applications", label: "Applications", short: "Applications", icon: "briefcase", phone: true },
   { to: "/profile", label: "Profile", short: "Profile", icon: "user", phone: true },
-  // Lab is internal: on phones it is an icon in the header instead of a tab.
-  { to: "/lab", label: "Lab", short: "Lab", icon: "flask", phone: false },
+  // Lab is a developer console: shown only in dev mode (DEV_MODE), and on phones as a header icon, not a tab.
+  { to: "/lab", label: "Lab", short: "Lab", icon: "flask", phone: false, dev: true },
 ];
 
 export function Logo() {
@@ -56,6 +57,8 @@ function Shell() {
   const { user, logout } = useAuth();
   const [assistantOpen, setAssistantOpen] = useState(false);
   const toast = useToast();
+  const { devMode } = useDevMode();
+  const nav = NAV.filter((n) => devMode || !n.dev);
   const signOut = () => {
     logout();
     toast("Signed out");
@@ -71,7 +74,7 @@ function Shell() {
             <Logo />
           </span>
           <nav aria-label="Main" className="hidden items-center gap-1 sm:flex">
-            {NAV.map((n) => (
+            {nav.map((n) => (
               <NavLink
                 key={n.to}
                 to={n.to}
@@ -86,19 +89,22 @@ function Shell() {
               >
                 <Icon name={n.icon} size={18} />
                 <span className="hidden lg:inline">{n.label}</span>
+                {n.dev && <DevBadge className="hidden lg:inline-flex" />}
               </NavLink>
             ))}
           </nav>
           {/* Tighter gaps on phones: with the tour button the header must still fit a 360 px screen. */}
           <div className="ml-auto flex items-center gap-1 sm:gap-2">
-            <NavLink
-              to="/lab"
-              aria-label="Lab"
-              title="Lab"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink-muted hover:bg-sunken sm:hidden"
-            >
-              <Icon name="flask" size={18} />
-            </NavLink>
+            {devMode && (
+              <NavLink
+                to="/lab"
+                aria-label="Lab"
+                title="Lab (developer console)"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-dashed border-line-strong text-ink-muted hover:bg-sunken sm:hidden"
+              >
+                <Icon name="flask" size={18} />
+              </NavLink>
+            )}
             <Button onClick={() => setAssistantOpen(true)} aria-haspopup="dialog" data-testid="ask-open">
               <Icon name="sparkles" size={18} />
               Ask
@@ -128,7 +134,7 @@ function Shell() {
         className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-card sm:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        {NAV.filter((n) => n.phone).map((n) => (
+        {nav.filter((n) => n.phone).map((n) => (
           <NavLink
             key={n.to}
             to={n.to}

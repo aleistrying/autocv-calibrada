@@ -119,9 +119,9 @@ async function journey(page: Page, info: TestInfo, added: string[]) {
   }
   expect(title, "a strong match that is not applied yet").not.toBe("");
 
-  // 4. Why it fits, in plain words, and the honest note.
+  // 4. Why it fits, in plain words, and the requirements.
   await expect(drawer.getByRole("heading", { name: "Why it fits" })).toBeVisible();
-  await expect(drawer.getByText("This is fit, not a hiring probability.")).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Requirements" })).toBeVisible();
   await shot(page, info, "3-why");
 
   // 5. Mark applied.
