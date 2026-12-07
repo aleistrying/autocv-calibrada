@@ -65,7 +65,8 @@ def profile_view(session: Session, user: User, today: date | None = None) -> Pro
                        locations=prefs.locations or [], work_modes=prefs.work_modes or [],
                        min_salary_cad=prefs.min_salary_cad, education_level=prefs.education_level,
                        hard_constraints=prefs.hard_constraints or [], posted_within_days=prefs.posted_within_days,
-                       degree_strictness=prefs.degree_strictness or "strict", fit_focus=prefs.fit_focus)
+                       degree_strictness=prefs.degree_strictness or "strict", fit_focus=prefs.fit_focus,
+                       open_to_relocate=bool(prefs.open_to_relocate), relocate_to=prefs.relocate_to or [])
 
 
 def posting_view(p: Posting) -> PostingView:
