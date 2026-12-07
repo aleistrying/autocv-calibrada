@@ -100,3 +100,32 @@ def test_uploading_a_cv_logs_sizes_and_counts_and_none_of_the_cv(client, ana, re
     assert upload["facts_found_count"] >= 1 and "facts_new_count" in upload
     assert mine["cv.read"]["pages"] == 1 and mine["llm.call"]["prompt_name"] == "cv_extract"
     assert mine["llm.call"]["prompt_version"] and mine["llm.call"]["model"]
+
+
+def test_the_claim_guard_and_the_proposed_action_type_are_logged_without_words(seeded, records):
+    from sqlalchemy import select
+
+    from ai.agent import ask
+    from backend.app.models import Posting
+    from tests.unit.test_agent_hardening import ScriptedModel, final, tool, user
+
+    pid = seeded.scalar(select(Posting.id).where(Posting.title == "Data Analyst, Public Health"))
+    model = ScriptedModel([
+        tool("update_application", {"posting_query": "Data Analyst, Public Health", "status": "applied"}),
+        final("Done. I have marked zzclaimmarker as applied.", [pid])])
+    ask(seeded, user(seeded, "ana"), "Mark the Data Analyst, Public Health job as applied zzquestionmarker",
+        provider=model)
+    rec = next(x for x in reversed(records) if x["event"] == "agent.ask")
+    assert "claim_guard" in rec["guards_fired"] and rec["proposed_action_type"] == "update_application:applied"
+    assert rec["tool_names"] == ["update_application"]
+    assert "zzclaimmarker" not in json.dumps(rec) and "zzquestionmarker" not in json.dumps(rec)
+
+
+def test_refused_fact_dates_log_the_field_names_only(client, ana, records):
+    sql = next(f for f in client.get("/v1/profile", headers=ana).json()["facts"] if f["value"] == "sql")
+    r = client.patch(f"/v1/profile/facts/{sql['id']}", headers=ana,
+                     json={"start_date": "2024-06-01", "valid_until": "2024-01-01"})
+    assert r.status_code == 422
+    rec = next(x for x in records if x["event"] == "fact.invalid_dates")
+    assert rec["fields"] == ["start_date", "valid_until"] and rec["trace_id"] == r.json()["trace_id"]
+    assert "2024" not in json.dumps(rec)

@@ -17,7 +17,8 @@ grep '"event": "http.request"' var/logs/app.jsonl | grep '"status": 5' | tail   
 ```
 
 Older lines are in `app.jsonl.1` ... `app.jsonl.5` (the file rotates at 5 MB). The terminal running the API
-shows the same lines.
+shows the same lines, plus uvicorn's own `INFO: 127.0.0.1 - "GET /path" 200` access lines, which have no trace
+id and are not in the file: use the `http.request` lines.
 
 A request produces one `http.request` line (method, **route template** such as `/v1/jobs/{posting_id}`,
 status, time, and on a failure `error_code` plus our own `error_message`), plus the events of what it did
@@ -53,8 +54,8 @@ Sample (synthetic):
 | `llm.call` | purpose, prompt_name, prompt_version, provider, model, tokens, latency, cache_hit, ok, error (a status, a field path or an error type) |
 | `feed.load`, `score.rescore` | filters used (names only), counts at each step, rank mode, time |
 | `rerank.apply` | jobs judged, cache hits, failures, whether the usage limit stopped it |
-| `profile.update`, `fact.update`, `fact.delete` | names of the changed fields, never their values |
-| `agent.ask` | run_id, tool names, proposed action type (`update_application:applied`), guards that fired, step error types, no_match |
+| `profile.update`, `fact.update`, `fact.delete`, `fact.invalid_dates` | names of the changed (or refused) fields, never their values |
+| `agent.ask` | run_id, tool names, proposed action type (`update_application:applied`), guards that fired (`blocked`, `stopped`, `fallback`, `unknown_tool`, `claim_guard`), step error types, no_match |
 | `agent.approve`, `agent.tool_failed` | run_id, action type, posting_id; tool name, argument names, error type and stack |
 | `application.status` | application_id, from_status, to_status |
 | `analyze.private`, `intake.read` | sizes, source kind, posting_id, fit label |

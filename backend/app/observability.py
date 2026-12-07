@@ -52,6 +52,7 @@ SENSITIVE_WORDS = {
 SAFE_SUFFIXES = {
     "count", "counts", "chars", "len", "length", "bytes", "tokens", "ms", "s", "pages", "lines", "items",
     "id", "ids", "version", "type", "types", "kind", "kinds", "status", "code", "name", "names", "fields", "hash",
+    "enabled",
 }
 # Whole keys that always hold a person's name or a file name that may contain it.
 SENSITIVE_KEYS = {"name", "display_name", "full_name", "first_name", "last_name", "username", "user_name",

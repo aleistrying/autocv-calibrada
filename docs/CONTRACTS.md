@@ -78,6 +78,8 @@ RERANK_WIDE_CAP=150                                 # wide: most jobs judged per
 RERANK_WIDE_MIN_DIRECTION=0.5                       # wide: a weak job is judged only with direction fit >= this
 RERANK_WIDE_MIN_SCORE=60                            # wide: a judged weak job is shown only with an AI score >= this
 LEXICAL_STOPWORDS=keep                              # keep | remove: English stop words in the TF-IDF and BM25 scorers (X02; keep)
+MATCHING_LABELS=                                    # matching suite labels CSV; empty = data/labels/labels_sample.csv (synthetic)
+MATCHING_SPLIT=all                                  # all | dev | test: pairs whose posting is on that side of the fixed posting split
 
 LLM_PROVIDER=fake                                   # fake | ollama | openai_compat | cli
 LLM_MODEL=                                          # e.g. qwen3:8b, qwen3:0.6b, gpt-4o-mini, llama-3.1-8b-instant
@@ -349,6 +351,7 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `ACTIVE_SCORER` (default `weighted`, the Phase 1 ranker; `auto` = learned if `ml/artifacts/learned_v1.joblib`
   exists, else weighted),
   `LEXICAL_STOPWORDS` (`keep` | `remove`, default `keep`; X02, feat/ml-stopwords-x02),
+  `MATCHING_LABELS` and `MATCHING_SPLIT` (the matching suite on the team's blind labels, feat/evals-team-labels),
   `ML_ARTIFACT_DIR`, `RAG_MIN_SCORE` (empty = per-embedder default), `MAX_UPLOAD_BYTES` (pasted-job files, 10 MiB),
   `MAX_CV_UPLOAD_BYTES` (CV upload and redact preview, 20 MiB; feat/ai-redact-preview),
   `MAX_UPLOAD_PAGES`, `EVAL_HISTORY_PATH`; Docker: `SITE_ADDRESS`, `HTTP_PORT`, `HTTPS_PORT`,
@@ -396,6 +399,11 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   dropped and `steps` records `{"blocked": "write proposed without a user request"}` as before.
   New helpers: `ai.agent.write_requested(session, question, action) -> bool`,
   `ai.tools.names_posting(text, posting) -> bool`.
+  Approve guard (feat/ai-agent-approve-guard, 2026-12-07): when the answer carries a `proposed_action`, every
+  sentence claiming the change is already made is replaced by `ai.agent.PROPOSED_TEXT` ("This change is
+  proposed — press Approve to apply it.", said once; if every sentence was a claim, the action's `summary`
+  comes first) and `steps` gets `{"guard": ...}`. Helper: `ai.agent.guard_claims(answer, proposed) ->
+  (text, changed)`. Answers without a proposal are never touched.
 - **`skill_gaps` role filter** (feat/ai-agent-system-v2, additive): optional arg `role` (e.g. `"data"`)
   keeps only jobs whose title contains every role word (applications and feed together) and echoes
   `role` in the result. Taught by `agent_system.v2`; v1 never passes it. Each item also carries

@@ -34,7 +34,7 @@ def _startup_fields() -> dict:
     s = get_settings()
     return {"app_env": s.APP_ENV, "llm_provider": s.LLM_PROVIDER, "llm_model": s.LLM_MODEL or "-",
             "embed_provider": s.EMBED_PROVIDER, "db_kind": "postgresql" if s.is_postgres else "sqlite",
-            "dev_mode": s.DEV_MODE, "demo_login": s.DEMO_LOGIN, "password_login": s.PASSWORD_LOGIN,
+            "dev_mode": s.DEV_MODE, "demo_login": s.DEMO_LOGIN, "password_login_enabled": s.PASSWORD_LOGIN,
             "rerank_enabled": s.LLM_RERANK_ENABLED, "log_file": observability.log_file()}
 
 
