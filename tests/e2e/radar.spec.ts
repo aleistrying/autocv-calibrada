@@ -281,5 +281,7 @@ test("reasons that only rank a job lower get an amber mark, never the green chec
   for (const text of lower) {
     await expect(card.getByTestId("reason-chip").filter({ hasText: text })).toHaveAttribute("data-kind", "lower");
   }
-  await expect(card.getByTestId("reason-chip").first()).toHaveAttribute("data-kind", "ok"); // the skills reason
+  // The skills reason keeps its green check, and is listed after the amber ones (what holds a job back first).
+  await expect(card.getByTestId("reason-chip").filter({ hasText: "must-have" })).toHaveAttribute("data-kind", "ok");
+  await expect(card.getByTestId("reason-chip").last()).toHaveAttribute("data-kind", "ok");
 });
