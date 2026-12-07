@@ -67,7 +67,8 @@ export function Radar() {
         subtitle={
           data && (
             <span data-testid="feed-summary">
-              <strong className="font-semibold text-ink">{data.items.length} matches</strong> · {data.checked_count} jobs
+              <strong className="font-semibold text-ink">{data.items.length} {data.items.length === 1 ? "match" : "matches"}</strong> ·{" "}
+              {data.checked_count} {data.checked_count === 1 ? "job" : "jobs"}
               {narrowed ? " in these filters" : " checked"} · {timeOf(data.last_checked_at)}
             </span>
           )

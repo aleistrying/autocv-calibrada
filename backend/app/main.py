@@ -1,23 +1,20 @@
-"""FastAPI app: CORS, error handlers, router registration, scheduler start.
+"""FastAPI app: logging, CORS, error handlers, router registration, scheduler start.
 
 To add a router: create backend/app/routers/<name>.py with `router = APIRouter(...)` and add its
 module name to ROUTERS below (one line, alphabetical, to keep merge conflicts small).
 """
 
 import importlib
-import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.app import errors
+from backend.app import errors, observability
 from backend.app.config import check_secrets, get_settings
 
 ROUTERS = ["admin", "agent", "analyze", "applications", "auth", "cv", "evals", "feedback", "health", "jobs",
            "preferences", "profile"]
-
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
 @asynccontextmanager
@@ -25,17 +22,29 @@ async def lifespan(app: FastAPI):
     from ingest.scheduler import start_scheduler
 
     app.state.scheduler = start_scheduler()
+    observability.log_event("app.start", scheduler=bool(app.state.scheduler), **_startup_fields())
     yield
     if app.state.scheduler:
         app.state.scheduler.shutdown(wait=False)
+    observability.log_event("app.stop")
+
+
+def _startup_fields() -> dict:
+    """What this instance runs with, so a log shows which provider/model answered. No secrets, no URLs."""
+    s = get_settings()
+    return {"app_env": s.APP_ENV, "llm_provider": s.LLM_PROVIDER, "llm_model": s.LLM_MODEL or "-",
+            "embed_provider": s.EMBED_PROVIDER, "db_kind": "postgresql" if s.is_postgres else "sqlite",
+            "dev_mode": s.DEV_MODE, "demo_login": s.DEMO_LOGIN, "password_login_enabled": s.PASSWORD_LOGIN,
+            "rerank_enabled": s.LLM_RERANK_ENABLED, "log_file": observability.log_file()}
 
 
 def create_app() -> FastAPI:
+    observability.configure()  # LOG_LEVEL, LOG_FORMAT, LOG_DIR; every log line carries the request's trace id
     check_secrets(get_settings())  # a deployed server with the placeholder JWT_SECRET stops here, with the fix
     app = FastAPI(title="AutoCV Calibrada API", version="0.1.0", lifespan=lifespan)
+    errors.install(app)  # before CORS, so CORS wraps it and a 500 built there still reaches the browser
     app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origins, allow_credentials=True,
                        allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Trace-Id"])
-    errors.install(app)
     for name in ROUTERS:
         app.include_router(importlib.import_module(f"backend.app.routers.{name}").router)
     return app
