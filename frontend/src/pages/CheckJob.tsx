@@ -348,7 +348,7 @@ function DropZone({ dragging, file, busy, onRemove, onDrop, children }: {
       data-testid="intake-dropzone"
       data-dragging={dragging || undefined}
       onDrop={onDrop}
-      className={`relative rounded-xl border-2 border-dashed transition-[background-color,border-color] duration-[var(--dur-1)] focus-within:border-acc has-[textarea:focus-visible]:outline-3 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-acc ${
+      className={`relative rounded-xl border-2 border-dashed transition-[background-color,border-color] duration-[var(--dur-1)] focus-within:border-acc has-[textarea:focus-visible]:outline-3 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-focus ${
         dragging ? "border-solid border-acc bg-sunken" : "border-line-strong bg-card"
       }`}
     >

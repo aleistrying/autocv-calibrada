@@ -19,8 +19,9 @@
   --mute: #4f5b6e; /* 6.9:1 on card, 6.0:1 on sunken */
   --line: #e5ded3; /* decorative borders only */
   --line-strong: #8c7e6a; /* input borders, 4.0:1 (UI parts need 3:1) */
-  --acc: #e8a33d; /* marigold: the one primary action and focus accents */
+  --acc: #e8a33d; /* marigold: the one primary action (focus rings use --focus) */
   --acc-ink: #1b2a41; /* text on marigold, 6.7:1 */
+  --focus: #9a5a00; /* keyboard focus ring: 5.1:1 on paper, 5.5:1 on card; marigold is only 2.0:1 there (WCAG 1.4.11 needs 3:1) */
   --ok: #17683f;
   --ok-bg: #e3f3e9; /* 5.9:1 */
   --warn: #8a5a00;
@@ -69,6 +70,7 @@
     --line-strong: #6b7891; /* 3.7:1 */
     --acc: #e8a33d;
     --acc-ink: #1b2a41;
+    --focus: #e8a33d; /* marigold reads 8.5:1 on the dark background (7.6:1 on card), so dark mode keeps it */
     --ok: #5ccb92;
     --ok-bg: #13301f; /* 7.1:1 */
     --warn: #f0b95a;
@@ -112,6 +114,7 @@
   --color-accent: var(--acc);
   --color-acc: var(--acc);
   --color-acc-ink: var(--acc-ink);
+  --color-focus: var(--focus);
   --color-ok: var(--ok);
   --color-ok-bg: var(--ok-bg);
   --color-warn: var(--warn);
@@ -147,7 +150,7 @@ input[type="radio"] {
 
 /* Visible keyboard focus everywhere. */
 :focus-visible {
-  outline: 3px solid var(--acc);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
   border-radius: 6px;
 }

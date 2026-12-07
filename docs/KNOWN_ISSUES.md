@@ -440,7 +440,9 @@ redaction keys ("postal_code"), the onboarding summary calling the user's own an
 missing "fit is not a hiring chance", focus lost to the page after closing the job drawer, no way to upload a CV
 from the redaction preview, and an expired assistant suggestion showing "Assistant answer not found." with
 Approve still on. Fact dates the server refuses (422 `invalid_dates`) now show next to the date fields with the
-editor still open, and a licence that expires before it was issued is caught before saving. Left as known:
+editor still open, and a licence that expires before it was issued is caught before saving. The keyboard focus
+ring has its own token (`--focus`): #9a5a00 in light mode (5.1:1 on the paper; marigold was 2.0:1, under
+WCAG's 3:1), marigold kept in dark mode (8.5:1). Left as known:
 - **Radar filters and sort are not kept on reload.** They live in component state, not in the URL.
 - **Thumbs up/down in the job drawer are not shown again** after a reload: the vote is stored, but the drawer does
   not read it back.
