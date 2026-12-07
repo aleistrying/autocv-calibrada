@@ -593,6 +593,13 @@ No shared contract changed. `ingest/discovery/` produces ordinary `RawPosting`s 
 | a Greenhouse / Lever / Ashby / SmartRecruiters board (the existing adapters) | `greenhouse` ... (unchanged) | unchanged (`<slug>:<id>`) |
 | schema.org JobPosting JSON-LD on a careers or result page | `discovery` | `jsonld:<sha256(url\|title)[:20]>` |
 | a result page the local model called a posting (no JSON-LD) | `discovery` | `page:<sha256(url\|title)[:20]>`; the page text is the description |
+| headless mode (`--headless`, feat/ingest-discovery-headless): a Workday job-list endpoint | `discovery` | `workday:<tenant>:<externalPath>`; no description (the list has none) |
+| headless mode: an Oracle Recruiting requisition endpoint | `discovery` | `oracle:<tenant>:<requisition id>`; short description, responsibilities and qualifications as the description |
+| headless mode: a rendered job page the local model called a posting | `discovery` | `page:<sha256(url\|title)[:20]>` (as above) |
+
+Each posting row in `postings.jsonl` says how it was found in `via`: `ats:<kind>`, `careers_jsonld`,
+`careers_headless_jsonld` (a rendered page was on the way), `careers_headless_llm`, `ats:workday_api`,
+`ats:oracle_api`, `click:<method>`.
 
 `matched.local.jsonl` (written per query, outside the repo) is in the `LOCAL_POSTINGS_JSONL` shape
 (`ingest/sources/local_file.py`), with `source_id` = `discovery:<source>:<source_id>`, so the matches can be
