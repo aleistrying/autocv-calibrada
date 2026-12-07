@@ -111,14 +111,17 @@ test("profile: a licence that expires before it was issued is caught before savi
 
 test("focus ring: at least 3:1 on the light paper (dark brown), marigold in dark mode", async ({ page }) => {
   await signIn(page);
+  // Tab from the top of the page to the first control after "Skip to content", as a keyboard user would. Polled:
+  // the outline colour fades in with the element's colour transition.
   const ring = async () => {
-    await page.getByRole("link", { name: "Radar" }).first().focus();
+    await page.reload();
+    await expect(page.getByTestId("job-card").first()).toBeVisible();
     await page.keyboard.press("Tab");
-    await page.keyboard.press("Shift+Tab");
-    return page.evaluate(() => getComputedStyle(document.activeElement as Element).outlineColor);
+    await page.keyboard.press("Tab");
+    return () => page.evaluate(() => getComputedStyle(document.activeElement as Element).outlineColor);
   };
   await page.emulateMedia({ colorScheme: "light" });
-  expect(await ring()).toBe("rgb(154, 90, 0)"); // #9a5a00, 5.1:1 on #faf7f2 (marigold was 2.0:1)
+  await expect.poll(await ring()).toBe("rgb(154, 90, 0)"); // #9a5a00, 5.1:1 on #faf7f2 (marigold was 2.0:1)
   await page.emulateMedia({ colorScheme: "dark" });
-  expect(await ring()).toBe("rgb(232, 163, 61)"); // #e8a33d, 8.5:1 on #10151f
+  await expect.poll(await ring()).toBe("rgb(232, 163, 61)"); // #e8a33d, 8.5:1 on #10151f
 });
