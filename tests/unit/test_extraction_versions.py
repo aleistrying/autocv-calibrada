@@ -1,4 +1,4 @@
-"""Extraction prompts v1 -> v5: version pins, null handling, evidence quotes, and the labelled dataset.
+"""Extraction prompts (cv_extract v1-v6, job_extract v1-v4): pins, nulls, evidence quotes, labelled dataset.
 
 All offline: the fake provider's extraction rules depend on the prompt version (ai/fake_llm.py).
 """
@@ -119,7 +119,7 @@ def test_every_evidence_quote_is_a_substring_of_the_source(version):
             assert f["evidence_quote"] and f["evidence_quote"] in seen, (item["id"], f["value"])
 
 
-@pytest.mark.parametrize("version", [2, 3])
+@pytest.mark.parametrize("version", [2, 3, 4])
 def test_from_v2_every_filled_field_has_evidence(version):
     for item in load_dataset()[0]:
         out = fake_llm.job_extract(f"<posting>{item['text']}</posting>", version)
@@ -127,10 +127,10 @@ def test_from_v2_every_filled_field_has_evidence(version):
         assert set(filled) <= set(out["evidence"]), item["id"]
 
 
-def test_dataset_has_10_postings_and_5_synthetic_cvs():
+def test_dataset_has_12_postings_and_5_synthetic_cvs():
     postings, cvs = load_dataset()
-    assert len(postings) == 10 and len(cvs) == 5
-    assert len({p["id"] for p in postings}) == 10
+    assert len(postings) == 12 and len(cvs) == 5
+    assert len({p["id"] for p in postings}) == 12
     for cv in cvs:
         assert "@example.com" in cv["text"]  # fictional contact details only
         assert all(len(f) == 4 for f in cv["facts"])
@@ -187,3 +187,47 @@ def test_cv_v5_fake_rules_equal_v4():
     for cv in cvs:
         seen = f"<cv>{redact(cv['text'])[0]}</cv>"
         assert fake_llm.cv_extract(seen, 5) == fake_llm.cv_extract(seen, 4), cv["id"]
+
+
+ALTERNATIVES = """Requirements:
+- 2+ years of software development experience
+- Proficiency in one or more of Python, Java or Go
+- Hands-on experience with a framework such as PyTorch or TensorFlow
+- Experience with Java or Kotlin
+- Python and SQL, or equivalent experience
+- Strong grasp of data structures and algorithms
+"""
+
+
+def test_job_v4_keeps_alternatives_as_one_must_have():
+    v3 = fake_llm.job_extract(f"<posting>{ALTERNATIVES}</posting>", 3)["must_skills"]
+    v4 = fake_llm.job_extract(f"<posting>{ALTERNATIVES}</posting>", 4)["must_skills"]
+    assert {"python", "java", "go", "pytorch", "tensorflow", "kotlin"} <= set(v3)  # v3: every alternative required
+    assert {"python or java or go", "pytorch or tensorflow", "java or kotlin"} <= set(v4)
+    assert {"python", "sql"} <= set(v4)  # "Python and SQL": both required, "or equivalent" is not an alternative
+
+
+def test_job_v4_fundamentals_only_without_a_degree_or_two_years():
+    with_years = fake_llm.job_extract(f"<posting>{ALTERNATIVES}</posting>", 4)
+    assert "data structures" not in with_years["must_skills"] and "algorithms" not in with_years["must_skills"]
+    no_bar = ALTERNATIVES.replace("- 2+ years of software development experience\n", "")
+    out = fake_llm.job_extract(f"<posting>{no_bar}</posting>", 4)
+    assert {"data structures", "algorithms"} <= set(out["must_skills"])
+    degree = "Requirements:\n- Bachelor's degree in Computer Science\n- Knowledge of object-oriented design\n- Git"
+    assert fake_llm.job_extract(f"<posting>{degree}</posting>", 4)["must_skills"] == ["git"]
+
+
+def test_job_v4_prompt_states_both_rules_and_is_the_default():
+    v4 = load("job_extract", 4)
+    assert load("job_extract").version == "4"
+    assert '" or "' in v4.system and "one or more of" in v4.system
+    assert "data structures" in v4.system and "2+ years" in v4.system
+    assert "{{posting_text}}" in v4.user_template
+
+
+def test_or_group_counts_as_one_requirement_met_by_any_alternative():
+    """The scorer already reads "x or y" as one must-have (ml/scorers.py must_weight); v4 now writes them."""
+    from ml.scorers import must_weight
+
+    assert must_weight("python or java or go", {"go": 1.0}, {}) == 1.0
+    assert must_weight("pytorch or tensorflow", {"python": 1.0}, {}) == 0.0
