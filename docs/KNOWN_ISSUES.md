@@ -234,6 +234,13 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 
 ## Product/logic caveats already known
 
+- Card reasons (found while writing the README examples, docs/ml-example-explanations, 2026-12-07):
+  - The skills reason quotes `requirements.evidence["must_skills"]`, one quote for the whole list, so it can quote
+    the line of a skill the user lacks (Ana, fixture 27: "2 of 3: excel, sql" quotes the e-discovery platform
+    line). Fix options: quote the line that names a matched skill, or drop the quote when it names none.
+  - The skills reason is always `kind="ok"`, even for "1 of 2"; a partial match could use `lower` (amber).
+    Both are in `ml/score.py:build_reasons` (Lili's area); a change there needs the before/after matching eval.
+
 - Wider Canadian catalog (feat/ingest-canada-boards, measured 2026-12-07 with `scripts/fetch_canada.py`):
   - 578 of the 2,702 unique postings have no province (mostly "Remote - Canada" or "Canada"), and 931 have no
     parsed city: `CITY_PROVINCE` in `ingest/normalize.py` knows only about 35 cities (Banff, Lévis or Burlington, for example,
