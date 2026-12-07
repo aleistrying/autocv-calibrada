@@ -9,14 +9,20 @@ import { eligibilityStyles, fitStyles, gateName, gateStyles, toneClass } from ".
 import { Icon, type IconName } from "./Icon";
 import { Pill } from "./ui";
 
-/** `lead` is the Radar card's version: bigger and bold, "Strong fit", so the fit is the first thing read. */
+/** Text colour of each tone, for the lead label (no tint behind it). Each is 6:1 or more on the card. */
+const toneText = { ok: "text-ok", warn: "text-warn", bad: "text-bad", neutral: "text-ink-muted" } as const;
+
+/**
+ * `lead` is the Radar card's version, so the fit is the first thing read: "Strong fit" as a small uppercase
+ * label in the fit's colour, with its icon (no pill behind it; the card's top edge carries the same colour).
+ */
 export function FitBadge({ label, lead = false }: { label: FitLabel; lead?: boolean }) {
   const s = fitStyles[label];
   if (lead) {
     return (
-      <span className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-[0.9375rem] font-bold leading-none ${toneClass[s.tone]}`}
+      <span className={`inline-flex items-center gap-1.5 text-[0.8125rem] font-bold uppercase leading-none tracking-[0.08em] ${toneText[s.tone]}`}
         data-testid="fit-label" data-fit={label}>
-        <Icon name={s.icon} size={18} />
+        <Icon name={s.icon} size={16} />
         {s.label} fit
       </span>
     );

@@ -196,8 +196,10 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
     (the preferences say no OS widgets); a custom picker like the Profile's kind picker is the fix.
   - Check a job keeps its explanatory subtitle ("Paste text or a link, or drop a file. Private to you."): that
     page was being changed on another branch at the same time, so the one-title-per-level pass skipped it.
-  - The Radar's fit stays on each card (coloured left edge + "Strong fit"); grouping the list under "Strong
+  - The Radar's fit stays on each card (coloured top edge + "Strong fit"); grouping the list under "Strong
     matches" / "Worth a look" headers was left out because the AI re-rank order can interleave the labels.
+    (Since feat/frontend-field-notes-theme the Best-fit list opens with "Today's 3" and then "Also worth a
+    look", which split by position and tracking, not by label.)
   - A user signing in from the deck's demo server as a rewritten "new" Ana (as `onboarding.spec.ts` does) shares
     Ana's server flag: the specs answer `POST /v1/preferences/onboarded` themselves so Ana's real flag stays unset.
 - **e2e against the slides' demo server:** `radar.spec.ts` "drawer ... dev data" expects a dev-mode API; serve.py
@@ -252,6 +254,20 @@ Every request and the important steps are logged through `backend/app/observabil
 | `llm.call` errors from the `cli` provider keep 200 scrubbed characters of the command's stderr | That is the only clue when the CLI fails | Dev only; a CLI that prints its prompt to stderr would leak part of it: don't use one |
 | Eval, training and discovery CLIs still `print` their reports | They are command-line tools whose output is the report | Their failures still reach the log through `logging` |
 | No retention or shipping beyond 5 rotated files of 5 MB | Phase 1 runs on one box | `add_sink` is the place for a hosted log service or an OpenTelemetry exporter (FastAPI's own OTel spans are no-ops: no SDK installed) |
+
+## "Needs your answer" (fix/frontend-unknowns-answer-flow, 2026-12-07)
+
+Measured on the replayed public catalog (2,046 active postings, fake LLM and embeddings) with four synthetic
+CVs: about half the jobs carry at least one unknown, and most of those are questions about the posting, not the user.
+
+| Problem | Why | Avoid / fix |
+|---|---|---|
+| An answer takes 8-20 s on a 2,000-posting catalog before the drawer shows the result | the PUT rescores every job of the user (`score_many` over the whole catalog: TF-IDF fit and posting embeddings on the fly) | the drawer says "Saving and updating your matches…" until it is done, and it is paid once (before: 8 s on every drawer open and again on the feed). Making `score_many` incremental or storing posting vectors is the real fix |
+| Most unknowns are about the posting: work mode not stated (425 jobs), remote place restrictions (393), no city (150), an equal-opportunity paragraph read as a work-permit rule (138) | the posting doesn't say, or the extractor took boilerplate | the drawer says only the employer can answer these and offers no Profile link; the chips still show on the card |
+| With the fake LLM, "licences" are whole sentences (export-control and licensing boilerplate) and the CV's "Advanced proficiency in english" gives no language fact, so 52 jobs ask the English level | the fake extractor takes any line with "licence/license" and has no language pattern for that wording | a real model extracts short names; the question still answers in one click |
+| A driver's licence class is not compared | every ordinary driver's licence answers every other (`ml.qualifications.is_drivers_licence`) | commercial classes (1-4, AZ, DZ) are matched only word for word; refine if a job needs a class the user lacks |
+| The security-clearance question can't be answered | `gate_authorization` keeps any clearance line UNKNOWN whatever the facts | shown as an employer question |
+| Authorization answers rely on exact phrases | `gate_authorization` compares normalised sentences ("authorized to work in canada") | the drawer's four buttons save those phrases; a free-text work-permit fact typed in Profile ("PR", "open work permit") is not recognised |
 
 ## Product/logic caveats already known
 
@@ -477,6 +493,15 @@ nothing else changed and every eval number stayed the same. It is still a heuris
   names (68% → 82%), at ~1.8 s per CV on CPU; the rest needs rule work.
 - **Real-model effect not measured.** The eval runs use the fake provider, where removing the name changes no
   number; a run on Haiku after this change has not been done.
+- **Field notes theme + Today's 3 (feat/frontend-field-notes-theme, 2026-12-07), left open (Low):**
+  - "Today's 3" is chosen in the browser from the feed the API already sends (Best-fit order, first three not
+    blocked, not weak and not yet tracked). There is no snooze or "not today": saving or marking a job applied is
+    what moves it down and refills the three. A real snooze needs an API field and is a later change.
+  - In Newest and Salary order there is no Today's 3 (there is no "best" there); the list stays plain cards.
+  - `scripts/contrast_audit.py` and the contrast table in `docs/UI_PRINCIPLES.md` still list the pre-dark-mode
+    navy palette; the current values and ratios are in `frontend/src/design/tokens.ts` and `src/index.css`.
+  - Many hand-made boxes outside the shared `Card` (About, Profile tiles, menus) keep `rounded-xl`; the shared
+    Card, the job cards and the status tags moved to the flatter, squarer Field notes shapes.
 
 ## Frontend feature review (fix/frontend-feature-review, 2026-12-07)
 
@@ -499,3 +524,8 @@ WCAG's 3:1), marigold kept in dark mode (8.5:1). Left as known:
   form on purpose (RedactPreview.tsx); it is not an error the user sees.
 - **The Lab charts were not exercised:** the demo database has no eval runs, so the Lab shows its empty state.
 
+## CI paused (Dec 7)
+
+GitHub Actions is disabled to save the month's Actions minutes. Nothing checks a PR automatically: run
+`python scripts/dev.py test` (and `npm run lint && npm run build` plus the Playwright specs for frontend changes)
+before every push and paste the output in the PR. Re-enable with `gh workflow enable CI` when minutes reset.

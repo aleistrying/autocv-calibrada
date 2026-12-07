@@ -289,7 +289,7 @@ A value the database can't store (an id or number past its integer columns, a NU
 | POST | /v1/auth/register | Carlos (feat/frontend-login-about) | `PasswordRegisterIn {email, password (10-128), display_name?}` → 201 `TokenOut`; only when `PASSWORD_LOGIN=true` (else 403 `password_disabled`); `ALLOWED_EMAILS` applies (403 `not_invited`); 409 `email_taken` |
 | POST | /v1/auth/login | Carlos (feat/frontend-login-about) | `PasswordLoginIn {email, password}` → `TokenOut`; one answer for a wrong password or an unknown email (401 `invalid_credentials`); 10 failures per email + client address, or 50 per client address (any email), in 15 min → 429 `too_many_attempts` (fix/backend-review-followups; was per email only); 403 `password_disabled` when off |
 | GET | /v1/me | Carlos | |
-| GET / PUT | /v1/profile | Carlos | preferences + facts (facts in the "fact order" below, each with `match_uses`) |
+| GET / PUT | /v1/profile | Carlos | preferences + facts (facts in the "fact order" below, each with `match_uses`). PUT `new_facts`: a fact the user already has (same kind, same value ignoring case) is updated and confirmed instead of added twice (422 `invalid_dates` as PATCH); the PUT then rescores the user's jobs before answering, so the next GET /v1/jobs/{id} and feed read cached matches (fix/frontend-unknowns-answer-flow) |
 | POST | /v1/profile/cv | Carlos → Alejandro `extract_facts` | multipart PDF/DOCX ≤ 20 MiB (`MAX_CV_UPLOAD_BYTES`), a PDF ≤ 20 pages (413 `too_many_pages`), any CV ≤ `MAX_CV_CHARS` (30,000) characters of text (422 `cv_too_long`; a DOCX has no pages, so length is its only limit) → unconfirmed facts; `redactions` = `ai.redact` counts |
 | POST | /v1/cv/redact-preview | Alejandro (feat/ai-redact-preview, 2026-12-07) | auth required; multipart `file` (PDF/DOCX, the same checks and parser as `/v1/profile/cv`) → `RedactPreviewOut {text: str, counts: {email, url, phone, address, postal_code, name, dob, id_number, handle: int}}`: the CV text exactly as the model would get it. Stores nothing, calls no model, not rate-limited, logs nothing about the content. Errors as the upload: `unsupported_type`, `empty_file`, `file_too_large`, `unreadable_file`, `too_many_pages`, `no_text`, `cv_too_long` |
 | PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit (value, dates, years), remove; a blank `value` or an `evidence_quote` over 2,000 characters is 422 |
@@ -888,6 +888,16 @@ was added: the app never imports the package.
     `relocate-only`, a radiogroup) with a chip list and "Add a city or province" for "Only to…"; "Only to…" with
     no place saves as No. The wizard summary adds "Would move ..." under Where (`summary-place-extra`); the
     Profile summary has a "Relocate" row. Labels in `frontend/src/pages/onboarding/choices.ts`.
+- **Answering unknowns** (fix/frontend-unknowns-answer-flow, 2026-12-07, additive):
+  - `ml.qualifications.is_drivers_licence(text)` / `licence_label(text)`: any wording of an ordinary driver's
+    licence ("Valid G2 driver's licence with a clean abstract", "Minimum Class 5 License") matches any other in
+    `licences_match` (class not compared; commercial Class 1-4 / AZ / DZ only word for word). `gate_licence` asks
+    "Needs your answer: do you hold G2 driver's licence?" with that short label, so the drawer's "Yes" saves a
+    short fact that answers every driving job.
+  - `services.jobs.match_for`: a stale match of an active posting rescores the user's whole feed once and stores
+    it (was: scored the catalog for that one job on every call and kept nothing).
+  - The drawer's questions read the gate reasons listed in `frontend/src/components/UnknownQuestions.tsx`;
+    a change to those reason texts in `ml/gates.py` needs the same change there.
 
 - **ML/taxonomy QA follow-ups** (fix/ml-taxonomy-followups, 2026-12-07; no schema or API shape change):
   - `ml.taxonomy.find_skills`: skills that are also everyday words (`AMBIGUOUS_TERMS`: go, excel, spring, rust,

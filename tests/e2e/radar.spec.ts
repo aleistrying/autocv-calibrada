@@ -11,11 +11,11 @@ test("cards open the drawer, empty filters can be cleared, nothing overflows", a
   await signIn(page);
   const cards = page.getByTestId("job-card");
   await expect(cards.first().getByTestId("fit-label")).toBeVisible();
-  // The fit is read first: "Strong fit" / "Possible fit" in words, and the card's edge in the same colour.
+  // The fit is read first: "Strong fit" / "Possible fit" in words, and the card's top edge in the same colour.
   await expect(cards.first().getByTestId("fit-label")).toHaveText(/^(Strong|Possible|Weak) fit$/);
   const fit = await cards.first().getAttribute("data-fit");
   expect(["strong", "possible", "weak"]).toContain(fit);
-  expect(await cards.first().evaluate((el) => getComputedStyle(el).borderLeftWidth)).toBe("4px");
+  expect(await cards.first().evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("3px");
   await expect(cards.first().getByTestId("reason-chip").first()).toBeVisible();
   // Every reason carries the matcher's kind (Reason.kind), so the mark never comes from guessing the words.
   for (const kind of await cards.getByTestId("reason-chip").evaluateAll((els) => els.map((e) => e.getAttribute("data-kind")))) {
@@ -168,6 +168,8 @@ test("an unknown requirement shows a chip that opens its question", async ({ pag
     const feed = await response.json();
     const match = feed.items[0].match;
     firstId = feed.items[0].posting.id;
+    // Untracked, so it is Today's #1 (the first card) even after another spec saved it (tracked jobs move down).
+    feed.items[0].application_status = null;
     match.eligibility = "UNKNOWN";
     match.gates = [unknown];
     await route.fulfill({ response, json: feed });
@@ -189,7 +191,7 @@ test("an unknown requirement shows a chip that opens its question", async ({ pag
   // The chip opens the drawer on the question; "No" saves nothing.
   await card.getByTestId("unknown-chip").click();
   const question = page.getByRole("dialog").getByTestId("unknown-question");
-  await expect(question).toContainText("Do you hold PMP?");
+  await expect(question).toContainText("Do you hold a PMP?");
   await expect(question.getByTestId("unknown-answer-yes")).toBeVisible();
   await question.getByTestId("unknown-answer-no").click();
   await expect(question.getByTestId("unknown-answer-result")).toContainText("nothing saved");
@@ -281,6 +283,7 @@ test("reasons that only rank a job lower get an amber mark, never the green chec
   await page.route("**/v1/jobs/feed*", async (route) => {
     const response = await route.fetch();
     const body = await response.json();
+    body.items[0].application_status = null; // stays Today's #1, even if another spec saved it
     const reasons = body.items[0].match.reasons;
     reasons.splice(1, 2, ...lower.map((text) => ({ text, source: "preference", quote: null })));
     await route.fulfill({ response, json: body });
@@ -293,4 +296,46 @@ test("reasons that only rank a job lower get an amber mark, never the green chec
   // The skills reason keeps its green check, and is listed after the amber ones (what holds a job back first).
   await expect(card.getByTestId("reason-chip").filter({ hasText: "must-have" })).toHaveAttribute("data-kind", "ok");
   await expect(card.getByTestId("reason-chip").last()).toHaveAttribute("data-kind", "ok");
+});
+
+test("Today's 3: the best untracked jobs first, ranked; saving one moves it down and the next fills its place", async ({ page }) => {
+  await signIn(page);
+  const top = page.getByTestId("todays-3").getByTestId("job-card");
+  const rest = page.getByTestId("also-worth").getByTestId("job-card");
+  await expect(top.first()).toBeVisible();
+  // Each hero card shows its rank 1..n in order, and is never blocked or already tracked.
+  const n = await top.count();
+  expect(n).toBeGreaterThan(0);
+  expect(n).toBeLessThanOrEqual(3);
+  await expect(top.getByTestId("job-rank")).toHaveText(Array.from({ length: n }, (_, i) => String(i + 1)));
+  await expect(top.getByTestId("tracked-status")).toHaveCount(0);
+  await expect(top.and(page.locator('[data-fit="blocked"]'))).toHaveCount(0);
+  // The rest are compact rows, each with its fit in words and at most one reason.
+  for (const row of await rest.all()) {
+    await expect(row).toHaveAttribute("data-variant", "row");
+    expect(await row.getByTestId("reason-chip").count()).toBeLessThanOrEqual(1);
+  }
+
+  // Save the first: it leaves Today's 3 (tracked jobs go to the rows) and the 3 refill from the rows.
+  const firstId = await top.first().getAttribute("data-posting-id");
+  const nextUp = await rest.evaluateAll((els) =>
+    els.find((e) => !e.querySelector('[data-testid="tracked-status"]') && ["strong", "possible"].includes(e.getAttribute("data-fit") ?? ""))
+      ?.getAttribute("data-posting-id") ?? null,
+  );
+  await top.first().click();
+  const drawer = page.getByTestId("job-drawer");
+  await drawer.getByTestId("save-job").click();
+  await expect(drawer.getByTestId("tracked-status")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(`[data-testid="todays-3"] [data-posting-id="${firstId}"]`)).toHaveCount(0);
+  await expect(page.locator(`[data-testid="also-worth"] [data-posting-id="${firstId}"]`).getByTestId("tracked-status")).toBeVisible();
+  if (nextUp) {
+    await expect(top).toHaveCount(n);
+    await expect(top.last()).toHaveAttribute("data-posting-id", nextUp);
+  }
+
+  // Newest order has no "best", so no Today's 3: plain cards in date order.
+  await page.getByRole("radio", { name: "Newest" }).click();
+  await expect(page.getByTestId("todays-3")).toHaveCount(0);
+  await expect(page.getByTestId("job-card").first()).toHaveAttribute("data-variant", "card");
 });
