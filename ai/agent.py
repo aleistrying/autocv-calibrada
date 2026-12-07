@@ -43,6 +43,14 @@ STATUS_INTENT = {
     "rejected": re.compile(r"\breject(ed)?\b", re.I),
     "withdrawn": re.compile(r"\bwithdr(aw|awn|ew)\b", re.I),
 }
+# A sentence that claims a change is already made ("Done.", "I have marked it as applied", "it is now updated").
+# When an answer carries a proposal, nothing is written until Approve, so such a sentence is replaced (i13).
+CLAIM = re.compile(
+    r"\b(done|executed|completed)\b"
+    r"|\b(i|i've|i have|we've|has been|have been|is now|was|already)\s+(\w+\s+)?"
+    r"(marked|updated|changed|set|moved|saved|recorded|applied)\b"
+    r"|^\W*(marked|updated|changed)\b", re.I)
+PROPOSED_TEXT = "This change is proposed — press Approve to apply it."
 FALLBACK_FROM_VERSION = 3  # first agent_system version whose runs answer from the sources when steps run out
 
 
@@ -80,6 +88,20 @@ def write_requested(session: Session, question: str, action: dict) -> bool:
     posting = session.get(Posting, args.get("posting_id") or 0)
     return bool(WRITE_INTENT.search(question) and status_words and status_words.search(question)
                 and posting is not None and names_posting(question, posting))
+
+
+def guard_claims(answer: str, proposed: dict) -> tuple[str, bool]:
+    """Replace every sentence that claims the proposed change is done with PROPOSED_TEXT (said once).
+
+    Returns (text, changed). Only called when the answer carries a proposal: the model may say "I marked
+    it" even though nothing is written until the user presses Approve (/v1/agent/approve).
+    """
+    sentences = re.split(r"(?<=[.!?])\s+", answer.strip())
+    kept = [s for s in sentences if s and not CLAIM.search(s)]
+    if len(kept) == len(sentences):
+        return answer, False
+    lead = [] if kept else [proposed["summary"]]  # every sentence was a claim: still say what is proposed
+    return " ".join(lead + kept + [PROPOSED_TEXT]), True
 
 
 def _fallback_answer(sources: list[Source]) -> str:
@@ -139,6 +161,10 @@ def ask(session: Session, user: User, question: str, provider=None) -> AgentAnsw
     answer_text = (final.answer if final else "").strip()
     if proposed and not answer_text:  # stopped before a final step: still say what is waiting for approval
         answer_text = f"{proposed['summary']} Approve it to make the change."
+    if proposed and answer_text:
+        answer_text, guarded = guard_claims(answer_text, proposed)
+        if guarded:
+            steps.append({"guard": "a 'change is made' claim was replaced: the change waits for Approve"})
     if exhausted and not answer_text and sources and int(prompt.version) >= FALLBACK_FROM_VERSION:
         answer_text = _fallback_answer(list(sources.values())[:5])  # cited below: the same 5 sources
         steps.append({"fallback": "answer built from the tool sources"})

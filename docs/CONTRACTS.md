@@ -396,6 +396,11 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   dropped and `steps` records `{"blocked": "write proposed without a user request"}` as before.
   New helpers: `ai.agent.write_requested(session, question, action) -> bool`,
   `ai.tools.names_posting(text, posting) -> bool`.
+  Approve guard (feat/ai-agent-approve-guard, 2026-12-07): when the answer carries a `proposed_action`, every
+  sentence claiming the change is already made is replaced by `ai.agent.PROPOSED_TEXT` ("This change is
+  proposed — press Approve to apply it.", said once; if every sentence was a claim, the action's `summary`
+  comes first) and `steps` gets `{"guard": ...}`. Helper: `ai.agent.guard_claims(answer, proposed) ->
+  (text, changed)`. Answers without a proposal are never touched.
 - **`skill_gaps` role filter** (feat/ai-agent-system-v2, additive): optional arg `role` (e.g. `"data"`)
   keeps only jobs whose title contains every role word (applications and feed together) and echoes
   `role` in the result. Taught by `agent_system.v2`; v1 never passes it. Each item also carries
