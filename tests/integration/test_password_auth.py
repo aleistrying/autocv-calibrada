@@ -213,5 +213,7 @@ def test_a_deleted_guests_token_does_not_open_the_next_account(client, seeded):
     old_headers = {"Authorization": "Bearer " + jwt.encode(payload, get_settings().JWT_SECRET, algorithm="HS256")}
     second = client.post("/v1/auth/demo", json={"user": "new"})
     assert client.get("/v1/me", headers=_bearer(second)).status_code == 200
-    assert second.json()["user"]["id"] == first.json()["user"]["id"]  # the id really was reused (SQLite)
+    # SQLite reuses the deleted guest's id; PostgreSQL sequences never do. Either way the old token must fail.
+    if seeded.get_bind().dialect.name == "sqlite":
+        assert second.json()["user"]["id"] == first.json()["user"]["id"]  # the id really was reused
     assert client.get("/v1/me", headers=old_headers).status_code == 401  # the old guest is gone
