@@ -8,18 +8,24 @@ What it accepts, and how each one is read (all offline except the link fetch):
 | Input            | How it is read                                                              |
 |------------------|-----------------------------------------------------------------------------|
 | text / Markdown  | as pasted; Markdown marks are removed, the first heading becomes the title  |
-| link (http/s)    | fetched by a `Fetcher` with the SSRF guard below, then read like HTML/PDF   |
+| link (https)     | only from the allowlisted job boards below, then read like HTML/PDF         |
 | PDF              | pypdf (magic bytes `%PDF`)                                                  |
 | DOCX             | python-docx (magic bytes `PK`), paragraphs and table cells                 |
 | TXT / MD         | UTF-8 (or Windows-1252) text, refused if it contains NUL bytes (binary)     |
-| HTML             | stdlib `html.parser`; JSON-LD JobPosting data is preferred when present     |
+| HTML (file/paste)| stdlib `html.parser`; JSON-LD JobPosting data is preferred when present     |
 | images           | refused with a clear message: there is no offline OCR in the dependencies   |
 
-Link fetching rules (the SSRF guard): http/https only, ports 80/443 only, no user:password in the URL,
-every address the host resolves to must be public (no private, loopback, link-local, multicast or
-reserved ranges), at most MAX_REDIRECTS redirects with every hop checked again, a short timeout and a
-size cap. LinkedIn is refused on purpose: scraping it is a later phase (AGENTS.md), so the user is asked
-to paste the text instead. Pages that come back empty or behind a sign-in get the same friendly error.
+Links (docs/CONTRACTS.md, "Check a job"): only https links to the job boards in ALLOWED_HOSTS
+(Greenhouse, Lever, Ashby, SmartRecruiters) are fetched; any other site, LinkedIn included, gets a 422
+`url_not_supported` that asks for the text (or the page's HTML) instead. For an allowed link: port 443 only,
+no user:password, the name is resolved ONCE and every address must be public (no private, loopback,
+link-local/metadata, carrier-NAT, multicast or reserved ranges), and the request is sent to that checked
+address (Host and TLS SNI keep the name), so a DNS-rebinding answer can't swap it. At most MAX_REDIRECTS
+redirects, each one checked again (a redirect off the allowlist is refused), FETCH_TIMEOUT_S for the whole
+download and a MAX_PAGE_BYTES cap. Pages that come back empty or behind a sign-in get a friendly error.
+
+Pasted HTML (a page's source) is read like an .html file: the stdlib parser only collects text, so
+nothing in it runs; scripts, styles and page chrome are dropped.
 
 Tests inject a fake `Fetcher` through the `get_fetcher` dependency, so they never touch the network.
 Posting text is never logged: only the input kind and sizes are.
@@ -27,18 +33,21 @@ Posting text is never logged: only the input kind and sizes are.
 
 from __future__ import annotations
 
+import html
 import io
 import ipaddress
 import json
 import logging
 import re
 import socket
+import time
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Protocol
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -53,8 +62,6 @@ MAX_CHARS = 20_000  # same ceiling as AnalyzeIn.text; longer documents are cut, 
 MAX_REDIRECTS = 3
 FETCH_TIMEOUT_S = 8.0
 MAX_PAGE_BYTES = 2 * 1024 * 1024  # a job page is far smaller; this only stops a huge or endless download
-ALLOWED_PORTS = {80, 443}
-BLOCKED_HOSTS = ("linkedin.com", "lnkd.in")  # later phase (AGENTS.md): never scraped in Phase 1
 
 SUPPORTED = "PDF, DOCX, TXT, MD or HTML"
 UNREADABLE_PAGE = "Couldn't read that page. Paste the text instead."
@@ -80,7 +87,7 @@ class Intake:
 # ------------------------------------------------------------------ fetcher (injectable)
 @dataclass
 class FetchResult:
-    """One HTTP hop. `body` is at most the cap plus one byte, so the caller can tell it was cut."""
+    """One HTTP hop. `body` is at most the cap plus one chunk, so the caller can tell it was cut."""
 
     status: int
     headers: dict[str, str]  # lower-case names
@@ -88,35 +95,48 @@ class FetchResult:
 
 
 class Fetcher(Protocol):
-    """What intake needs from the network: resolve a host, and GET one URL without following redirects."""
+    """What intake needs from the network: resolve a host once, and GET one URL from the address that was
+    checked (`ip`), without following redirects."""
 
     def resolve(self, host: str) -> list[str]: ...
 
-    def get(self, url: str, max_bytes: int, timeout: float) -> FetchResult: ...
+    def get(self, url: str, ip: str, max_bytes: int, timeout: float) -> FetchResult: ...
 
 
 class HttpFetcher:
-    """The real fetcher (httpx, already a dependency). Redirects are NOT followed here: fetch_url follows
-    them itself so every hop goes through the SSRF check."""
+    """The real fetcher (httpx, already a dependency).
+
+    DNS-rebinding guard: the request is sent to the address check_url resolved and approved, never to a new
+    lookup. The URL's host is swapped for that address, and the board's name travels in the Host header and in
+    TLS SNI (`sni_hostname`), so the server answers as usual and the certificate is still checked against the
+    board's name. Redirects are NOT followed here: fetch_url follows them itself so every hop is re-checked.
+    Proxy variables are ignored (trust_env=False): a proxy would do its own lookup."""
+
+    def __init__(self, transport: httpx.BaseTransport | None = None):
+        self.transport = transport  # tests pass an httpx.MockTransport; None = the real network
 
     def resolve(self, host: str) -> list[str]:
         try:
-            return sorted({info[4][0] for info in socket.getaddrinfo(host, None)})
+            return sorted({info[4][0] for info in socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)})
         except (socket.gaierror, UnicodeError):
             return []
 
-    def get(self, url: str, max_bytes: int, timeout: float) -> FetchResult:
-        import httpx
-
-        headers = {"User-Agent": "AutoCV-Calibrada/1.0 (job posting reader)",
-                   "Accept": "text/html,text/plain,application/pdf"}
-        with httpx.Client(follow_redirects=False, timeout=timeout, headers=headers) as client:
-            with client.stream("GET", url) as resp:
+    def get(self, url: str, ip: str, max_bytes: int, timeout: float) -> FetchResult:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+        pinned = urlunsplit(("https", f"[{ip}]" if ":" in ip else ip, parts.path or "/", parts.query, ""))
+        headers = {"Host": host, "User-Agent": "AutoCV-Calibrada/1.0 (job posting reader)",
+                   "Accept": "text/html,text/plain,application/pdf,application/json"}
+        deadline = time.monotonic() + timeout  # httpx's timeout is per read; this caps the whole download
+        with httpx.Client(transport=self.transport, follow_redirects=False, timeout=timeout, trust_env=False) as c:
+            with c.stream("GET", pinned, headers=headers, extensions={"sni_hostname": host}) as resp:
                 body = bytearray()
                 for chunk in resp.iter_bytes():
                     body.extend(chunk)
                     if len(body) > max_bytes:  # stop reading: the caller refuses it as too large
                         break
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("the page kept sending past the time limit")
                 return FetchResult(resp.status_code, {k.lower(): v for k, v in resp.headers.items()}, bytes(body))
 
 
@@ -125,9 +145,30 @@ def get_fetcher() -> Fetcher:
     return HttpFetcher()
 
 
-# ------------------------------------------------------------------ URL safety
-def _blocked_host(host: str) -> bool:
-    return any(host == b or host.endswith("." + b) for b in BLOCKED_HOSTS)
+# ------------------------------------------------------------------ URL safety: the allowlist
+# Job boards whose public job pages we can read without a browser (checked on real postings, 2026-12-07).
+# Hosts are matched exactly: no wildcard, so "evil.jobs.lever.co" or "jobs.lever.co.example" are refused.
+ALLOWED_HOSTS = {
+    "boards.greenhouse.io": "greenhouse",  # read through the public job API below, not the page
+    "job-boards.greenhouse.io": "greenhouse",
+    "boards-api.greenhouse.io": "greenhouse",
+    "jobs.lever.co": "lever",  # server-rendered page
+    "jobs.ashbyhq.com": "ashby",  # JSON-LD JobPosting in the page
+    "jobs.smartrecruiters.com": "smartrecruiters",  # server-rendered page
+}
+BOARD_NAMES = "Greenhouse, Lever, Ashby and SmartRecruiters"
+LINKEDIN_HOSTS = ("linkedin.com", "lnkd.in")  # later phase (AGENTS.md): never scraped in Phase 1
+GREENHOUSE_API = "https://boards-api.greenhouse.io/v1/boards/{token}/jobs/{job_id}"
+NOT_SUPPORTED = f"We can only open job links from {BOARD_NAMES}. Paste the text instead."
+
+
+@dataclass
+class Target:
+    """A URL that passed check_url, with the one address it will be fetched from."""
+
+    url: str
+    host: str
+    ip: str
 
 
 def _public_ip(value: str) -> bool:
@@ -140,59 +181,62 @@ def _public_ip(value: str) -> bool:
     return ip.is_global and not ip.is_multicast
 
 
-def check_url(url: str, fetcher: Fetcher) -> str:
-    """Return the URL if it is safe to fetch, else raise a plain AppError. Run on EVERY redirect hop."""
+def _pick_address(addresses: list[str]) -> str:
+    """IPv4 first: many hosts (and containers) have no IPv6 route."""
+    return next((a for a in addresses if ":" not in a), addresses[0])
+
+
+def check_url(url: str, fetcher: Fetcher) -> Target:
+    """Return where to fetch the URL from, else raise a plain AppError. Run on EVERY redirect hop.
+
+    Order: well-formed, https, no user:password, port 443, host on the allowlist, then resolve the name ONCE
+    and refuse it if any address is not public (private, loopback, link-local such as the cloud metadata
+    169.254.169.254, carrier NAT, multicast, reserved). The approved address is pinned in the Target."""
     try:
         parts = urlsplit(url.strip())
         port = parts.port
     except ValueError as e:
         raise AppError(400, "bad_url", "That link doesn't look right. Copy it again, or paste the text.") from e
     host = (parts.hostname or "").lower().rstrip(".")
-    if parts.scheme not in ("http", "https") or not host:
-        raise AppError(400, "bad_url", "Use a link that starts with http:// or https://, or paste the text.")
+    if parts.scheme != "https" or not host:
+        raise AppError(400, "bad_url", "Use the job's https:// link, or paste the text.")
     if parts.username or parts.password:
         raise AppError(400, "url_not_allowed", "Links with a user name or password can't be opened. Paste the text.")
-    if port is not None and port not in ALLOWED_PORTS:
+    if port is not None and port != 443:
         raise AppError(400, "url_not_allowed", "That link uses an unusual port. Paste the text instead.")
-    if _blocked_host(host):
-        # LinkedIn scraping is a later phase (AGENTS.md); the user still gets a way forward.
-        raise AppError(422, "url_unreadable", "LinkedIn pages can't be read here. Paste the text instead.")
-    addresses = [host] if _is_ip_literal(host) else fetcher.resolve(host)
+    if any(host == b or host.endswith("." + b) for b in LINKEDIN_HOSTS):
+        raise AppError(422, "url_not_supported", "LinkedIn pages can't be read here. Paste the text instead.")
+    if host not in ALLOWED_HOSTS:
+        raise AppError(422, "url_not_supported", NOT_SUPPORTED)
+    addresses = fetcher.resolve(host)
     if not addresses:
-        raise AppError(422, "url_unreadable", "Couldn't find that site. Check the link, or paste the text.")
+        raise AppError(422, "url_unreadable", "Couldn't reach that site. Check the link, or paste the text.")
     if not all(_public_ip(a) for a in addresses):
         raise AppError(400, "url_not_allowed", "That link points to a private network. Use a public job page.")
-    return url.strip()
+    return Target(url=url.strip(), host=host, ip=_pick_address(addresses))
 
 
-def _is_ip_literal(host: str) -> bool:
-    try:
-        ipaddress.ip_address(host.strip("[]"))
-        return True
-    except ValueError:
-        return False
-
-
-def fetch_url(url: str, fetcher: Fetcher) -> Intake:
-    """Fetch a public job page (following at most MAX_REDIRECTS, each hop re-checked) and read it."""
-    current = check_url(url, fetcher)
+def _follow(target: Target, fetcher: Fetcher) -> tuple[str, FetchResult]:
+    """GET the target, following at most MAX_REDIRECTS redirects; each hop must pass check_url again, so a
+    board can't redirect us off the allowlist or onto a private address."""
     for _hop in range(MAX_REDIRECTS + 1):
         try:
-            res = fetcher.get(current, MAX_PAGE_BYTES, FETCH_TIMEOUT_S)
+            res = fetcher.get(target.url, target.ip, MAX_PAGE_BYTES, FETCH_TIMEOUT_S)
         except AppError:
             raise
         except Exception as e:  # noqa: BLE001 - timeouts, TLS and connection errors all mean the same here
             log.info("intake url fetch failed: %s", type(e).__name__)
             raise AppError(422, "url_unreadable", "That page didn't answer in time. Paste the text instead.") from e
-        if res.status in (301, 302, 303, 307, 308):
-            location = res.headers.get("location")
-            if not location:
-                raise AppError(422, "url_unreadable", UNREADABLE_PAGE)
-            current = check_url(urljoin(current, location), fetcher)
-            continue
-        break
-    else:
-        raise AppError(422, "url_unreadable", "That link redirects too many times. Paste the text instead.")
+        if res.status not in (301, 302, 303, 307, 308):
+            return target.url, res
+        location = res.headers.get("location")
+        if not location:
+            raise AppError(422, "url_unreadable", UNREADABLE_PAGE)
+        target = check_url(urljoin(target.url, location), fetcher)
+    raise AppError(422, "url_unreadable", "That link redirects too many times. Paste the text instead.")
+
+
+def _check_answer(res: FetchResult) -> None:
     if res.status in (401, 403):
         raise AppError(422, "url_unreadable", "That page needs a sign-in. Paste the text instead.")
     if res.status == 404:
@@ -201,15 +245,72 @@ def fetch_url(url: str, fetcher: Fetcher) -> Intake:
         raise AppError(422, "url_unreadable", UNREADABLE_PAGE)
     if len(res.body) > MAX_PAGE_BYTES:
         raise AppError(413, "page_too_large", "That page is too large to read. Paste the text instead.")
-    ctype = res.headers.get("content-type", "").split(";")[0].strip().lower()
-    if ctype == "application/pdf" or res.body.startswith(b"%PDF"):
-        intake = _read_pdf(res.body)
-    elif ctype in ("text/plain", "text/markdown"):
-        intake = from_text(_decode(res.body))
-    elif ctype in ("text/html", "application/xhtml+xml", "") and not res.body.startswith(IMAGE_MAGIC):
-        intake = read_html(_decode(res.body))
-    else:
+
+
+def _greenhouse_api(url: str) -> str | None:
+    """The job API URL for a Greenhouse job link, or None when the link is not one job.
+    /<token>/jobs/<id>, /embed/job_app?for=<token>&token=<id> and the API URL itself are understood."""
+    parts = urlsplit(url)
+    m = re.fullmatch(r"(?:/v1/boards)?/([A-Za-z0-9_-]+)/jobs/(\d+)/?", parts.path)
+    if m and m.group(1) != "embed":
+        return GREENHOUSE_API.format(token=m.group(1), job_id=m.group(2))
+    query = parse_qs(parts.query)
+    token, job_id = (query.get("for") or [""])[0], (query.get("token") or [""])[0]
+    if parts.path.rstrip("/") == "/embed/job_app" and re.fullmatch(r"[A-Za-z0-9_-]+", token) and job_id.isdigit():
+        return GREENHOUSE_API.format(token=token, job_id=job_id)
+    return None
+
+
+def _read_greenhouse(target: Target, fetcher: Fetcher) -> Intake:
+    """Greenhouse job pages often redirect to the employer's own careers site (off the allowlist, and often
+    behind a bot check), so the job is read from the public Job Board API that ingest/sources/greenhouse.py
+    already uses. The JSON is parsed, never run; its (escaped) HTML goes through the same parser as a page,
+    so scripts and styles in it are dropped."""
+    api = _greenhouse_api(target.url)
+    if api is None:
+        raise AppError(422, "url_unreadable", ONE_JOB)
+    _, res = _follow(check_url(api, fetcher), fetcher)
+    _check_answer(res)
+    try:
+        job = json.loads(res.body)
+    except ValueError as e:
+        raise AppError(422, "url_unreadable", UNREADABLE_PAGE) from e
+    if not isinstance(job, dict):
         raise AppError(422, "url_unreadable", UNREADABLE_PAGE)
+    title = _clean_label(str(job.get("title") or ""))
+    location = (job.get("location") or {}).get("name") if isinstance(job.get("location"), dict) else None
+    content = _HTMLText()
+    content.feed(html.unescape(str(job.get("content") or "")))  # Greenhouse escapes the HTML inside the JSON
+    content.close()
+    text = _tidy("\n".join(x for x in (title, location, content.text()) if x))
+    return Intake(text=text, kind="html", title=title, company=_clean_label(str(job.get("company_name") or "")))
+
+
+ONE_JOB = "Open one job on that board and paste its link, or paste the text."
+
+
+def fetch_url(url: str, fetcher: Fetcher) -> Intake:
+    """Read a job from an allowlisted board (following at most MAX_REDIRECTS, each hop re-checked)."""
+    target = check_url(url, fetcher)
+    if ALLOWED_HOSTS[target.host] == "greenhouse":
+        intake = _read_greenhouse(target, fetcher)
+        current = target.url
+    else:
+        # Lever, Ashby and SmartRecruiters job links are /<company>/<job id>[/...]; /<company> alone is the
+        # board's list of jobs, which would be scored as one job titled "<Company> jobs".
+        if len([seg for seg in urlsplit(target.url).path.split("/") if seg]) < 2:
+            raise AppError(422, "url_unreadable", ONE_JOB)
+        current, res = _follow(target, fetcher)
+        _check_answer(res)
+        ctype = res.headers.get("content-type", "").split(";")[0].strip().lower()
+        if ctype == "application/pdf" or res.body.startswith(b"%PDF"):
+            intake = _read_pdf(res.body)
+        elif ctype in ("text/plain", "text/markdown"):
+            intake = from_text(_decode(res.body))
+        elif ctype in ("text/html", "application/xhtml+xml", "") and not res.body.startswith(IMAGE_MAGIC):
+            intake = read_html(_decode(res.body))
+        else:
+            raise AppError(422, "url_unreadable", UNREADABLE_PAGE)
     if _looks_like_login_wall(intake.text):
         raise AppError(422, "url_unreadable", "That page needs a sign-in. Paste the text instead.")
     intake.kind, intake.url = "url", current
@@ -323,10 +424,10 @@ def _jobposting(blocks: list[str]) -> dict | None:
     return None
 
 
-def read_html(html: str) -> Intake:
+def read_html(markup: str) -> Intake:
     parser = _HTMLText()
     try:
-        parser.feed(html)
+        parser.feed(markup)
         parser.close()
     except Exception as e:  # noqa: BLE001 - malformed markup
         raise AppError(422, "unreadable_file", "We couldn't read that HTML.") from e
@@ -539,6 +640,16 @@ def looks_like_url(text: str) -> bool:
     return bool(_URL_ONLY.match(text.strip()))
 
 
+_HTML_START = re.compile(r"\s*<(!doctype\s+html|html|head|body|main|article|section|div|p|h[1-6]|ul|ol|table|span)\b",
+                         re.I)
+
+
+def looks_like_html(text: str) -> bool:
+    """Pasted page source or an HTML fragment: it starts with a common tag and closes at least one tag.
+    Prose that merely contains a '<' somewhere stays text."""
+    return bool(_HTML_START.match(text)) and re.search(r"</[a-z][a-z0-9]*\s*>", text, re.I) is not None
+
+
 def intake(text: str | None, url: str | None, file_bytes: bytes | None, filename: str | None,
            fetcher: Fetcher) -> Intake:
     """Exactly one of text, url or file. A pasted text that is only a link is read as a link."""
@@ -555,6 +666,8 @@ def intake(text: str | None, url: str | None, file_bytes: bytes | None, filename
             if value.lower().startswith("www."):
                 value = "https://" + value
             result = fetch_url(value, fetcher)
+        elif looks_like_html(value):
+            result = read_html(value)  # the user pasted the page's HTML: read like an .html file
         else:
             result = from_text(value)
     clean = result.text.strip()

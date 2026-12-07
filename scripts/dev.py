@@ -69,8 +69,8 @@ def env_value(key: str, default: str = "") -> str:
 
 
 def setup() -> None:
-    if sys.version_info < (3, 11):  # noqa: UP036 - this script may run on an old system python
-        sys.exit(f"Python 3.11+ needed (3.12 recommended); this is {sys.version.split()[0]}")
+    if sys.version_info < (3, 12):  # noqa: UP036 - this script may run on an old system python
+        sys.exit(f"Python 3.12+ needed (numpy 2.5 needs it); this is {sys.version.split()[0]}")
     if not VPY.exists():
         run([sys.executable, "-m", "venv", str(VENV)])
     run([py(), "-m", "pip", "install", "--upgrade", "pip"])
@@ -130,10 +130,12 @@ def seed() -> None:
 
 
 # Local development runs in dev mode (the Lab, per-scorer numbers, raw posting text) with email + password sign-in
-# on. The server's defaults are off. A value set in the shell wins, e.g. `DEV_MODE=false python scripts/dev.py api`
-# to see what users see.
+# and demo sign-in on. The server's defaults are off. A value set in the shell (or .env for DEMO_LOGIN) wins, e.g.
+# `DEV_MODE=false python scripts/dev.py api` to see what users see. Local runs and the Playwright e2e suite rely
+# on demo sign-in ("Continue as Ana").
 DEV_ENV = {"DEV_MODE": os.environ.get("DEV_MODE", "true"),
-           "PASSWORD_LOGIN": os.environ.get("PASSWORD_LOGIN", "true")}
+           "PASSWORD_LOGIN": os.environ.get("PASSWORD_LOGIN", "true"),
+           "DEMO_LOGIN": env_value("DEMO_LOGIN", "true")}
 
 
 def api() -> None:

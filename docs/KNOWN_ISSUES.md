@@ -2,7 +2,7 @@
 
 Started on Day 0 as a list of predicted problems; since then every entry comes from something we hit or
 measured. An item is removed once it is fixed **and** the fix is written down elsewhere (the PR, `prompts/CHANGELOG.md`,
-`docs/CONTRACTS.md` or a test); open caveats stay here. Last checked against `main` after #44 (2026-12-06); UI/UX loop notes added 2026-12-07.
+`docs/CONTRACTS.md` or a test); open caveats stay here. Last checked against `main` after #44 (2026-12-06); UI/UX loop notes added 2026-12-07; backend/infra items rechecked on fix/backend-known-issues (2026-12-07).
 
 ## Setup and platforms
 
@@ -56,6 +56,8 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Google button missing | `GOOGLE_CLIENT_ID` empty, or the API was not restarted after editing `.env` |
 | CORS errors in dev | use the Vite proxy (relative `/v1` URLs) instead of calling `http://localhost:8000` directly; through Caddy there is no CORS at all |
 | Token expired after 12 h | `JWT_EXPIRE_MINUTES`; the client logs out on 401 |
+| API stops at start with "JWT_SECRET is the example placeholder or shorter than 32 characters" | `APP_ENV` is not `dev`/`test` (a server): set `JWT_SECRET` to the output of `openssl rand -hex 32`. On a laptop keep `APP_ENV=dev` |
+| No "Continue as Ana (demo)" button | `DEMO_LOGIN` defaults to false since fix/backend-known-issues: set `DEMO_LOGIN=true` in `.env` (`.env.example` and `python scripts/dev.py api` do) and restart the API |
 | Login form greyed out ("Email sign-in is off on this server") | `PASSWORD_LOGIN` is false (the server default). `python scripts/dev.py api` turns it on |
 | Email sign-up does not check the address | not built: no email verification or password reset yet. Keep `PASSWORD_LOGIN` off on public servers, or set `ALLOWED_EMAILS`. A later Google sign-in for the same email removes the password |
 | Failed-login limit forgets after a restart | the 10-per-15-min counter lives in process memory, like the LLM limits |
@@ -63,7 +65,6 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | `/v1/admin/*` is open to any signed-in user | only with `DEV_MODE=true` (local dev); otherwise it answers 404 except to `ADMIN_EMAILS`. Set `ADMIN_EMAILS` on any shared dev server |
 | The Lab link or "How it was scored" is missing | the API runs without `DEV_MODE` (the deployed default). `python scripts/dev.py api` turns it on; restart the API after editing `.env` |
 | Rate limits reset on restart, and each process counts alone | `LLM_RATE_LIMIT_*` counters live in memory (`backend/app/ratelimit.py`); fine for one container, and Render's sleep resets them. The LLM key's own spend limit is the real cap; Phase 3 moves the counters to a shared store |
-| Pasting the same job text twice within one second returns 500 | `/v1/analyze` builds the private posting's `source_id` from the user, the text hash and the time in whole seconds, so the second insert hits the unique key (found 2026-12-06 while writing the rate-limit tests, not fixed): wait a second between identical pastes; fix: add a random suffix or reuse the existing private posting |
 
 ## Team workflow: merge-conflict hotspots
 
@@ -198,7 +199,6 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 | The judge can put a wrong job first | it scored "Senior ML Engineer, Fulfillment" (labelled no) 70, top of the list, for a student profile | the rules label stays on the card next to the AI line, so a disagreement is visible; the prompt is versioned (`rerank_judge.v1`) and changes ship with the eval table |
 | Quota counts one request per feed load, not per call | a feed load makes up to `RERANK_TOP_N` calls | set `LLM_RATE_LIMIT_GLOBAL_PER_DAY` with that in mind; when it is used up the feed falls back to the rules order with a note |
 | Worker threads log `llm_calls` with their own short sessions | the request's session can't be shared across threads | on SQLite a busy moment can drop a log row (warning only; the feature is unaffected); the fake provider runs single-threaded |
-| Migration id `0004_rank_mode` | another branch (UX loop) also adds a `0004` on top of 0003 | whichever merges second sets its `down_revision` to the other's id, so `alembic heads` shows one head |
 
 ## Product/logic caveats already known
 
@@ -215,18 +215,19 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 - Check a job intake (feat/frontend-check-job-intake, 2026-12-06), limits by design:
   - Images are refused: there is no offline OCR dependency (tesseract may exist on a laptop, but it is not a
     project dependency). Scanned PDFs get "no text, paste the text instead".
-  - Links: only ports 80/443, at most 3 redirects, 8 s, 2 MiB. Pages built by JavaScript, sign-in walls and
-    LinkedIn (a later phase in AGENTS.md) get "Couldn't read that page. Paste the text instead." The login-wall
-    test is a heuristic (a short page that mentions signing in).
-  - The SSRF guard resolves the host and checks every address, but httpx resolves it again when it connects,
-    so a DNS-rebinding host could in theory answer differently the second time. Pinning the checked address
-    in the connection is the fix if the app is ever hosted for strangers (Phase 3).
+  - Links open only on Greenhouse, Lever, Ashby and SmartRecruiters (the allowlist and its rules are in
+    `docs/CONTRACTS.md`, since fix/backend-known-issues). Every other site, LinkedIn, Workday and employers' own
+    careers pages included, gets "We can only open job links from ... Paste the text instead." A Greenhouse job
+    whose employer has its own careers site still works (read from the Greenhouse API); a link copied from that
+    careers site (`?gh_jid=`) does not, because its host is not on the list. The login-wall test is a heuristic
+    (a short page that mentions signing in).
+  - SmartRecruiters pages name the board, not the employer, in their page metadata, so the company is guessed
+    as "SmartRecruiters" (seen on an SGS posting, 2026-12-07); the user fixes it under the result.
+  - Pasted HTML is read like an .html file, but the text box holds 20,000 characters and a real job page's
+    source is far longer (Lever: about 700 KB), so a pasted page is cut. "Save page as" .html and drop the file.
   - Title and company are guesses (JSON-LD, page title, "Title:"/"Company:" lines, "X at Y", the first
     sentence cut before "in <place>"); the user fixes them under the result.
   - Documents over 20,000 characters are cut, and the result says so.
-  - Checking exactly the same text twice within one second fails on the private posting's `source_id`
-    (`services/jobs.py`, issue #48, Carlos's fix pending); the page blocks resending an unchanged input,
-    which covers the common case (a double click).
   - The fake offline extractor reads a line that starts with "Requirements:" as a heading and drops the rest
     of that line, so a one-line posting like "... Requirements: Python, SQL and a bachelor degree. ..." gets
     no degree requirement offline. A real model reads it. (`ai/fake_llm.py`, not changed here.)
@@ -278,9 +279,10 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
   qualification", while Ben's gold says "eit"). Still open: the 2 inline postings and 3 new CVs in
   `evals/datasets/extraction.yaml` (plus the Ana/Ben CV labels) are model-drafted and need a human review, which
   should also settle those spellings. See `prompts/CHANGELOG.md`.
-- Redaction is not what drops CV terms (checked on the 5 eval CVs: only contact words removed), but the address
-  pattern has a narrow false positive: a number, capitalised words and a street suffix such as "Dr", "Pl" or "Ct"
-  ("2 Machine Learning Projects Dr. Smith supervised") is replaced by [ADDRESS]. Rare in real CVs; not changed.
+- Redaction is not what drops CV terms (checked on the 5 eval CVs: only contact words removed; rechecked after
+  feat/ai-redact-preview, see "Privacy check" below), but the address pattern has a narrow false positive: a
+  number, capitalised words and a street suffix such as "Dr", "Pl" or "Ct" ("2 Machine Learning Projects Dr. Smith
+  supervised") is replaced by [ADDRESS]. Rare in real CVs; not changed.
 - Requirements are cached by content hash with no prompt version attached: a posting extracted with
   `job_extract.v1` keeps those requirements after v3 becomes the default. Re-extract (clear
   `postings.requirements`) after changing the prompt if you want old postings to use the new one.
@@ -336,3 +338,31 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
     is left to skills and domain fit, and "recent graduate" asks (UNKNOWN).
   - Postings already in a database keep the requirements extracted before this fix until they are extracted
     again; the gate reading the quoted line covers "MSc or PhD"-style lines either way.
+
+## Privacy check: redaction (feat/ai-redact-preview, 2026-12-07)
+
+`ai/redact.py` now also removes the name, scheme-less profile links, international phones, date of birth,
+SIN/SSN-like numbers and social handles (README "Privacy check"). On the 16 synthetic CVs in `data/fixtures`,
+`data/personas`, `evals/datasets/extraction.yaml` and the e2e DOCX, each lost exactly one more line (its name);
+nothing else changed and every eval number stayed the same. It is still a heuristic. Known gaps:
+
+- **Name.** Found only on the first line of the header block (after a "Resume"/"CV" title) or after `Name:`,
+  with 2 to 4 capitalised words. A one-word name, a name below the job title, a "Last, First" header, or a first
+  line that starts with a job-title word ("Data", "Senior", "Analyst"...) is not detected, and then the name
+  stays everywhere (the preview shows `name: 0`). A nickname or a different spelling later in the CV ("Jo" for
+  "Jordan") is not matched. Outside the header and sign-offs, a first name or a surname alone is kept on purpose
+  ("Jordan River Foundation", "Sage 50"), so "Blake presented to the board" keeps "Blake".
+- **References.** Other people's names, emails and phones are removed only when they match the patterns; a
+  referee's name is kept.
+- **Links.** A personal site on `.com`, `.ca` or `.io` without `www.`, `https://` or a `Website:` label is kept,
+  because "Amazon.com" and "Socket.io" are not personal links. Lowercase text like "team.design" is taken for a
+  link.
+- **Phones.** A local number with no `+`/`00` prefix, no label and not in North American 3-3-4 shape
+  (e.g. a UK "07700 900123" on its own) is kept.
+- **IDs.** An unlabelled 9-digit number is removed only when it passes the SIN checksum; other countries'
+  ID formats are only caught after a label.
+- **Not covered:** nationality, gender, marital status, religion and photos' captions are not removed (photos
+  themselves never reach the text: the PDF and DOCX parsers drop images; tested). DOCX text in tables, headers
+  and footers is not read at all by the upload parser, so it is neither sent nor checked.
+- **Real-model effect not measured.** The eval runs use the fake provider, where removing the name changes no
+  number; a run on Haiku after this change has not been done.

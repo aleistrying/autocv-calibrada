@@ -25,7 +25,7 @@ def put_profile(body: ProfilePut, user: User = Depends(current_user),
 @router.post("/cv", response_model=CVUploadOut, status_code=201)
 async def upload_cv(file: UploadFile = File(...), user: User = Depends(llm_quota),
                     session: Session = Depends(get_session)) -> CVUploadOut:
-    """PDF or DOCX, <= 10 MiB, <= 20 pages. Returns new UNCONFIRMED facts for the user to review."""
+    """PDF or DOCX, <= 20 MiB, <= 20 pages. Returns new UNCONFIRMED facts for the user to review."""
     return await svc.upload_cv(session, user, file)
 
 

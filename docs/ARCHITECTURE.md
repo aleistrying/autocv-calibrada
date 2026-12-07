@@ -102,7 +102,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `services/profile.py` | preferences, facts, CV upload -> text -> redaction -> extraction |
 | | `services/fact_dates.py`, `services/fact_order.py` | fact dates read from the evidence quote; the Profile's fact order |
 | | `services/preferences_suggest.py` | prefilled onboarding answers from saved prefs, facts and the catalog |
-| | `services/intake.py` | Check a job's smart input: text/Markdown/link/file -> posting text + guessed title and company; link fetch with the SSRF guard |
+| | `services/intake.py` | Check a job's smart input: text/Markdown/link/file -> posting text + guessed title and company; link fetch from allowlisted job boards only, with the SSRF guard and a pinned address |
 | | `services/applications.py` | tracker with transition rules + event log |
 | | `services/rerank.py` | AI re-rank (beta, opt-in): server switch, usage limit, `rerank_cache`, applies the AI order to the feed |
 | | `services/demo_data.py` | Ana/Ben + fixture catalog seeding, sample CV rendering |
@@ -171,8 +171,11 @@ appear in the feed or in anyone else's search: the scope filter is in the SQL qu
 The page itself uses `POST /v1/analyze/source`: one input that takes pasted text or Markdown, a link or a
 file (PDF, DOCX, TXT, MD, HTML). `services/intake.py` reads it into plain text offline (pypdf,
 python-docx, the standard library's `html.parser`, JSON-LD JobPosting when a page has one), guesses the
-title and company, and hands it to the same `analyze_private`. A link is fetched only after the SSRF
-guard (public addresses only, every redirect re-checked, timeout and size cap); LinkedIn is refused.
+title and company, and hands it to the same `analyze_private`. A link is fetched only from the allowlisted
+job boards (Greenhouse through its job API, Lever, Ashby, SmartRecruiters; docs/CONTRACTS.md), after the SSRF
+guard (https, public addresses only, the checked address pinned for the request, every redirect re-checked,
+timeout and size cap). Any other site, LinkedIn included, gets `url_not_supported`: paste the text or the
+page's HTML instead.
 `PATCH /v1/analyze/{id}` lets the owner fix the guessed title or company, and rescores.
 
 **Assistant** `POST /v1/agent/ask` → `ai.agent.ask`: up to 4 steps of `agent_system` →
