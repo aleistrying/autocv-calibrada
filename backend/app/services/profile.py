@@ -165,6 +165,13 @@ async def upload_cv(session: Session, user: User, file: UploadFile) -> CVUploadO
     text, _pages = extract_text(data, ext)
     if not text.strip():
         raise AppError(422, "no_text", "We found no text. Is it a scanned image? Try a text-based PDF or DOCX.")
+    # The model reads at most MAX_CV_CHARS. Refuse a longer CV instead of cutting it without telling the user.
+    from ai.extract import MAX_CV_CHARS
+
+    if len(text) > MAX_CV_CHARS:
+        raise AppError(422, "cv_too_long",
+                       f"This CV has {len(text)} characters; the most we can read is {MAX_CV_CHARS}. "
+                       "Shorten it and upload it again.")
     sha = hashlib.sha256(data).hexdigest()
     folder = s.path(s.FILE_STORE_DIR) / str(user.id)
     folder.mkdir(parents=True, exist_ok=True)
