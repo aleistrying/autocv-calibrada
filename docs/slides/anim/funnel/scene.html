@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Which jobs are worth applying to? 173 real postings filtered to 34</title>
+<title>Out of 173 jobs, which 34 are worth your time? 173 real postings filtered to 34</title>
 <!-- Slide 1 of the deck (hook + "we did" in one): step 1 asks the hook question with the team's names; step 2
      moves it out and the funnel starts at full size; then one funnel step per press. -->
 <script>
@@ -275,8 +275,11 @@ svg.ic{flex:none}
   // Hook words, built once.
   // The question uses the funnel's own words ("worth applying to") and claims no number: the answer is the
   // funnel. "Found 8 jobs that really fit you?" was dropped: the rater scored the Strong ones low on skill fit.
-  const Q = ["Which jobs are", '<span class="fit">worth applying to?</span>'];   // one line each
-  $("hs").textContent = `We scored ${N.total} real postings against one CV, and say why for each.`;
+  // Curiosity hook with the run's real numbers (computed from N, so a re-run updates it). "Worth your time" =
+  // worth applying to (Strong + Possible), never "really fits": Strong is still too generous on skills.
+  const WORTH = N.strong + N.possible;
+  const Q = [`Out of ${N.total} jobs,`, `which ${WORTH} are`, '<span class="fit">worth your time?</span>'];   // one line each
+  $("hs").textContent = `One CV, scored against every posting, with a reason for each.`;
   $("hq").innerHTML = Q.map(w => `<span class="w">${w}</span>`).join("<br>");
   $("bigStrong").innerHTML = `<b>Strong</b> high fit · <b class="p">Possible</b> medium fit`;
   const words = [...document.querySelectorAll("#hq .w")];

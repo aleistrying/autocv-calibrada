@@ -58,6 +58,8 @@
     dialog: ['[role="dialog"]'],
     mainNav: ['nav[aria-label="Main"] a', "nav a", "header a"],
     feedSummary: ['[data-testid="feed-summary"]', "main header p"],   // "... jobs checked ..."
+    intakeInput: ['[data-testid="intake-input"]'],              // Check a job: one box, no title/company (intake rebuild)
+    intakeSubmit: ['[data-testid="intake-submit"]'],
     feedHidden: ['[data-testid="feed-hidden"]'],
     application: ['[data-testid^="application-"]', "main section"],
     closeJob: ['[data-testid="job-drawer"] button[aria-label^="Close"]', 'button[aria-label="Close job details"]'],
@@ -442,16 +444,23 @@
 
   async function scorePosting(typed) {
     await click(await nav(TEXT.navCheck));
-    const t = await field(TEXT.labelTitle), c = await field(TEXT.labelCompany);
-    if (typed) { await type(t, POSTING.title, 30); await type(c, POSTING.company, 20); }
-    else { setValue(t, POSTING.title); setValue(c, POSTING.company); }
-    await paste(await field(TEXT.labelText, "textarea"), POSTING.text);
+    await sleep(300);
+    const box = q("intakeInput");
+    if (box) {
+      // Intake rebuild: one box; the title and company are guessed from the text.
+      await paste(box, POSTING.title + " at " + POSTING.company + "\n\n" + POSTING.text);
+    } else {
+      const t = await field(TEXT.labelTitle), c = await field(TEXT.labelCompany);
+      if (typed) { await type(t, POSTING.title, 30); await type(c, POSTING.company, 20); }
+      else { setValue(t, POSTING.title); setValue(c, POSTING.company); }
+      await paste(await field(TEXT.labelText, "textarea"), POSTING.text);
+    }
     // The API names a pasted posting by text hash + the current SECOND, so the same text scored twice
     // within one second fails with a 500 (backend/app/services/jobs.py). Keep the two scorings apart.
     const gap = 1200 - (Date.now() - lastScore);
     if (gap > 0) await tick(gap);
     lastScore = Date.now();
-    await click(await needButton(TEXT.scoreButton));
+    await click(q("intakeSubmit") || await needButton(TEXT.scoreButton));
     await sleep(300);
     return needQ("jobCard");
   }
