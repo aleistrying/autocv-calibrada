@@ -173,9 +173,48 @@ def fetch(out_dir: Path, boards: list[dict] | None = None, per_board_cap: int = 
     return rows, report
 
 
+def lenient_requirements(posting_text: str):
+    """Fallback when the model's posting extraction fails validation (qwen3:4b, mostly an `education_min` outside
+    the enum or a non-string `evidence` quote; docs/EXPERIMENTS.md X12): the same prompt, read without the field
+    types, then an unknown education level becomes None, evidence values become strings and list fields keep only
+    strings. Only for this offline dataset, never the product path."""
+    from pydantic import BaseModel, ConfigDict
+
+    from ai.extract import MAX_POSTING_CHARS
+    from ai.llm import complete_json
+    from ingest.contracts import Requirements
+
+    class Loose(BaseModel):
+        model_config = ConfigDict(extra="allow")
+
+    raw = complete_json("job_extract", {"posting_text": posting_text[:MAX_POSTING_CHARS]}, Loose,
+                        purpose="extract_job").model_dump()
+    clean: dict = {}
+    for name, value in raw.items():
+        if name not in Requirements.model_fields:
+            continue
+        if name == "evidence":
+            value = value if isinstance(value, dict) else {}
+            clean[name] = {str(k): v if isinstance(v, str) else json.dumps(v) for k, v in value.items()}
+        elif name == "education_min":
+            low = str(value).lower() if value else None
+            clean[name] = low if low in ("none", "diploma", "bachelor", "master", "phd") else None
+        elif isinstance(value, list):
+            clean[name] = [v for v in value if isinstance(v, str)]
+        elif name == "years_experience_min":
+            clean[name] = value if isinstance(value, int | float) and not isinstance(value, bool) else None
+        elif name == "education_equivalent_experience":
+            clean[name] = value if isinstance(value, bool) else None
+        else:
+            clean[name] = value if isinstance(value, str) else None
+    return Requirements(**clean)
+
+
 def extract(out_dir: Path, limit: int | None = None) -> dict:
     """Add `requirements` to every posting with the configured LLM. Resumable: postings already in
-    postings_extracted.jsonl are skipped, so a crash or Ctrl+C loses at most one posting."""
+    postings_extracted.jsonl are skipped, so a crash or Ctrl+C loses at most one posting. A posting whose
+    extraction fails validation gets one `lenient_requirements` call (`extraction: lenient` on the row)."""
+    from ai.contracts import LLMError
     from ai.extract import extract_requirements
 
     rows = _read_jsonl(out_dir / "postings.jsonl")
@@ -187,16 +226,24 @@ def extract(out_dir: Path, limit: int | None = None) -> dict:
     with open(done_path, "a", encoding="utf-8") as f:
         for i, row in enumerate(todo, start=1):
             t0 = time.monotonic()
+            how = "strict"
             try:
-                req = extract_requirements(row["description"])
+                try:
+                    req = extract_requirements(row["description"])
+                except LLMError as e:
+                    if "invalid JSON" not in str(e):
+                        raise
+                    how = "lenient"
+                    req = lenient_requirements(row["description"])
             except Exception as e:  # noqa: BLE001 - one bad posting must not stop the run
                 counts["errors"] += 1
                 log.warning("posting %s failed (%s)", row["source_id"], type(e).__name__)
                 continue
-            f.write(json.dumps({**row, "requirements": req.model_dump()}) + "\n")
+            f.write(json.dumps({**row, "requirements": req.model_dump(), "extraction": how}) + "\n")
             f.flush()
-            counts["extracted"] += 1
-            log.info("%d/%d %s %s %.1fs", i, len(todo), row["group"], row["source_id"], time.monotonic() - t0)
+            counts[f"extracted_{how}"] += 1
+            log.info("%d/%d %s %s %s %.1fs", i, len(todo), row["group"], row["source_id"], how,
+                     time.monotonic() - t0)
     counts["seconds"] = round(time.monotonic() - started)
     return dict(counts)
 

@@ -123,3 +123,36 @@ def test_fixture_run_scores_every_persona_against_every_posting(capsys):
 @pytest.mark.parametrize("title", ["Sr Phlebotomist - Rockville, MD", "In-Clinic Behavior Technician (RBT)"])
 def test_state_abbreviations_and_clinical_technicians_are_not_matched(title):
     assert diverse.classify_title(title) not in ("physician", "skilled_trades")
+
+
+def test_lenient_requirements_cleans_what_the_strict_schema_rejects(monkeypatch):
+    import ai.llm
+
+    reply = {"must_skills": ["triage", 3], "education_min": "Bachelor's degree", "years_experience_min": "2+",
+             "evidence": {"must_skills": ["a", "b"], "years_experience_min": "2+ years"}, "unknown_field": 1}
+
+    def fake_complete_json(prompt_name, values, schema, purpose, **kw):
+        assert prompt_name == "job_extract"
+        return schema(**reply)
+
+    monkeypatch.setattr(ai.llm, "complete_json", fake_complete_json)
+    req = diverse.lenient_requirements("posting text")
+    assert req.must_skills == ["triage"] and req.education_min is None and req.years_experience_min is None
+    assert req.evidence == {"must_skills": '["a", "b"]', "years_experience_min": "2+ years"}
+
+
+def test_lenient_facts_redacts_and_drops_out_of_range_values(monkeypatch):
+    import ai.llm
+
+    seen = {}
+    reply = {"facts": [{"kind": "skill", "value": "freight dispatch", "years": 2019, "level": 3},
+                       {"kind": "skill", "value": "Freight dispatch"}, {"kind": "hobby", "value": "chess"}]}
+
+    def fake_complete_json(prompt_name, values, schema, purpose, **kw):
+        seen["text"] = values["cv_text"]
+        return schema(**reply)
+
+    monkeypatch.setattr(ai.llm, "complete_json", fake_complete_json)
+    facts = diverse.lenient_facts("Diego\nd@example.com | (403) 555-0127\nSKILLS\nFreight dispatch")
+    assert "example.com" not in seen["text"] and "555-0127" not in seen["text"]
+    assert [(f.value, f.years, f.level) for f in facts] == [("freight dispatch", None, 3)]
