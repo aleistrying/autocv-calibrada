@@ -115,6 +115,12 @@ def test_write_needs_approval_and_runs_once(client, ana, ben):
     assert client.post("/v1/agent/approve", headers=ben, json={"run_id": r["run_id"]}).status_code == 404
     ok = client.post("/v1/agent/approve", headers=ana, json={"run_id": r["run_id"]})
     assert ok.status_code == 200 and ok.json()["application"]["status"] == "applied"
+    message = ok.json()["message"]
+    assert message.startswith('Marked "Data Analyst, Public Health" at ') and message.endswith(" as applied.")
+    # Asked again, the job is already applied: an answer that says so, and nothing to approve.
+    again = client.post("/v1/agent/ask", headers=ana,
+                        json={"question": "Please mark the Data Analyst, Public Health job as applied"}).json()
+    assert again["proposed_action"] is None and "already marked as applied" in again["answer"]
     assert client.post("/v1/agent/approve", headers=ana, json={"run_id": r["run_id"]}).status_code == 409
     apps = client.get("/v1/applications", headers=ana).json()
     assert len(apps) == 1 and apps[0]["events"][0]["to_status"] == "applied"

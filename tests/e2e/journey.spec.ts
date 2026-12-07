@@ -36,8 +36,9 @@ test("Ana logs in, saves a job, sees it tracked, and asks the assistant", async 
   await expect(page.getByTestId("tool-chip").first()).toBeVisible();
   await expect(page.getByTestId("source-chip").first()).toBeVisible();
 
-  // A write is only proposed: it waits for Approve, and Cancel leaves everything as it was.
-  await page.getByTestId("assistant-input").fill("Save the Rideau Health Data Analyst job");
+  // A write is only proposed: it waits for Approve, and Cancel leaves everything as it was. (The job was saved
+  // above, so asking to "save" it again now gets "already saved, nothing to change": a new status is asked.)
+  await page.getByTestId("assistant-input").fill("Mark the Rideau Health Data Analyst job as interview");
   await page.getByTestId("assistant-send").click();
   const proposal = page.getByTestId("proposed-action");
   await expect(proposal).toContainText("Nothing changes until you approve.");
