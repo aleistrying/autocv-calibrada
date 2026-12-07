@@ -449,6 +449,14 @@ nothing else changed and every eval number stayed the same. It is still a heuris
 - **Not covered:** nationality, gender, marital status, religion and photos' captions are not removed (photos
   themselves never reach the text: the PDF and DOCX parsers drop images; tested). DOCX text in tables, headers
   and footers is not read at all by the upload parser, so it is neither sent nor checked.
+- **Measured (X23, feat/ai-pii-bench).** On 50 synthetic CVs with 316 planted items (`python -m
+  evals.pii_bench --arm rules --report`) the rules catch 84% overall: names 68% (65/96), phones 93%, links 89%,
+  addresses 83%, DOB 60%; emails, handles, postal codes and IDs 100%; no skill, city or company touched. Still
+  leaking (caught / planted): referees' names 0/13, a name below a job title 0/5 or of one word 0/5, "Last,
+  First" in the body 6/8, first-name-only sign-offs 3/5, Spanish street "Calle Falsa 123" 0/5,
+  `portfolio.<name>.com` 0/5, DOB after "Né le" or "Fecha de nacimiento" 0/4, a UK local number with no label 0/4. The opt-in
+  second pass `REDACT_SECOND_PASS=llm` (qwen2.5:0.5b on a local Ollama) closes the below-title and one-word
+  names (68% → 82%), at ~1.8 s per CV on CPU; the rest needs rule work.
 - **Real-model effect not measured.** The eval runs use the fake provider, where removing the name changes no
   number; a run on Haiku after this change has not been done.
 
