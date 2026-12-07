@@ -22,3 +22,6 @@ autocv-local/
 
 # Local MLflow store (eval and experiment runs): never committed
 mlruns/
+
+# Server env files for infra/deploy/demo_day.sh (real secrets): never committed
+infra/deploy/*.env

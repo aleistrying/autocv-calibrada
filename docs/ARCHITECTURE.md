@@ -2,13 +2,14 @@
 
 One Python process (FastAPI) holds all domain code; the React app talks to it over `/v1`. The
 same code runs on a laptop (SQLite, fake providers) and on the server (PostgreSQL + pgvector,
-real providers) — only `.env` changes.
+real providers) — only `.env` changes. Free hosts that give one container run `infra/single_app.py`, where the
+API also serves the React build (no Caddy). The Phase 3 AWS target is in [CLOUD_PLAN.md](CLOUD_PLAN.md).
 
 ```
 browser ──> Caddy ──> web (static React build)
                └────> api (FastAPI) ──> PostgreSQL + pgvector  (or SQLite without Docker)
                         ├─ ai/      LLM provider (fake | ollama | openai_compat | cli), embeddings, agent, RAG
-                        ├─ ml/      gates, scorers, learned model (ml/artifacts)
+                        ├─ ml/      gates, scorers, weighted formula (a learned model is Phase 2)
                         └─ ingest/  sources -> normalize -> dedupe -> extract -> embed -> lifecycle (APScheduler)
 ```
 
@@ -19,7 +20,7 @@ files per box: [`diagram/index.html`](diagram/index.html).
 
 ```mermaid
 flowchart TB
-  U(["👤 User"]) <--> FE["Frontend · React<br/>Radar · Check a job · Applications · Profile · Ask · Lab"]
+  U(["👤 User"]) <--> FE["Frontend · React<br/>Radar · Check a job · Applications · Profile · Ask · Lab (dev mode)"]
   FE <-->|"REST /v1 + JWT"| API["Backend API · FastAPI<br/>auth · validation · business rules · /health"]
   API <--> DB[("PostgreSQL + pgvector<br/>users · facts · postings · chunks · matches<br/>applications · agent_runs · llm_calls · eval_runs")]
   API --- FS[("File store<br/>raw CVs")]
@@ -35,20 +36,22 @@ flowchart TB
   subgraph PRO["② Profile"]
     direction LR
     CVU["CV upload"] --> RED["redact PII"] --> CX{{"LLM: cv_extract"}} --> OK1[/"✋ user confirms facts"/]
+    OK1 --> ONB[/"preferences onboarding<br/>prefilled: /v1/preferences/suggest"/]
   end
   FE --> CVU
   OK1 --> DB
+  ONB --> DB
 
   subgraph MAT["③ Matching · the core"]
     direction LR
     G["hard gates<br/>PASS · FAIL · UNKNOWN"] --> SC["scorers: skill coverage · BM25 · TF-IDF<br/>dense cosine · maxsim · hybrid RRF · weighted"]
-    SC --> LR2["ML model: learned ranker<br/>logistic regression + threshold"]
+    SC --> LR2["Phase 1 ranker: weighted formula<br/>skills 40 · exp 15 · location 15<br/>edu 10 · domain 10 · prefs 10 + thresholds"]
     LR2 --> FEED["capped feed · 3 reasons each<br/>never padded"]
   end
   DB --> G
   FEED --> FE
   FEED --> SLK["Slack daily digest"]
-  PASTE["Check a job: pasted text"] --> JX2{{"LLM: job_extract"}} --> G
+  PASTE["Check a job: text · Markdown · link · file<br/>(services/intake.py)"] --> JX2{{"LLM: job_extract"}} --> G
 
   subgraph AG["④ Assistant · one agent, max 4 steps"]
     direction LR
@@ -68,25 +71,26 @@ flowchart TB
   subgraph TR["⑤ Training and evaluation"]
     direction LR
     LAB1["human labels<br/>profile × job pairs"] --> SPL["split by posting<br/>train / val / test"]
-    SPL --> TRN["train + pick threshold<br/>on validation"]
-    TRN --> ART[("model artifact")]
-    EVS["eval suites: matching · retrieval · extraction<br/>agent · RAG faithfulness · judge agreement"] --> JD{{"LLM-as-judge"}}
-    EVS --> HIST[("eval history")]
+    SPL --> TRN["pick thresholds on validation<br/>model zoo compares trained models"]
+    TRN -.->|"Phase 2: per-user weights"| LR2
+    EVS["eval suites: matching · retrieval · extraction<br/>agent · RAG faithfulness · judge agreement<br/>+ human agreement · model zoo"] --> JD{{"LLM-as-judge"}}
+    EVS --> HIST[("eval history<br/>runs.jsonl · eval_runs · MLflow")]
   end
-  ART --> LR2
   HIST --> FE
 ```
 
 **Shapes:** hexagons are **LLM** steps · double-edged boxes are the agent's **tools** · ✋ slanted boxes are where
-the **user confirms or approves** · cylinders are storage. ③ is the ML model (trained in ⑤); ④ is the agent with RAG.
-Until a learned-ranker artifact is trained (`python scripts/dev.py train`), the active scorer is `weighted`.
+the **user confirms or approves** · cylinders are storage. ③ is the ranking model; ④ is the agent with RAG.
+The Phase 1 ranker is the `weighted` formula (`ACTIVE_SCORER=weighted`, the default). `python scripts/dev.py train`
+can still fit the logistic-regression `learned` scorer and `ACTIVE_SCORER=auto` would use it, but per-user
+learned weights are Phase 2; the model zoo (#44) found no trained model that ranks better on today's labels.
 
 ## Module map
 
 | Package | Files | Responsibility |
 |---|---|---|
 | `backend/app` | `main.py` | app factory, CORS, error handlers, `ROUTERS` list, scheduler start |
-| | `config.py` | every setting (`Settings`), read from env / `.env` |
+| | `config.py` | every setting (`Settings`), read from env / `.env`; `DEV_MODE` gates the Lab and the debug fields in responses |
 | | `db.py` | engine, sessions, `Vector384` (pgvector or JSON), `UTCDateTime` |
 | | `models.py`, `alembic/` | tables (CONTRACTS §3) and migrations |
 | | `schemas.py` | request/response models (CONTRACTS §5) |
@@ -95,6 +99,9 @@ Until a learned-ranker artifact is trained (`python scripts/dev.py train`), the 
 | | `routers/*.py` | thin HTTP layer: parse, call a service, return a schema |
 | | `services/jobs.py` | ProfileView/PostingView builders, match cache, feed, private analyses |
 | | `services/profile.py` | preferences, facts, CV upload -> text -> redaction -> extraction |
+| | `services/fact_dates.py`, `services/fact_order.py` | fact dates read from the evidence quote; the Profile's fact order |
+| | `services/preferences_suggest.py` | prefilled onboarding answers from saved prefs, facts and the catalog |
+| | `services/intake.py` | Check a job's smart input: text/Markdown/link/file -> posting text + guessed title and company; link fetch with the SSRF guard |
 | | `services/applications.py` | tracker with transition rules + event log |
 | | `services/demo_data.py` | Ana/Ben + fixture catalog seeding, sample CV rendering |
 | `ingest` | `contracts.py` | `RawPosting`, `SourceAdapter`, `Requirements`, `NormalizedPosting` |
@@ -103,17 +110,22 @@ Until a learned-ranker artifact is trained (`python scripts/dev.py train`), the 
 | | `pipeline.py`, `scheduler.py`, `alerts/slack.py` | orchestration + CLI; daily job; digest |
 | `ml` | `contracts.py` | `Gate`, `MatchResult`, `ProfileView`, `PostingView`, `Scorer` |
 | | `gates.py` | PASS / FAIL / UNKNOWN per requirement |
-| | `scorers.py` | skill_coverage, jaccard, tfidf_cosine, bm25, dense_cosine, maxsim, hybrid_rrf, weighted |
-| | `features.py`, `train.py` | learned scorer features; LogisticRegression training -> `artifacts/learned_v1.joblib` |
+| | `scorers.py` | skill_coverage, jaccard, tfidf_cosine, bm25, dense_cosine, maxsim, hybrid_rrf, weighted; graded preferences (title similarity, salary curve) |
+| | `features.py`, `train.py` | the 13 learned-scorer features; LogisticRegression training -> `artifacts/learned_v1.joblib` (Phase 2 path, off by default) |
 | | `score.py` | runs gates + all scorers, picks the active one, labels, reasons, explanations |
 | | `gaps.py`, `taxonomy.py`, `fixture_views.py` | skill gaps; alias -> canonical skills; DB-free views for evals |
 | `ai` | `contracts.py` | `LLMRequest/Response`, `AgentAnswer`, `TOOLS`, `NO_MATCH_TEXT` |
-| | `llm.py`, `fake_llm.py`, `prompts.py` | providers + cache + JSON validation/retry + logging; deterministic fake; prompt loader |
+| | `llm.py`, `fake_llm.py`, `prompts.py` | providers (fake, native Ollama `/api/chat` with `num_ctx`, `openai_compat`, `cli`) + cache + JSON validation/retry + logging; deterministic fake; prompt loader |
 | | `redact.py`, `extract.py` | PII removal; CV facts and job requirements |
 | | `embeddings.py`, `rag.py` | fake/fastembed; chunking, scoped vector search, RAG answer |
 | | `tools.py`, `agent.py`, `judge.py` | five tools; the tool loop + approve; LLM-as-judge |
-| `evals` | `contracts.py`, `history.py`, `run.py`, `report.py`, `suites/`, `sandbox.py`, `datasets/` | suites -> `EvalRun` -> `history/runs.jsonl` + `eval_runs` |
+| `evals` | `contracts.py`, `history.py`, `run.py`, `report.py`, `suites/`, `sandbox.py`, `datasets/`, `metrics.py` | suites -> `EvalRun` -> `history/runs.jsonl` + `eval_runs` (+ MLflow) |
+| | `experiments.py`, `experiments.yaml`, `x19_cache.py` | baseline vs candidates (`dev.py exp`); the cache experiment |
+| | `agreement.py`, `model_zoo.py` | fit vs a person's own ratings (`dev.py agree`); weighted vs trained models (`dev.py zoo`) |
+| | `tracking.py`, `mlflow_backfill.py` | MLflow logging for every eval command; import old `runs.jsonl` (`dev.py backfill`) |
 | `frontend/src` | `api/`, `design/tokens.ts`, `components/`, `pages/` | typed client, tokens, UI |
+| | `pages/onboarding/` | first-run preferences wizard (/welcome) and the gate that opens it once for real users |
+| | `pages/profile/` | fact kinds and icons, date parsing/formatting, the custom kind picker |
 | `infra` | `docker-compose.yml`, `Dockerfile.*`, `Caddyfile*`, `deploy/` | containers, proxy, runbook |
 
 ## Request flows
@@ -123,9 +135,18 @@ only if the profile hash or catalog changed) → filter public active postings �
 (unless `include_blocked`) → keep only `strong`/`possible` → sort → cap at `feed_cap`.
 `checked_count` counts every posting considered; the feed is never padded with weak jobs.
 
+**Ingest** `ingest.pipeline.run_source(session, adapter)`: fetch → for each posting, inside a savepoint:
+normalize → upsert (dedupe) → `job_extract` (skipped when a posting with the same content hash already has
+requirements) → chunk + embed. A failing posting rolls back alone. If it failed on a timeout or a transient
+provider error (connection error, HTTP 429/5xx; `ingest.pipeline.is_transient` follows the exception's cause
+chain), it is retried once after all the others, with `LLM_RETRY_TIMEOUT_S` when that is set (0 = the normal
+`LLM_TIMEOUT_S`). Permanent errors (invalid JSON after the LLM layer's own retry, validation, bad data) are not
+retried. `ingest_runs.counts` adds `retried`, `recovered` and `retry_failed`; `errors` counts the postings not
+stored. Logs carry posting ids and error types only. A posting that still fails is picked up by the next run.
+
 **Scoring** `ml.score.score_many(profile, candidates)`: gates (`ml/gates.py`) → every scorer
-(corpus scorers fitted on the candidate set) → active scorer (`learned` if its artifact exists,
-else `weighted`) → label = thresholds + must-skill floor → 3 reasons + 3 explanations.
+(corpus scorers fitted on the candidate set) → active scorer (`ACTIVE_SCORER`, default `weighted`; `auto` picks
+`learned` if its artifact exists) → label = thresholds + must-skill floor → 3 reasons + 3 explanations.
 
 **CV upload** `POST /v1/profile/cv` → validate type/size/empty/pages → store under
 `FILE_STORE_DIR/<user>` → text (pypdf / python-docx) → `ai.redact` → `cv_extract` prompt →
@@ -134,6 +155,12 @@ unconfirmed facts. Only confirmed, unexpired facts reach matching.
 **Check a job** `POST /v1/analyze` → posting with `scope=private, owner_user_id=me` → `job_extract`
 → chunks for the owner's RAG → score in the context of the user's catalog. Private postings never
 appear in the feed or in anyone else's search: the scope filter is in the SQL query, before ranking.
+The page itself uses `POST /v1/analyze/source`: one input that takes pasted text or Markdown, a link or a
+file (PDF, DOCX, TXT, MD, HTML). `services/intake.py` reads it into plain text offline (pypdf,
+python-docx, the standard library's `html.parser`, JSON-LD JobPosting when a page has one), guesses the
+title and company, and hands it to the same `analyze_private`. A link is fetched only after the SSRF
+guard (public addresses only, every redirect re-checked, timeout and size cap); LinkedIn is refused.
+`PATCH /v1/analyze/{id}` lets the owner fix the guessed title or company, and rescores.
 
 **Assistant** `POST /v1/agent/ask` → `ai.agent.ask`: up to 4 steps of `agent_system` →
 `{"action":"tool"}` runs `ai.tools.run_tool(session, user, ...)` (user injected, `user_id`
@@ -165,7 +192,8 @@ evals ─> evals/history/runs.jsonl + eval_runs ─> Lab page
 | HTTP shapes | `backend/app/schemas.py` (mirrored in `frontend/src/api/types.ts`) | Carlos |
 | Ingest shapes | `ingest/contracts.py` | Alejandro |
 | Matching shapes | `ml/contracts.py` | Lili |
-| LLM / agent shapes | `ai/contracts.py`, prompt headers in `prompts/` | Brayan |
+| LLM provider / embedding shapes | `ai/contracts.py`, `prompts/cv_extract.*`, `prompts/job_extract.*` | Alejandro |
+| Agent shapes (tools, `AgentAnswer`) | `ai/contracts.py`, `prompts/agent_system.*`, `prompts/rag_answer.*`, `prompts/judge_*` | Brayan |
 | Eval record | `evals/contracts.py` | Alejandro |
 | Design tokens | `frontend/src/design/tokens.ts` | David |
 | Prose description of all of the above | `docs/CONTRACTS.md` | everyone, same PR as the code change |

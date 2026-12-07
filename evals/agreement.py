@@ -2,10 +2,10 @@
 
     python -m evals.agreement --email you@example.com --ratings PATH [--json OUT]
 
-The ratings CSV has a `posting_id` column (the posting's `source_id` in the DB) and one or more integer
-rating columns, 1 (bad fit) to 5 (great fit), e.g. `skill_fit` and `combined_fit`. A blank cell skips that
-posting for that column only. The DB is the one in DATABASE_URL; the user's stored matches are read as they
-are (run the app or a rescore first so they are current).
+The ratings CSV has a `posting_id` column (the posting's `source_id` in the DB) and one or more rating
+columns, 1 (bad fit) to 5 (great fit), half points allowed, e.g. `skill_fit` and `combined_fit`. A blank or
+text cell skips that posting for that column only. The DB is the one in DATABASE_URL; the user's stored matches
+are read as they are (run the app or a rescore first so they are current).
 
 Reports, per rating column: Spearman between AutoCV's fit and the rating, a label x rating count table
 (strong / possible / weak / blocked, where blocked = a FAIL gate), and "false strong" = postings labelled

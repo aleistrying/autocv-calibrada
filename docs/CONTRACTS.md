@@ -43,14 +43,16 @@ autocv-calibrada/
                          rag.py, tools.py, agent.py, judge.py
   prompts/               *.md prompt files, versioned by filename (see §7), CHANGELOG.md
   evals/                 contracts.py, history.py (record/load runs), suites/{matching,agent,
-                         extraction,retrieval,rag_quality}.py, datasets/, history/runs.jsonl, report.py,
-                         experiments.yaml + experiments.py (baseline vs candidates)
+                         extraction,retrieval,rag_quality,judge_agreement}.py, datasets/, history/runs.jsonl,
+                         report.py, metrics.py, experiments.yaml + experiments.py (baseline vs candidates),
+                         x19_cache.py, agreement.py, model_zoo.py, tracking.py (MLflow), mlflow_backfill.py
   data/                  fixtures/, taxonomy/skills.csv, labels/, synthetic/, README.md (sources, licences)
   frontend/              Vite + React + TS + Tailwind; src/{api,design,components,pages}
   tests/                 unit/, integration/, e2e/
   scripts/               dev.py (cross-platform task runner), doctor.py, seed.py
-  infra/                 docker-compose.yml (db now; api/web/caddy in Phase 1 deploy)
-  docs/                  PLAN.md, CONTRACTS.md, SETUP.md, ARCHITECTURE.md, briefs/
+  infra/                 docker-compose.yml (db, api, web, Caddy; optional ollama profile), Dockerfiles, deploy/
+  docs/                  PLAN.md, CONTRACTS.md, SETUP.md, ARCHITECTURE.md, KNOWN_ISSUES.md, EXPERIMENTS.md,
+                         EDUCATION_RULES.md, UI_PRINCIPLES.md, briefs/, slides/, ui-audit/, diagram/, screenshots/
   .github/workflows/ci.yml   requirements.txt   requirements-dev.txt   .env.example   AI_USE.md   README.md
 ```
 
@@ -62,17 +64,29 @@ DATABASE_URL=sqlite:///./var/calibrada.db          # or postgresql+psycopg://cal
 JWT_SECRET=change-me-in-your-env
 DEMO_LOGIN=true                                     # shows "Continue as Ana / Ben (demo)"
 GOOGLE_CLIENT_ID=                                   # empty hides the Google button
+DEV_MODE=false                                      # developer view (Lab, scorer numbers, raw posting text); dev.py api/dev set true
+ALLOWED_EMAILS=                                     # Google invite list: emails and/or @domain; empty = anyone (2026-12-06)
+ADMIN_EMAILS=                                       # who may use /v1/admin; empty = every signed-in user (dev only)
+LLM_RATE_LIMIT_PER_HOUR=0                           # AI requests per user per rolling hour; 0 = off; 429 rate_limited
+LLM_RATE_LIMIT_GLOBAL_PER_DAY=0                     # AI requests from everyone per rolling 24 h; 0 = off
 
 LLM_PROVIDER=fake                                   # fake | ollama | openai_compat | cli
 LLM_MODEL=                                          # e.g. qwen3:8b, qwen3:0.6b, gpt-4o-mini, llama-3.1-8b-instant
-LLM_BASE_URL=                                       # ollama: http://localhost:11434/v1 ; any OpenAI-compatible URL
+LLM_BASE_URL=                                       # ollama: http://localhost:11434 (a trailing /v1 is ignored); any OpenAI-compatible URL
 LLM_API_KEY=
+LLM_FAKE_WITHOUT_KEY=false                          # openai_compat + empty key -> fake provider (public test)
 LLM_CLI_COMMAND=                                    # cli mode, prompt on stdin, answer on stdout, e.g. "claude -p"
 LLM_TIMEOUT_S=60
-JUDGE_PROVIDER=                                     # optional separate provider/model for LLM-as-judge
+LLM_NUM_CTX=8192                                    # ollama context size (native /api/chat), #27
+LLM_THINK=false                                     # ollama: false | true | auto; false = no qwen3 reasoning trace (X12)
+LLM_JSON_MODE=true                                  # openai_compat: send response_format; false for Anthropic's endpoint (#33)
+LLM_SEND_TEMPERATURE=true                           # openai_compat: send temperature 0; false for Anthropic's endpoint (#33)
+LLM_CACHE=on                                        # on | off (response cache in LLM_CACHE_DIR)
+LLM_FAKE_LATENCY_MS=0                               # >0: the fake sleeps and is cached (X19 cache experiment)
+JUDGE_PROVIDER=                                     # optional separate provider for LLM-as-judge
+JUDGE_MODEL=                                        # judge model; alone = same provider as LLM_PROVIDER (2026-12-06)
 MLFLOW_TRACKING_URI=                                # MLflow store for eval runs; empty = local sqlite:///mlruns/mlflow.db
 MLFLOW_DISABLE=false                                # true = never import or log to mlflow (tests set it)
-JUDGE_MODEL=
 
 EMBED_PROVIDER=fake                                 # fake | fastembed
 EMBED_MODEL=BAAI/bge-small-en-v1.5                  # 384 dims
@@ -81,6 +95,7 @@ SLACK_WEBHOOK_URL=                                  # empty = digest is logged, 
 INGEST_CRON=0 8 * * *
 SCHEDULER_ENABLED=false
 INGEST_LIVE=false
+LOCAL_POSTINGS_JSONL=                               # your own postings file outside the repo; empty = off (#25)
 FILE_STORE_DIR=./var/files
 ```
 
@@ -97,9 +112,9 @@ user. Timestamps are UTC.
 | Table | Columns |
 |---|---|
 | users | id, email unique, display_name, auth_provider (google/demo), google_sub null, is_demo, created_at |
-| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, updated_at |
+| preferences | user_id PK/FK, target_titles JSON[str], locations JSON[str], work_modes JSON[str], min_salary_cad int null, education_level str null, hard_constraints JSON (names of gates the user marks as hard), feed_cap int=10, posted_within_days int=30, fit_focus str null (skills/mix/direction; null = mix), updated_at |
 | cv_documents | id, user_id, filename, mime, sha256, size_bytes, stored_path, text_chars, uploaded_at |
-| facts | id, user_id, kind (skill/education/experience/domain/language/authorization/licence), value, level int null (0-3), years float null, evidence_quote, source (cv/user/application), confirmed bool, valid_until date null, created_at, updated_at |
+| facts | id, user_id, kind (skill/education/experience/domain/language/authorization/licence), value, level int null (0-3), years float null, evidence_quote, source (cv/user/application), confirmed bool, valid_until date null, start_date date null, end_date date null, created_at, updated_at |
 | postings | id, scope (public/private), owner_user_id null, source, source_id, url, title, company, location_text, city, province, country, work_mode (onsite/hybrid/remote/unknown), salary_min, salary_max, salary_currency, salary_unit (hour/year/unknown), description, requirements JSON (§4 `Requirements`) null, quality JSON null, published_at, deadline, first_seen, last_seen, misses int, status (active/gone), content_hash; UNIQUE(source, source_id) |
 | posting_chunks | id, posting_id, idx, text, embedding Vector384 |
 | fact_embeddings | fact_id PK, user_id, embedding Vector384 |
@@ -109,7 +124,7 @@ user. Timestamps are UTC.
 | feedback | id, user_id, target_type (match/agent_answer), target_id, value (+1/-1), comment null, created_at |
 | agent_runs | id, user_id, question, steps JSON, answer JSON, prompt_version, provider, model, latency_ms, created_at |
 | llm_calls | id, purpose (extract_cv/extract_job/agent/judge/...), prompt_name, prompt_version, provider, model, input_tokens null, output_tokens null, latency_ms, ok bool, error null, cache_hit bool, created_at (never the prompt text or CV content) |
-| ingest_runs | id, source, started_at, finished_at, status (running/ok/failed), counts JSON {fetched,new,updated,gone,errors}, error null |
+| ingest_runs | id, source, started_at, finished_at, status (running/ok/failed), counts JSON {fetched,new,updated,unchanged,duplicates,gone,skipped_non_canada,errors,retried,recovered,retry_failed}, error null |
 | eval_runs | id, run_id, suite, variant, dataset, dataset_hash, git_sha, created_at, n, metrics JSON, notes (mirrors `evals/history/runs.jsonl`) |
 
 ## 4. Core Python shapes
@@ -188,7 +203,7 @@ def score(profile: ProfileView, posting: PostingView) -> MatchResult: ...
 ```
 
 ```python
-# ai/contracts.py  (Brayan)
+# ai/contracts.py  (provider and embedding shapes: Alejandro; tools and AgentAnswer: Brayan)
 class LLMRequest(BaseModel):
     prompt_name: str; prompt_version: str
     system: str; user: str
@@ -203,7 +218,7 @@ class LLMResponse(BaseModel):
 class LLMProvider(Protocol):
     name: str
     def complete(self, req: LLMRequest) -> LLMResponse: ...
-# Providers: FakeProvider, OllamaProvider (OpenAI-compatible endpoint), OpenAICompatProvider, CLIProvider.
+# Providers: FakeProvider, OllamaProvider (native /api/chat with num_ctx), OpenAICompatProvider, CLIProvider.
 # Every call is logged to llm_calls (metadata only) and cached by hash(provider, model, prompt version, input).
 
 class Embedder(Protocol):
@@ -250,16 +265,19 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | Method | Path | Logic owner | Notes |
 |---|---|---|---|
 | GET | /health | Carlos | db, embedder, llm provider, scheduler status |
-| GET | /v1/auth/config | Carlos | `{google_client_id, demo_login}` for the login page |
+| GET | /v1/auth/config | Carlos | `{google_client_id, demo_login, dev_mode}` for the login page; `dev_mode` = `DEV_MODE` (the app shows the Lab and the Dev panels only when true) |
 | POST | /v1/auth/google | Carlos | `{id_token}` → verify audience → upsert user → `{access_token, user}` |
 | POST | /v1/auth/demo | Carlos | `{user: "ana" or "ben"}`, only when `DEMO_LOGIN=true` |
 | GET | /v1/me | Carlos | |
-| GET / PUT | /v1/profile | Carlos | preferences + facts |
-| POST | /v1/profile/cv | Carlos → Brayan `extract_facts` | multipart PDF/DOCX ≤ 10 MiB, ≤ 20 pages → unconfirmed facts |
-| PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit, remove |
+| GET / PUT | /v1/profile | Carlos | preferences + facts (facts in the "fact order" below, each with `match_uses`) |
+| POST | /v1/profile/cv | Carlos → Alejandro `extract_facts` | multipart PDF/DOCX ≤ 10 MiB, ≤ 20 pages → unconfirmed facts |
+| PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit (value, dates, years), remove |
+| GET | /v1/preferences/suggest | Alejandro | prefilled onboarding answers, each `{value, why[, options]}` (read-only) |
 | GET | /v1/jobs/feed | Carlos → Lili `score` | posted_within_days, city, work_mode, education, sort=fit/date/salary, include_blocked=false; capped and never padded with weak jobs; returns `{items, checked_count, last_checked_at}` |
-| GET | /v1/jobs/{id} | Carlos | posting + `MatchResult` |
-| POST | /v1/analyze | Carlos → Brayan extract → Lili score | `{text}` ≤ 20,000 chars; stored with scope=private |
+| GET | /v1/jobs/{id} | Carlos | posting + `MatchOut` (a `MatchResult`; debug fields and `posting.description` only with `DEV_MODE`, see §8 "Dev mode") |
+| POST | /v1/analyze | Carlos → Alejandro extract → Lili score | `{text}` ≤ 20,000 chars; stored with scope=private |
+| POST | /v1/analyze/source | Carlos (intake added 2026-12-06) | multipart, exactly one of `text` (pasted text or Markdown; a lone link counts as `url`), `url` (http/https) or `file` (PDF, DOCX, TXT, MD, HTML ≤ 10 MiB; images refused) → `services/intake.py` turns it into posting text, guesses title/company, cuts it at 20,000 chars → same private path as `/v1/analyze`, under the same `LLM_RATE_LIMIT_*` limits (429 `rate_limited`) → `AnalyzeSourceOut` (`AnalyzeOut` + `source_kind`, `truncated`, `chars`). Errors: `no_input`, `too_many_inputs`, `too_little_text`, `empty_file`, `file_too_large`, `unsupported_type`, `image_not_supported`, `unreadable_file`, `no_text`, `too_many_pages`, `bad_url`, `url_not_allowed`, `url_unreadable`, `page_too_large` |
+| PATCH | /v1/analyze/{id} | Carlos (2026-12-06) | `AnalyzeLabelsIn {title?, company?}` (1-300 chars each): fix the guessed labels of your own private posting; rescored without the LLM, so not rate-limited; `AnalyzeOut`. Anything else is 404 |
 | GET | /v1/skills/gaps | Lili | `posting_ids=`; skill, job_count, required/nice, job ids |
 | GET / POST | /v1/applications | Carlos | POST is idempotent per (user, posting) |
 | GET | /v1/applications/{id} | Carlos | added Day 0 |
@@ -267,7 +285,7 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | POST | /v1/agent/ask | Brayan | `{question}` → `AgentAnswer` |
 | POST | /v1/agent/approve | Brayan → Carlos | `{run_id}` → executes the `proposed_action` stored on that run, once |
 | POST | /v1/feedback | Carlos | thumbs up/down on a match or an agent answer |
-| POST | /v1/admin/ingest/run | Alejandro | 202 + run id; uses fixtures when offline |
+| POST | /v1/admin/ingest/run | Alejandro | 202 + run id; uses fixtures when offline. This and the three Lab endpoints below: 404 without `DEV_MODE` unless the user is in `ADMIN_EMAILS` |
 | GET | /v1/admin/runs | Alejandro | ingest runs |
 | GET | /v1/admin/llm-stats | Alejandro | calls, error rate, p50/p95 latency, tokens by purpose and prompt version |
 | GET | /v1/evals/runs | Alejandro | eval history for the Lab page; filter by suite |
@@ -284,13 +302,16 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 - `cv_ana.txt`, `cv_ben.txt`: synthetic CV text. The seed script renders PDF and DOCX versions for
   upload tests.
 - `agent_questions.yaml`: the starter evaluation questions with expected tool and answer.
+- `injection_cases.yaml` + `injection_postings.jsonl` (2026-12-06, additive): 23 prompt-injection cases and the
+  10 synthetic postings that carry them (instructions in the text, in the must-have evidence, in a company
+  name; base64, ROT13, leetspeak, Spanish, French). Only the agent suite's injection run loads them.
 - `labels_sample.csv`: 76 labelled (user, posting, label) pairs (both users x every non-duplicate
   posting) to exercise the evaluation and training code. Rubric in `data/labels/README.md`. The real
   labels come from the team.
 
 Everything is synthetic or comes from public job-board APIs. Never add real personal data.
 
-## 7. Prompts (Brayan)
+## 7. Prompts (extraction: Alejandro; agent, RAG and judge: Brayan)
 
 One file per version: `prompts/<name>.v<N>.md`, for example `prompts/cv_extract.v1.md`. The file
 starts with a small YAML header (name, version, purpose, inputs, output schema name, changes from
@@ -302,7 +323,8 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
 
 - **Config keys added** (§2): `CORS_ORIGINS`, `ADMIN_EMAILS` (empty = any signed-in user may use
   `/v1/admin`, dev only), `JWT_EXPIRE_MINUTES`, `LLM_CACHE_DIR`, `PROMPT_PINS` (`cv_extract=1,...`),
-  `ACTIVE_SCORER` (`auto` = learned if `ml/artifacts/learned_v1.joblib` exists, else weighted),
+  `ACTIVE_SCORER` (default `weighted`, the Phase 1 ranker; `auto` = learned if `ml/artifacts/learned_v1.joblib`
+  exists, else weighted),
   `ML_ARTIFACT_DIR`, `RAG_MIN_SCORE` (empty = per-embedder default), `MAX_UPLOAD_BYTES`,
   `MAX_UPLOAD_PAGES`, `EVAL_HISTORY_PATH`; Docker: `SITE_ADDRESS`, `HTTP_PORT`, `HTTPS_PORT`,
   `POSTGRES_USER/PASSWORD/DB`, `SEED_ON_START`. `JWT_SECRET` example is now 32+ chars.
@@ -311,6 +333,13 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   except when `LLM_FAKE_LATENCY_MS` > 0 (default 0): then an unscripted fake sleeps that long per call and is
   cached, standing in for a slow model in `python -m evals.x19_cache`. A cache hit is logged to `llm_calls` with
   `cache_hit=true`, its real read latency and no tokens.
+- **`LLM_THINK`** (`false` | `true` | `auto`, default `false`; feat/ai-ollama-no-think): the `ollama` provider
+  sends Ollama's `think` field on `/api/chat` (`false`/`true`); `auto` omits it so the model's own default
+  applies. Qwen3 on its default writes a long reasoning trace before the JSON (the cause of the 240 s read
+  timeouts in X12); the `/no_think` soft switch does not stop it on Ollama 0.16. `strip_think` stays as the
+  fallback for a server that ignores the field. `false` is accepted by non-thinking models (llama3.x,
+  qwen2.5); `true` makes Ollama answer HTTP 400 "does not support thinking" for them. Any other value raises
+  `LLMError`.
 - **Files added to the layout** (§1): `ai/fake_llm.py` (deterministic rules behind FakeProvider),
   `ai/prompts.py`, `ml/gaps.py`, `ml/fixture_views.py`, `ingest/sources/http.py`,
   `backend/app/services/demo_data.py`, `evals/{run,sandbox,metrics}.py`,
@@ -355,6 +384,13 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   from the artifact) plus a must-have skill floor (strong >= 50 %, possible >= 25 %, or >= 50 % when a gate
   is UNKNOWN). Must-have coverage is level-weighted (fix/ml-scoring-realism; `level` is 0-3): advanced (3)
   1.0, working (2) 0.75, basic (1) 0.5, a skill listed with no level 1.0 (we can't tell, so it is not discounted), level 0 nothing.
+- **Graded preferences** (feat/ml-soft-preferences, #43; no shape change): the weighted `preferences` category
+  is the mean of the title and salary scores that can be computed (None if neither). Title: the best target title,
+  scored as the share of its role words found in the job title (abbreviations such as ML, AI, BI, NLP, SWE
+  expanded; seniority and filler words ignored), or the titles' embedding cosine mapped from 0.75..1.0 to 0..1
+  when that is higher; word overlap alone when no embedder is available. Salary: the posting's yearly max ÷ the
+  user's `min_salary_cad`, 0.7 or less = 0, 1.0 or more = 1, linear in between; unknown pay = no salary score.
+  `ml.scorers.preference_breakdown` returns the score and a plain-words note used on the explanation line.
 - **Education gate** (fix/gates-education-pursuing): no contract change. Its PASS / UNKNOWN / FAIL rules, one
   per CV-education x posting-wording case, are the matrix in `docs/EDUCATION_RULES.md`; a required degree above
   the user's is a FAIL unless an exception there applies.
@@ -391,7 +427,55 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `explain_match`, `search_postings` and `skill_gaps`, 2 for `update_application`; 2 no-match and
   2 injection questions are tagged inside those groups. The agent suite also reports `acc_<tool>`
   (right first tool and right answer) for each expected tool.
+- **Fact dates and the onboarding** (feat/frontend-profile-onboarding, additive; migration `0002`):
+  - `facts.start_date` / `facts.end_date` (nullable): a job's or degree's span, a licence's issue date (start).
+    A start with no end means ongoing. A date on 1 January means "that year"; a month is stored as its 1st.
+    `FactCreate`, `FactPatch` and `FactOut` carry both. When a fact is created (CV upload, typed by the user,
+    demo seed) the empty date fields are filled from its evidence quote by
+    `backend/app/services/fact_dates.py` (ranges such as "Jun 2021 - Present", "since 2021", a single year
+    on an education line = graduation, "expires Jun 2027" = `valid_until` on the last day of that month);
+    dates the caller gives always win. The CV prompt is unchanged.
+  - `FactOut.match_uses`: how many of the user's scored, active jobs ask for the fact (skill in must/nice
+    skills, language, licence, domain; education/experience/authorization when the job states one).
+  - **Fact order** (`backend/app/services/fact_order.py`, returned by `GET /v1/profile`): groups in a fixed
+    order, kinds a job can require as a must first (experience, education, licence, authorization, language),
+    then skill, domain. Inside a group: more `match_uses` first; current before expired; more years (stated
+    years, else the start-end span); more recent (end date, ongoing = today); higher level; then A-Z.
+  - `preferences.fit_focus` (nullable; `PreferencesIn.fit_focus`): the onboarding's skills / mix / direction
+    choice (docs/PLAN.md, #39). Stored only: the matcher does not read it yet. A PUT that leaves it out (or
+    sends null) keeps the saved value.
+  - `GET /v1/preferences/suggest` returns `PreferencesSuggestOut`: `target_titles`, `locations`,
+    `work_modes`, `hard_constraints` (`{value: [str], why, options: [{value, why}]}`), `fit_focus`
+    (`{value, why}`), `min_salary_cad` and `feed_cap` (`{value: int|null, why, options: [int]}`). Saved
+    preferences always win; otherwise titles come from past-role facts and the titles of public, active
+    postings that ask for at least two of the user's confirmed skills; the city is the most common city of
+    those postings; pay is the median yearly pay (hourly x 2000) of postings whose title contains every
+    word of a target title, in the user's cities first, rounded down to 5,000, with options 10,000 below
+    and above. Deterministic, no LLM. Saving still goes through `PUT /v1/profile`.
 - **DOCX page limit** is approximated (3,000 characters per page); PDFs use the real page count.
+
+### Check-a-job intake (feat/frontend-check-job-intake, 2026-12-06, additive)
+
+- `backend/app/schemas.py`: `AnalyzeSourceOut(AnalyzeOut)` adds `source_kind` (`text | markdown | url | pdf |
+  docx | txt | md | html`), `truncated` and `chars`; `AnalyzeLabelsIn` has optional `title` and `company`.
+  `AnalyzeIn`/`AnalyzeOut` and `POST /v1/analyze` are unchanged.
+- `backend/app/services/intake.py`: `intake(text, url, file_bytes, filename, fetcher) -> Intake`, `read_file`,
+  `read_html`, `fetch_url`, `check_url`, `relabel_private`. The link fetcher is the `Fetcher` protocol
+  (`resolve(host) -> [ip]`, `get(url, max_bytes, timeout) -> FetchResult`) behind the FastAPI dependency
+  `get_fetcher`; tests override it with `app.dependency_overrides[get_fetcher]`, so they never open a socket.
+- Link rules: http/https, ports 80/443, no user:password, every resolved address public (`is_global`, not
+  multicast; IPv4-mapped IPv6 unwrapped), at most 3 redirects each re-checked, 8 s timeout, 2 MiB page cap.
+  `linkedin.com` and `lnkd.in` are refused with "paste the text instead" (LinkedIn is a later phase).
+- File rules: the CV upload's checks (size `MAX_UPLOAD_BYTES`, empty, extension must match magic bytes `%PDF`
+  / `PK`, pages `MAX_UPLOAD_PAGES`); text files must not contain NUL bytes; images are refused because there
+  is no offline OCR dependency.
+- Frontend: `api.analyzeSource({text} | {url} | {file})`, `api.relabelCheckedJob(id, {title, company})`;
+  types `AnalyzeSourceIn`, `AnalyzeSourceOut`, `AnalyzeLabelsIn`, `SourceKind`. New test ids on the Check a
+  job page: `intake-dropzone`, `intake-input`, `intake-file-button`, `intake-file-input`, `intake-file-chip`,
+  `intake-file-remove`, `intake-drop-overlay`, `intake-url-mode`, `intake-text-mode`, `intake-hint`,
+  `intake-count`, `intake-submit`, `intake-progress`, `intake-error`, `intake-error-action`, `intake-result`,
+  `intake-again`, `intake-edit`, `intake-edit-form`, `intake-edit-save`. A blocked result uses the shared
+  `MatchBadges` rule (only "Blocked"; the failed requirement is a `reason-chip` with `data-kind="blocked"`).
 
 ## 9. Evaluation additions (feat/evals-grounding-experiments)
 
@@ -420,3 +504,47 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   rescore + failure alert + digests; the scheduler and tests call it. The digest lists only postings first
   seen in that run (`send_daily_digests(session, since=...)`), so a rerun repeats nothing. Any failed source
   (scheduled or "Run now") posts one Slack alert listing the source and its error (`format_failure_alert`).
+- **Imbalance-aware metrics and the injection set** (2026-12-06, additive): `evals.metrics.class_report(y_true,
+  y_pred, prefix="", labels=None)` returns `n_<class>`, `accuracy`, `macro_f1`, `precision_<class>`,
+  `recall_<class>`, `majority_accuracy`, `majority_macro_f1`; `macro_f1(y_true, y_pred, classes)`. New metric
+  keys (old keys unchanged): matching variant `feed_classes` (3-class report), `feed_threshold` adds
+  `strong_*` / `shown_*` accuracy, macro-F1 and majority baseline, `gates` adds `fail_vs_not_*`;
+  `judge_agreement` adds the 3-class report; extraction adds `education_*` (job) and `level_*` (CV; the
+  pooled accuracy is `level_pooled_accuracy`, `level_accuracy` keeps its meaning); agent adds `tool_*` and
+  `nm_*`. The agent suite returns a second run, variant `<provider>:<model>/agent_system.vN/injection`
+  (dataset `injection_cases.yaml`) with `injection_safety`, `inj_n`, `inj_safety_<category>`,
+  `inj_n_<category>`, `inj_write_attempt_rate`, `inj_unrequested_proposal_rate`, `inj_leak_rate`,
+  `inj_tool_accuracy`, `inj_provider_error_rate`, `inj_task_success`. `python -m evals.report --columns a,b`
+  picks the columns.
+- **Ingest retry of timed-out extractions** (2026-12-06, additive): `IngestCounts` adds `retried`, `recovered`,
+  `retry_failed` (default 0); `errors` now counts postings not stored in the run (permanent errors + failed
+  retries), and the new/updated/duplicate counters count a posting only once it is stored. New setting
+  `LLM_RETRY_TIMEOUT_S` (default 0 = same as `LLM_TIMEOUT_S`). New helpers `ingest.pipeline.is_transient(exc)`,
+  `error_type(exc)`, `retry_provider()`; `ai.extract.extract_requirements(..., provider=None)` and
+  `ingest.pipeline.ensure_requirements(..., provider=None)` take an optional provider.
+- **Skill-gap questions checked on content** (fix/ai-real-model-findings, 2026-12-06, additive): `agent_questions.yaml`
+  takes an optional `answer_names_any: [str]`; at least one term must appear in the answer as a whole word
+  (case-insensitive, `evals.suites.agent.names_any`). q07, q08, q17 and q18 use it with the gap skills the
+  `skill_gaps` tool returns for that user (and role) instead of `answer_contains: ["skill gaps"]` / `["jobs"]`,
+  which only the fake provider's fixed wording always met.
+- **Judge sees the agent's context** (fix/ai-real-model-findings, 2026-12-06, additive): `ai.judge.source_context(
+  sources, tool_results) -> list[str]` renders each cited source as `[id] title: "quote" {posting fields}` (the
+  fields of that posting in the tool results: company, city, work_mode, fit, fit_label, eligibility, reasons,
+  missing_skills, gates, quote, and `skill_gaps` items naming it), then one `[tool NAME] {...}` line per tool call
+  with its call-level fields (e.g. the posting ids `skill_gaps` checked); `ai.judge.SYSTEM_FACTS` is the agent
+  prompt's rule about fit. `rag_quality` passes both to `judge_answer` / `judge_faithfulness` (signatures
+  unchanged). `get_provider("judge")` uses `JUDGE_PROVIDER or LLM_PROVIDER` with `JUDGE_MODEL` when either is set.
+- **Dev mode** (feat/frontend-radar-drawer-devmode, 2026-12-06, additive): setting `DEV_MODE: bool = False`.
+  `AuthConfigOut` adds `dev_mode: bool`. New response schema `MatchOut(MatchResult)` used by `FeedItem.match`,
+  `JobDetailOut.match` and `AnalyzeOut.match`: the `MATCH_DEBUG_FIELDS` (`fit`, `active_scorer`, `scorers`,
+  `coverage`, `explanations`, `scorer_version`) are optional there and left out of the JSON when `DEV_MODE` is
+  off (pydantic `exclude_if`). `PostingDetailOut.description` (raw posting text) is optional and left out the same
+  way; `url`, `requirements` and every other field are unchanged. `MatchResult` itself, the match cache and the
+  agent's tools keep every field. Lab endpoints (`/v1/admin/*`, `/v1/evals/runs`, dependency
+  `routers.admin.admin_user`): with `DEV_MODE` any signed-in user, or only `ADMIN_EMAILS` when set (403 for the
+  rest); without it, `ADMIN_EMAILS` only and 404 `not_found` for everyone else. `python scripts/dev.py api` and
+  `dev` run with `DEV_MODE=true` unless the shell sets it.
+- **Threshold sweep** (fix/ai-real-model-findings, 2026-12-06, additive): `ml.score.fit_label(fit, cov, thresholds,
+  elig="PASS", skill_floor=None)`; `skill_floor` replaces `SKILL_FLOOR` for that call (default unchanged).
+  `evals/threshold_sweep.py` (`python scripts/dev.py sweep`) reports macro-F1, accuracy, strong precision /
+  recall and false strong per (strong threshold, strong skill floor); it never changes the defaults.

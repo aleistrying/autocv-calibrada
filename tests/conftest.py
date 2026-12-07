@@ -21,11 +21,13 @@ os.environ.update({
     "JWT_SECRET": "test-secret-that-is-at-least-32-bytes-long",
     "DEMO_LOGIN": "true",
     "GOOGLE_CLIENT_ID": "test-client-id.apps.googleusercontent.com",
-    "LLM_PROVIDER": "fake", "LLM_MODEL": "", "JUDGE_PROVIDER": "", "EMBED_PROVIDER": "fake",
+    "LLM_PROVIDER": "fake", "LLM_MODEL": "", "JUDGE_PROVIDER": "", "JUDGE_MODEL": "",
+    "EMBED_PROVIDER": "fake",
     "ACTIVE_SCORER": "auto", "ML_ARTIFACT_DIR": str(_TMP / "artifacts"),
     "LLM_CACHE_DIR": str(_TMP / "llm_cache"), "FILE_STORE_DIR": str(_TMP / "files"),
     "EVAL_HISTORY_PATH": str(_TMP / "runs.jsonl"), "SLACK_WEBHOOK_URL": "", "SCHEDULER_ENABLED": "false",
     "PROMPT_PINS": "", "ADMIN_EMAILS": "", "MLFLOW_DISABLE": "1", "MLFLOW_TRACKING_URI": "",
+    "DEV_MODE": "false",  # what users get; tests that need the developer view use the dev_mode fixture
 })
 
 from sqlalchemy import create_engine, make_url, text  # noqa: E402
@@ -64,6 +66,16 @@ def recreate_schema() -> None:
             conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
+
+
+@pytest.fixture
+def dev_mode(monkeypatch):
+    """DEV_MODE=true for one test: Lab endpoints open, debug fields and raw posting text in responses."""
+    monkeypatch.setenv("DEV_MODE", "true")
+    get_settings.cache_clear()
+    yield
+    monkeypatch.setenv("DEV_MODE", "false")
+    get_settings.cache_clear()
 
 
 @pytest.fixture

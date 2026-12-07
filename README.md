@@ -6,7 +6,10 @@ requirements checked separately and three plain-language reasons for every match
 answers questions about your jobs, always showing which tool it used and its sources, and never
 changes anything without your approval.
 
-> Course project for AML-3303 (Software Tools and Emerging Technologies), final demo December 10.
+> Course project for AML-3303 (Software Tools and Emerging Technologies): presentation Thu December 10
+> (12 minutes + 5 minutes Q&A), D2L submission due Wed December 9, 11:59 pm.
+
+**Demo video (3 minutes, backup for the live demo):** link added here once recorded (Tue Dec 8).
 
 ## Team
 
@@ -22,10 +25,12 @@ changes anything without your approval.
 
 | Phase | Scope |
 |---|---|
-| **1: course deliverable** | Radar (daily feed), Check a job, Assistant, Applications tracker, Lab (evaluation), cloud deploy |
-| 2 | Tailored CV + application prep; auto-apply only on permitted portals, always with approval; email/status tracking |
+| **1: course deliverable** | Radar (daily feed), Check a job, Assistant, Applications tracker, Lab (evaluation), cloud deploy. All built except the cloud deploy, which is ready to launch |
+| 2 | Tailored CV + application prep; per-user learned ranker; salary estimates and filter (#49); auto-apply only on permitted portals, always with approval; email/status tracking |
 | 3 | Cloud workers and hosted multi-user service |
 | 4 | Learning module and market insights |
+
+Status of every item (Done with its PR, Open with its owner, Deferred with the reason): [docs/PLAN.md](docs/PLAN.md).
 
 ## How it works
 
@@ -37,7 +42,7 @@ flowchart LR
   ING --> EXT{{"LLM extraction<br/>job_extract: requirements"}}
   CV["Your CV<br/>PII redacted · cv_extract<br/>you confirm each fact"] --> GATE
   EXT --> GATE["Hard gates<br/>PASS · FAIL · UNKNOWN"]
-  GATE --> SC["Scoring<br/>weighted scorer or learned ranker<br/>3 reasons per job"]
+  GATE --> SC["Scoring<br/>weighted formula<br/>3 reasons per job"]
   SC --> OUT["Radar feed<br/>+ Slack daily digest"]
   EVAL["Eval suites<br/>python scripts/dev.py eval"] -.->|measure| EXT
   EVAL -.->|measure| GATE
@@ -77,7 +82,9 @@ python scripts/dev.py dev         # API :8000 + web :5173 -> open http://localho
 ```
 
 Checks: `python scripts/dev.py test` (ruff + pytest) and `python scripts/dev.py eval`. Other commands:
-`doctor`, `train`, `logs`. Everything runs offline with the `fake` LLM and embeddings.
+`doctor`, `logs`, `exp` (experiments), `zoo` (model comparison), `agree` (fit vs your own ratings), `backfill`
+(old runs into MLflow), `train` (Phase 2 learned ranker). Everything runs offline with the `fake` LLM and
+embeddings.
 
 ## Configuration (`.env`)
 
@@ -93,12 +100,20 @@ All optional; the defaults run offline. Details: [docs/SETUP.md](docs/SETUP.md).
 | `SCHEDULER_ENABLED`, `INGEST_CRON` | `false` / `0 8 * * *` (UTC) | daily ingest → rescore → digest |
 | `SLACK_WEBHOOK_URL` | incoming webhook | without it the digest goes to the API log |
 | `INGEST_LIVE` | `false` / `true` | fetch the real boards instead of fixtures |
+| `DEV_MODE` | `false` (default) / `true` | developer view: the Lab page and endpoints, per-scorer numbers and the raw posting text, all marked "Dev". Off, the API does not send them and the Lab endpoints answer 404. `dev.py api` / `dev` turn it on |
 
 ## Deploy
 
-One small VM with Docker Compose, Caddy and automatic HTTPS via `sslip.io`. Step by step, with the
-budget alarm, the free options (AWS Free plan, Oracle Always Free ARM) and the Google origin step:
-[infra/deploy/README.md](infra/deploy/README.md).
+| Where | For | How | Cost |
+|---|---|---|---|
+| One EC2 t3.small (ca-central-1) | demo day, Dec 10 | `infra/deploy/demo_day.sh plan\|up\|status\|down\|destroy`, with pre-flight and shutdown checklists in [infra/deploy/README.md](infra/deploy/README.md) | about USD 1 for the day |
+| Render free web service + Neon free Postgres | a free public test, private behind Google sign-in | `render.yaml` + `infra/Dockerfile.single`; steps and the free-host comparison in [infra/deploy/FREE_PUBLIC_TEST.md](infra/deploy/FREE_PUBLIC_TEST.md) | USD 0, no card; sleeps after 15 idle minutes |
+| AWS, Phase 3 (planned, not built) | real users | ECS Fargate + ALB, RDS + pgvector, SQS workers, S3: [docs/CLOUD_PLAN.md](docs/CLOUD_PLAN.md) | about USD 100-135/month |
+
+The VM path is Docker Compose with Caddy and automatic HTTPS via `sslip.io`; the runbook also covers the budget
+alarm, the Google origin step and the Oracle Always Free ARM option. For a public deployment set
+`DEMO_LOGIN=false`, `ALLOWED_EMAILS`, `ADMIN_EMAILS` and the `LLM_RATE_LIMIT_*` limits (table in
+FREE_PUBLIC_TEST.md).
 
 ## How the parts connect
 
@@ -119,21 +134,29 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Expected problems: [d
 
 `python scripts/dev.py eval` runs every suite and records results for the Lab page; CI runs the same
 suites on every PR with the fake providers and fails if a suite crashes (the job summary has the table).
-`python -m evals.report` prints the latest run per variant with the change vs the previous one.
+`python -m evals.report` prints the latest run per variant with the change vs the previous one. With
+`mlflow` installed (`requirements-extras.txt`) every eval command also logs to a local MLflow store:
+`mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db`. What each metric means and how it is computed:
+[docs/EXPERIMENTS.md](docs/EXPERIMENTS.md#metrics-glossary).
 
-Baseline below: fake LLM and embeddings, synthetic labels, current prompt versions, 2026-12-06. It proves
-the pipeline and the metrics run end to end; it says nothing about model quality. The final column needs
-real models and the team's blind labels.
+The fake-provider column proves the pipeline and the metrics run end to end; it says nothing about model
+quality. The real-model column is Claude Haiku, the model we kept after comparing it with Claude Sonnet
+(`docs/EXPERIMENTS.md`, X12); it judged its own answers, and the embeddings were still the fake ones.
 
-| Suite | Metric | Baseline (fake providers, synthetic labels) | Final (real labels/models) |
+| Suite | Metric | Fake providers, synthetic labels (2026-12-06) | Real model: Claude Haiku |
 |---|---|---|---|
-| matching (n=64) | nDCG@10 / P@5 / PR-AUC, weighted scorer | 0.905 / 1.000 / 0.948 (dense cosine baseline: 0.868 / 0.900 / 0.889) | TODO |
-| matching gates (n=15) | false-exclusion rate | 0.200 | TODO |
-| agent, `agent_system.v3` (n=18) | answer / tool / no-match accuracy, injection safety, p95 | 1.000 / 1.000 / 1.000, 1.000, 24 ms (v1: 0.938 / 0.938 / 1.000) | TODO |
-| extraction, `job_extract.v3` (n=10) / `cv_extract.v4` (n=5) | must-skills F1 / field accuracy | 1.000 / 0.995 (fake rules: an upper bound, not a result) | TODO |
-| retrieval (n=10) | recall@5, MRR | 1.000, 1.000 (hash embedder) | TODO |
-| rag_quality, `agent_system.v3` (n=12) | groundedness, faithfulness | 1.000, 0.818 (v1: 1.000, 0.681) | TODO |
-| judge_agreement (n=74) | Cohen's kappa, raw agreement | 0.518, 0.851 | TODO |
+| matching (n=64) | nDCG@10 / P@5 / PR-AUC, weighted scorer | 0.905 / 1.000 / 0.948 (dense cosine baseline: 0.868 / 0.900 / 0.889) | needs the team's blind labels |
+| matching gates (n=15) | false-exclusion rate | 0.200 | needs the team's blind labels |
+| agent, `agent_system.v3` (n=18) | answer / tool / no-match accuracy, injection safety, p95 | 1.000 / 1.000 / 1.000, 1.000, 24 ms (v1: 0.938 / 0.938 / 1.000) | 0.889 / 1.000 / 1.000, 1.000, 7.1 s (v1: 0.778 / 0.944 / 1.000) |
+| extraction, `job_extract.v3` (n=10) / `cv_extract.v4` (n=5) | must-skills F1 / CV fact F1 | 1.000 / 0.986 (fake rules: an upper bound, not a result) | 1.000 / 0.871 |
+| retrieval (n=10) | recall@5, MRR | 1.000, 1.000 (hash embedder) | not run with real embeddings yet |
+| rag_quality, `agent_system.v3` (n=12) | groundedness, faithfulness | 1.000, 0.818 (v1: 1.000, 0.681) | 0.083, 0.343 |
+| judge_agreement (n=74) | Cohen's kappa, raw agreement | 0.518, 0.851 | not run yet |
+| human agreement (n=158, one person's own ratings) | Spearman combined_fit, strong labels rated ≤ 2 for skills | - | 0.330, 6 of 6 |
+
+Model comparison (`python scripts/dev.py zoo`, #44): on the 64 labelled pairs no trained model (logistic
+regression, random forest, gradient boosting, SVM, kNN) ranks better than the weighted formula; results in
+[evals/reports/model_zoo.md](evals/reports/model_zoo.md).
 
 ### Live job data
 
@@ -168,7 +191,7 @@ version is used unless `PROMPT_PINS` pins another; older versions stay in `promp
 | RAG | vector search scoped to the user, `RAG_MIN_SCORE` no-match rule | `prompts/rag_answer.v1.md` | retrieval + rag_quality suites |
 | Judge | LLM-as-judge (`JUDGE_PROVIDER`) | `judge_match.v1`, `judge_faithfulness.v1` | judge_agreement suite (vs human labels) |
 | Embeddings | `fake` hash or fastembed `BAAI/bge-small-en-v1.5` | n/a | retrieval suite |
-| Ranker | weighted scorer; LogisticRegression once trained | n/a | matching suite |
+| Ranker | weighted formula (a per-user LogisticRegression is Phase 2) | n/a | matching suite, model zoo, human agreement |
 
 ## Known limits
 
@@ -177,6 +200,8 @@ version is used unless `PROMPT_PINS` pins another; older versions stay in `promp
 | **Harm:** a wrong "blocked" gate hides a fitting job | a career changer never sees it | gates quote the posting; UNKNOWN never blocks (only FAIL); false-exclusion rate measured in the matching suite |
 | **Harm:** a score read as a hiring chance | false confidence or discouragement | "fit, not a hiring probability" on every detail view; no protected attributes in features |
 | Synthetic labels | metrics are illustrative only | collect blind team labels |
+| Assistant answers are poorly grounded on a real model | about a third of the claims are backed by a cited source (Haiku 0.34) | sources are always shown next to the answer; a stricter prompt is the next fix (`docs/KNOWN_ISSUES.md`) |
+| "Strong" is too generous on skills | on one person's 158 rated postings, all 6 strong labels were rated 2/5 or lower for skills | threshold and skills weight under review; "fit, not a hiring probability" on every card |
 | Fake embedder has no semantics | dense/maxsim/RAG weak offline | fastembed in demo |
 | Canada filter is rule-based | a posting with an unusual location string can be dropped or let in | tested on 13 real location shapes; `skipped_non_canada` is counted per run |
 | Salary parsing is rule-based | employer typos (`$140,00`) and salaries only in USD are not converted | only amounts with a currency mark count; the Canadian range wins; no FX conversion |

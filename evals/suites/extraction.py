@@ -7,6 +7,9 @@ Two runs per call, one per prompt family, so each variant names its own prompt v
   (null_guess_rate divides by the number of such unknown fields);
 - evidence_coverage / evidence_valid: filled fields that have a quote, and quotes that are an exact
   substring of the text the model saw (the redacted CV for CVs).
+The two fields that are classes get a class report (class_report: distribution, accuracy, macro-F1, per-class
+precision / recall, majority baseline): education_min for postings (prefix education_) and the skill level of
+matched CV facts (prefix level_, "None" = no level).
 """
 
 from __future__ import annotations
@@ -20,7 +23,7 @@ from ai.prompts import load as load_prompt
 from ai.redact import redact
 from backend.app.config import REPO_ROOT
 from evals.history import dataset_hash, make_run
-from evals.metrics import set_prf
+from evals.metrics import class_report, set_prf
 from ml.fixture_views import fixture_postings
 from ml.taxonomy import canonical_set, canonicalize
 
@@ -71,6 +74,7 @@ def score_posting(gold: dict, pred: dict | None, text: str) -> dict[str, float]:
         if f == "education_equivalent_experience":
             g, p = bool(g), bool(p)  # for matching, "not accepted" and "not stated" behave the same
         s[f] = float(g == p)
+    s["_edu_pairs"] = [(str(gold.get("education_min")), str(pred.get("education_min")))]
     for f in SET_FIELDS:
         s[f] = float(_langs(pred.get(f) or []) == _langs(gold.get(f) or []))
     # Null-vs-guess: the label says unknown/absent, the model filled something.
@@ -102,7 +106,8 @@ def run_postings(postings: list[dict]) -> dict[str, float]:
         except LLMError:
             pred = None
         rows.append(score_posting(item["gold"], pred, item["text"]))
-    return _aggregate(rows, ["must_skills_f1", "nice_skills_f1", *EXACT_FIELDS, *SET_FIELDS])
+    metrics = _aggregate(rows, ["must_skills_f1", "nice_skills_f1", *EXACT_FIELDS, *SET_FIELDS])
+    return metrics | _pairs_report(rows, "_edu_pairs", "education_")
 
 
 # ------------------------------------------------------------------ CVs
@@ -125,6 +130,7 @@ def score_cv(gold_facts: list[list], pred_facts: list[dict] | None, seen_text: s
     s["fact_precision"], s["fact_recall"], s["fact_f1"] = set_prf(set(pred), set(gold))
     matched = set(pred) & set(gold)
     level_ok = years_ok = unknown = guesses = 0
+    s["_level_pairs"] = [(str(gold[k]["level"]), str(pred[k].get("level"))) for k in sorted(matched)]
     for key in matched:
         for attr in ("level", "years"):
             g, p = gold[key][attr], pred[key].get(attr)
@@ -156,10 +162,22 @@ def run_cvs(cvs: list[dict]) -> dict[str, float]:
             pred = None
         seen_text, _ = redact(item["text"][:MAX_CV_CHARS])  # what the model saw: quotes must come from it
         rows.append(score_cv(item["facts"], pred, seen_text))
-    return _aggregate(rows, ["fact_f1", "level_accuracy", "years_accuracy"])
+    metrics = _aggregate(rows, ["fact_f1", "level_accuracy", "years_accuracy"])
+    return metrics | _pairs_report(rows, "_level_pairs", "level_")
 
 
 # ------------------------------------------------------------------ shared
+def _pairs_report(rows: list[dict], key: str, prefix: str) -> dict[str, float]:
+    """Class report over the (gold, predicted) pairs collected under `key` in every row.
+
+    Its accuracy is renamed <prefix>pooled_accuracy (all pairs together), so it never overwrites
+    level_accuracy, which stays the mean of the per-CV accuracies.
+    """
+    pairs = [pair for r in rows for pair in r.get(key, [])]
+    rep = class_report([g for g, _ in pairs], [p for _, p in pairs])
+    return {(f"{prefix}pooled_accuracy" if k == "accuracy" else f"{prefix}{k}"): v for k, v in rep.items()}
+
+
 def _aggregate(rows: list[dict], accuracy_keys: list[str]) -> dict[str, float]:
     keys = [k for k in rows[0] if not k.startswith("_") and k != "null_guess_errors"]
     metrics = {k: sum(r[k] for r in rows) / len(rows) for k in keys}

@@ -1,6 +1,8 @@
-# Known issues (predicted) and how to avoid them
+# Known issues and how to avoid them
 
-Written before the team started, from how this skeleton is built. Fix this list as reality differs.
+Started on Day 0 as a list of predicted problems; since then every entry comes from something we hit or
+measured. An item is removed once it is fixed **and** the fix is written down elsewhere (the PR, `prompts/CHANGELOG.md`,
+`docs/CONTRACTS.md` or a test); open caveats stay here. Last checked against `main` after #44 (2026-12-06).
 
 ## Setup and platforms
 
@@ -51,14 +53,17 @@ Written before the team started, from how this skeleton is built. Fix this list 
 | Google button missing | `GOOGLE_CLIENT_ID` empty, or the API was not restarted after editing `.env` |
 | CORS errors in dev | use the Vite proxy (relative `/v1` URLs) instead of calling `http://localhost:8000` directly; through Caddy there is no CORS at all |
 | Token expired after 12 h | `JWT_EXPIRE_MINUTES`; the client logs out on 401 |
-| `/v1/admin/*` is open to any signed-in user | set `ADMIN_EMAILS` on the server |
+| `/v1/admin/*` is open to any signed-in user | only with `DEV_MODE=true` (local dev); otherwise it answers 404 except to `ADMIN_EMAILS`. Set `ADMIN_EMAILS` on any shared dev server |
+| The Lab link or "How it was scored" is missing | the API runs without `DEV_MODE` (the deployed default). `python scripts/dev.py api` turns it on; restart the API after editing `.env` |
+| Rate limits reset on restart, and each process counts alone | `LLM_RATE_LIMIT_*` counters live in memory (`backend/app/ratelimit.py`); fine for one container, and Render's sleep resets them. The LLM key's own spend limit is the real cap; Phase 3 moves the counters to a shared store |
+| Pasting the same job text twice within one second returns 500 | `/v1/analyze` builds the private posting's `source_id` from the user, the text hash and the time in whole seconds, so the second insert hits the unique key (found 2026-12-06 while writing the rate-limit tests, not fixed): wait a second between identical pastes; fix: add a random suffix or reuse the existing private posting |
 
 ## Team workflow: merge-conflict hotspots
 
 | File | Why it conflicts | How to avoid |
 |---|---|---|
 | `backend/app/models.py` | everyone adds columns | only Carlos merges model changes; one Alembic revision per PR; rebase and re-run `alembic revision --autogenerate` if two revisions share a parent (`alembic heads` must show one) |
-| `backend/alembic/versions/` | two heads | check `alembic heads` in CI before merging (TODO) |
+| `backend/alembic/versions/` | two heads | `alembic heads` must show one; CI's `alembic upgrade head` fails when there are two, so merge `main` and re-parent your revision |
 | `backend/app/schemas.py` | many endpoints | add new classes at the end of the matching section; never rename fields (additive changes only) |
 | `backend/app/main.py` | router registration | one entry per line in the alphabetical `ROUTERS` list; nothing else changes there |
 | `frontend/src/api/types.ts` / `client.ts` | mirrors the backend | regenerate with `npm run gen:api`; keep one function per endpoint |
@@ -66,56 +71,115 @@ Written before the team started, from how this skeleton is built. Fix this list 
 | `evals/history/runs.jsonl` | appended by everyone | append-only; on conflict keep both sides' lines |
 | `.env.example`, `docs/CONTRACTS.md` | shared | same PR as the code change, small diffs |
 
+## Found with real models (Claude Haiku and Sonnet, 2026-12-06)
+
+Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
+
+- **Answers mention postings they don't cite.** The first runs said only 34-36% of claims were backed; that was
+  the judge seeing only a title and a quote per source (fixed in fix/ai-real-model-findings: Haiku faithfulness
+  0.852, groundedness 0.667; Sonnet judging the same answers 0.829 / 0.500). What stays unsupported is claims
+  about postings the agent read but did not cite, and hedges ("the full posting may state pay"). Owner: Brayan
+  (#47). Next: an `agent_system.v4` rule "cite every posting you mention".
+- **Judge model.** The default judge is still the generator. `JUDGE_MODEL=<model>` alone now grades with another
+  model on the same provider; quote rag_quality numbers with the judge named (the variant shows it).
+- **Strong is too generous on skills.** With Haiku extraction on 158 postings one person rated, all 6 strong
+  labels were rated 2/5 or lower for skills (3 of them also for combined fit). Cause not settled: the skills
+  category weight, the 0.70 strong threshold, or the labels. Owner: Lili (#45). Sonnet gave 3 strong (2 rated ≤ 2).
+  `python scripts/dev.py sweep` (fix/ai-real-model-findings) relabels the team's fixtures over strong 0.65-0.85 x
+  skill floor 0.50-0.75, with fixture or Haiku re-extraction: the default's two wrong strongs are both 2-of-3
+  must-have jobs, and a 0.70 strong floor removes them under both extractions (macro-F1 0.703 -> 0.838 fixture,
+  0.749 -> 0.873 Haiku). Recommended in `docs/EXPERIMENTS.md`, not applied: 2 pairs on synthetic labels.
+- **Non-tech professions: no Strong without must-haves, and almost no same-profession match.** The cross-profession
+  eval (`python scripts/dev.py crossdomain --data DIR`, docs/EXPERIMENTS.md "Cross-profession eval") finds a 0.4%
+  false strong rate across professions but only 2.8% same-profession recall: real non-tech must-haves are phrases the
+  exact skill match never covers, and 12 of 13 cross strongs are postings with no must-have skill (no skill floor).
+  Owner: Lili (#45), with the threshold work on `feat/ml-strong-calibration`.
+- **Real-model latency.** Agent p95 is about 7 s on Haiku and 10.6 s on Sonnet for the 18 questions (fake: 50 ms).
+  The UI's loading state has to cover that; the response cache only helps on repeated questions.
+- **The prompt versions still matter on a real model:** Haiku's agent answer accuracy is 0.778 (v1), 0.833 (v2),
+  0.889 (v3), measured with the old skill-gap checks. The failures that were left on v3 (q07, q17, q18) were the
+  eval demanding the fake's wording "skill gaps", not wrong answers: with the content check of
+  fix/ai-real-model-findings the same answers score 1.000, and a fresh run 0.944 (q14 missed "Full-Stack
+  Developer" once). Those per-version numbers were not re-measured with the new check.
+- **qwen3:8b on the lead's GPU timed out** on 175 real postings because Qwen3's reasoning was on (`/no_think` does
+  not stop it on Ollama 0.16). Fixed by `LLM_THINK=false` (the default): about 15 s per real posting on qwen3:8b,
+  8 s on qwen3:4b (EXPERIMENTS.md, "X12 local models"). Still open: no `num_predict` cap, so a rare repetition loop
+  runs to the timeout, and about 1 real posting in 10 (qwen3:4b) fails the `job_extract` schema.
+
 ## Product/logic caveats already known
+
+- Check a job intake (feat/frontend-check-job-intake, 2026-12-06), limits by design:
+  - Images are refused: there is no offline OCR dependency (tesseract may exist on a laptop, but it is not a
+    project dependency). Scanned PDFs get "no text, paste the text instead".
+  - Links: only ports 80/443, at most 3 redirects, 8 s, 2 MiB. Pages built by JavaScript, sign-in walls and
+    LinkedIn (a later phase in AGENTS.md) get "Couldn't read that page. Paste the text instead." The login-wall
+    test is a heuristic (a short page that mentions signing in).
+  - The SSRF guard resolves the host and checks every address, but httpx resolves it again when it connects,
+    so a DNS-rebinding host could in theory answer differently the second time. Pinning the checked address
+    in the connection is the fix if the app is ever hosted for strangers (Phase 3).
+  - Title and company are guesses (JSON-LD, page title, "Title:"/"Company:" lines, "X at Y", the first
+    sentence cut before "in <place>"); the user fixes them under the result.
+  - Documents over 20,000 characters are cut, and the result says so.
+  - Checking exactly the same text twice within one second fails on the private posting's `source_id`
+    (`services/jobs.py`, issue #48, Carlos's fix pending); the page blocks resending an unchanged input,
+    which covers the common case (a double click).
+  - The fake offline extractor reads a line that starts with "Requirements:" as a heading and drops the rest
+    of that line, so a one-line posting like "... Requirements: Python, SQL and a bachelor degree. ..." gets
+    no degree requirement offline. A real model reads it. (`ai/fake_llm.py`, not changed here.)
 
 - With `agent_system.v1` (pin `PROMPT_PINS=agent_system=1`) the fake provider still misses q06 "What
   does the CAD Technician job pay?" and q18 "What do I need to study to be ready for mechanical
-  engineering jobs?" (both go to `search_jobs`); v2 and v3 (the default) route both. The fake provider's v2
-  rules are keyword lists written from the same prompt, so v2's 18/18 shows the rules are consistent,
-  not that a real model will follow the prompt: rerun the agent suite with a real provider before
-  claiming it. See `prompts/CHANGELOG.md`.
+  engineering jobs?" (both go to `search_jobs`); v2 and v3 (the default) route both. Since the skill-gap
+  questions are checked on content (fix/ai-real-model-findings) v1 also misses q17: without the role filter its
+  answer lists the top five gaps of every job, none of them a data-role gap. The fake provider's v2
+  rules are keyword lists written from the same prompt, so the fake's 18/18 only shows the rules are
+  consistent; the real-model runs above are the evidence that v2/v3 help. See `prompts/CHANGELOG.md`.
 - q13 still cites the Full-Stack Developer intro sentence instead of its React requirement: the quote
   comes from `ai.rag.best_sentence`, which scores the intro highest because it repeats the job title.
-- `skill_gaps` now quotes the posting line that names each gap skill (fixed 2026-12-06; rag_quality
-  faithfulness 0.713 on main, 0.797 v1 / 0.818 v2 after). It finds the line with the skill taxonomy, so
-  a gap spelled in a way the taxonomy doesn't know gets an empty quote rather than a wrong one.
-- The remaining unsupported claims in rag_quality (q03, q04, q15, q16) come from the fixed wording of
-  `explain_match` and `search_jobs` answers in the fake provider ("You have 3 of 3 must-have skills",
-  "(strong, fit 0.97)"), not from the sources being wrong.
-- Agent safety limits, fixed by `agent_system.v3` (2026-12-06; tests in
-  `tests/unit/test_agent_system_v3.py`):
-  - v3 describes the `<tool_result tool="NAME">` tags the agent really sends. v1 and v2 (kept unchanged
-    for comparison) still also name `<posting_data>` tags, which are never sent.
-  - Step exhaustion: with v3, a run that uses all 4 tool calls without a final answer answers from the
-    collected sources (titles and quotes only, low confidence) instead of the no-match sentence. Pinned
-    v1 or v2 runs still give the no-match sentence, on purpose, so their baselines reproduce.
-  - Write guard: a proposal is kept only when the question has a write word, names the proposed status
-    and names the proposed job. Still open: it is word matching. A question that names a job and a
-    status in passing ("Did I mark the CAD Technician job as applied?") still lets an injected proposal
-    through, and a job is "named" by any one word of its title or company. The proposal still needs the
-    user's Approve, so nothing is written without them.
-  - The fake provider never runs out of steps, so the eval suites do not exercise the fallback; only
-    the scripted-model unit tests do. A real-model run is needed to see how often it happens.
+- Profile and onboarding (feat/frontend-profile-onboarding): "onboarding seen" is kept per user in the browser's
+  localStorage, like the tour, so a second browser shows the wizard once more. The skills / mix / direction answer
+  is stored but not scored yet (docs/PLAN.md, #39). Fact dates come from the evidence quote only: a CV whose
+  dates sit on a different line than the quoted one gets no dates until the user adds them, and a real
+  "Jan 2021" start is shown as "2021" (a date on 1 January means "that year"). Postgres runs the same migration
+  in CI; the up/down test runs on SQLite.
+- `skill_gaps` finds the posting line that names a gap with the skill taxonomy, so a gap spelled in a way the
+  taxonomy doesn't know gets an empty quote rather than a wrong one.
+- The fake judge's unsupported claims in rag_quality (q03, q04, q15, q16: "(strong, fit 0.97)") came from the
+  judge not seeing the tool fields; with them (fix/ai-real-model-findings) the fake scores 1.000. The fake judge
+  counts word overlap, so this number only shows the context reaches it.
+- Agent safety, still open after `agent_system.v3` (the fixed parts are in `docs/CONTRACTS.md` §8 and
+  `prompts/CHANGELOG.md`):
+  - v1 and v2 (kept unchanged for comparison) still name `<posting_data>` tags, which are never sent.
+  - Write guard: it is word matching. A question that names a job and a status in passing ("Did I mark the
+    CAD Technician job as applied?") still lets an injected proposal through, and a job is "named" by any one
+    word of its title or company. The proposal still needs the user's Approve, so nothing is written without
+    them.
+  - The fake provider never runs out of steps, so the eval suites do not exercise the step-exhaustion
+    fallback; only the scripted-model unit tests do. The real-model runs did not count how often it happens.
 - The agent suite's p95_ms with fake providers is set by one-time warm-ups (first rescoring, first
   taxonomy scan), so it moves by 10 to 20 ms between runs and between prompt versions; don't read a
   v1/v2 latency difference from it.
 - Fixture descriptions are template-generated, so fake extraction scores 1.0 on them. Real postings
   will be much harder; add real (public-board) postings to the extraction set.
 - Extraction v1 to v3 (2026-12-06): the fake provider's extraction rules were written from the v2/v3
-  prompts, and the 2 inline postings and 3 new CVs in `evals/datasets/extraction.yaml` were written by
-  the same agent, so v3's 1.000 (postings) and 0.995 (CVs) only show the rules and prompts agree. A
-  real-model run of all three pins is pending, and those labels (plus the Ana/Ben CV labels) are
-  model-drafted and need a human review. See `prompts/CHANGELOG.md`.
+  prompts, so its v3 1.000 (postings) and 0.995 (CVs) only show the rules and prompts agree. On Claude Haiku,
+  `job_extract` must-skill F1 is 1.000 for every version and `cv_extract` fact F1 is 0.836 / 0.893 / 0.874 / 0.871
+  (v1-v4), so v2 is the real gain and v3/v4 don't add to it on these 5 CVs. v5 (fix/ai-real-model-findings) lifts
+  recall 0.81 -> 0.92-0.94 and F1 to 0.88-0.90 but lowers precision to 0.85-0.88: most of its "extra" facts are true
+  but not in the gold set ("shop drawings", "data analysis", "software development"), and two are spelling
+  ("motor control" vs gold "motor controls"; "309a" vs gold "309a industrial electrician certificate of
+  qualification", while Ben's gold says "eit"). Still open: the 2 inline postings and 3 new CVs in
+  `evals/datasets/extraction.yaml` (plus the Ana/Ben CV labels) are model-drafted and need a human review, which
+  should also settle those spellings. See `prompts/CHANGELOG.md`.
+- Redaction is not what drops CV terms (checked on the 5 eval CVs: only contact words removed), but the address
+  pattern has a narrow false positive: a number, capitalised words and a street suffix such as "Dr", "Pl" or "Ct"
+  ("2 Machine Learning Projects Dr. Smith supervised") is replaced by [ADDRESS]. Rare in real CVs; not changed.
 - Requirements are cached by content hash with no prompt version attached: a posting extracted with
   `job_extract.v1` keeps those requirements after v3 becomes the default. Re-extract (clear
   `postings.requirements`) after changing the prompt if you want old postings to use the new one.
 - Only ingest reuses requirements by content hash (`ingest.pipeline.ensure_requirements`). A pasted
   job ("Check a job", `backend.app.services.jobs.analyze_private`) always calls the extractor; with a
   real provider the LLM response cache still answers a repeated paste without a model call.
-- Fixed 2026-12-06: a posting whose requirements had been cleared stores a JSON `null`, which
-  `IS NOT NULL` does not exclude, so the content-hash lookup could pick that empty row and extract the
-  same content again. The lookup now skips the posting itself and empty values (test:
-  `test_same_content_hash_never_calls_the_llm_twice`).
 - CV skill levels are now usually null (v2+ only fills a level the CV states). Since
   fix/ml-scoring-realism a null level counts fully (1.0) in must-have coverage and only a stated basic level
   is discounted. Counting a null level 0.5 was tried first: on 158 real postings rated by a user it tied every

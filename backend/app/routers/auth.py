@@ -15,12 +15,13 @@ router = APIRouter(prefix="/v1", tags=["auth"])
 @router.get("/auth/config", response_model=AuthConfigOut)
 def auth_config() -> AuthConfigOut:
     s = get_settings()
-    return AuthConfigOut(google_client_id=s.GOOGLE_CLIENT_ID, demo_login=s.DEMO_LOGIN)
+    return AuthConfigOut(google_client_id=s.GOOGLE_CLIENT_ID, demo_login=s.DEMO_LOGIN, dev_mode=s.DEV_MODE)
 
 
 @router.post("/auth/google", response_model=TokenOut)
 def google_login(body: GoogleLoginIn, session: Session = Depends(get_session)) -> TokenOut:
     info = auth.verify_google_id_token(body.id_token)
+    auth.check_invited(info["email"])
     user = auth.upsert_google_user(session, info)
     return TokenOut(access_token=auth.create_token(user), user=UserOut.model_validate(user))
 

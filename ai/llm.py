@@ -171,15 +171,23 @@ class OllamaProvider(OpenAICompatProvider):
 
     name = "ollama"
 
-    def __init__(self, base_url: str, model: str, timeout_s: int, num_ctx: int = 8192):
+    def __init__(self, base_url: str, model: str, timeout_s: int, num_ctx: int = 8192, think: str = "false"):
         root = (base_url or "http://localhost:11434").rstrip("/").removesuffix("/v1")
         super().__init__(root, "ollama", model, timeout_s)
         self.num_ctx = num_ctx
+        # Ollama's `think` field (LLM_THINK). "false" is the default because a thinking model (qwen3) left on
+        # its own default writes thousands of reasoning tokens before the JSON: measured 9.6k characters and
+        # 58 s for one short posting on qwen3:8b, and past 240 s on real postings (X12). The `/no_think` soft
+        # switch below does NOT stop it on Ollama 0.16. "auto" sends nothing (the model decides).
+        think = (think or "false").strip().lower()
+        if think not in ("false", "true", "auto"):
+            raise LLMError(f"ollama: LLM_THINK must be false, true or auto, not {think!r}")
+        self.think = think
 
     def _messages(self, req: LLMRequest) -> list[dict]:
         msgs = super()._messages(req)
         if self.model.lower().startswith("qwen3"):
-            msgs[0]["content"] += "\n/no_think"  # Qwen3 soft switch; we still strip <think> just in case
+            msgs[0]["content"] += "\n/no_think"  # soft switch for servers without `think`; strip_think stays too
         return msgs
 
     def complete(self, req: LLMRequest) -> LLMResponse:
@@ -187,6 +195,8 @@ class OllamaProvider(OpenAICompatProvider):
                       "options": {"temperature": req.temperature, "num_ctx": self.num_ctx}}
         if req.json_schema is not None:
             body["format"] = "json"
+        if self.think != "auto":
+            body["think"] = self.think == "true"
         start = time.perf_counter()
         try:
             r = httpx.post(f"{self.base_url}/api/chat", json=body, timeout=self.timeout_s)
@@ -245,8 +255,11 @@ def make_provider(kind: str, model: str = ""):
     if kind == "fake":
         return FakeProvider(latency_ms=s.LLM_FAKE_LATENCY_MS)
     if kind == "ollama":
-        return OllamaProvider(s.LLM_BASE_URL, model or "qwen3:4b", s.LLM_TIMEOUT_S, s.LLM_NUM_CTX)
+        return OllamaProvider(s.LLM_BASE_URL, model or "qwen3:4b", s.LLM_TIMEOUT_S, s.LLM_NUM_CTX, s.LLM_THINK)
     if kind == "openai_compat":
+        if not s.LLM_API_KEY and s.LLM_FAKE_WITHOUT_KEY:
+            log.warning("LLM_API_KEY is empty and LLM_FAKE_WITHOUT_KEY=true: using the fake provider")
+            return FakeProvider(latency_ms=s.LLM_FAKE_LATENCY_MS)
         return OpenAICompatProvider(s.LLM_BASE_URL, s.LLM_API_KEY, model, s.LLM_TIMEOUT_S, s.LLM_JSON_MODE,
                                     s.LLM_SEND_TEMPERATURE)
     if kind == "cli":
@@ -256,10 +269,14 @@ def make_provider(kind: str, model: str = ""):
 
 @lru_cache
 def get_provider(role: str = "main"):
-    """Configured provider. role="judge" uses JUDGE_PROVIDER/JUDGE_MODEL when set."""
+    """Configured provider. role="judge" uses JUDGE_PROVIDER/JUDGE_MODEL when either is set.
+
+    JUDGE_MODEL alone keeps LLM_PROVIDER (same endpoint and key) with another model, so the answers can be
+    graded by a model that did not write them (for example Haiku answers, Sonnet judge). Both empty: the judge
+    is the generator."""
     s = get_settings()
-    if role == "judge" and s.JUDGE_PROVIDER:
-        return make_provider(s.JUDGE_PROVIDER, s.JUDGE_MODEL)
+    if role == "judge" and (s.JUDGE_PROVIDER or s.JUDGE_MODEL):
+        return make_provider(s.JUDGE_PROVIDER or s.LLM_PROVIDER, s.JUDGE_MODEL)
     return make_provider(s.LLM_PROVIDER)
 
 

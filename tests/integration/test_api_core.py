@@ -59,7 +59,7 @@ def test_feed_empty_state_when_nothing_fits(client, ana, seeded):
     assert body["items"] == [] and body["checked_count"] > 0  # "No strong matches today. We checked N jobs."
 
 
-def test_job_detail_has_gates_reasons_and_scorers(client, ana, seeded):
+def test_job_detail_has_gates_reasons_and_scorers(client, ana, seeded, dev_mode):
     r = client.get(f"/v1/jobs/{pid(seeded, 'fx-005')}", headers=ana).json()
     m = r["match"]
     assert len(m["gates"]) == 9 and len(m["reasons"]) == 3 and len(m["scorers"]) >= 8

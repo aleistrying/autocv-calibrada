@@ -14,7 +14,7 @@ async function noSideScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 }
 
-test("profile: wrong file type, add / edit / remove a fact, strictness toggles, skill gaps", async ({ page }) => {
+test("profile: wrong file type, add / edit / date / remove a fact, preferences summary, skill gaps", async ({ page }) => {
   await signIn(page);
   await page.goto("/profile");
   await expect(page.getByRole("heading", { name: "Your facts" })).toBeVisible();
@@ -22,6 +22,24 @@ test("profile: wrong file type, add / edit / remove a fact, strictness toggles, 
   // A file that is not PDF or DOCX is refused before upload, in plain words.
   await page.getByLabel("CV file").setInputFiles({ name: "cv.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
   await expect(page.getByText("Please choose a PDF or DOCX file.")).toBeVisible();
+
+  // Facts are grouped by kind, kinds a job can require as a must first (backend/app/services/fact_order.py).
+  const groups = await page.getByTestId("fact-group").evaluateAll((els) => els.map((e) => e.getAttribute("data-kind")));
+  expect(groups).toEqual(["experience", "education", "licence", "authorization", "language", "skill", "domain"]);
+  // The CV quote opens on demand.
+  const sql = page.getByTestId("fact-row").filter({ has: page.getByText("sql", { exact: true }) });
+  await sql.getByRole("button", { name: "Show quote for sql" }).click();
+  await expect(sql.getByText("Wrote SQL queries against a 40-table data warehouse", { exact: false })).toBeVisible();
+
+  // The kind picker is a custom list (not an OS <select>): keyboard and pointer both work.
+  await page.getByTestId("kind-picker").click();
+  await expect(page.getByRole("listbox", { name: "Kind" })).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("kind-picker")).toHaveAccessibleName("Kind: Domain");
+  await page.getByTestId("kind-picker").click();
+  await page.getByRole("option", { name: "Experience" }).click();
+  await expect(page.getByTestId("kind-picker")).toHaveAccessibleName("Kind: Experience");
 
   // Add a fact; it lands in Confirmed with a toast.
   const value = `Playwright skill ${Date.now()}`;
@@ -36,14 +54,26 @@ test("profile: wrong file type, add / edit / remove a fact, strictness toggles, 
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByText(value, { exact: true })).toBeVisible();
 
+  // Dates: a bad one says how to fix it; good ones show as a range with its length.
+  const row = page.getByTestId("fact-row").filter({ hasText: value });
+  await row.getByRole("button", { name: `Add dates to ${value}` }).click();
+  await row.getByRole("textbox", { name: "Start" }).fill("last spring");
+  await row.getByRole("button", { name: "Save" }).click();
+  await expect(row.getByText("Start: use a year like 2021")).toBeVisible();
+  await row.getByRole("textbox", { name: "Start" }).fill("Mar 2019");
+  await row.getByRole("textbox", { name: "End" }).fill("2022");
+  await row.getByRole("button", { name: "Save" }).click();
+  await expect(row).toContainText("Mar 2019 – 2022 · 2 yrs 10 mos");
+
   // Remove it again.
   await page.getByRole("button", { name: `Remove ${value}` }).click();
   await expect(page.getByText(value, { exact: true })).toHaveCount(0);
 
-  // Hard / nice toggles for the user's own wishes.
-  const location = page.getByRole("radiogroup", { name: "Location (your cities)" });
-  await expect(location.getByLabel("Must match")).toBeVisible();
-  await expect(location.getByLabel("Nice to have")).toBeVisible();
+  // Preferences are a short summary; editing opens the onboarding wizard (onboarding.spec.ts).
+  const prefs = page.getByTestId("prefs-summary");
+  await expect(prefs).toContainText("Ottawa, ON (must match)");
+  await expect(prefs).toContainText("$65k a year");
+  await expect(page.getByTestId("prefs-edit")).toBeVisible();
 
   // Skill gaps load (a list with checkboxes, or a plain empty message).
   await expect(page.getByText(/Nothing picked yet|You picked|Save some jobs|No gaps/)).toBeVisible();
@@ -88,11 +118,15 @@ test("applications: deadlines and only the allowed status moves", async ({ page 
   due.setDate(due.getDate() + 5);
   const ymd = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, "0")}-${String(due.getDate()).padStart(2, "0")}`;
   const card = page.getByTestId(testId);
-  await card.getByLabel(/Your deadline for/).fill(ymd);
-  await card.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByTestId("toast").filter({ hasText: "Changes saved" })).toBeVisible();
-  await expect(card.getByText("⏰ Closes in 5 days")).toBeVisible();
+  const deadlineInput = card.getByLabel(/Your deadline for/);
+  // Another project may have set this same date on the shared demo DB; then there is nothing to save.
+  if ((await deadlineInput.inputValue()) !== ymd) {
+    await deadlineInput.fill(ymd);
+    await card.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByTestId("toast").filter({ hasText: "Changes saved" })).toBeVisible();
+  }
+  await expect(card.getByText("Closes in 5 days", { exact: false })).toBeVisible();
   const deadlines = page.locator("section", { has: page.getByRole("heading", { name: "Coming deadlines" }) });
-  await expect(deadlines.getByText("⏰ Closes in 5 days").first()).toBeVisible();
+  await expect(deadlines.getByText("Closes in 5 days", { exact: false }).first()).toBeVisible();
   await noSideScroll(page);
 });

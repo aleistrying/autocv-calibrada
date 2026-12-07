@@ -37,17 +37,27 @@ Read those PR bodies and `prompts/CHANGELOG.md` before you change anything; you 
 2. **Assistant safety and the open guard gap.** The write guard is still word matching (see
    `docs/KNOWN_ISSUES.md`); nothing is written without `/v1/agent/approve`. Keep every safety rule in
    `CONTRACTS.md` §8 backed by a test.
-3. **Agent eval on a real model.** Run the 18 questions for `agent_system.v1 → v3` with a real model and
-   report answer accuracy, tool accuracy and p95 latency. Write up the two worst real-model failures and the
-   fix in `prompts/CHANGELOG.md` and the README.
+3. **Agent eval on a real model.** Run on Dec 6 with Claude Haiku and Sonnet (Haiku kept): answer accuracy
+   0.778 → 0.833 → 0.889 for v1 → v3, tool accuracy 1.000, p95 about 7 s (`docs/EXPERIMENTS.md` X12,
+   `prompts/CHANGELOG.md`). **Still yours:** write up the two worst real-model failures (2 of 18 questions fail
+   on v3) and the fix, and the low groundedness: only about a third of the claims are backed by a source
+   (`docs/KNOWN_ISSUES.md`).
 4. **LLM-as-judge.** Use `judge_answer` for semantic answer grading and RAG faithfulness, and `judge_match` as
    the **LLM fit judge** on the top and borderline jobs only (it adds a readable reason; it never decides alone
    in Phase 1). Use a rubric with few-shot anchors and temperature 0, preferably a different or stronger model
    than the generator. Measure kappa against the human labels (judge_agreement suite): if the judge agrees with
    us about as often as we agree with each other, say so with that number. Help Lili run X20 (LLM-only vs our
    formula). Deterministic checks run first; the judge never overrides a FAIL gate.
-5. **AI metrics.** Make the real-model numbers of the extraction, retrieval, rag_quality, agent and
-   judge_agreement suites trustworthy, and fill the `[REAL-MODEL RESULT: pending]` lines on slides 7 and 8.
+5. **AI metrics.** Real-model numbers now exist for the extraction, agent and rag_quality suites (Haiku and
+   Sonnet, in `docs/EXPERIMENTS.md`). Make them trustworthy: the judge was the same model as the generator, so
+   rerun rag_quality with a different `JUDGE_PROVIDER`; run retrieval with real embeddings and judge_agreement
+   with a real judge; then own slides 7 and 8.
+
+## Due Tue Dec 8: your part of the final presentation
+
+Your GitHub issue lists it: at least 2 merged PRs of your own from `feat/<area>-<thing>` branches, a short
+write-up of what you built, and answers to the hardest-problem questions. The contributions slide is checked
+against the Git history, so only merged work counts. Issue: **#47**.
 
 ## Tests you own (aim for 8+)
 RAG never returns another user's private posting; no-match path; injection posting doesn't trigger a write;

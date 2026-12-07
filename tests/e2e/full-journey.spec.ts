@@ -1,0 +1,170 @@
+/**
+ * The full user journey (Playwright): sign in, upload a CV, confirm the facts it found, open a strong
+ * match, read why it fits, mark it applied, and see it in Applications. Runs on desktop and at 360 px.
+ *
+ * Setup is the same as journey.spec.ts (API on :8000, seeded DB, fake providers). The CV is the synthetic
+ * tests/e2e/fixtures/cv_ben_synthetic.docx (made from data/fixtures/cv_ben.txt, no real person).
+ * The demo DB keeps state between runs, so the test undoes what it changed.
+ *
+ * To refresh the README screenshots: SHOTS=1 npx playwright test full-journey
+ */
+import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
+import path from "node:path";
+
+const CV = path.join(__dirname, "fixtures", "cv_ben_synthetic.docx");
+/** One fact's Confirm button ("Confirm solidworks"), not the "Confirm all N" button above the list. */
+const ONE_CONFIRM = /^Confirm (?!all \d)/;
+
+async function noSideScroll(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+}
+
+type Api = APIRequestContext;
+const bearer = async (api: Api) => ({ Authorization: `Bearer ${(await (await api.post("/v1/auth/demo", { data: { user: "ben" } })).json()).access_token}` });
+
+/** Statuses of Ben's applications by id, to put them back after the test. */
+async function applicationStatuses(api: Api): Promise<Record<number, string>> {
+  const apps = await (await api.get("/v1/applications", { headers: await bearer(api) })).json();
+  return Object.fromEntries(apps.map((a: { id: number; status: string }) => [a.id, a.status]));
+}
+
+/** Undo what the journey changed, even when it failed half way: remove the CV facts, put applications back (applied → withdrawn → saved). */
+async function restore(api: Api, before: Record<number, string>, factValues: string[]) {
+  const headers = await bearer(api);
+  const profile = await (await api.get("/v1/profile", { headers })).json();
+  for (const f of profile.facts as { id: number; value: string }[]) {
+    if (factValues.includes(f.value)) await api.delete(`/v1/profile/facts/${f.id}`, { headers });
+  }
+  for (const [id, now] of Object.entries(await applicationStatuses(api))) {
+    const was = before[Number(id)] ?? "saved";
+    if (now === was) continue;
+    if (now === "applied" && was === "saved") {
+      await api.patch(`/v1/applications/${id}`, { headers, data: { status: "withdrawn" } });
+      await api.patch(`/v1/applications/${id}`, { headers, data: { status: "saved" } });
+    }
+  }
+}
+
+/** Only when SHOTS=1: save a README screenshot named after the step and the screen size. */
+async function shot(page: Page, info: TestInfo, step: string) {
+  if (!process.env.SHOTS) return;
+  // Let toasts leave and panels finish sliding in, so the picture shows the screen and nothing else.
+  await expect(page.getByTestId("toast")).toHaveCount(0, { timeout: 10_000 });
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: path.join(__dirname, "..", "..", "docs", "screenshots", `journey-${step}-${info.project.name}.png`) });
+}
+
+test("journey: upload a CV, confirm facts, open a strong match, mark it applied", async ({ page, request }, info) => {
+  const before = await applicationStatuses(request);
+  const added: string[] = [];
+  try {
+    await journey(page, info, added);
+  } finally {
+    await restore(request, before, added);
+  }
+});
+
+async function journey(page: Page, info: TestInfo, added: string[]) {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Continue as Ben (demo)" }).click();
+  await expect(page.getByRole("heading", { name: "Radar" })).toBeVisible();
+
+  // 1. Upload the CV. The facts it finds wait for review, nothing is trusted yet.
+  await page.getByRole("link", { name: "Profile" }).click();
+  await expect(page.getByRole("heading", { name: "Your facts" })).toBeVisible();
+  await page.getByLabel("CV file").setInputFiles(CV);
+  // Contact details are removed before any AI sees the text, and the page says so.
+  await expect(page.getByText(/Read cv_ben_synthetic\.docx: \d+ facts to review\. Removed before AI: .*email/)).toBeVisible();
+  const pending = page.getByTestId("pending-facts");
+  await expect(pending).toBeVisible();
+  await shot(page, info, "1-profile-review");
+  await noSideScroll(page);
+  // The "Add a fact" box and each Confirm button must be readable, not squeezed or clipped on a phone.
+  const width = page.viewportSize()?.width ?? 0;
+  for (const box of [page.getByLabel("Add a fact"), pending.getByRole("button", { name: ONE_CONFIRM }).first()]) {
+    const b = (await box.boundingBox())!;
+    expect(b.width).toBeGreaterThan(80);
+    expect(b.x + b.width).toBeLessThanOrEqual(width);
+  }
+
+  // 2. Confirm what the CV says (one fact at a time), and remember what we added to undo it at the end.
+  while ((await pending.count()) > 0 && (await pending.getByRole("button", { name: ONE_CONFIRM }).count()) > 0) {
+    const button = pending.getByRole("button", { name: ONE_CONFIRM }).first();
+    const label = (await button.getAttribute("aria-label")) ?? "";
+    added.push(label.replace(/^Confirm /, ""));
+    await button.click();
+    await expect(page.getByTestId("toast").filter({ hasText: `Confirmed “${added.at(-1)}”` })).toBeVisible();
+  }
+  expect(added.length).toBeGreaterThan(0);
+  await expect(pending).toHaveCount(0);
+
+  // 3. The Radar has a strong match. Open one that is not applied yet.
+  await page.getByRole("link", { name: "Radar" }).click();
+  const strong = page.getByTestId("job-card").filter({ has: page.getByTestId("fit-label").filter({ hasText: "Strong" }) });
+  await expect(strong.first()).toBeVisible();
+  await shot(page, info, "2-radar");
+  await noSideScroll(page);
+
+  const drawer = page.getByRole("dialog");
+  let title = "";
+  for (let i = 0; i < (await strong.count()); i++) {
+    await strong.nth(i).click();
+    // The drawer loads the job first: wait until it shows either "Tracked as ..." or Save.
+    await expect(drawer.getByTestId("tracked-status").or(drawer.getByTestId("save-job"))).toBeVisible();
+    if (await drawer.getByTestId("mark-applied").isVisible()) {
+      title = ((await drawer.getByRole("heading").first().textContent()) ?? "").trim();
+      break;
+    }
+    await page.keyboard.press("Escape");
+  }
+  expect(title, "a strong match that is not applied yet").not.toBe("");
+
+  // 4. Why it fits, in plain words, and the requirements.
+  await expect(drawer.getByRole("heading", { name: "Why it fits" })).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Requirements" })).toBeVisible();
+  await shot(page, info, "3-why");
+
+  // 5. Mark applied.
+  await drawer.getByTestId("mark-applied").click();
+  await expect(drawer.getByTestId("tracked-status")).toContainText("applied");
+  await page.keyboard.press("Escape");
+
+  // 6. It shows up under Applied in Applications.
+  await page.getByRole("link", { name: "Applications" }).click();
+  const appliedSection = page.locator("section", { has: page.getByRole("heading", { name: /^Applied \(/ }) });
+  const row = appliedSection.locator("li", { has: page.getByRole("button", { name: title, exact: true }) }).first();
+  await expect(row).toBeVisible();
+  await shot(page, info, "4-applications");
+  await noSideScroll(page);
+}
+
+test("smoke: every screen loads without side scroll, and the assistant works from the keyboard", async ({ page }, info) => {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Continue as Ana (demo)" }).click();
+  await expect(page.getByRole("heading", { name: "Radar" })).toBeVisible();
+
+  const screens: [string, string][] = [
+    ["Radar", "Radar"],
+    ["Check a job", "Check a job"],
+    ["Applications", "Applications"],
+    ["Profile", "Profile"],
+    ["Lab", "Lab"],
+  ];
+  for (const [link, heading] of screens) {
+    await page.getByRole("link", { name: link, exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();
+    await noSideScroll(page);
+  }
+
+  // Keyboard only: focus Ask, open it with Enter, close with Escape and land back on Ask.
+  const ask = page.getByRole("button", { name: /Ask/ });
+  await ask.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Assistant" })).toBeVisible();
+  await expect(page.getByLabel("Your question")).toBeVisible();
+  await noSideScroll(page);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(ask).toBeFocused();
+  if (info.project.name === "mobile-360") await expect(page.viewportSize()).toEqual({ width: 360, height: 780 });
+});

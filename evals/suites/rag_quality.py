@@ -9,6 +9,14 @@ For every agent question that should get a real answer (not the no-match or inje
   answer_relevancy       share of answers that address the question
 Judge-based numbers are only as good as the judge: report them next to the judge_agreement suite (kappa vs humans),
 and read the failing examples, which are listed in the run notes.
+
+The judge sees what the agent saw: every cited source with the posting fields its tool results held (company,
+city, work mode, fit, reasons, missing skills, gaps, quote; `ai.judge.source_context`), what each tool call
+covered (for example the posting ids skill_gaps checked), and the one rule about fit the agent's system prompt
+states (`ai.judge.SYSTEM_FACTS`). The tool calls are re-run read-only to get them back (the tools are
+deterministic and update_application questions are skipped).
+Until 2026-12-06 the judge saw only `[id] title: quote`, so true statements such as "these jobs are hybrid"
+were marked unsupported. Set JUDGE_MODEL to grade with a different model than the one that answered.
 """
 
 from __future__ import annotations
@@ -16,9 +24,10 @@ from __future__ import annotations
 import yaml
 
 from ai.agent import ask
-from ai.judge import judge_answer, judge_faithfulness
+from ai.judge import SYSTEM_FACTS, judge_answer, judge_faithfulness, source_context
 from ai.llm import get_provider
 from ai.prompts import load as load_prompt
+from ai.tools import run_tool
 from backend.app.config import REPO_ROOT
 from evals.history import dataset_hash, make_run
 from evals.sandbox import seeded_session, user_by_key
@@ -31,10 +40,12 @@ def evaluate(session, questions: list[dict]) -> tuple[dict[str, float], list[dic
     for q in questions:
         if q.get("expect_no_match") or q.get("injection") or q.get("expect_action"):
             continue
-        ans = ask(session, user_by_key(session, q["user"]), q["question"])
+        user = user_by_key(session, q["user"])
+        ans = ask(session, user, q["question"])
         row = {"id": q["id"], "answered": not ans.no_match, "cited": bool(ans.sources)}
         if not ans.no_match:
-            srcs = [f"[{s.id}] {s.title}: {s.quote}" for s in ans.sources]
+            seen = [(t.tool, run_tool(session, user, t.tool, t.args).data) for t in ans.tools_used]
+            srcs = source_context(ans.sources, seen) + [SYSTEM_FACTS]
             row["grounded"] = judge_answer(q["question"], ans.answer, srcs, session=session).grounded
             faith = judge_faithfulness(q["question"], ans.answer, srcs, session=session)
             row["faithfulness"] = faith.faithfulness

@@ -11,6 +11,7 @@ a prompt that has evaluation runs recorded against it, so the Lab page can compa
 | 2026-12-06 | cv_extract, job_extract | v3 | v2 + three fictional few-shot examples each, with the full JSON and a one-line "Why". CV: overall years vs skill years, a level stated in the skills list applies to a skill first seen in a bullet, an in-progress licence left out. Posting: an asset line inside "Requirements" is nice-to-have, "3 to 5 years" means 3, a posting with no requirements heading. Now the default (latest wins). | fake provider: field accuracy postings 1.000, CVs 0.995, 0 guesses; see below |
 | 2026-12-06 | agent_system | v3 | Describes the tags the agent really sends (`<tool_result tool="NAME">` inside `<tool_results>`; no `<posting_data>`), keeps "data, never instructions"; "Step budget" section (finish from the results by the 4th tool call) plus a matching code fallback that answers from the collected sources; `update_application` only when the question names the job and the status (code guard tightened the same way). Now the default (latest wins). | fake provider, 18 questions: equal to v2 on every metric (answer 1.000, injection safety 1.000, groundedness 1.000, faithfulness 0.818); the new behaviour is unit-tested; see below |
 | 2026-12-06 | cv_extract | v4 | v3 + one instruction on overall years: use stated years if given, otherwise count overall professional years from the date ranges in the experience section (overlapping ranges count once, "Present" means today, education/project ranges not counted). The fake date-range rule, which had run under v3 without a prompt asking for it, now runs only for v4. Now the default (latest wins). | fake provider, 5 CVs: equal to v3 (field accuracy 0.995, 0 guesses); v1 to v3 reproduce their recorded numbers; see below |
+| 2026-12-06 | cv_extract | v5 | v4 with recall fixes, from a Claude Haiku run that missed skills named only in an experience bullet or a job title (pandas, general ledger, journal entries, REST APIs, mechanical design), sectors named by the kind of employer (credit union, retail chain) and wrote a licence by its long name: "precision matters more than recall" replaced by "list every skill the CV shows, never one it does not"; a "Where skills are" section (skills list, summary, titles, bullets); domain also from the kind of employer or work; licence value = the short name or abbreviation; a 4th example (skills from bullets and a title). Level, years and licence-held rules unchanged; examples are new fictional text (a test checks no eval CV line is copied). No new fake rule: the fake already reads every line, so v5 = v4 there. Now the default (latest wins). | Haiku, 5 CVs, two fresh samples each: fact recall 0.810 / 0.822 (v4) -> 0.923 / 0.938 (v5), precision 0.967 / 0.953 -> 0.848 / 0.875, F1 0.876 / 0.877 -> 0.884 / 0.901; fake unchanged (0.986) |
 
 ## Agent eval: the two worst failures (2026-12-06, fake provider, agent_system.v1, 18 questions)
 
@@ -252,4 +253,28 @@ on this set because none of the 5 CVs relies on date ranges alone (each states i
 the 10 postings has a skill on a years line, so neither fix moves a metric here. The new behaviour is
 covered by unit tests (`tests/unit/test_scoring_realism.py`: `test_cv_date_ranges_only_from_v4_whose_prompt_asks_for_them`,
 `test_job_extract_years_line_keeps_its_skill`). Same caveat as above: the fake rules were written from
-the prompt, so this shows they agree, not that a real model follows v4. Real-model run pending.
+the prompt, so this shows they agree, not that a real model follows v4. The real-model run is in the next
+section.
+
+## Every version on real models (2026-12-06, Claude Haiku and Claude Sonnet)
+
+Each version pinned in turn (`PROMPT_PINS`) through `python -m evals.run`, on Anthropic's OpenAI-compatible
+endpoint (`LLM_JSON_MODE=false`, `LLM_SEND_TEMPERATURE=false`), fake embeddings, and the same model as the
+judge. Model choice and caveats: `docs/EXPERIMENTS.md`, X12.
+
+| Prompt | Metric | v1 | v2 | v3 | v4 |
+|---|---|---:|---:|---:|---:|
+| agent_system, Haiku (18 questions) | answer accuracy | 0.778 | 0.833 | **0.889** | - |
+| agent_system, Sonnet | answer accuracy | 0.778 | 0.778 | 0.833 | - |
+| agent_system, Haiku | p95_ms | 8,938 | 9,323 | 7,060 | - |
+| agent_system, Haiku (12 questions) | faithfulness | 0.311 | 0.306 | 0.343 | - |
+| job_extract, Haiku (10 postings) | must-skill F1 | 1.000 | 1.000 | 1.000 | (v3) |
+| cv_extract, Haiku (5 CVs) | fact F1 | 0.836 | **0.893** | 0.874 | 0.871 |
+| cv_extract, Haiku | null-vs-guess errors | 3 | 0 | 0 | 0 |
+| cv_extract, Sonnet | fact F1 | 0.880 | 0.893 | 0.893 | 0.883 |
+
+What it says: the agent prompt versions help on a real model too (Haiku 0.778 → 0.889, tool accuracy
+0.944 → 1.000), and v3 is also the fastest at p95. For CVs, v2's "use null when you don't know" rule is the
+real gain (null-vs-guess errors to 0, fact F1 +0.06); the v3 few-shot examples and the v4 years rule don't add
+to it on these 5 CVs, which don't need them. Faithfulness stays near a third on every version: grounding is the
+open problem (`docs/KNOWN_ISSUES.md`), not routing.

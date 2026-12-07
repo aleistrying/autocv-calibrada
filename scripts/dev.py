@@ -15,6 +15,8 @@
     python scripts/dev.py train     train the learned scorer from data/labels
     python scripts/dev.py agree     AutoCV fit vs one person's own ratings: agree --email E --ratings PATH
     python scripts/dev.py zoo       compare ML models on the learned scorer's features (evals/model_zoo.py)
+    python scripts/dev.py sweep     strong threshold x skill floor: macro-F1 / false strong (evals/threshold_sweep.py)
+    python scripts/dev.py crossdomain  personas x other professions' postings: false strong rate (evals/crossdomain.py)
     python scripts/dev.py backfill  import eval histories (runs.jsonl format) into the local MLflow store
 """
 
@@ -126,9 +128,14 @@ def seed() -> None:
     run([py(), "scripts/seed.py"])
 
 
+# Local development runs in dev mode (the Lab, per-scorer numbers, raw posting text). The server's default is off.
+# A DEV_MODE set in the shell wins, e.g. `DEV_MODE=false python scripts/dev.py api` to see what users see.
+DEV_ENV = {"DEV_MODE": os.environ.get("DEV_MODE", "true")}
+
+
 def api() -> None:
     run([py(), "-m", "uvicorn", "backend.app.main:app", "--reload", "--port", "8000",
-         "--reload-dir", "backend", "--reload-dir", "ai", "--reload-dir", "ml", "--reload-dir", "ingest"])
+         "--reload-dir", "backend", "--reload-dir", "ai", "--reload-dir", "ml", "--reload-dir", "ingest"], env=DEV_ENV)
 
 
 def web() -> None:
@@ -136,7 +143,8 @@ def web() -> None:
 
 
 def dev() -> None:
-    procs = [subprocess.Popen([py(), "-m", "uvicorn", "backend.app.main:app", "--reload", "--port", "8000"], cwd=ROOT),
+    procs = [subprocess.Popen([py(), "-m", "uvicorn", "backend.app.main:app", "--reload", "--port", "8000"], cwd=ROOT,
+                              env={**os.environ, **DEV_ENV}),
              subprocess.Popen([npm(), "run", "dev"], cwd=FRONTEND)]
     print("API http://localhost:8000/docs   Web http://localhost:5173   (Ctrl+C to stop)")
     try:
@@ -176,6 +184,14 @@ def zoo() -> None:
     run([py(), "-m", "evals.model_zoo", *sys.argv[2:]])
 
 
+def sweep() -> None:
+    run([py(), "-m", "evals.threshold_sweep", *sys.argv[2:]])
+
+
+def crossdomain() -> None:
+    run([py(), "-m", "evals.crossdomain", *sys.argv[2:]])
+
+
 def backfill() -> None:
     run([py(), "-m", "evals.mlflow_backfill", *sys.argv[2:]])
 
@@ -191,7 +207,8 @@ def doctor() -> None:
 COMMANDS = {
     "up": up, "down": down, "logs": logs, "setup": setup, "doctor": doctor, "db": db, "seed": seed,
     "api": api, "web": web, "dev": dev, "test": test, "eval": eval_, "exp": exp, "train": train,
-    "agree": agree, "zoo": zoo, "backfill": backfill,
+    "agree": agree, "zoo": zoo, "sweep": sweep, "backfill": backfill,
+    "crossdomain": crossdomain,
 }
 
 if __name__ == "__main__":

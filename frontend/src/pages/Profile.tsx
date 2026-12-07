@@ -1,39 +1,64 @@
 /**
- * Profile: CV upload (facts come back unconfirmed), fact review (confirm / edit / remove),
- * preferences (which of the user's own wishes are hard or nice to have), and skill gaps across the
- * user's saved jobs. Only confirmed, unexpired facts are used for matching.
+ * Profile: the user's facts (confirm / edit / date / remove), a short preferences summary, CV upload and
+ * skill gaps. Only confirmed, unexpired facts are used for matching.
+ *
+ * Layout: facts are the main column; preferences, CV and gaps sit in a side column.
+ * - Facts waiting for an answer come first, each with the CV line it came from.
+ * - Confirmed facts are grouped by kind, in the server's order: kinds a job can require as a must first,
+ *   most important fact first inside each group (backend/app/services/fact_order.py). Each fact is one
+ *   compact row: value, then its dates or years, level and "in N jobs" in muted text. The CV quote opens
+ *   on demand; edit and remove are quiet icon buttons.
+ * - Preferences are a summary; "Edit preferences" opens the onboarding wizard (/welcome?edit=1).
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
-import type { Fact, Preferences, WorkMode } from "../api/types";
+import type { Fact, FactPatch, Preferences } from "../api/types";
+import { Icon } from "../components/Icon";
 import { useToast } from "../components/toast";
-import { Button, Card, ErrorBox, Field, Loading, PageTitle, inputClass } from "../components/ui";
+import { Button, Card, ErrorBox, Loading, PageTitle, Pill, SectionTitle, inputClass } from "../components/ui";
+import { FOCUS, MODES, money } from "./onboarding/choices";
+import { KindPicker } from "./profile/KindPicker";
+import { KIND_META, KIND_ORDER, KindIcon, isKind, type FactKind } from "./profile/kinds";
+import { durationLabel, formatFactDate, isPast, parseDateInput, rangeLabel, yearsLabel, type DateRole } from "./profile/dates";
 
-const MODES: WorkMode[] = ["onsite", "hybrid", "remote"];
 const MAX_CV_BYTES = 10 * 1024 * 1024;
 const CV_EXTENSIONS = [".pdf", ".docx"];
-/** The only wishes the matcher lets the user choose as hard (ml/gates.py). Job requirements such as
- * education or licences always gate, so they are not offered as toggles. */
-const USER_GATES = [
-  { key: "location", label: "Location (your cities)" },
-  { key: "work_mode", label: "Work mode" },
-];
 const PICKS_KEY = "autocv.skillPicks";
 
 export function Profile() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: api.profile });
+  const facts = profile.data?.facts ?? [];
+  const confirmed = facts.filter((f) => f.confirmed).length;
   return (
     <>
-      <PageTitle title="Profile" subtitle="Only facts you confirm are used for matching." />
+      <PageTitle
+        title="Profile"
+        subtitle={
+          profile.data ? (
+            <>
+              <strong className="font-semibold text-ink">{confirmed} confirmed facts</strong> · only these are used for matching
+            </>
+          ) : undefined
+        }
+      />
       {profile.isPending && <Loading label="Loading your profile…" />}
       <ErrorBox error={profile.error} onRetry={() => void profile.refetch()} />
       {profile.data && (
-        <div className="flex flex-col gap-6">
-          <CvUpload />
-          <FactsSection facts={profile.data.facts} />
-          <PreferencesForm key={profile.data.preferences.updated_at ?? "p"} prefs={profile.data.preferences} />
-          <SkillGaps />
+        // Preferences come first in the DOM so phones show them before the long fact list; on wide screens
+        // the grid puts the facts in the left column and preferences at the top of the right one.
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
+          <div className="lg:col-start-2 lg:row-start-1">
+            <PreferencesSummary prefs={profile.data.preferences} />
+          </div>
+          <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1">
+            <FactsSection facts={profile.data.facts} />
+          </div>
+          <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-2">
+            <CvUpload />
+            <SkillGaps />
+          </div>
         </div>
       )}
     </>
@@ -47,6 +72,7 @@ function useInvalidateFacts() {
     qc.invalidateQueries({ queryKey: ["profile"] });
     qc.invalidateQueries({ queryKey: ["feed"] });
     qc.invalidateQueries({ queryKey: ["skill-gaps"] });
+    qc.invalidateQueries({ queryKey: ["preferences-suggest"] });
   };
 }
 
@@ -84,39 +110,41 @@ function CvUpload() {
 
   return (
     <Card>
-      <h2 className="mb-2 text-lg font-semibold">Upload your CV</h2>
-      <p className="mb-2 text-sm text-ink-muted">
-        PDF or DOCX, up to 10 MB and 20 pages. Emails, phone numbers and street addresses are removed before any AI
-        model reads it.
-      </p>
+      <SectionTitle icon="upload">Upload CV</SectionTitle>
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-semibold">CV file</span>
         <input
           key={inputKey}
           type="file"
-          className="max-w-full file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-lg file:border file:border-line file:bg-surface file:px-4 file:font-semibold file:text-ink hover:file:bg-bg"
+          className="max-w-full text-sm file:mr-3 file:min-h-10 file:cursor-pointer file:rounded-lg file:border file:border-line file:bg-card file:px-4 file:font-semibold file:text-ink hover:file:bg-sunken"
           accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           onChange={(e) => e.target.files?.[0] && send(e.target.files[0])}
           disabled={upload.isPending}
         />
       </label>
-      {upload.isPending && <Loading label={`Uploading and reading your CV… ${seconds} s`} />}
+      <p className="mt-2 flex items-start gap-2 text-sm text-ink-muted">
+        <Icon name="shield" size={16} className="mt-0.5" />
+        PDF or DOCX, 10 MB. Contact details are removed before AI.
+      </p>
+      {upload.isPending && <Loading label={`Reading your CV… ${seconds} s`} />}
       {problem && (
-        <p role="alert" className="mt-2 text-sm text-danger">
-          <span aria-hidden>⚠ </span>
+        <p role="alert" className="mt-2 flex items-center gap-2 text-sm text-bad">
+          <Icon name="alert" size={16} />
           {problem}
         </p>
       )}
       <ErrorBox error={upload.error} onRetry={upload.variables ? () => upload.mutate(upload.variables) : undefined} />
       {upload.data && (
-        <p role="status" className="mt-2 text-sm">
-          <span aria-hidden>✓ </span>Read {upload.data.document.filename}. Found {upload.data.facts.length} facts to
-          review below. Removed before AI:{" "}
-          {Object.entries(upload.data.redactions)
-            .filter(([, v]) => v > 0)
-            .map(([k, v]) => `${v} ${k}`)
-            .join(", ") || "nothing"}
-          .
+        <p role="status" className="mt-2 flex items-start gap-2 text-sm">
+          <Icon name="circleCheck" size={16} className="mt-0.5 text-ok" />
+          <span>
+            Read {upload.data.document.filename}: {upload.data.facts.length} facts to review. Removed before AI:{" "}
+            {Object.entries(upload.data.redactions)
+              .filter(([, v]) => v > 0)
+              .map(([k, v]) => `${v} ${k}`)
+              .join(", ") || "nothing"}
+            .
+          </span>
         </p>
       )}
     </Card>
@@ -126,38 +154,130 @@ function CvUpload() {
 function FactsSection({ facts }: { facts: Fact[] }) {
   const pending = facts.filter((f) => !f.confirmed);
   const confirmed = facts.filter((f) => f.confirmed);
+  // Group in the server's kind order; facts arrive already sorted inside each kind.
+  const groups = KIND_ORDER.map((kind) => ({ kind, facts: confirmed.filter((f) => f.kind === kind) })).filter(
+    (g) => g.facts.length > 0,
+  );
+  const other = confirmed.filter((f) => !isKind(f.kind));
   return (
-    <Card>
-      <h2 className="mb-2 text-lg font-semibold">Your facts</h2>
+    <Card className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">Your facts</h2>
+        <AddFact />
+      </div>
       {pending.length > 0 && (
-        <>
-          <h3 className="mt-2 font-semibold">
-            <span aria-hidden>? </span>Needs your answer ({pending.length})
+        <section aria-labelledby="pending-heading" className="rounded-xl bg-warn-bg p-3" data-testid="pending-facts">
+          <h3 id="pending-heading" className="mb-1 flex items-center gap-2 font-semibold text-warn">
+            <Icon name="help" size={18} />
+            Needs your answer ({pending.length})
           </h3>
-          <p className="text-sm text-ink-muted">Read each quote from your CV, then confirm, fix or remove the fact.</p>
-          <ul className="flex flex-col">{pending.map((f) => <FactRow key={f.id} fact={f} />)}</ul>
-        </>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-ink-muted">Check the quote, then confirm.</p>
+            {pending.length > 1 && <ConfirmAll facts={pending} />}
+          </div>
+          <ul className="flex flex-col gap-2">
+            {pending.map((f) => (
+              <FactRow key={f.id} fact={f} pending />
+            ))}
+          </ul>
+        </section>
       )}
-      <h3 className="mt-4 font-semibold">
-        <span aria-hidden>✓ </span>Confirmed ({confirmed.length})
-      </h3>
-      {confirmed.length === 0 ? (
-        <p className="text-sm text-ink-muted">No confirmed facts yet. Upload your CV or add a fact below.</p>
-      ) : (
-        <ul className="flex flex-col">{confirmed.map((f) => <FactRow key={f.id} fact={f} />)}</ul>
-      )}
-      <AddFact />
+      <section aria-labelledby="confirmed-heading">
+        <h3 id="confirmed-heading" className="mb-2 flex items-center gap-2 font-semibold">
+          <Icon name="circleCheck" size={18} className="text-ok" />
+          Confirmed ({confirmed.length})
+          <span className="text-sm font-normal text-ink-muted">· most important first</span>
+        </h3>
+        {confirmed.length === 0 ? (
+          <p className="text-sm text-ink-muted">None yet. Upload your CV or add a fact.</p>
+        ) : (
+          <div className="gap-4 xl:columns-2">
+            {groups.map((g) => (
+              <FactGroup key={g.kind} title={KIND_META[g.kind].group} kind={g.kind} facts={g.facts} />
+            ))}
+            {other.length > 0 && <FactGroup title="Other" kind="other" facts={other} />}
+          </div>
+        )}
+      </section>
     </Card>
   );
 }
 
-function FactRow({ fact }: { fact: Fact }) {
+/** Confirm every waiting fact in one go (one request per fact, one toast for all). */
+function ConfirmAll({ facts }: { facts: Fact[] }) {
+  const invalidate = useInvalidateFacts();
+  const toast = useToast();
+  const all = useMutation({
+    mutationFn: async () => {
+      for (const f of facts) await api.patchFact(f.id, { confirmed: true });
+    },
+    onSuccess: () => toast(`Confirmed ${facts.length} facts`),
+    onSettled: invalidate, // also after a partial failure, so the list shows what is left
+  });
+  return (
+    <div>
+      <Button size="sm" onClick={() => all.mutate()} disabled={all.isPending} data-testid="confirm-all">
+        <Icon name="check" size={16} />
+        {all.isPending ? "Confirming…" : `Confirm all ${facts.length}`}
+      </Button>
+      <ErrorBox error={all.error} onRetry={() => all.mutate()} />
+    </div>
+  );
+}
+
+function FactGroup({ title, kind, facts }: { title: string; kind: string; facts: Fact[] }) {
+  const id = `group-${kind}`;
+  return (
+    <section aria-labelledby={id} className="mb-4 break-inside-avoid" data-testid="fact-group" data-kind={kind}>
+      <h4 id={id} className="mb-1 flex items-center gap-2 text-[0.9375rem] font-semibold">
+        <KindIcon kind={kind} size={18} className="text-ink-muted" />
+        {title}
+        <span className="font-normal text-ink-muted">{facts.length}</span>
+      </h4>
+      <ul className="divide-y divide-line rounded-lg border border-line">
+        {facts.map((f) => (
+          <FactRow key={f.id} fact={f} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The muted details after a fact's value: dates or years, level, and how many jobs ask for it. */
+function factMeta(fact: Fact): string[] {
+  const kind = isKind(fact.kind) ? fact.kind : null;
+  const meta = kind ? KIND_META[kind] : null;
+  const out: string[] = [];
+  if (meta?.dates === "span") {
+    // Stated years win (for an overall-experience fact they cover more than the one range quoted);
+    // without them, the length of the span is shown instead.
+    if (fact.years != null) out.push(yearsLabel(fact.years));
+    const range = rangeLabel(fact.start_date, fact.end_date);
+    if (range) out.push(range);
+    const span = fact.years == null && fact.start_date ? durationLabel(fact.start_date, fact.end_date) : null;
+    if (span) out.push(span);
+  } else if (meta?.years && fact.years != null) {
+    out.push(yearsLabel(fact.years));
+  }
+  if (meta?.levels && fact.level) out.push(meta.levels[Math.min(fact.level, 3) - 1]);
+  if (meta?.dates === "licence" && fact.start_date) out.push(`Issued ${formatFactDate(fact.start_date, "start")}`);
+  if (fact.valid_until && !isPast(fact.valid_until)) {
+    out.push(`${meta?.dates === "licence" ? "Expires" : "Until"} ${formatFactDate(fact.valid_until, "valid")}`);
+  }
+  if (fact.match_uses) out.push(`in ${fact.match_uses} ${fact.match_uses === 1 ? "job" : "jobs"}`);
+  return out;
+}
+
+const needsDates = (f: Fact) =>
+  isKind(f.kind) && KIND_META[f.kind].dates === "span" && !f.start_date && !f.end_date;
+
+function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
   const invalidate = useInvalidateFacts();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(fact.value);
+  const [quoteOpen, setQuoteOpen] = useState(false);
   const patch = useMutation({
-    mutationFn: (body: Parameters<typeof api.patchFact>[1]) => api.patchFact(fact.id, body),
+    mutationFn: (body: FactPatch) => api.patchFact(fact.id, body),
     onSuccess: (_, body) => {
       setEditing(false);
       toast(body.value !== undefined ? `Saved “${body.value}”` : `Confirmed “${fact.value}”`);
@@ -171,74 +291,216 @@ function FactRow({ fact }: { fact: Fact }) {
       invalidate();
     },
   });
-  const expired = fact.valid_until && new Date(fact.valid_until) < new Date();
+  const expired = isPast(fact.valid_until);
   const busy = patch.isPending || remove.isPending;
-  const cancel = () => {
-    setValue(fact.value);
-    setEditing(false);
-  };
+  const meta = factMeta(fact);
+  const quoteId = `quote-${fact.id}`;
+  const quiet = "h-8 w-8 text-ink-muted hover:text-ink"; // quiet 32 px icon buttons (WCAG 2.5.8 needs 24)
 
   return (
-    <li className="flex flex-col gap-1 border-b border-line py-2 last:border-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="rounded-full border border-line px-2 py-0.5 text-xs">{fact.kind}</span>
-        {editing ? (
-          <input
-            className={inputClass}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && cancel()}
-            aria-label={`New value for ${fact.value}`}
-            autoFocus
-          />
-        ) : (
-          <span className="font-semibold">{fact.value}</span>
-        )}
-        {fact.years != null && <span className="text-sm text-ink-muted">{fact.years} yrs</span>}
-        {expired && <span className="text-xs text-blocked">⊘ expired {fact.valid_until}</span>}
-      </div>
-      {fact.evidence_quote ? (
-        <blockquote className="border-l-4 border-line pl-2 text-sm italic text-ink-muted">
-          <span className="sr-only">From your CV: </span>“{fact.evidence_quote}”
-        </blockquote>
-      ) : (
-        <p className="text-xs text-ink-muted">{fact.source === "user" ? "Added by you" : "No quote from your CV"}</p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {editing ? (
-          <>
-            <Button onClick={() => patch.mutate({ value: value.trim(), confirmed: true })} disabled={busy || !value.trim()}>
-              Save
-            </Button>
-            <Button variant="ghost" onClick={cancel}>
-              Cancel
-            </Button>
-          </>
-        ) : (
-          <>
-            {!fact.confirmed && (
-              <Button onClick={() => patch.mutate({ confirmed: true })} disabled={busy} aria-label={`Confirm ${fact.value}`}>
+    <li
+      className={`flex flex-col gap-1 px-3 py-1.5 ${pending ? "rounded-lg border border-line bg-card" : ""}`}
+      data-testid="fact-row"
+      data-fact-id={fact.id}
+    >
+      {/* A waiting fact carries a Confirm button too: on a phone its buttons wrap under the value. */}
+      <div className={`flex items-center gap-2 ${pending ? "flex-wrap" : ""}`}>
+        <div className={`min-w-0 flex-1 ${pending ? "basis-48" : ""}`}>
+          {pending && (
+            <p className="flex items-center gap-1 text-xs font-semibold tracking-wide text-ink-muted uppercase">
+              <KindIcon kind={fact.kind} size={14} />
+              {isKind(fact.kind) ? KIND_META[fact.kind].one : fact.kind}
+            </p>
+          )}
+          <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className={`text-base font-semibold break-words ${expired ? "text-ink-muted line-through" : ""}`}>{fact.value}</span>
+            {meta.length > 0 && (
+              <span className="text-sm text-ink-muted">
+                {/* Each detail stays on one line; the line may break only at the separators. */}
+                {meta.map((m, i) => (
+                  <Fragment key={m}>
+                    {i > 0 && " · "}
+                    <span className="whitespace-nowrap">{m}</span>
+                  </Fragment>
+                ))}
+              </span>
+            )}
+            {expired && (
+              <Pill tone="bad" icon="ban" className="self-center">
+                Expired {formatFactDate(fact.valid_until, "valid")}
+              </Pill>
+            )}
+            {!editing && needsDates(fact) && (
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className="inline-flex min-h-6 items-center gap-1 rounded-full border border-dashed border-line-strong px-2 text-xs font-semibold text-ink-muted hover:bg-sunken"
+                aria-label={`Add dates to ${fact.value}`}
+              >
+                <Icon name="calendar" size={12} />
+                Add dates
+              </button>
+            )}
+          </p>
+        </div>
+        {!editing && (
+          <div className="ml-auto flex shrink-0 items-center gap-0.5">
+            {pending && (
+              <Button size="sm" onClick={() => patch.mutate({ confirmed: true })} disabled={busy} aria-label={`Confirm ${fact.value}`}>
+                <Icon name="check" size={16} />
                 Confirm
               </Button>
             )}
-            <Button variant="ghost" onClick={() => setEditing(true)} aria-label={`Edit ${fact.value}`}>
-              Edit
+            {!pending && fact.evidence_quote && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className={quiet}
+                onClick={() => setQuoteOpen((o) => !o)}
+                aria-expanded={quoteOpen}
+                aria-controls={quoteId}
+                aria-label={`${quoteOpen ? "Hide" : "Show"} quote for ${fact.value}`}
+                title="CV quote"
+              >
+                <Icon name="fileText" size={16} />
+              </Button>
+            )}
+            <Button variant="ghost" size="icon" className={quiet} onClick={() => setEditing(true)} aria-label={`Edit ${fact.value}`} title="Edit">
+              <Icon name="pencil" size={16} />
             </Button>
-          </>
+            <Button
+              variant="ghost"
+              size="icon"
+              className={`${quiet} hover:bg-bad-bg hover:text-bad`}
+              onClick={() => remove.mutate()}
+              disabled={busy}
+              aria-label={`Remove ${fact.value}`}
+              title="Remove"
+            >
+              <Icon name="trash" size={16} />
+            </Button>
+          </div>
         )}
-        <Button variant="danger" onClick={() => remove.mutate()} disabled={busy} aria-label={`Remove ${fact.value}`}>
-          Remove
-        </Button>
       </div>
+      {/* The CV line this fact came from: always shown while it waits for an answer, on demand after. */}
+      {(pending || quoteOpen) &&
+        (fact.evidence_quote ? (
+          <p id={quoteId} className="anim-rise text-sm text-ink-muted italic">
+            <span className="sr-only">From your CV: </span>“{fact.evidence_quote}”
+          </p>
+        ) : (
+          <p className="text-sm text-ink-muted">{fact.source === "user" ? "Added by you" : "No quote from your CV"}</p>
+        ))}
+      {editing && <FactEditor fact={fact} busy={busy} onCancel={() => setEditing(false)} onSave={(body) => patch.mutate(body)} />}
       <ErrorBox error={patch.error ?? remove.error} />
     </li>
+  );
+}
+
+/** Inline editor: the value, plus only the date and years fields that apply to this kind. */
+function FactEditor({
+  fact,
+  busy,
+  onCancel,
+  onSave,
+}: {
+  fact: Fact;
+  busy: boolean;
+  onCancel: () => void;
+  onSave: (body: FactPatch) => void;
+}) {
+  const meta = isKind(fact.kind) ? KIND_META[fact.kind] : null;
+  const shape = meta?.dates ?? "none";
+  const [value, setValue] = useState(fact.value);
+  const [start, setStart] = useState(formatFactDate(fact.start_date, "start"));
+  const [end, setEnd] = useState(formatFactDate(fact.end_date, "end"));
+  const [valid, setValid] = useState(formatFactDate(fact.valid_until, "valid"));
+  const [years, setYears] = useState(fact.years?.toString() ?? "");
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const submit = () => {
+    const body: FactPatch = { value: value.trim(), confirmed: true };
+    const read = (text: string, role: DateRole) => parseDateInput(text, role);
+    if (shape === "span" || shape === "licence") {
+      const s = read(start, "start");
+      if (s === undefined) return setProblem("Start: use a year like 2021 or a month like Mar 2021.");
+      body.start_date = s;
+    }
+    if (shape === "span") {
+      const e = read(end, "end");
+      if (e === undefined) return setProblem("End: use a year like 2023 or a month like Jun 2023.");
+      if (e && body.start_date && e < body.start_date) return setProblem("The end is before the start.");
+      body.end_date = e;
+    }
+    if (shape === "licence" || shape === "valid") {
+      const v = read(valid, "valid");
+      if (v === undefined) return setProblem("Use a year like 2027 or a month like Sep 2027.");
+      body.valid_until = v;
+    }
+    if (meta?.years) body.years = years.trim() === "" ? null : Math.max(0, Number(years));
+    setProblem(null);
+    onSave(body);
+  };
+
+  const dateField = (label: string, text: string, set: (v: string) => void, placeholder: string) => (
+    <label className="flex min-w-0 flex-col gap-1 text-sm">
+      <span className="font-semibold">{label}</span>
+      <input className={`${inputClass} w-full`} value={text} onChange={(e) => set(e.target.value)} placeholder={placeholder} />
+    </label>
+  );
+
+  return (
+    <form
+      className="anim-rise mt-1 flex flex-col gap-3 rounded-lg bg-sunken p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (value.trim()) submit();
+      }}
+      onKeyDown={(e) => e.key === "Escape" && onCancel()}
+    >
+      <input
+        className={`${inputClass} w-full`}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        aria-label={`New value for ${fact.value}`}
+        autoFocus
+      />
+      {(shape !== "none" || meta?.years) && (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {(shape === "span" || shape === "licence") &&
+            dateField(shape === "licence" ? "Issued" : "Start", start, setStart, "Mar 2021")}
+          {shape === "span" && dateField("End", end, setEnd, "Empty = now")}
+          {(shape === "licence" || shape === "valid") && dateField(shape === "licence" ? "Expires" : "Valid until", valid, setValid, "Sep 2027")}
+          {meta?.years && (
+            <label className="flex min-w-0 flex-col gap-1 text-sm">
+              <span className="font-semibold">Years</span>
+              <input className={`${inputClass} w-full`} type="number" min={0} max={60} step={0.5} value={years} onChange={(e) => setYears(e.target.value)} />
+            </label>
+          )}
+        </div>
+      )}
+      {problem && (
+        <p role="alert" className="flex items-center gap-2 text-sm text-bad">
+          <Icon name="alert" size={16} />
+          {problem}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <Button size="sm" type="submit" disabled={busy || !value.trim()}>
+          Save
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }
 
 function AddFact() {
   const invalidate = useInvalidateFacts();
   const toast = useToast();
-  const [kind, setKind] = useState("skill");
+  const [kind, setKind] = useState<FactKind>("skill");
   const [value, setValue] = useState("");
   const add = useMutation({
     mutationFn: (fact: { kind: string; value: string }) => api.updateProfile({ new_facts: [fact] }),
@@ -250,23 +512,23 @@ function AddFact() {
   });
   return (
     <form
-      className="mt-4 flex flex-wrap items-end gap-2"
+      className="flex flex-wrap items-center gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         if (value.trim()) add.mutate({ kind, value: value.trim() });
       }}
+      data-testid="add-fact"
     >
-      <Field label="Kind">
-        <select className={inputClass} value={kind} onChange={(e) => setKind(e.target.value)}>
-          {["skill", "education", "experience", "domain", "language", "authorization", "licence"].map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Add a fact">
-        <input className={inputClass} value={value} onChange={(e) => setValue(e.target.value)} />
-      </Field>
+      <KindPicker value={kind} onChange={setKind} />
+      <input
+        className={`${inputClass} min-w-0 flex-1 basis-28`}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        aria-label="Add a fact"
+        placeholder={`Add a ${KIND_META[kind].one.toLowerCase()}`}
+      />
       <Button type="submit" disabled={!value.trim() || add.isPending}>
+        <Icon name="plus" size={16} />
         Add
       </Button>
       <ErrorBox error={add.error} />
@@ -274,111 +536,49 @@ function AddFact() {
   );
 }
 
-const split = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
-
-function PreferencesForm({ prefs }: { prefs: Preferences }) {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [titles, setTitles] = useState(prefs.target_titles.join(", "));
-  const [locations, setLocations] = useState(prefs.locations.join(", "));
-  const [modes, setModes] = useState<WorkMode[]>(prefs.work_modes);
-  const [salary, setSalary] = useState(prefs.min_salary_cad?.toString() ?? "");
-  const [education, setEducation] = useState(prefs.education_level ?? "");
-  const [hard, setHard] = useState<string[]>(prefs.hard_constraints);
-  const [cap, setCap] = useState(prefs.feed_cap);
-  const [days, setDays] = useState(prefs.posted_within_days);
-
-  const save = useMutation({
-    mutationFn: () =>
-      api.updateProfile({
-        preferences: {
-          target_titles: split(titles),
-          locations: split(locations),
-          work_modes: modes,
-          min_salary_cad: salary ? Number(salary) : null,
-          education_level: (education || null) as Preferences["education_level"],
-          hard_constraints: hard,
-          feed_cap: cap,
-          posted_within_days: days,
-        },
-      }),
-    onSuccess: () => {
-      toast("Preferences saved. The Radar will use them.");
-      qc.invalidateQueries({ queryKey: ["profile"] });
-      qc.invalidateQueries({ queryKey: ["feed"] });
-    },
-  });
-  const toggle = <V,>(list: V[], v: V) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  const setGate = (key: string, isHard: boolean) =>
-    setHard((list) => (isHard ? [...list.filter((x) => x !== key), key] : list.filter((x) => x !== key)));
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    save.mutate();
-  };
-
+/** Preferences as five short lines; "Edit preferences" opens the onboarding wizard on its summary. */
+function PreferencesSummary({ prefs }: { prefs: Preferences }) {
+  const navigate = useNavigate();
+  const empty = prefs.target_titles.length === 0 && prefs.locations.length === 0;
+  const modes = MODES.filter((m) => prefs.work_modes.includes(m.value)).map((m) => m.label);
+  const strict = (key: string) => (prefs.hard_constraints.includes(key) ? " (must match)" : "");
+  const rows: [string, string][] = [
+    ["Work", prefs.target_titles.join(", ") || "Any title"],
+    ["Ranks first", FOCUS.find((f) => f.value === (prefs.fit_focus ?? "mix"))!.label],
+    ["Where", `${prefs.locations.join(", ") || "Anywhere"}${strict("location")}`],
+    ["Mode", `${modes.join(", ") || "Any"}${strict("work_mode")}`],
+    ["Pay from", prefs.min_salary_cad ? `${money(prefs.min_salary_cad)} a year` : "Any pay"],
+    ["Jobs a day", String(prefs.feed_cap)],
+  ];
   return (
     <Card>
-      <h2 className="mb-2 text-lg font-semibold">Preferences</h2>
-      <form onSubmit={submit} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Target titles" hint="Comma separated">
-          <input className={inputClass} value={titles} onChange={(e) => setTitles(e.target.value)} />
-        </Field>
-        <Field label="Cities" hint="Comma separated, e.g. Ottawa, Toronto">
-          <input className={inputClass} value={locations} onChange={(e) => setLocations(e.target.value)} />
-        </Field>
-        <fieldset className="flex flex-col gap-1 text-sm">
-          <legend className="font-semibold">Work mode</legend>
-          {MODES.map((m) => (
-            <label key={m} className="flex items-center gap-2">
-              <input type="checkbox" checked={modes.includes(m)} onChange={() => setModes(toggle(modes, m))} />
-              {m}
-            </label>
-          ))}
-        </fieldset>
-        <fieldset className="flex flex-col gap-2 text-sm">
-          <legend className="font-semibold">How strict?</legend>
-          <p className="text-ink-muted">Must match: a job that fails is hidden. Nice to have: it stays, with a lower fit.</p>
-          {USER_GATES.map((g) => (
-            <div key={g.key} role="radiogroup" aria-label={g.label} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="w-full">{g.label}</span>
-              <label className="flex items-center gap-1">
-                <input type="radio" name={`gate-${g.key}`} checked={hard.includes(g.key)} onChange={() => setGate(g.key, true)} />
-                Must match
-              </label>
-              <label className="flex items-center gap-1">
-                <input type="radio" name={`gate-${g.key}`} checked={!hard.includes(g.key)} onChange={() => setGate(g.key, false)} />
-                Nice to have
-              </label>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <SectionTitle icon="sliders">Preferences</SectionTitle>
+        {!empty && (
+          <Button size="sm" onClick={() => navigate("/welcome?edit=1", { state: { from: "/profile" } })} data-testid="prefs-edit">
+            <Icon name="pencil" size={16} />
+            Edit preferences
+          </Button>
+        )}
+      </div>
+      {empty ? (
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-sm text-ink-muted">Not set yet. We can fill them in from your CV.</p>
+          <Button variant="primary" onClick={() => navigate("/welcome", { state: { from: "/profile" } })} data-testid="prefs-setup">
+            <Icon name="sparkles" size={16} />
+            Set up preferences
+          </Button>
+        </div>
+      ) : (
+        <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[0.9375rem]" data-testid="prefs-summary">
+          {rows.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-sm text-ink-muted">{label}</dt>
+              <dd className="font-semibold break-words">{value}</dd>
             </div>
           ))}
-          <p className="text-xs text-ink-muted">Job requirements such as education, licences and languages always count.</p>
-        </fieldset>
-        <Field label="Minimum salary (CAD per year)">
-          <input className={inputClass} type="number" min={0} value={salary} onChange={(e) => setSalary(e.target.value)} />
-        </Field>
-        <Field label="Highest education">
-          <select className={inputClass} value={education} onChange={(e) => setEducation(e.target.value)}>
-            <option value="">Not set</option>
-            <option value="none">None</option>
-            <option value="diploma">Diploma</option>
-            <option value="bachelor">Bachelor</option>
-            <option value="master">Master</option>
-            <option value="phd">PhD</option>
-          </select>
-        </Field>
-        <Field label="Jobs per day (feed cap)">
-          <input className={inputClass} type="number" min={1} max={50} value={cap} onChange={(e) => setCap(Number(e.target.value))} />
-        </Field>
-        <Field label="Posted within (days)">
-          <input className={inputClass} type="number" min={1} max={365} value={days} onChange={(e) => setDays(Number(e.target.value))} />
-        </Field>
-        <div className="sm:col-span-2">
-          <Button variant="primary" type="submit" disabled={save.isPending}>
-            {save.isPending ? "Saving…" : "Save preferences"}
-          </Button>
-          <ErrorBox error={save.error} onRetry={() => save.mutate()} />
-        </div>
-      </form>
+        </dl>
+      )}
     </Card>
   );
 }
@@ -406,11 +606,9 @@ function SkillGaps() {
 
   return (
     <Card>
-      <h2 className="mb-1 text-lg font-semibold">Skill gaps across your saved jobs</h2>
-      <p className="mb-2 text-sm text-ink-muted">
-        Skills your saved jobs ask for that are not in your confirmed facts. Tick the ones you want to work on.
-      </p>
-      {gaps.isPending && <Loading label="Comparing your facts with your saved jobs…" />}
+      <SectionTitle icon="briefcase">Skill gaps</SectionTitle>
+      <p className="mb-2 text-sm text-ink-muted">From your saved jobs. Tick what to learn.</p>
+      {gaps.isPending && <Loading label="Comparing with your saved jobs…" />}
       <ErrorBox error={gaps.error} onRetry={() => void gaps.refetch()} />
       {gaps.data && items.length === 0 && (
         <p className="text-sm text-ink-muted">
@@ -421,21 +619,25 @@ function SkillGaps() {
       )}
       {items.length > 0 && (
         <>
-          <p role="status" className="mb-2 text-sm">
+          <p role="status" className="mb-2 text-sm font-medium">
             {picked.length === 0 ? "Nothing picked yet." : `You picked ${picked.length}: ${picked.map((g) => g.skill).join(", ")}.`}
           </p>
-          <ul className="flex flex-col">
+          <ul className="flex flex-col divide-y divide-line">
             {items.map((g) => (
-              <li key={g.skill} className="border-b border-line py-2 last:border-0">
+              <li key={g.skill} className="py-2">
                 <label className="flex items-start gap-2">
-                  <input type="checkbox" className="mt-1" checked={picks.includes(g.skill)} onChange={() => togglePick(g.skill)} />
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={picks.includes(g.skill)}
+                    onChange={() => togglePick(g.skill)}
+                  />
                   <span className="flex min-w-0 flex-col">
                     <span className="font-semibold">{g.skill}</span>
                     <span className="text-sm text-ink-muted">
-                      {g.job_count} {g.job_count === 1 ? "job" : "jobs"}: {g.required_count} required, {g.nice_count} nice to
-                      have
+                      {g.job_count} {g.job_count === 1 ? "job" : "jobs"} · {g.required_count} required
                     </span>
-                    <span className="text-sm break-words text-ink-muted">From: {g.posting_ids.map(titleOf).join(" · ")}</span>
+                    <span className="text-sm break-words text-ink-muted">{g.posting_ids.map(titleOf).join(" · ")}</span>
                   </span>
                 </label>
               </li>

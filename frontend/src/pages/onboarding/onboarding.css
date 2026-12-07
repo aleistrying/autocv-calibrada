@@ -1,0 +1,25 @@
+/*
+ * Onboarding motion. A step slides in from the side it comes from (Next: from the right, Back: from the
+ * left), so the direction of travel is visible; the progress dot grows to show where you are.
+ * Tokens from index.css (--dur-*, --ease-out). Reduced motion: no slide, the step simply appears.
+ */
+@keyframes ob-from-right {
+  from { opacity: 0; transform: translateX(28px); }
+}
+@keyframes ob-from-left {
+  from { opacity: 0; transform: translateX(-28px); }
+}
+@keyframes ob-pop {
+  50% { transform: scale(1.04); }
+}
+.ob-step-fwd { animation: ob-from-right var(--dur-3) var(--ease-out); }
+.ob-step-back { animation: ob-from-left var(--dur-3) var(--ease-out); }
+.ob-dot { transition: width var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out); }
+.ob-picked { animation: ob-pop var(--dur-2) var(--ease-out); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-step-fwd,
+  .ob-step-back,
+  .ob-picked { animation: none; }
+  .ob-dot { transition: none; }
+}
