@@ -85,7 +85,8 @@ export function Applications() {
   const apps = useQuery({ queryKey: ["applications"], queryFn: api.applications });
   return (
     <>
-      <PageTitle title="Applications" subtitle="Saved and applied jobs." />
+      {/* No subtitle: "Saved and applied jobs" only repeated what the title and the group headings say. */}
+      <PageTitle title="Applications" />
       {apps.isPending && <Loading label="Loading your applications…" />}
       <ErrorBox error={apps.error} onRetry={() => void apps.refetch()} />
       {apps.data && apps.data.length === 0 && (

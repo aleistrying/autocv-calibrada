@@ -27,6 +27,8 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Write locking | SQLite allows one writer; a second session waits then fails "database is locked" | pass the request's `session` down (e.g. `complete_json(..., session=session)`); don't open extra sessions in a request |
 | Case-sensitive `LIKE`, `ILIKE` | differs between engines | use `func.lower()` comparisons |
 | Migrations | SQLite can't `ALTER COLUMN` | Alembic runs in batch mode on SQLite; always test `alembic upgrade head` on both (CI does) |
+| No approximate-nearest-neighbour index on the vector columns | pgvector answers `ORDER BY embedding <=> q` with an exact scan; at ~40 chunks (fixtures) to a few thousand that is milliseconds, and exact results keep the evals deterministic | add an HNSW index (`vector_cosine_ops`) in a migration only when the chunk count makes the scan slow, and include the before/after eval table: approximate search can change rankings |
+| Laptop runs never exercised Postgres | SQLite is the default `.env` | `python scripts/dev.py up-pg` starts, migrates and seeds the compose Postgres + pgvector; see README "Run the production stack locally" |
 | A test passes on SQLite only | different SQL semantics | run `TEST_DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada_test pytest` before a DB PR (a separate `_test` database, created automatically; the tests wipe it) |
 
 ## Models and providers
@@ -58,6 +60,10 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Token expired after 12 h | `JWT_EXPIRE_MINUTES`; the client logs out on 401 |
 | API stops at start with "JWT_SECRET is the example placeholder or shorter than 32 characters" | `APP_ENV` is not `dev`/`test` (a server): set `JWT_SECRET` to the output of `openssl rand -hex 32`. On a laptop keep `APP_ENV=dev` |
 | No "Continue as Ana (demo)" button | `DEMO_LOGIN` defaults to false since fix/backend-known-issues: set `DEMO_LOGIN=true` in `.env` (`.env.example` and `python scripts/dev.py api` do) and restart the API |
+| Login form greyed out ("Email sign-in is off on this server") | `PASSWORD_LOGIN` is false (the server default). `python scripts/dev.py api` turns it on |
+| Email sign-up does not check the address | not built: no email verification or password reset yet. Keep `PASSWORD_LOGIN` off on public servers, or set `ALLOWED_EMAILS`. A later Google sign-in for the same email removes the password |
+| Failed-login limit forgets after a restart | the 10-per-15-min counter lives in process memory, like the LLM limits |
+| "New user (demo)" accounts pile up | each click creates one; guests older than 24 h are deleted on the next click. The deck demo (`serve.py`) also resets its database |
 | `/v1/admin/*` is open to any signed-in user | only with `DEV_MODE=true` (local dev); otherwise it answers 404 except to `ADMIN_EMAILS`. Set `ADMIN_EMAILS` on any shared dev server |
 | The Lab link or "How it was scored" is missing | the API runs without `DEV_MODE` (the deployed default). `python scripts/dev.py api` turns it on; restart the API after editing `.env` |
 | Rate limits reset on restart, and each process counts alone | `LLM_RATE_LIMIT_*` counters live in memory (`backend/app/ratelimit.py`); fine for one container, and Render's sleep resets them. The LLM key's own spend limit is the real cap; Phase 3 moves the counters to a shared store |
@@ -173,17 +179,22 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
   cv_extract v6 has neither until the user adds the date. A graduate-certificate student passes "pursuing a
   Bachelor's or Master's" only with `degree_strictness="aim_high"` (row M8). Graduation windows ("Dec 2027 to Summer
   2028") are not read.
-- **UI/UX loop (fix/frontend-ux-loop, 2026-12-07), left open (Low):**
-  - The assistant's proposal for a job that is already applied reads "Mark ... as applied (now applied)"
-    (the agent's own text); the approved result also shows twice, inline and as a toast.
-  - The Profile's CV input is a styled native file input: the browser still writes "No file chosen" next to it.
-  - Soft preference misses ("In Windsor, outside your preferred cities.", "Onsite; you prefer hybrid") and the
-    direction/degree "shown lower" reasons are recognised in `frontend/src/format.ts` by their words, like the
-    open-question reasons. A reworded matcher reason falls back to the green check; a `kind` on `Reason` would fix it.
+- **UI/UX loop (fix/frontend-ux-loop, 2026-12-07), left open (Low):** (the "already applied" proposal, the
+  double result, the native CV input, the reason marks guessed from words and the per-browser tour flag were
+  fixed in fix/frontend-ux-leftovers: docs/CONTRACTS.md "UX leftovers")
+  - Applications still uses a native `<select>` for the status and a native date input for "Your deadline"
+    (the preferences say no OS widgets); a custom picker like the Profile's kind picker is the fix.
+  - Check a job keeps its explanatory subtitle ("Paste text or a link, or drop a file. Private to you."): that
+    page was being changed on another branch at the same time, so the one-title-per-level pass skipped it.
+  - The Radar's fit stays on each card (coloured left edge + "Strong fit"); grouping the list under "Strong
+    matches" / "Worth a look" headers was left out because the AI re-rank order can interleave the labels.
   - A user signing in from the deck's demo server as a rewritten "new" Ana (as `onboarding.spec.ts` does) shares
     Ana's server flag: the specs answer `POST /v1/preferences/onboarded` themselves so Ana's real flag stays unset.
 - **e2e against the slides' demo server:** `radar.spec.ts` "drawer ... dev data" expects a dev-mode API; serve.py
-  runs without `DEV_MODE`, so that one test fails there (it passes against `python scripts/dev.py api`).
+  runs without `DEV_MODE`, so that one test fails there (it passes against `python scripts/dev.py api`). The two
+  Lab specs need eval runs in the database (`python scripts/dev.py db` backfills them); the demo server's
+  template database has none, so they fail there too (also with `DEV_MODE=true` on that database). `full-journey.spec.ts` needs a fresh database: a run that
+  was killed halfway leaves Ben's CV facts behind and the next upload finds nothing new to review.
 
 ## AI re-rank (beta, opt-in; feat/ai-rerank-mode, 2026-12-07)
 
@@ -252,7 +263,7 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
   comes from `ai.rag.best_sentence`, which scores the intro highest because it repeats the job title.
 - Profile and onboarding (feat/frontend-profile-onboarding): "onboarding seen" is kept on the server since
   fix/frontend-ux-loop (`preferences.onboarded_at`), so a second browser no longer shows it; the spotlight tour's
-  flag is still per browser. A user who skipped the wizard before migration 0005 has no `fit_focus`, so they see it
+  is too since fix/frontend-ux-leftovers (`preferences.tour_seen_at`, migration 0007_tour_seen). A user who skipped the wizard before migration 0005 has no `fit_focus`, so they see it
   once more. The skills / mix / direction answer
   is scored together with the target titles since feat/ml-direction-fit (docs/PLAN.md, #39). Fact dates come from the evidence quote only: a CV whose
   dates sit on a different line than the quoted one gets no dates until the user adds them, and a real
@@ -287,9 +298,10 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
   qualification", while Ben's gold says "eit"). Still open: the 2 inline postings and 3 new CVs in
   `evals/datasets/extraction.yaml` (plus the Ana/Ben CV labels) are model-drafted and need a human review, which
   should also settle those spellings. See `prompts/CHANGELOG.md`.
-- Redaction is not what drops CV terms (checked on the 5 eval CVs: only contact words removed), but the address
-  pattern has a narrow false positive: a number, capitalised words and a street suffix such as "Dr", "Pl" or "Ct"
-  ("2 Machine Learning Projects Dr. Smith supervised") is replaced by [ADDRESS]. Rare in real CVs; not changed.
+- Redaction is not what drops CV terms (checked on the 5 eval CVs: only contact words removed; rechecked after
+  feat/ai-redact-preview, see "Privacy check" below), but the address pattern has a narrow false positive: a
+  number, capitalised words and a street suffix such as "Dr", "Pl" or "Ct" ("2 Machine Learning Projects Dr. Smith
+  supervised") is replaced by [ADDRESS]. Rare in real CVs; not changed.
 - Requirements are cached by content hash with no prompt version attached: a posting extracted with
   `job_extract.v1` keeps those requirements after v3 becomes the default. Re-extract (clear
   `postings.requirements`) after changing the prompt if you want old postings to use the new one.
@@ -345,3 +357,31 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
     is left to skills and domain fit, and "recent graduate" asks (UNKNOWN).
   - Postings already in a database keep the requirements extracted before this fix until they are extracted
     again; the gate reading the quoted line covers "MSc or PhD"-style lines either way.
+
+## Privacy check: redaction (feat/ai-redact-preview, 2026-12-07)
+
+`ai/redact.py` now also removes the name, scheme-less profile links, international phones, date of birth,
+SIN/SSN-like numbers and social handles (README "Privacy check"). On the 16 synthetic CVs in `data/fixtures`,
+`data/personas`, `evals/datasets/extraction.yaml` and the e2e DOCX, each lost exactly one more line (its name);
+nothing else changed and every eval number stayed the same. It is still a heuristic. Known gaps:
+
+- **Name.** Found only on the first line of the header block (after a "Resume"/"CV" title) or after `Name:`,
+  with 2 to 4 capitalised words. A one-word name, a name below the job title, a "Last, First" header, or a first
+  line that starts with a job-title word ("Data", "Senior", "Analyst"...) is not detected, and then the name
+  stays everywhere (the preview shows `name: 0`). A nickname or a different spelling later in the CV ("Jo" for
+  "Jordan") is not matched. Outside the header and sign-offs, a first name or a surname alone is kept on purpose
+  ("Jordan River Foundation", "Sage 50"), so "Blake presented to the board" keeps "Blake".
+- **References.** Other people's names, emails and phones are removed only when they match the patterns; a
+  referee's name is kept.
+- **Links.** A personal site on `.com`, `.ca` or `.io` without `www.`, `https://` or a `Website:` label is kept,
+  because "Amazon.com" and "Socket.io" are not personal links. Lowercase text like "team.design" is taken for a
+  link.
+- **Phones.** A local number with no `+`/`00` prefix, no label and not in North American 3-3-4 shape
+  (e.g. a UK "07700 900123" on its own) is kept.
+- **IDs.** An unlabelled 9-digit number is removed only when it passes the SIN checksum; other countries'
+  ID formats are only caught after a label.
+- **Not covered:** nationality, gender, marital status, religion and photos' captions are not removed (photos
+  themselves never reach the text: the PDF and DOCX parsers drop images; tested). DOCX text in tables, headers
+  and footers is not read at all by the upload parser, so it is neither sent nor checked.
+- **Real-model effect not measured.** The eval runs use the fake provider, where removing the name changes no
+  number; a run on Haiku after this change has not been done.

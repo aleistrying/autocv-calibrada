@@ -6,6 +6,7 @@
     python scripts/dev.py setup     create .venv, install Python + npm deps, copy .env.example -> .env
     python scripts/dev.py doctor    check tools, .env, database and providers; print install hints
     python scripts/dev.py db        (start Postgres if DATABASE_URL is postgres) migrate + seed
+    python scripts/dev.py up-pg     Docker: Postgres + pgvector only, wait for health, migrate + seed it (any .env)
     python scripts/dev.py seed      seed demo users + fixture catalog only
     python scripts/dev.py api       FastAPI on http://localhost:8000 (reload)
     python scripts/dev.py web       Vite on http://localhost:5173
@@ -129,11 +130,37 @@ def seed() -> None:
     run([py(), "scripts/seed.py"])
 
 
-# Local development runs in dev mode (the Lab, per-scorer numbers, raw posting text). The server's default is off.
-# A DEV_MODE set in the shell wins, e.g. `DEV_MODE=false python scripts/dev.py api` to see what users see.
-# Demo sign-in ("Continue as Ana") is off by default in the API; local runs and the Playwright e2e suite rely on
-# it, so it is on here unless the shell or .env says DEMO_LOGIN=false.
-DEV_ENV = {"DEV_MODE": os.environ.get("DEV_MODE", "true"), "DEMO_LOGIN": env_value("DEMO_LOGIN", "true")}
+def pg_url() -> str:
+    """The compose database as seen from this machine (POSTGRES_* from .env, else the compose defaults)."""
+    user, pw, name = (env_value(k, "calibrada") for k in ("POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB"))
+    return f"postgresql+psycopg://{user}:{pw}@localhost:5432/{name}"
+
+
+def up_pg() -> None:
+    """The production database stack on a laptop: start the db container, wait for its healthcheck, migrate, seed.
+
+    Works whatever .env says (SQLite included): DATABASE_URL is set for these steps only. Safe to re-run:
+    migrations are idempotent and the seed upserts. Stop it with: python scripts/dev.py down
+    """
+    run(compose("up", "-d", "--wait", "db"))  # --wait blocks until the healthcheck (pg_isready) passes
+    pg = {"DATABASE_URL": pg_url()}
+    run([py(), "-m", "alembic", "-c", "backend/alembic.ini", "upgrade", "head"], env=pg)
+    run([py(), "scripts/seed.py"], env=pg)
+    pw = env_value("POSTGRES_PASSWORD", "calibrada")
+    url = pg["DATABASE_URL"] if pw == "calibrada" else pg["DATABASE_URL"].replace(f":{pw}@", ":<POSTGRES_PASSWORD>@")
+    print(f"\nPostgres + pgvector is up and seeded: {url}\n"
+          f"  API on it, with the scheduler:  DATABASE_URL={url} SCHEDULER_ENABLED=true python scripts/dev.py api\n"
+          f"  Tests on it (own _test db):     TEST_DATABASE_URL={url}_test python scripts/dev.py test\n"
+          "  Stop it (data is kept):         python scripts/dev.py down")
+
+
+# Local development runs in dev mode (the Lab, per-scorer numbers, raw posting text) with email + password sign-in
+# and demo sign-in on. The server's defaults are off. A value set in the shell (or .env for DEMO_LOGIN) wins, e.g.
+# `DEV_MODE=false python scripts/dev.py api` to see what users see. Local runs and the Playwright e2e suite rely
+# on demo sign-in ("Continue as Ana").
+DEV_ENV = {"DEV_MODE": os.environ.get("DEV_MODE", "true"),
+           "PASSWORD_LOGIN": os.environ.get("PASSWORD_LOGIN", "true"),
+           "DEMO_LOGIN": env_value("DEMO_LOGIN", "true")}
 
 
 def api() -> None:
@@ -213,7 +240,7 @@ def doctor() -> None:
 
 COMMANDS = {
     "up": up, "down": down, "logs": logs, "setup": setup, "doctor": doctor, "db": db, "seed": seed,
-    "api": api, "web": web, "dev": dev, "test": test, "eval": eval_, "exp": exp, "train": train,
+    "up-pg": up_pg, "api": api, "web": web, "dev": dev, "test": test, "eval": eval_, "exp": exp, "train": train,
     "agree": agree, "zoo": zoo, "sweep": sweep, "grid": grid, "backfill": backfill,
     "crossdomain": crossdomain,
 }

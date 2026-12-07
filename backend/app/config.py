@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     # Invite list for Google sign-in: comma-separated emails and/or "@domain" entries. Empty = any verified
     # Google account. Checked at sign-in and on every request, so removing someone takes effect at once.
     ALLOWED_EMAILS: str = ""
+    # Email + password sign-in (/v1/auth/register and /v1/auth/login). Off by default: nobody verifies the email
+    # address yet, so turn it on for class demos and trusted testers. ALLOWED_EMAILS applies here too, and turning
+    # it off signs password accounts out on their next request. `python scripts/dev.py api` / `dev` turn it on.
+    PASSWORD_LOGIN: bool = False
     LLM_RATE_LIMIT_PER_HOUR: int = 0  # AI requests per user per rolling hour (analyze, CV upload, assistant); 0 = off
     LLM_RATE_LIMIT_GLOBAL_PER_DAY: int = 0  # AI requests from everyone per rolling 24 h; 0 = off
     # AI re-rank (beta, opt-in per user with preferences.rank_mode = "ai"). Off = every feed uses the rules order,
@@ -75,7 +79,8 @@ class Settings(BaseSettings):
     INGEST_LIVE: bool = False  # fetch the public boards in ingest/sources.yaml; off = fixture only (tests, CI)
     LOCAL_POSTINGS_JSONL: str = ""  # your own postings file, outside the repo; set = the "local" source is on
     FILE_STORE_DIR: str = "./var/files"
-    MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024
+    MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024  # pasted-job files (/v1/analyze/source)
+    MAX_CV_UPLOAD_BYTES: int = 20 * 1024 * 1024  # CV upload and redact preview (design-heavy CVs with photos)
     MAX_UPLOAD_PAGES: int = 20
     EVAL_HISTORY_PATH: str = "./evals/history/runs.jsonl"
     # MLflow (pip install -r requirements-extras.txt): every eval/experiment command logs its runs there.

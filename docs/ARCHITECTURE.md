@@ -13,6 +13,12 @@ browser ──> Caddy ──> web (static React build)
                         └─ ingest/  sources -> normalize -> dedupe -> extract -> embed -> lifecycle (APScheduler)
 ```
 
+**Why Postgres + pgvector, not ChromaDB.** One database holds the structured rows (users, facts, postings,
+matches) and their 384-dim embeddings, so retrieval joins postings and filters by scope and owner in one SQL
+query (`ai/rag.py:vector_search`). There is no second store to keep in sync when a posting changes or is deleted
+(`ON DELETE CASCADE` removes its vectors too). ChromaDB would add a separate service for the same
+nearest-neighbour search, which at our scale (hundreds to a few thousand chunks) takes milliseconds in Postgres.
+
 ## Component diagram
 
 The daily workflow alone is in the [README](../README.md#how-it-works). Interactive version with owners and
@@ -95,7 +101,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `db.py` | engine, sessions, `Vector384` (pgvector or JSON), `UTCDateTime` |
 | | `models.py`, `alembic/` | tables (CONTRACTS §3) and migrations |
 | | `schemas.py` | request/response models (CONTRACTS §5) |
-| | `auth.py` | JWT, `current_user`, Google ID-token check, demo users |
+| | `auth.py` | JWT, `current_user`, Google ID-token check, email + password (scrypt), demo users |
 | | `errors.py` | `AppError` -> `{code, message, trace_id}`, `X-Trace-Id` header |
 | | `routers/*.py` | thin HTTP layer: parse, call a service, return a schema |
 | | `services/jobs.py` | ProfileView/PostingView builders, match cache, feed, private analyses |

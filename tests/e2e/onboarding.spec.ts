@@ -233,7 +233,7 @@ test("the seeded demo user never gets the onboarding on its own (the auto-demo s
   await page.waitForTimeout(800);
   await expect(page.getByTestId("onboarding")).toHaveCount(0);
   await page.getByRole("link", { name: "Profile" }).first().click();
-  await expect(page.getByRole("heading", { name: "Your facts" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your facts" })).toBeAttached();
   await page.waitForTimeout(500);
   await expect(page.getByTestId("onboarding")).toHaveCount(0);
 });

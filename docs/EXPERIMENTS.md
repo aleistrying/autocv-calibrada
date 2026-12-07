@@ -744,7 +744,7 @@ with 0 calls and the same order. The judge's first pick was a "no" (a senior ML 
 "no" manager roles left the top 15 and two "possible" developer roles came in; the one "yes" in the rules' top 15
 (#13) fell out and another "yes" came in at #15. **Reading:** a small gain inside what the rules show (11 -> 13),
 nowhere near search3's 15/15, because the rules showed only 24 jobs here and the judge never sees the others.
-Caveats: one profile, one day, the labeller is the owner and the judge is the same model family as search3's
+Caveats: one profile, one day, the labels are Claude's (careful-reader rubric), not the owner's, and the judge is the same model family as search3's
 judge, so this is a smoke test, not a result.
 
 ## Company discovery: reach employers the job boards miss (feat/ingest-company-discovery, 2026-12-07)

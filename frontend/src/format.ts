@@ -1,5 +1,5 @@
 /** Small display helpers shared by pages. */
-import type { Gate, Posting, Reason } from "./api/types";
+import type { Gate, Posting, Reason, ReasonKind } from "./api/types";
 
 export function formatSalary(
   p: Pick<Posting, "salary_min" | "salary_max" | "salary_unit" | "salary_currency">,
@@ -23,16 +23,15 @@ export function formatSalary(
 export const isOpenQuestion = (text: string) => text.startsWith("Needs your answer");
 
 /**
- * What a reason really says. The matcher lists up to two requirements that did not pass among the three
- * reasons, so a reason can be a FAILED requirement ("In Toronto; outside your required cities."). It must
- * never get the green check: it is the blocker. A reason is "blocked" when its text is a FAIL gate's reason
- * (the matcher may cut long reasons to 90 characters with "…"), "open" when it is an open question.
+ * What a reason really says: "blocked" (a failed requirement, red ✕), "open" (a question, ?), "lower" (it passes
+ * but ranks the job lower, amber down mark) or "ok" (green check). The matcher sends it as `Reason.kind`; the
+ * text rules below are only the fallback for matches stored before that field existed.
  */
-export type ReasonKind = "blocked" | "open" | "lower" | "ok";
+export type { ReasonKind };
 
 /**
- * True for a reason that explains why a job is ranked lower than its skills alone would put it: a degree above
- * the user's that they chose to see ("... Shown lower, as you chose."), the direction cap (ml/direction.py:
+ * Fallback only (rows without `kind`). True for a reason that explains why a job is ranked lower than its
+ * skills alone would put it: a degree above the user's that they chose to see ("... Shown lower, as you chose."), the direction cap (ml/direction.py:
  * "Senior role; your targets are ..." / "Not like your target titles."), or a soft preference it misses
  * (ml/gates.py: "In Windsor, outside your preferred cities.", "Onsite; you prefer remote."). It passes, but it
  * is not a reason the job fits, so it gets an amber down mark instead of the green check.
@@ -40,6 +39,8 @@ export type ReasonKind = "blocked" | "open" | "lower" | "ok";
 const LOWER = /shown lower|^senior role; your targets are|^not like your target titles|outside your preferred cities|; you prefer /i;
 export const isLowerReason = (text: string) => LOWER.test(text);
 
+/** Fallback for a reason without `kind`: "blocked" when its text is a FAIL gate's reason (the matcher may cut long
+ * reasons to 90 characters with "…"), "open" for an open question, else the "lower" words, else "ok". */
 export function reasonKind(text: string, gates: Gate[]): ReasonKind {
   const cut = text.endsWith("…") ? text.slice(0, -1) : null;
   const failed = gates.some((g) => g.status === "FAIL" && (g.reason === text || (cut !== null && g.reason.startsWith(cut))));
@@ -53,7 +54,7 @@ export function rankedReasons(reasons: Reason[], gates: Gate[]): { reason: Reaso
   const order: Record<ReasonKind, number> = { blocked: 0, open: 1, lower: 2, ok: 3 };
   return reasons
     .slice(0, 3)
-    .map((reason) => ({ reason, kind: reasonKind(reason.text, gates) }))
+    .map((reason) => ({ reason, kind: reason.kind ?? reasonKind(reason.text, gates) }))
     .sort((a, b) => order[a.kind] - order[b.kind]);
 }
 
