@@ -11,6 +11,7 @@ from backend.app.config import get_settings
 from backend.app.db import get_session, session_scope
 from backend.app.errors import AppError
 from backend.app.models import IngestRun, LLMCall, User
+from backend.app.observability import log_event, timed
 from backend.app.schemas import IngestRunOut, IngestStartOut, LLMStatsOut, LLMStatsRow
 
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
@@ -42,7 +43,7 @@ def _run_in_background(run_ids: list[int]) -> None:
     from ingest.pipeline import load_sources, run_source
 
     adapters = {a.name: a for a in load_sources()}
-    with session_scope() as session:
+    with timed("ingest.background", run_ids=run_ids), session_scope() as session:
         for run_id in run_ids:
             run = session.get(IngestRun, run_id)
             adapter = adapters.get(run.source)
@@ -64,6 +65,7 @@ def start_ingest(background: BackgroundTasks, _: User = Depends(admin_user), ses
     session.add_all(runs)
     session.commit()
     ids = [r.id for r in runs]
+    log_event("ingest.started", run_ids=ids, sources=[r.source for r in runs])
     background.add_task(_run_in_background, ids)
     return IngestStartOut(run_id=ids[0], run_ids=ids)
 
