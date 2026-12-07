@@ -12,6 +12,7 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 from ingest.discovery import ats, search
 from ingest.discovery.pages import LLM
@@ -20,7 +21,8 @@ COMPANIES_PROMPT = """List up to {n} real employers that hire a "{role}" in or n
 Think of every kind of employer, not only tech companies: hospitals and clinics, universities and colleges,
 school boards, research institutes, government (federal, provincial, municipal) and agencies, non-profits,
 private practices and firms, banks and insurers, retailers, manufacturers, consulting firms.
-Prefer employers based in or with a large office in {area}. Only name organisations you are confident exist.
+Prefer employers based in or with a large office in {area}. Mix large, mid-sized and small employers (not only
+the best-known names). Only name organisations you are confident exist.
 Answer with JSON only:
 {{"companies": [{{"name": "<employer name>", "website": "<their main domain, e.g. example.ca, or empty>",
 "type": "<hospital | clinic | university | school board | government | non-profit | firm | company | other>"}}]}}
@@ -57,6 +59,16 @@ def clean_domain(value: str | None) -> str | None:
     value = value.strip().lower()
     value = re.sub(r"^[a-z]+://", "", value).split("/")[0].removeprefix("www.")
     return value if re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", value) else None
+
+
+def same_site(domain: str, final_url: str, name: str) -> bool:
+    """Did a request to `domain` land on the employer's own site? A model's guessed domain can redirect somewhere
+    unrelated (a guessed bank domain landed on a medical-device company). True when the final host contains the
+    domain's first label or a word of the employer's name (4+ letters)."""
+    host = (urlsplit(final_url).hostname or "").lower()
+    label = domain.lower().removeprefix("www.").split(".")[0]
+    words = [w for w in name_key(name).split() if len(w) >= 4]
+    return label in host or any(w in host for w in words)
 
 
 def from_llm(llm: LLM, role: str, area: str, n: int = 15) -> list[Company]:

@@ -2,8 +2,10 @@
 RawPosting; and classify the page as one posting, a listing of postings, or neither.
 
 JSON-LD is preferred because employers publish it for search engines' job features, so it is structured and
-meant to be read by machines (title, hiring organisation, address, description, dates). Only when a page has
-none is the local model asked to classify it, from the page title and the first part of its text.
+meant to be read by machines (title, hiring organisation, address, description, dates). The same schema.org
+JobPosting written as HTML microdata (`itemtype="http://schema.org/JobPosting"`, used by SAP SuccessFactors
+career sites, e.g. a large university's) is read into the same shape. Only when a page has neither is the
+local model asked to classify it, from the page title and the first part of its text.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from html.parser import HTMLParser
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 from ingest.contracts import RawPosting
 
@@ -87,6 +89,78 @@ class _Parser(HTMLParser):
                 self._anchor.append(data)
 
 
+_VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+_MICRO_PROPS = {"title", "description", "datePosted", "validThrough", "addressLocality", "addressRegion",
+                "addressCountry", "hiringOrganization", "employmentType", "url"}
+
+
+class _Microdata(HTMLParser):
+    """schema.org JobPosting microdata -> dicts shaped like JSON-LD. Only the properties in _MICRO_PROPS are read;
+    a property's value is its `content` attribute, else its text."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.postings: list[dict] = []
+        self._stack: list[list] = []  # [tag, itemprop or None, text buffer or None, is the JobPosting root]
+        self._current: dict | None = None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        prop = a.get("itemprop")
+        if self._current is None and "schema.org/JobPosting" in (a.get("itemtype") or ""):
+            self._current = {}
+            if tag not in _VOID:
+                self._stack.append([tag, None, None, True])
+            return
+        if self._current is not None and prop in _MICRO_PROPS and a.get("content"):
+            self._current.setdefault(prop, a["content"].strip())
+            prop = None
+        if tag not in _VOID:
+            wanted = self._current is not None and prop in _MICRO_PROPS
+            self._stack.append([tag, prop if wanted else None, [] if wanted else None, False])
+
+    def handle_endtag(self, tag):
+        if not any(entry[0] == tag for entry in self._stack):
+            return
+        while self._stack:
+            entry = self._stack.pop()
+            if entry[2] is not None and self._current is not None:
+                value = " ".join("".join(entry[2]).split())
+                if value:
+                    self._current.setdefault(entry[1], value)
+            if entry[3] and self._current is not None:
+                self.postings.append(self._current)
+                self._current = None
+            if entry[0] == tag:
+                break
+
+    def handle_data(self, data):
+        for entry in self._stack:
+            if entry[2] is not None:
+                entry[2].append(data + ("\n" if entry[1] == "description" else ""))
+
+
+def _microdata_postings(html_text: str) -> list[dict]:
+    if "schema.org/JobPosting" not in html_text:
+        return []
+    parser = _Microdata()
+    try:
+        parser.feed(html_text)
+    except Exception:  # noqa: BLE001
+        pass
+    out = []
+    for m in parser.postings:
+        if not m.get("title"):
+            continue
+        address = {k: m[k] for k in ("addressLocality", "addressRegion", "addressCountry") if m.get(k)}
+        out.append({"@type": "JobPosting", "title": m["title"], "description": m.get("description", ""),
+                    "datePosted": m.get("datePosted"), "validThrough": m.get("validThrough"),
+                    "hiringOrganization": {"name": m.get("hiringOrganization") or ""},
+                    "jobLocation": {"address": address} if address else None, "url": m.get("url"),
+                    "_from": "microdata"})
+    return out
+
+
 def _flatten(obj) -> list:
     if isinstance(obj, list):
         return [x for item in obj for x in _flatten(item)]
@@ -107,6 +181,7 @@ def parse(url: str, html_text: str) -> ParsedPage:
             jsonld += _flatten(json.loads(script.strip()))
         except ValueError:
             continue
+    jsonld += _microdata_postings(html_text)
     links = []
     for href, anchor in p.links:
         absolute = urljoin(url, href.strip())
@@ -183,11 +258,35 @@ def jsonld_to_raw(jp: dict, page_url: str, fallback_company: str = "") -> RawPos
                       published_at=_date(jp.get("datePosted")), raw=raw)
 
 
-def job_links(page: ParsedPage, limit: int = 8) -> list[str]:
-    """Links that look like ONE job (…/jobs/<slug>, ?jobId=…), on the page's own site or an ATS."""
+def job_links(page: ParsedPage, limit: int = 8, prefer: re.Pattern | None = None) -> list[str]:
+    """Links that look like ONE job (…/job/<title>/<id>, ?jobId=…). Links whose text or URL matches `prefer`
+    (the role being searched) come first, then those with a numeric id."""
+    found: dict[str, str] = {}
+    for url, anchor in page.links:
+        if _JOB_HREF.search(url) and url.rstrip("/") != page.url.rstrip("/"):
+            found.setdefault(url, anchor)
+
+    def rank(url: str) -> tuple[int, int]:
+        said = f"{found[url]} {unquote(url).replace('-', ' ')}"
+        return (0 if prefer and prefer.search(said) else 1,
+                0 if re.search(r"\d{4,}", urlsplit(url).path + urlsplit(url).query) else 1)
+
+    return sorted(found, key=rank)[:limit]
+
+
+_LISTING_TEXT = re.compile(
+    r"\b(all (jobs|opportunities|openings|postings|positions)|current (opportunities|openings|vacancies|postings|"
+    r"positions)|view (all )?(jobs|openings|opportunities|positions)|search (all )?jobs|"
+    r"job (openings|postings|opportunities|board|search)|open (positions|roles)|"
+    r"(staff|career|job|employment) opportunities|see (all )?(open )?(jobs|positions|roles))\b", re.I)
+
+
+def listing_links(page: ParsedPage, limit: int = 2) -> list[str]:
+    """Links to the careers site's list of open jobs ("All Opportunities", "Current openings"), for one more hop
+    when the careers landing page itself links no single job."""
     out = []
-    for url, _anchor in page.links:
-        if _JOB_HREF.search(url) and url.rstrip("/") != page.url.rstrip("/") and url not in out:
+    for url, anchor in page.links:
+        if _LISTING_TEXT.search(anchor) and url.rstrip("/") != page.url.rstrip("/") and url not in out:
             out.append(url)
     return out[:limit]
 

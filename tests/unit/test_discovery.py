@@ -334,3 +334,40 @@ def test_a_redirect_to_plain_http_is_asked_for_over_https():
     page = web.get("https://old.example/")
     assert page.status == 200 and page.url == "https://www.old.example/"
     assert not any(u.startswith("http://") for u in web.transport.sent)
+
+
+MICRODATA_PAGE = """<html><body><div itemscope itemtype="http://schema.org/JobPosting">
+<h1 itemprop="title">Data Analyst, Advancement</h1><meta itemprop="datePosted" content="2026-12-02">
+<span itemprop="hiringOrganization">University of Toronto</span>
+<div itemprop="jobLocation" itemscope itemtype="http://schema.org/Place"><div itemprop="address" itemscope
+ itemtype="http://schema.org/PostalAddress"><meta itemprop="addressLocality" content="Toronto">
+<meta itemprop="addressRegion" content="ON"><meta itemprop="addressCountry" content="CA"></div></div>
+<img src="x.png"><div itemprop="description"><p>Build dashboards in SQL and Power BI.</p><br><p>Two years.</p></div>
+</div><footer>Contact us</footer></body></html>"""
+
+
+def test_microdata_jobposting_reads_like_jsonld():
+    parsed = pages.parse("https://jobs.uni.example/job/Data-Analyst/608000017/", MICRODATA_PAGE)
+    found = pages.job_postings(parsed)
+    assert len(found) == 1
+    n = normalize(pages.jsonld_to_raw(found[0], parsed.url))
+    assert (n.title, n.company, n.city, n.province) == ("Data Analyst, Advancement", "University of Toronto",
+                                                        "Toronto", "ON")
+    assert "Power BI" in n.description and "Contact us" not in n.description
+    assert n.published_at.date().isoformat() == "2026-12-02"
+
+
+def test_job_links_put_the_role_first_and_listing_links_are_found():
+    html = ('<a href="/job/Professor-of-Medicine/607843617/">Prof</a>'
+            '<a href="/job/Data-Analyst-Advancement/608000017/">x</a>'
+            '<a href="/go/Staff-Opportunities/2/">Staff Opportunities</a>')
+    page = pages.parse("https://jobs.uni.example/go/All/1/", html)
+    assert pages.job_links(page, 1, re.compile("data analyst", re.I)) == [
+        "https://jobs.uni.example/job/Data-Analyst-Advancement/608000017/"]
+    assert pages.listing_links(page) == ["https://jobs.uni.example/go/Staff-Opportunities/2/"]
+
+
+def test_a_guessed_domain_that_lands_elsewhere_is_not_the_employer():
+    assert companies.same_site("td.com", "https://www.td.com/ca/en", "TD Bank")
+    assert companies.same_site("uhn.ca", "https://www.uhn.ca/", "University Health Network")
+    assert not companies.same_site("rbccorp.com", "https://vantagemedtech.com/careers/", "RBC")

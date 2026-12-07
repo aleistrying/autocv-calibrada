@@ -3,6 +3,7 @@
     python -m ingest.discovery.run                          # every DEFAULT_QUERIES entry, live, local model
     python -m ingest.discovery.run --only nursing-rn-ottawa # one query
     python -m ingest.discovery.run --no-llm                 # no model: catalog + search proposals, heuristics
+    python -m ingest.discovery.run --no-search              # no web search: model + catalog proposals only
 
 Output (default ~/autocv-local/experiments/discovery/<UTC stamp>/), one folder per query:
     companies.jsonl   every proposed employer: sources, slugs tried, careers page, ATS found, postings read
@@ -24,6 +25,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import unquote, urlencode, urlsplit
 
 from ingest.contracts import RawPosting
 from ingest.discovery import ats, catalog, companies, pages, search
@@ -141,24 +143,32 @@ def examine(c: companies.Company, q: Query, web: Web, cat: catalog.Catalog, foun
     rec = {**c.to_dict(), "slugs_tried": [], "boards": [], "careers_url": None, "ats_detected": [],
            "jsonld_postings": 0, "postings": 0, "matches": 0, "rejected_boards": []}
     boards: list[tuple[str, str]] = []
-    guessed: set[tuple[str, str]] = set()  # boards found by slug guesses: checked against the employer's name
+    read: dict[tuple[str, str], list[RawPosting]] = {}  # boards already read (a guessed board is read to check it)
     if c.ats_hint and c.ats_hint[0] in ats.READABLE:
         boards.append(c.ats_hint)
     elif c.ats_hint:
         rec["ats_detected"].append(list(c.ats_hint))
-    if not boards:  # probe the four public APIs with slug guesses; stop at the first board with postings
+    if not boards:  # probe the four public APIs with slug guesses; stop at the first board that answers. A guessed
+        # board is kept only when its Canadian postings name the employer (slugs collide between companies)
         for slug in ats.slug_guesses(c.name, c.domain, lim.slug_guesses):
             rec["slugs_tried"].append(slug)
             hit = next(((k, slug) for k in ats.READABLE if ats.probe(web, k, slug)), None)
             if hit:
-                boards.append(hit)
-                guessed.add(hit)
+                board_raws = _read_board(web, *hit, c.name)
+                if board_raws and ats.board_is_theirs(c.name, c.domain, board_raws):
+                    boards.append(hit)
+                    read[hit] = board_raws
+                else:  # a slug collision (another company's board), or nothing Canadian to check it against
+                    rec["rejected_boards"].append(list(hit))
                 break
     # careers page: the employer's site (its "Careers" link), else a web search for "<name> careers"
     domain = c.domain
     careers = home = None
     if domain:
         home = web.get(f"https://{domain}/")
+        if home is not None and not companies.same_site(domain, home.url, c.name):
+            rec["domain_mismatch"] = home.url  # the model's domain redirected to an unrelated site
+            home = None
         parsed_home = pages.parse(home.url, home.text) if home is not None and home.status == 200 else None
         candidates = pages.careers_links(parsed_home) if parsed_home else []
         for url in (candidates or [f"https://{domain}/careers"])[:2]:
@@ -185,9 +195,25 @@ def examine(c: companies.Company, q: Query, web: Web, cat: catalog.Catalog, foun
                 boards.append((kind, slug))
         direct = [r for r in (pages.jsonld_to_raw(jp, careers.url, c.name) for jp in pages.job_postings(parsed)) if r]
         if not direct and not boards:
-            # no readable ATS: open a few single-job links (on the site or its ATS) and read their JSON-LD
-            links = pages.job_links(parsed, lim.job_links)
-            if not links and detected:
+            # no readable ATS: open a few single-job links (on the site or its ATS), the role's first, and read their
+            # JSON-LD or microdata; when the landing page links no job, go one hop further to its job list
+            links = pages.job_links(parsed, lim.job_links, q.title_re)
+            listing_urls = pages.listing_links(parsed)
+            if any(kind == "successfactors" for kind, _ in detected):
+                # a SuccessFactors career site has a plain server-rendered search page: ask it for the role
+                host = urlsplit(careers.url).hostname
+                listing_urls = [f"https://{host}/search/?{urlencode({'q': q.role})}"] + listing_urls
+                links = [u for u in links if q.title_re.search(unquote(u).replace("-", " "))]
+            for listing_url in [] if links else listing_urls:
+                listing = web.get(listing_url)
+                if listing is not None and listing.status == 200:
+                    parsed_list = pages.parse(listing.url, listing.text)
+                    direct += [r for r in (pages.jsonld_to_raw(jp, listing.url, c.name)
+                                           for jp in pages.job_postings(parsed_list)) if r]
+                    links = pages.job_links(parsed_list, lim.job_links, q.title_re)
+                    if links or direct:
+                        break
+            if not links and not direct and detected:
                 ats_link = next((u for u, _ in parsed.links if ats.detect(u)), None)
                 if ats_link:
                     direct += _jsonld_from(web, ats_link, c.name)
@@ -196,10 +222,7 @@ def examine(c: companies.Company, q: Query, web: Web, cat: catalog.Catalog, foun
         rec["jsonld_postings"] = len(direct)
         raws += [(r, "careers_jsonld", None) for r in direct]
     for kind, slug in boards[:2]:
-        board_raws = _read_board(web, kind, slug, c.name)
-        if (kind, slug) in guessed and board_raws and not ats.board_is_theirs(c.name, c.domain, board_raws):
-            rec["rejected_boards"].append([kind, slug])  # a slug collision: another company's board
-            continue
+        board_raws = read.get((kind, slug)) or _read_board(web, kind, slug, c.name)
         rec["boards"].append([kind, slug])
         raws += [(r, f"ats:{kind}", (kind, slug)) for r in board_raws]
     for raw, via, board in raws:
@@ -351,6 +374,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--only", action="append", help="run only these query ids (repeatable)")
     ap.add_argument("--model", default=llm_mod.DEFAULT_MODEL, help="Ollama model for proposals and classification")
     ap.add_argument("--no-llm", action="store_true", help="no model: catalog and search proposals only")
+    ap.add_argument("--no-search", action="store_true", help="no web search (and so no click path)")
     ap.add_argument("--raw-dir", type=Path, action="append", default=[],
                     help="archived catalog payloads (<kind>_<slug>.json.gz) to read offline; repeatable")
     ap.add_argument("--max-companies", type=int, default=Limits.max_companies)
@@ -367,6 +391,8 @@ def main(argv: list[str] | None = None) -> None:
              len(cat.postings))
     web, lim = Web(), Limits(max_companies=args.max_companies)
     searcher = cached_searcher(web, args.out.expanduser() / "search_cache.json")
+    if args.no_search:  # an ablation: model + catalog proposals only, no click path
+        searcher = lambda _query, _limit: []  # noqa: E731
     reports = []
     for q in DEFAULT_QUERIES:
         if args.only and q.id not in args.only:

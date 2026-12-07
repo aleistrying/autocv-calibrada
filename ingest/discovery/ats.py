@@ -47,7 +47,7 @@ PATTERNS: list[tuple[str, str]] = [
     ("recruitee", r"([a-z0-9-]+)\.recruitee\.com"),
     ("teamtailor", r"([a-z0-9-]+)\.teamtailor\.com"),
     ("personio", r"([a-z0-9-]+)\.jobs\.personio\.(?:de|com)"),
-    ("successfactors", r"(career\d*\.successfactors\.(?:com|eu)|jobs\.sap\.com)"),
+    ("successfactors", r"(career\d*\.successfactors\.(?:com|eu)|jobs\.sap\.com|rmkcdn\.successfactors\.com)"),
     ("adp", r"(workforcenow\.adp\.com)"),
     ("dayforce", r"jobs\.dayforcehcm\.com/(?:[a-z]{2}-[A-Z]{2}/)?([a-z0-9-]+)"),
     ("jazzhr", r"([a-z0-9-]+)\.applytojob\.com"),
