@@ -16,6 +16,7 @@
     python scripts/dev.py agree     AutoCV fit vs one person's own ratings: agree --email E --ratings PATH
     python scripts/dev.py zoo       compare ML models on the learned scorer's features (evals/model_zoo.py)
     python scripts/dev.py sweep     strong threshold x skill floor: macro-F1 / false strong (evals/threshold_sweep.py)
+    python scripts/dev.py grid      every label setting x weights, cross-validated; CSV outside the repo
     python scripts/dev.py backfill  import eval histories (runs.jsonl format) into the local MLflow store
 """
 
@@ -181,6 +182,10 @@ def sweep() -> None:
     run([py(), "-m", "evals.threshold_sweep", *sys.argv[2:]])
 
 
+def grid() -> None:
+    run([py(), "-m", "evals.grid_search", *sys.argv[2:]])
+
+
 def backfill() -> None:
     run([py(), "-m", "evals.mlflow_backfill", *sys.argv[2:]])
 
@@ -196,7 +201,7 @@ def doctor() -> None:
 COMMANDS = {
     "up": up, "down": down, "logs": logs, "setup": setup, "doctor": doctor, "db": db, "seed": seed,
     "api": api, "web": web, "dev": dev, "test": test, "eval": eval_, "exp": exp, "train": train,
-    "agree": agree, "zoo": zoo, "sweep": sweep, "backfill": backfill,
+    "agree": agree, "zoo": zoo, "sweep": sweep, "grid": grid, "backfill": backfill,
 }
 
 if __name__ == "__main__":
