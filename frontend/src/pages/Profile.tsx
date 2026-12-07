@@ -29,11 +29,11 @@ const MAX_CV_BYTES = 20 * 1024 * 1024; // same as the backend (MAX_CV_UPLOAD_BYT
 const CV_EXTENSIONS = [".pdf", ".docx"];
 const PICKS_KEY = "autocv.skillPicks";
 /** Side-card heading tiles: a little colour so the column is not all grey (marigold marks Preferences, the
- * settings the user owns). Icons are 4.5:1 or more on their tint in both themes. */
+ * settings the user owns). Icons are 4:1 or more on their tint in both themes (--tint-* in index.css). */
 const TILE = {
-  prefs: "bg-[color-mix(in_oklab,var(--acc)_22%,var(--card))] text-[var(--chart-3)]",
-  cv: "bg-[color-mix(in_oklab,var(--chart-6)_14%,var(--card))] text-[var(--chart-6)]",
-  gaps: "bg-[color-mix(in_oklab,var(--chart-5)_14%,var(--card))] text-[var(--chart-5)]",
+  prefs: "bg-[var(--tint-acc)] text-[var(--chart-3)]",
+  cv: "bg-[var(--tint-6)] text-[var(--chart-6)]",
+  gaps: "bg-[var(--tint-5)] text-[var(--chart-5)]",
 };
 
 export function Profile() {

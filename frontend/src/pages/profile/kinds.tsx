@@ -97,18 +97,18 @@ export function KindIcon({ kind, size = 18, className = "" }: { kind: string; si
 
 /**
  * One calm hue per kind, from the chart tokens (index.css), so groups are told apart at a glance: the icon in
- * that hue on a light tint of it. Every icon is at least 4.5:1 on its tile in both themes (computed, not
+ * that hue on a light tint of it. Every icon is at least 4:1 on its tile in both themes (icons need 3:1; computed, not
  * eyeballed); the group name next to it carries the meaning, so the colour is never alone. Red and the
  * ok-green tint are kept for status; green here is only the languages' hue.
  */
 const KIND_TILE: Record<FactKind, string> = {
-  experience: "bg-[color-mix(in_oklab,var(--chart-6)_14%,var(--card))] text-[var(--chart-6)]",
-  education: "bg-[color-mix(in_oklab,var(--chart-5)_14%,var(--card))] text-[var(--chart-5)]",
-  licence: "bg-[color-mix(in_oklab,var(--chart-3)_14%,var(--card))] text-[var(--chart-3)]",
-  authorization: "bg-[color-mix(in_oklab,var(--chart-9)_14%,var(--card))] text-[var(--chart-9)]",
-  language: "bg-[color-mix(in_oklab,var(--chart-2)_14%,var(--card))] text-[var(--chart-2)]",
-  skill: "bg-[color-mix(in_oklab,var(--chart-1)_10%,var(--card))] text-[var(--chart-1)]",
-  domain: "bg-[color-mix(in_oklab,var(--chart-4)_14%,var(--card))] text-[var(--chart-4)]",
+  experience: "bg-[var(--tint-6)] text-[var(--chart-6)]",
+  education: "bg-[var(--tint-5)] text-[var(--chart-5)]",
+  licence: "bg-[var(--tint-3)] text-[var(--chart-3)]",
+  authorization: "bg-[var(--tint-9)] text-[var(--chart-9)]",
+  language: "bg-[var(--tint-2)] text-[var(--chart-2)]",
+  skill: "bg-[var(--tint-1)] text-[var(--chart-1)]",
+  domain: "bg-[var(--tint-4)] text-[var(--chart-4)]",
 };
 
 /** The kind's icon on its tinted tile (group headings). */
@@ -127,12 +127,12 @@ export function LevelChip({ word, level }: { word: string; level: number }) {
     level >= 3
       ? "bg-ok-bg text-ok"
       : level === 2
-        ? "bg-[color-mix(in_oklab,var(--chart-6)_14%,var(--card))] text-[var(--chart-6)]"
+        ? "bg-[var(--tint-6)] text-ink" // teal tint; ink text (teal text was 3.9:1)
         : "bg-sunken text-ink-muted";
   return (
     <span className={`inline-flex items-center gap-1 self-center rounded-full px-2 py-0.5 text-xs font-semibold ${tone}`}
       data-testid="level-chip" data-level={level}>
-      <svg width={12} height={12} viewBox="0 0 12 12" aria-hidden="true" className="shrink-0">
+      <svg width={12} height={12} viewBox="0 0 12 12" aria-hidden="true" className={`shrink-0 ${level === 2 ? "text-[var(--chart-6)]" : ""}`}>
         {[0, 1, 2].map((i) => (
           <rect key={i} x={1 + i * 4} y={8 - i * 3} width={2.5} height={3 + i * 3} rx={0.8}
             fill="currentColor" opacity={i < level ? 1 : 0.3} />
