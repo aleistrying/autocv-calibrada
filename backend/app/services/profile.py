@@ -73,6 +73,8 @@ def update_profile(session: Session, user: User, body: ProfilePut) -> ProfileOut
                 values.pop(key)
         for key, value in values.items():
             setattr(prefs, key, value)
+    for f in body.new_facts:  # same date rule as an edit (patch_fact), checked before anything is saved
+        _check_fact_dates(f.start_date, f.end_date, f.valid_until)
     create_facts(session, user, body.new_facts, source="user", confirmed=True)
     session.commit()
     return get_profile(session, user)

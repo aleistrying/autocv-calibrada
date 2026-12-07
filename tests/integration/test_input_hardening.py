@@ -67,3 +67,12 @@ def test_signed_token_with_malformed_subject_is_401(client, claims):
     token = jwt.encode({**claims, "iat": now, "exp": now + 600}, get_settings().JWT_SECRET, algorithm="HS256")
     r = client.get("/v1/me", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 401 and r.json()["code"] == "unauthorized", r.text
+
+
+def test_new_fact_with_end_before_start_is_refused_like_an_edit(client, ana):
+    """PATCH refuses inverted dates (invalid_dates); adding the fact through PUT /v1/profile stored them."""
+    fact = {"kind": "experience", "value": "Analyst", "start_date": "2024-01-01", "end_date": "2020-01-01"}
+    r = client.put("/v1/profile", json={"new_facts": [fact]}, headers=ana)
+    assert r.status_code == 422 and r.json()["code"] == "invalid_dates", r.text
+    assert all(f["value"] != "Analyst" or f["start_date"] != "2024-01-01" for f in client.get(
+        "/v1/profile", headers=ana).json()["facts"])
