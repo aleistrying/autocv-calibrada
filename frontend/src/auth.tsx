@@ -26,7 +26,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     tokenStore.clear();
     setHasToken(false);
-    qc.clear();
+    // Drop every user's cached data, but keep the server's sign-in options ("auth-config"): they are the same for
+    // everyone, and clearing them cancels the Login card's in-flight request, which then spins on "Loading..."
+    // forever on a slow API (seen in the deck's auto demo).
+    qc.cancelQueries({ predicate: (q) => q.queryKey[0] !== "auth-config" });
+    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "auth-config" });
+    qc.getMutationCache().clear();
   }, [qc]);
 
   const login = useCallback(

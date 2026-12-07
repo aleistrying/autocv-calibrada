@@ -151,3 +151,15 @@ test("New user (demo) gets a fresh, empty account every time", async ({ page }) 
   expect(b.user.email).not.toBe(a.user.email);
   await expect(page.getByTestId("feed-empty-no-facts")).toBeVisible();
 });
+
+test("a sign-out while the sign-in options load does not leave the card spinning", async ({ page }) => {
+  // The deck's auto demo signed out right after loading /login; on a slow API that cancelled the sign-in options
+  // request and the card showed "Loading..." forever. Logout must keep that query.
+  await page.route("**/v1/auth/config", async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await page.goto("/login");
+  await page.evaluate(() => window.dispatchEvent(new Event("calibrada:logout")));
+  await expect(page.getByTestId("login-ana")).toBeVisible({ timeout: 10_000 });
+});
