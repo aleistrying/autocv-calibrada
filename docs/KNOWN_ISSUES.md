@@ -454,3 +454,25 @@ nothing else changed and every eval number stayed the same. It is still a heuris
   and footers is not read at all by the upload parser, so it is neither sent nor checked.
 - **Real-model effect not measured.** The eval runs use the fake provider, where removing the name changes no
   number; a run on Haiku after this change has not been done.
+
+## Frontend feature review (fix/frontend-feature-review, 2026-12-07)
+
+Every journey was walked by hand on a fake-provider demo server (desktop, dark, 360 px, keyboard). Fixed in the
+branch: raw work modes ("onsite") and "Remote (Canada) · Remote" on cards, "1 matches", the upload result's raw
+redaction keys ("postal_code"), the onboarding summary calling the user's own answers "our guess", focus lost to the page after closing the job drawer, no way to upload a CV
+from the redaction preview, and an expired assistant suggestion showing "Assistant answer not found." with
+Approve still on. Fact dates the server refuses (422 `invalid_dates`) now show next to the date fields with the
+editor still open, and a licence that expires before it was issued is caught before saving. The keyboard focus
+ring has its own token (`--focus`): #9a5a00 in light mode (5.1:1 on the paper; marigold was 2.0:1, under
+WCAG's 3:1), marigold kept in dark mode (8.5:1). Left as known:
+- **Radar filters and sort are not kept on reload.** They live in component state, not in the URL.
+- **Thumbs up/down in the job drawer are not shown again** after a reload: the vote is stored, but the drawer does
+  not read it back.
+- **Fact values are lower case** ("sql", "gd&t", "english") as the matcher normalises them; the CV quote under
+  each fact shows the original spelling.
+- **The drawer repeats reasons:** "Why it fits" and the Requirements list say the same sentence for location
+  and education.
+- **Profile loads log a 422 in the console:** the "See what the AI sees" link probes the endpoint with an empty
+  form on purpose (RedactPreview.tsx); it is not an error the user sees.
+- **The Lab charts were not exercised:** the demo database has no eval runs, so the Lab shows its empty state.
+
