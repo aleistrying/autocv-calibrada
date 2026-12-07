@@ -206,6 +206,8 @@ def analyze_private(session: Session, user: User, text: str, title: str | None,
     from ai.rag import index_posting
     from ingest.normalize import content_hash, parse_location, parse_salary, parse_work_mode
 
+    # Postgres text columns refuse NUL (0x00), and a paste or a PDF's extracted text can carry one.
+    text, title, company = (v.replace("\x00", "") if v else v for v in (text, title, company))
     first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "Pasted job")[:120]
     title = title or first_line
     company = company or "Unknown company"

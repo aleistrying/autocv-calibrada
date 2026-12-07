@@ -93,9 +93,17 @@ def _own_fact(session: Session, user: User, fact_id: int) -> Fact:
     return fact
 
 
+# Fact columns that can't be empty: a patch may leave them out, but not send them as null.
+REQUIRED_FACT_FIELDS = ("kind", "value", "confirmed")
+
+
 def patch_fact(session: Session, user: User, fact_id: int, body: FactPatch) -> FactOut:
     fact = _own_fact(session, user, fact_id)
-    for key, value in body.model_dump(exclude_unset=True).items():
+    changes = body.model_dump(exclude_unset=True)
+    nulls = [k for k in REQUIRED_FACT_FIELDS if k in changes and changes[k] is None]
+    if nulls:
+        raise AppError(422, "validation_error", f"{nulls[0]} can't be empty; leave it out to keep it.")
+    for key, value in changes.items():
         setattr(fact, key, value)
     session.flush()
     embed_fact(session, fact)
