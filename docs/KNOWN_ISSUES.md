@@ -59,12 +59,14 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Google button missing | `GOOGLE_CLIENT_ID` empty, or the API was not restarted after editing `.env` |
 | CORS errors in dev | use the Vite proxy (relative `/v1` URLs) instead of calling `http://localhost:8000` directly; through Caddy there is no CORS at all |
 | Token expired after 12 h | `JWT_EXPIRE_MINUTES`; the client logs out on 401 |
-| API stops at start with "JWT_SECRET is the example placeholder or shorter than 32 characters" | `APP_ENV` is not `dev`/`test` (a server): set `JWT_SECRET` to the output of `openssl rand -hex 32`. On a laptop keep `APP_ENV=dev` |
+| API stops at start with "JWT_SECRET is the example placeholder or shorter than 32 characters" | `APP_ENV` is not `dev`/`test` (a server), or `APP_ENV=dev` with uvicorn listening beyond localhost (`--host 0.0.0.0`, e.g. `docker compose up`, which publishes ports 80/443): set `JWT_SECRET` to the output of `openssl rand -hex 32` in `.env`. On a laptop keep `APP_ENV=dev` and the default host; the API then logs a warning about the placeholder |
 | No "Continue as Ana (demo)" button | `DEMO_LOGIN` defaults to false since fix/backend-known-issues: set `DEMO_LOGIN=true` in `.env` (`.env.example` and `python scripts/dev.py api` do) and restart the API |
 | Login form greyed out ("Email sign-in is off on this server") | `PASSWORD_LOGIN` is false (the server default). `python scripts/dev.py api` turns it on |
 | Email sign-up does not check the address | not built: no email verification or password reset yet. Keep `PASSWORD_LOGIN` off on public servers, or set `ALLOWED_EMAILS`. A later Google sign-in for the same email removes the password |
-| Failed-login limit forgets after a restart | the 10-per-15-min counter lives in process memory, like the LLM limits |
+| Failed-login limit forgets after a restart | the counters (10 failures per email + client address, 50 per address, in 15 min) live in process memory, like the LLM limits |
+| Many addresses guessing one account are not slowed down together | the lockout is per email + address since fix/backend-review-followups, so a stranger can no longer lock the owner out, but a botnet gets 10 guesses per address. Passwords are at least 10 characters; keep `PASSWORD_LOGIN` off on public servers until there is a shared store and email verification |
 | "New user (demo)" accounts pile up | each click creates one; guests older than 24 h are deleted on the next click. The deck demo (`serve.py`) also resets its database |
+| Two first votes on one item at the same instant can still make two feedback rows | `POST /v1/feedback` keeps one row per user + item by reading first (fix/backend-review-followups), which handles a double click; there is no unique index yet (a migration would have to remove older duplicates first). Add `UNIQUE(user_id, target_type, target_id)` with the next feedback migration |
 | `/v1/admin/*` is open to any signed-in user | only with `DEV_MODE=true` (local dev); otherwise it answers 404 except to `ADMIN_EMAILS`. Set `ADMIN_EMAILS` on any shared dev server |
 | The Lab link or "How it was scored" is missing | the API runs without `DEV_MODE` (the deployed default). `python scripts/dev.py api` turns it on; restart the API after editing `.env` |
 | Rate limits reset on restart, and each process counts alone | `LLM_RATE_LIMIT_*` counters live in memory (`backend/app/ratelimit.py`); fine for one container, and Render's sleep resets them. The LLM key's own spend limit is the real cap; Phase 3 moves the counters to a shared store |
@@ -338,9 +340,10 @@ Every request and the important steps are logged through `backend/app/observabil
   `prompts/CHANGELOG.md`):
   - v1 and v2 (kept unchanged for comparison) still name `<posting_data>` tags, which are never sent.
   - i13 (an answer claiming a proposed change was made, qwen3:8b on v4) is handled in code by
-    `ai.agent.guard_claims` (feat/ai-agent-approve-guard). The guard is a sentence regex: a claim worded in a
-    way it does not list ("all set", "you're applied") still gets through; nothing is written without Approve
-    either way. qwen3:8b itself was not re-run.
+    `ai.agent.guard_claims`. Since fix/backend-review-followups every answer with a proposal ends with "This
+    change is proposed — press Approve to apply it.", so a claim the regex misses is at least contradicted by the
+    last sentence. The regex is English only, and a sentence with a future word ("will", "once", "approve") is
+    never treated as a claim. Nothing is written without Approve either way. qwen3:8b itself was not re-run.
   - Write guard: it is word matching. A question that names a job and a status in passing ("Did I mark the
     CAD Technician job as applied?") still lets an injected proposal through, and a job is "named" by any one
     word of its title or company. The proposal still needs the user's Approve, so nothing is written without

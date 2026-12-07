@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app import errors, observability
-from backend.app.config import check_secrets, get_settings
+from backend.app.config import bind_host, check_secrets, get_settings
 
 ROUTERS = ["admin", "agent", "analyze", "applications", "auth", "cv", "evals", "feedback", "health", "jobs",
            "preferences", "profile"]
@@ -40,7 +40,8 @@ def _startup_fields() -> dict:
 
 def create_app() -> FastAPI:
     observability.configure()  # LOG_LEVEL, LOG_FORMAT, LOG_DIR; every log line carries the request's trace id
-    check_secrets(get_settings())  # a deployed server with the placeholder JWT_SECRET stops here, with the fix
+    # A deployed server, or a dev server listening beyond localhost, with the placeholder JWT_SECRET stops here.
+    check_secrets(get_settings(), bind_host())
     app = FastAPI(title="AutoCV Calibrada API", version="0.1.0", lifespan=lifespan)
     errors.install(app)  # before CORS, so CORS wraps it and a 500 built there still reaches the browser
     app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origins, allow_credentials=True,
