@@ -85,7 +85,7 @@ held-out labels before choosing anything.
 | X03 | Learned ranker (**Phase 2**, per user from 👍/👎) | Lili | weighted → learned (logistic; XGBoost as a second variant) | PR-AUC |
 | X04 | Embedding model (context) | Alejandro | hash → bge-small | recall@5 |
 | X05 | bge query prefix (context) | Alejandro | none → instruction prefix | recall@5 |
-| X06 | RAG no-match floor (guardrail) | Brayan | 0.6 → 0.5 / 0.7 | no-match accuracy |
+| X06 | RAG no-match floor (guardrail) | Brayan | 0.6 → 0.5 / 0.55 / 0.65 / 0.7; **run: keep 0.6, see "X06 result"** | no-match accuracy |
 | X07 | Hybrid retrieval for RAG (context) | Brayan | dense → hybrid RRF | recall@5 |
 | X08 | Cross-encoder rerank (context, stretch) | Brayan | off → on | context precision |
 | X09 | Query rewriting (context) | Brayan | off → on | recall@5 |
@@ -745,6 +745,29 @@ with 0 calls and the same order. The judge's first pick was a "no" (a senior ML 
 nowhere near search3's 15/15, because the rules showed only 24 jobs here and the judge never sees the others.
 Caveats: one profile, one day, the labels are Claude's (careful-reader rubric), not the owner's, and the judge is the same model family as search3's
 judge, so this is a smoke test, not a result.
+
+## X06 result: the RAG no-match floor (feat/ai-rag-floor, 2026-12-07)
+
+`python -m evals.experiments --id X06` with `LLM_PROVIDER=fake` (the floor only changes retrieval) and
+`EMBED_PROVIDER=fastembed` (`BAAI/bge-small-en-v1.5`); suites retrieval (10 queries) and agent (18 questions,
+2 of them no-match). Full table: `evals/reports/X06.md`.
+
+| floor | no_match_accuracy | false_no_match_rate | recall_at_5 | failed |
+|---|---:|---:|---:|---|
+| 0.50 | 0.500 | 0.000 | 1.000 | q11 answered from an unrelated posting |
+| 0.55 | 1.000 | 0.000 | 1.000 | none |
+| **0.60 (default)** | **1.000** | **0.000** | 1.000 | none |
+| 0.65 | 1.000 | 0.062 | 1.000 | q05 said "not found" |
+| 0.70 | 1.000 | 0.062 | 1.000 | q05 said "not found" |
+
+Why (`ai.rag.vector_search` top hit, the question text as the query): the best-match cosine for the no-match question q11 ("parental leave policy at NASA") is 0.529, and for
+the weakest answerable one, q05 ("Does any posting mention Power BI dashboards?"), 0.635. Any floor in that gap
+is right on this set; 0.60 is inside it, 0.035 below q05.
+
+Decision: keep 0.60. The gap is set by two questions, so moving the default to its centre (~0.58) would be
+tuning on two points. recall_at_5 cannot move: the retrieval suite scores the top 5 before the floor is
+applied. Next: more no-match and borderline questions before the floor changes, and the same check for any
+new embedder (the fake embedder's floor is 0.15).
 
 ## Metrics glossary
 
