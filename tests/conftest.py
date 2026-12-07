@@ -28,6 +28,7 @@ os.environ.update({
     "EVAL_HISTORY_PATH": str(_TMP / "runs.jsonl"), "SLACK_WEBHOOK_URL": "", "SCHEDULER_ENABLED": "false",
     "PROMPT_PINS": "", "ADMIN_EMAILS": "", "MLFLOW_DISABLE": "1", "MLFLOW_TRACKING_URI": "",
     "DEV_MODE": "false",  # what users get; tests that need the developer view use the dev_mode fixture
+    "LOG_DIR": str(_TMP / "logs"), "LOG_FORMAT": "json", "LOG_LEVEL": "INFO",  # never the repo's var/logs
 })
 
 from sqlalchemy import create_engine, make_url, text  # noqa: E402

@@ -100,6 +100,8 @@ def test_dev_with_the_placeholder_refuses_to_listen_beyond_localhost(monkeypatch
 
 @pytest.mark.parametrize("host", [None, "127.0.0.1", "localhost", "::1"])
 def test_dev_with_the_placeholder_on_localhost_starts_with_a_warning(monkeypatch, caplog, host):
+    # Another test's logging.config call (Alembic's fileConfig) can disable loggers created before it.
+    monkeypatch.setattr(logging.getLogger("calibrada.config"), "disabled", False)
     with caplog.at_level(logging.WARNING, logger="calibrada.config"):
         check_secrets(_settings(monkeypatch, APP_ENV="dev"), host)
     assert "JWT_SECRET" in caplog.text and PLACEHOLDER_JWT_SECRET not in caplog.text

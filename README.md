@@ -148,6 +148,7 @@ FREE_PUBLIC_TEST.md).
 | Infra | `infra/` | Caddy -> web + api, Postgres | `infra/docker-compose.yml` |
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Expected problems: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+Something failed? Errors show "(trace <id>)": `grep <id> var/logs/app.jsonl` ([docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)).
 
 ## Data model
 

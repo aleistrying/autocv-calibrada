@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 from ai.contracts import LLMError, LLMRequest, LLMResponse
 from ai.prompts import load as load_prompt
 from backend.app.config import get_settings
+from backend.app.observability import log_event, log_http
 
 log = logging.getLogger("calibrada.llm")
 T = TypeVar("T", bound=BaseModel)
@@ -82,6 +83,14 @@ def short_error(e: Exception) -> str:
 
 
 # ---------------------------------------------------------------- providers
+def _log_provider_http(name: str, base_url: str, response, start: float, error: Exception | None = None) -> None:
+    """http.outbound for a provider call: host, status, time. Never the body (it holds the prompt)."""
+    from urllib.parse import urlsplit
+
+    log_http(f"llm:{name}", urlsplit(base_url).hostname or "-", getattr(response, "status_code", None),
+             (time.perf_counter() - start) * 1000, error)
+
+
 class FakeProvider:
     """Deterministic provider for tests/CI. Routes by prompt name to rule-based answers (ai/fake_llm.py).
 
@@ -139,15 +148,19 @@ class OpenAICompatProvider:
             body["response_format"] = {"type": "json_object"}
         headers = {"Authorization": f"Bearer {self.api_key or 'none'}"}
         start = time.perf_counter()
+        r = None
         try:
             r = httpx.post(f"{self.base_url}/chat/completions", json=body, headers=headers,
                            timeout=self.timeout_s)
+            _log_provider_http(self.name, self.base_url, r, start)
             r.raise_for_status()
             data = r.json()
         except httpx.HTTPStatusError as e:
             # Status only: error bodies can echo the request (prompt text) back, and they end up in llm_calls.
             raise LLMError(f"{self.name}: HTTP {e.response.status_code}") from e
         except httpx.HTTPError as e:
+            if r is None:
+                _log_provider_http(self.name, self.base_url, None, start, e)
             raise LLMError(f"{self.name}: {type(e).__name__}: {str(e)[:120]}") from e  # e.g. connection refused
         except ValueError as e:
             raise LLMError(f"{self.name}: reply is not JSON") from e
@@ -198,13 +211,17 @@ class OllamaProvider(OpenAICompatProvider):
         if self.think != "auto":
             body["think"] = self.think == "true"
         start = time.perf_counter()
+        r = None
         try:
             r = httpx.post(f"{self.base_url}/api/chat", json=body, timeout=self.timeout_s)
+            _log_provider_http(self.name, self.base_url, r, start)
             r.raise_for_status()
             data = r.json()
         except httpx.HTTPStatusError as e:
             raise LLMError(f"{self.name}: HTTP {e.response.status_code}") from e  # status only, never the body
         except httpx.HTTPError as e:
+            if r is None:
+                _log_provider_http(self.name, self.base_url, None, start, e)
             raise LLMError(f"{self.name}: {type(e).__name__}: {str(e)[:120]}") from e
         except ValueError as e:
             raise LLMError(f"{self.name}: reply is not JSON") from e
@@ -343,7 +360,8 @@ def reset_call_stats() -> None:
 
 def log_call(session: Session | None, purpose: str, req: LLMRequest, provider, resp: LLMResponse | None,
              ok: bool, error: str | None, cache_hit: bool, latency_ms: int) -> None:
-    """Metadata only. Uses the caller's session when given (avoids SQLite lock contention)."""
+    """Metadata only, to the llm_calls table and the logs (llm.call). Uses the caller's session when given
+    (avoids SQLite lock contention)."""
     from backend.app.db import SessionLocal
     from backend.app.models import LLMCall
 
@@ -356,6 +374,11 @@ def log_call(session: Session | None, purpose: str, req: LLMRequest, provider, r
                   input_tokens=resp.input_tokens if resp else None,
                   output_tokens=resp.output_tokens if resp else None,
                   latency_ms=latency_ms, ok=ok, error=(error or "")[:300] or None, cache_hit=cache_hit)
+    # Same fields as the row. `error` is a status, a field path or an exception type, never reply text.
+    log_event("llm.call", level="info" if ok else "warning", duration_ms=latency_ms, purpose=purpose,
+              prompt_name=req.prompt_name, prompt_version=req.prompt_version, provider=provider.name,
+              model=provider.model, input_tokens=row.input_tokens, output_tokens=row.output_tokens, ok=ok,
+              cache_hit=cache_hit, error=row.error)
     try:
         if session is not None:
             session.add(row)

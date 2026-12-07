@@ -20,6 +20,7 @@ from backend.app.auth import current_user
 from backend.app.config import get_settings
 from backend.app.errors import AppError
 from backend.app.models import User
+from backend.app.observability import log_event
 
 HOUR = 3600
 DAY = 24 * HOUR
@@ -71,6 +72,8 @@ def check_llm_quota(user: User, now: float | None = None) -> None:
     with _lock:
         for key, limit, window, message in checks:
             if not _allow(key, limit, window, now):
+                log_event("ratelimit.hit", level="warning", scope="global" if key == "global" else "user",
+                          limit=limit, window_s=window)
                 raise AppError(429, "rate_limited", message)
         for key, _, _, _ in checks:
             _record(key, now)

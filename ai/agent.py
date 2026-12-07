@@ -33,6 +33,7 @@ from ai.prompts import load as load_prompt
 from ai.tools import run_tool, tools_prompt
 from backend.app.errors import AppError
 from backend.app.models import AgentRun, Posting, User
+from backend.app.observability import log_event, timed
 
 WRITE_INTENT = re.compile(r"\b(mark|set|move|change|update|save|track|withdraw|applied|apply)\b", re.I)
 # The words that name each status in a question; a proposal is kept only if the question names its status.
@@ -224,13 +225,50 @@ def ask(session: Session, user: User, question: str, provider=None) -> AgentAnsw
         answer.proposed_action = {**answer.proposed_action, "run_id": run.id}
     run.answer = {**answer.model_dump(mode="json"), "executed": False}
     session.commit()
+    _log_run(run, steps, tools_used, answer, len(question))
     return answer
 
 
-def approve(session: Session, user: User, run_id: int):
-    """Execute the proposed action stored on one of the user's agent runs, exactly once.
+def _log_run(run: AgentRun, steps: list[dict], tools_used: list[ToolCall], answer: AgentAnswer,
+             question_chars: int) -> None:
+    """agent.ask: tool names, the proposed action's type, the guards that fired, errors by type. Never the
+    question, the tool arguments or the answer (they hold the user's words and posting text)."""
+    action = answer.proposed_action or {}
+    guards = [g for st in steps for g in ("blocked", "stopped", "fallback") if g in st]
+    guards += ["unknown_tool" for st in steps if st.get("error") == "unknown tool"]
+    guards += ["claim_guard" for st in steps if "guard" in st]  # guard_claims replaced a "change is made" claim
+    log_event("agent.ask", level="warning" if any("error" in st and st.get("error") != "unknown tool"
+                                                  for st in steps) else "info",
+              duration_ms=run.latency_ms, run_id=run.id, prompt_version=run.prompt_version, provider=run.provider,
+              model=run.model, question_chars=question_chars, steps_count=len(steps),
+              tool_names=[t.tool for t in tools_used], sources_count=len(answer.sources),
+              proposed_action_type=_action_type(action) if action else None,
+              guards_fired=guards, step_errors=[_error_kind(st["error"]) for st in steps if "error" in st],
+              no_match=answer.no_match, confidence=answer.confidence)
 
-    The run is claimed with one conditional UPDATE ("set executed where it is not executed yet") in the same
+
+def _action_type(action: dict) -> str:
+    """'update_application:applied': the kind of write and its target status, nothing the user wrote."""
+    return f"{action.get('type', '?')}:{(action.get('args') or {}).get('status', '?')}"
+
+
+def _error_kind(error: str) -> str:
+    """A step error as a short kind: 'provider failed: X' keeps X, an LLMError keeps its provider prefix."""
+    if error.startswith("provider failed: "):
+        return error
+    return error.split(":", 1)[0][:60]
+
+
+def approve(session: Session, user: User, run_id: int):
+    """Execute the proposed action stored on one of the user's agent runs, exactly once. Logged as agent.approve."""
+    with timed("agent.approve", run_id=run_id) as log:
+        action, app = _approve(session, user, run_id)
+        log.update(action_type=_action_type(action), posting_id=action["args"]["posting_id"])
+    return action, app
+
+
+def _approve(session: Session, user: User, run_id: int):
+    """The run is claimed with one conditional UPDATE ("set executed where it is not executed yet") in the same
     transaction as the write. Two approves of one run (a double click, two tabs) race on that UPDATE: the
     database lets one of them change the row and the other sees 0 rows changed and gets 409, so the action runs
     once. If the write fails, the transaction rolls back and the run can be approved again.
