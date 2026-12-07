@@ -1208,6 +1208,173 @@ round was run after this, because the targets were already met. Spend for these 
 check (feat/ai-agent-status-and-guard): $0.41 at list prices ($0.10 / $0.50 per million tokens for Haiku,
 $2 / $10 for Sonnet), from the tokens each call reported; cap for the session was $1.50.
 
+## Public CV datasets: robustness and privacy filter (fix/backend-public-cv-robustness, 2026-12-07)
+
+**Question.** Every CV we had tested was one we wrote. Do the upload parser, the redactor (`ai/redact.py`) and
+the onboarding hold up on CVs written by other people, across professions?
+
+**Data** (downloaded 2026-12-07, kept outside the repo under `~/autocv-local/datasets/cvs/`, never committed;
+this section has aggregate numbers only, no CV text, names or contact details):
+
+| Dataset | Licence | What we used | Real or synthetic |
+|---|---|---|---|
+| [nvidia/Nemotron-PII](https://huggingface.co/datasets/nvidia/Nemotron-PII) | CC BY 4.0 | the 420 CV-like documents (38 student resumes, 382 job/employment applications) with character spans for names, emails, phones, addresses, IDs | synthetic |
+| [opensporks/resumes](https://huggingface.co/datasets/opensporks/resumes) (mirror of Kaggle snehaanbhawal/resume-dataset) | CC0 1.0 | 2,484 PDFs in 24 professions (chef, teacher, aviation, HR, banking ...) from livecareer.com examples | real-format, names already removed by the source |
+| [Mehyaar/Annotated_NER_PDF_Resumes](https://huggingface.co/datasets/Mehyaar/Annotated_NER_PDF_Resumes) | MIT | 5,029 PDFs (IT roles) + IT-skill spans | real CVs with contact details |
+| [d4rk3r/resumes-raw-pdf](https://huggingface.co/datasets/d4rk3r/resumes-raw-pdf) | MIT | a random 300 of 1,940 PDFs | real-looking, contact details mostly stripped |
+
+Only local code read the text: the parser, `ai/redact.py`, the fake LLM and fake embeddings. Nothing went to a
+remote or paid model. Scripts and per-file numbers: `~/autocv-local/datasets/cvs/_scripts`, `_results`.
+
+### Parsing (`extract_text` plus the upload checks), 7,819 files
+
+| Set | Files | Parsed | Crashed (500) | No text (422) | Too many pages (413) | Unreadable (422) | Over 30k chars | Pages median / max | Size median / max | Parse time median / p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---|---|
+| opensporks | 2,484 | 2,484 | 0 | 1 | 0 | 0 | 1 | 2 / 9 | 0.02 / 0.08 MiB | 0.33 / 0.99 s |
+| Mehyaar | 5,035 | 5,022 | **1 before, 0 after** | 47 | 7 | 6 | 9 | 2 / 19 | 0.08 / 4.8 MiB | 0.13 / 0.59 s |
+| d4rk3r | 300 | 299 | 0 | 54 (18%, scanned images) | 1 | 0 | 0 | 2 / 16 | 0.25 / 3.7 MiB | 0.19 / 1.09 s |
+
+No file came near the 20 MiB limit (largest 4.8 MiB). Four Mehyaar ".pdf" files are not PDFs (magic-byte check, 415).
+
+**Bug found and fixed.** One Mehyaar PDF gives pypdf half of an emoji (a lone UTF-16 surrogate). On `main` the
+redact preview and the upload both answer **500** (`UnicodeEncodeError` when the text is serialised to JSON or
+written to SQLite). The same parse also showed NUL characters in 13% of the d4rk3r set and 6 Mehyaar files
+(PostgreSQL refuses NUL in text), other control characters, icon-font glyphs (private use area, the
+little phone and mail icons of CV templates) in 62% of Mehyaar, and "ﬁ"-style ligatures. `extract_text` now runs everything through
+`clean_text`: NFKC, icons and control characters become a space (a NUL often stands for an unmapped space or
+dash: dropping it glued "2019 2020" into one 8-digit number), lone surrogates are dropped. After the fix the
+same file answers 200 and 201 through the API, and no parsed text has a NUL, a control character, an icon
+glyph or a ligature. Regression test: `tests/integration/test_cv_odd_characters.py`, a hand-built synthetic
+PDF whose font maps three codes to exactly those characters.
+
+### Privacy filter: recall on annotated PII (Nemotron-PII, 420 documents)
+
+Caught = every letter and digit of the gold span removed (the rule of `evals/pii_bench.py`). Wilson 95% CIs.
+
+| Category | n | Recall on main | Recall on this branch |
+|---|---:|---|---|
+| name | 804 | 0.131 [0.109, 0.156] | **0.585** [0.550, 0.618] |
+| email | 320 | 0.997 [0.983, 0.999] | 0.997 [0.983, 0.999] |
+| phone | 229 | 1.000 [0.984, 1.000] | 1.000 [0.984, 1.000] |
+| address (street) | 216 | 0.616 [0.549, 0.678] | **0.787** [0.728, 0.836] |
+| id_number (SSN, licence, employee ID) | 197 | 0.589 [0.519, 0.655] | **0.873** [0.819, 0.913] |
+| dob (date of birth, age) | 161 | 0.720 [0.647, 0.784] | **0.882** [0.823, 0.923] |
+| postal_code | 22 | 0.182 [0.073, 0.385] | 0.545 [0.347, 0.731] |
+| url / handle | 2 / 2 | 1.00 / 0.00 | 1.00 / 0.00 |
+| **all** | 1,953 | 0.524 [0.502, 0.546] | **0.776** [0.757, 0.794] |
+| name, the 38 student resumes only | 87 | 0.460 [0.359, 0.564] | **0.874** [0.788, 0.928] |
+
+Must-keep damage on the same documents (cities/states 239, occupations 469, education levels 242, dates 64,
+languages 42): 0 on main; on this branch 1 city (a state code inside a licence number, which should go) and
+nothing else. The repo's own synthetic set (`evals/datasets/pii/cvs.jsonl`, 50 CVs, feat/ai-pii-bench) is
+unchanged: recall 0.845 [0.801, 0.881] before and after, 0 of 1,464 must-keep spans damaged.
+
+Most of the remaining name misses are application forms and cover-letter prose, not CVs: "I, Name Surname,
+am applying ..." and "my name is ..." (about 150 spans), and a first name alone in a sentence after the header,
+which is kept on purpose (KNOWN_ISSUES "Privacy check").
+
+### Privacy filter on real CVs without annotations
+
+No ground truth, so: (1) independent loose detectors (an email regex that tolerates spaces, a 10-15 digit
+detector that ignores date ranges) run on the raw text and again on the redacted text: the share they no longer
+find is a silver recall; (2) on the name-free opensporks set every detected "name" is a false positive.
+
+| Measure | Main | This branch |
+|---|---|---|
+| Mehyaar emails removed (silver, n = 4,876) | 0.9947 [0.9922, 0.9964] | **0.9988** [0.9973, 0.9994] |
+| Mehyaar phone-like numbers removed (silver, n = 7,389; lower bound) | 0.881 [0.873, 0.888] | **0.922** [0.915, 0.928] |
+| Mehyaar CVs with a name found (4,975) | 0.498 [0.485, 0.512] | **0.544** [0.531, 0.558] |
+| opensporks name-free CVs where a job title was taken for a name (2,483) | **0.232** [0.216, 0.249] | 0.023 [0.018, 0.030] |
+| Mehyaar annotated skill spans touched (538,482) | 0.0160 | 0.0159 |
+
+The opensporks row was the largest problem found: in 23% of these CVs the first line is a job title ("SALES
+ASSOCIATE", "EXECUTIVE CHEF") that the name heuristic took for a name, and in 467 of them the title was then
+removed again in the body, so the model never saw the person's own job title. A list of job-title and field
+words (not common surnames such as Baker or Mason) now rules a line out. The skill row is annotation noise:
+"passport", "age" and "box" labelled as skills inside contact lines, and skill words inside email addresses.
+
+Leak patterns found on real text (counts from value-free shapes; no value was printed) and what changed:
+
+| Pattern | Seen | Now |
+|---|---|---|
+| Job title on line 1 taken for a name, then removed everywhere | 23% of opensporks | fixed (2.3% left) |
+| Name in markdown bold or after a bullet ("**First Last**") | the structured Nemotron student resumes | fixed |
+| "First Name:" / "Last Name:" / "Surname" form fields | ~260 Nemotron name spans | fixed |
+| Initial glued to the name with a dot ("A.FIRSTNAME LAST"), or "Md." before it | ~350 + 77 Mehyaar first lines | fixed |
+| A wide gap between first and last name in PDF text | ~140 Mehyaar first lines | fixed |
+| "Curriculum Vitae" written another way, then the name | ~150 Mehyaar | fixed |
+| A name read from a label line rewrote a tag ("[EMAIL]" became "[[NAME]]") | 7 Mehyaar CVs | fixed |
+| Email split by the parser ("name@ host.com", line break before ".com") | 26 of 4,875 Mehyaar emails | fixed (6 left) |
+| 11-13 digit phone with no spaces, or labelled "Mob", "M:", "Contact No" | most of the 880 phone-like numbers left in Mehyaar | fixed (302 fewer left) |
+| Numbered streets ("130th St NE"), "Cir", "Ter", "Trl" | Nemotron addresses | fixed |
+| "Postcode:", "ZIP:", "PIN:" values; "Certificate/Licence Number:"; "date of birth is" | Nemotron | fixed |
+| A one-word name, or a name not on the first header line | several hundred Mehyaar CVs | open (KNOWN_ISSUES) |
+| Letter-spaced digits from PDF text ("( 4 1 6 ) 5 5 5 - ...") | 12 in a 1,500-CV Mehyaar sample | open |
+| "I, First Last, am applying" / "my name is" in prose | ~150 Nemotron spans | open |
+
+### Onboarding and matching through the real API
+
+A throwaway server on this branch (SQLite, `LLM_PROVIDER=fake`, `EMBED_PROVIDER=fake`, its own port and
+files) with the 38 fixture postings plus 510 cross-profession public postings (`~/autocv-local/datasets/diverse`,
+requirements already extracted): 543 active. For 90 test users (3 random CVs per opensporks profession, 9
+Mehyaar, 9 d4rk3r) the script did what the onboarding does: register, redact preview, upload, confirm every
+extracted fact, take the suggested preferences, mark onboarded, open the feed (cap 50).
+
+| Step | Result |
+|---|---|
+| Redact preview + upload | 89 x 200/201; 1 x 422 `no_text` (a scanned d4rk3r PDF, the expected message); **0 x 5xx** |
+| Confirm facts, suggest, save preferences, onboarded, feed | all 200/204 for the 89 |
+| Facts per CV (unconfirmed, fake extractor) | median 7, p95 17, max 22; none with 0. 502 skills, 80 education, 61 experience, 45 domain, 4 licence |
+| Suggested target titles | 13 of 89 users got none (the fake extractor found no title) |
+| Time: preview / upload / first feed | median 0.16 / 0.23 / 2.1 s; p95 0.26 / 0.42 / 2.8 s; max 3.2 / 1.9 / 7.4 s |
+
+Feed labels over the 543 postings (strong / possible / not, summed over the users of each group):
+
+| Group | Users | Facts (median) | Strong | Possible | Not |
+|---|---:|---:|---:|---:|---:|
+| Accountant | 3 | 14 | 3 | 17 | 1,609 |
+| Advocate | 3 | 6 | 1 | 16 | 1,612 |
+| Agriculture | 3 | 11 | 1 | 16 | 1,612 |
+| Apparel | 3 | 5 | 0 | 11 | 1,618 |
+| Arts | 3 | 8 | 1 | 11 | 1,617 |
+| Automobile | 3 | 6 | 0 | 12 | 1,617 |
+| Aviation | 3 | 7 | 0 | 18 | 1,611 |
+| Banking | 3 | 12 | 0 | 12 | 1,617 |
+| BPO | 3 | 8 | 0 | 17 | 1,612 |
+| Business development | 3 | 10 | 0 | 16 | 1,613 |
+| Chef | 3 | 3 | 1 | 11 | 1,617 |
+| Construction | 3 | 7 | 0 | 12 | 1,617 |
+| Consultant | 3 | 10 | 0 | 12 | 1,617 |
+| Designer | 3 | 4 | 1 | 11 | 1,617 |
+| Digital media | 3 | 4 | 0 | 11 | 1,618 |
+| Engineering | 3 | 18 | 1 | 16 | 1,612 |
+| Finance | 3 | 11 | 0 | 22 | 1,607 |
+| Fitness | 3 | 8 | 1 | 19 | 1,609 |
+| Healthcare | 3 | 9 | 0 | 16 | 1,613 |
+| HR | 3 | 5 | 2 | 17 | 1,610 |
+| Information technology | 3 | 9 | 2 | 14 | 1,613 |
+| Public relations | 3 | 7 | 0 | 11 | 1,618 |
+| Sales | 3 | 6 | 0 | 20 | 1,609 |
+| Teacher | 3 | 4 | 1 | 10 | 1,618 |
+| IT (Mehyaar) | 9 | 5 | 3 | 40 | 4,844 |
+| Mixed (d4rk3r) | 8 | 4 | 0 | 34 | 4,310 |
+| **All** | 89 | 7 | **18** | **422** | 47,887 |
+
+Every user reached a non-empty feed (min 3 possible), but strong is rare (0.2 per user) and the possible jobs
+are about 5 per user out of 543. That is the fake extractor's ceiling, not the matcher's verdict: it keeps
+only skills from a fixed keyword list, so a chef or a teacher gets 3 or 4 facts. The same 89 users with the
+same files gave identical labels and fact counts on the first run (before the last redaction changes), so the
+redaction changes did not move matching on the fake provider; the eval suite is also unchanged
+(`python -m evals.run`: every extraction, matching, retrieval and agent metric identical to main's). A run with a real extraction model on these CVs is not done
+here (no CV text may go to a remote model; local models were busy with the privacy bench).
+
+**Limits.** Nemotron is synthetic and its CV-like part is mostly forms, so its name numbers are not CV
+numbers; the student-resume row is closer but n = 87. Silver recall measures what independent detectors can
+see, not true recall: a name the detectors also miss is invisible to it. The real sets are Indian IT CVs
+(Mehyaar) and US livecareer examples; no Canadian-format public CV set with a licence that allows this use was
+found. DataTurks' 220 annotated indeed.com CVs (Name, Email, Location, Companies) would give real ground truth
+but their licence is "Unknown", so they were not downloaded.
+
 ## Metrics glossary
 
 Every number in this repo's eval tables is one of these. The code is `evals/metrics.py` unless another file

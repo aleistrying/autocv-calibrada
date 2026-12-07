@@ -1,16 +1,19 @@
 """Remove personal data from CV text before it reaches any LLM. Plain regexes plus one name heuristic.
 
 Removed (each replaced by a tag such as [NAME] and counted):
-  name         the person's name, found in the header block (see `detect_name`) or after a sign-off, and
-               referees' names under a References heading
-  email        any email address
+  name         the person's name, found in the header block (see `detect_name`), in "First/Last Name:" fields,
+               or after a sign-off, and referees' names under a References heading
+  email        any email address, also one the PDF parser split with a space or line break
   url          links with or without http(s)://: LinkedIn, GitHub, GitLab, Behance, portfolio sites (.dev, .me ...)
   handle       social handles: "@someone", "GitHub: someone", "Twitter: someone"
-  dob          date of birth ("DOB: 1990-03-12", "Born March 12, 1990") and "Age: 34"
-  phone        North American and international numbers (+44 ..., 0044 ...), and any number after "Phone:"
-  id_number    SIN/SSN-like numbers, passport, licence and health card numbers
-  address      street addresses (also street-first: "Calle Mayor 14", "14 rue ..."), units, PO boxes
-  postal_code  Canadian postal codes and US ZIP codes
+  dob          date of birth ("DOB: 1990-03-12", "Born March 12, 1990", "Né le ...", "Fecha de nacimiento: ...")
+               and "Age: 34"
+  phone        North American, international (+44 ..., 0044 ...) and UK local numbers, any number after
+               "Phone:"/"Mob:", and any run of 10 to 13 digits
+  id_number    SIN/SSN-like numbers, passport, licence, certificate and health card numbers
+  address      street addresses (also numbered streets: "130th St NE", and street-first: "Calle Mayor 14",
+               "14 rue ..."), apartment/unit numbers, PO boxes
+  postal_code  Canadian postal codes, US ZIP codes, and any code after "Postcode:"/"ZIP:"/"PIN:"
 Kept on purpose, because matching needs them: city and province, job titles, companies, skills, dates of work,
 credentials such as "RN" or "P.Eng.".
 
@@ -34,6 +37,10 @@ log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------- contact patterns
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+# The same email broken by the PDF parser: "name@ mail.com", "name@mail\n.com". Only common endings, so the
+# space can't swallow the next word.
+EMAIL_BROKEN = re.compile(r"[A-Za-z0-9._%+-]+\s?@\s?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\s?\.\s?"
+                          r"(?:com|net|org|edu|gov|ca|in|co|uk|us|io|info|biz|me)\b")
 
 _LINK_END = r"[^\s|,;<>()\[\]]+"  # a link runs until a space or a separator a CV puts between contact items
 _PROFILE_HOSTS = (r"linkedin\.com|github\.com|gitlab\.com|bitbucket\.org|behance\.net|dribbble\.com|twitter\.com|"
@@ -68,29 +75,38 @@ _DATE = (r"(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}"                                  
          + r"(?:\s+\d{1,2}(?:st|nd|rd|th)?)?,?\s+(?:de\s+)?\d{4})")              # 12 de marzo de 1990
 DOB = re.compile(r"\b(?:Date\s+of\s+birth|Birth\s*date|Birthday|D\.?O\.?B\.?|Born(?:\s+on)?"
                  r"|N[ée]e?(?:\(e\))?\s+le|Date\s+de\s+naissance"                        # French
-                 r"|Fecha\s+de\s+nacimiento|F\.\s*de\s+nac\.?|Nacid[oa]\s+el)\s*[:-]?\s*" + _DATE  # Spanish
+                 r"|Fecha\s+de\s+nacimiento|F\.\s*de\s+nac\.?|Nacid[oa]\s+el)"          # Spanish
+                 r"(?:\s+(?:is|was))?\s*[:-]?\s*" + _DATE
                  + r"|\bAge\s*:\s*\d{1,3}\b", re.IGNORECASE)
 
 PHONE_INTL = re.compile(r"(?:\(\+\d{1,3}\)|\+\d{1,3}|\b00\d{1,3})(?:[ .-]*\(?\d{1,5}\)?){2,6}")
 PHONE = re.compile(r"(?<!\w)(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(?!\w)")
 # UK-style local numbers with no "+44" and no label: 0 + 10 digits as "07700 900123", "020 7946 0958", "0161 496 0000"
 PHONE_UK = re.compile(r"(?<![\w.+-])0(?:\d{4}\s?\d{6}|\d{2}\s\d{4}\s\d{4}|\d{3}\s\d{3}\s\d{4})(?![\w.-])")
-PHONE_LABEL = re.compile(r"\b((?:Phone|Tel|Telephone|Mobile|Cell|Cellphone|WhatsApp)\s*(?:No\.?|number)?\s*[:.]?\s*)"
+# 10 to 13 digits in one run: a phone with its country or trunk prefix and no spaces ("09876543210"). Matching
+# never needs a number that long (years have 4 digits, salaries have commas).
+PHONE_RUN = re.compile(r"(?<![\w.,])\+?\d{10,13}(?![\w.,]\d|\w)")
+PHONE_LABEL = re.compile(r"\b((?:Phone|Tel|Telephone|Mobile|Mob|Cell|Cellphone|WhatsApp|Contact|Ph|M(?=\s*:))\.?"
+                         r"\s*(?:No\.?|number|#)?\s*[:.]?\s*)"
                          r"(\(?\+?\d[\d ().-]{5,}\d)", re.IGNORECASE)
 
 ID_LABEL = re.compile(r"(?:\b(?:SIN|SSN)|(?i:\bSocial\s+(?:Insurance|Security)\s+(?:Number|No\.?)|\bPassport\s*"
                       r"(?:Number|No\.?|#)?|\bDriver'?s?\s+Licen[cs]e\s*(?:Number|No\.?|#)?|\bHealth\s+Card\s*"
                       r"(?:Number|No\.?)?))\s*[:#]?\s*[A-Z]{0,2}\d[\d -]{4,}\d")
+# "Certificate License Number: WA-83721654", "Licence No. ENG-531879", "Registration #: 12345678"
+LICENCE_NUMBER = re.compile(r"(?i:(\b(?:licen[cs]e|certificate|certification|registration|permit)\s*"
+                            r"(?:number|no\.?|#)\s*(?:is\s*)?[:#]?\s*))"
+                            r"(?:[A-Z]{1,5}[- ]){0,2}\d[\d-]{1,}\d")
 SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 SIN = re.compile(r"\b\d{3}[ -]?\d{3}[ -]?\d{3}\b")  # only counted when it passes the Luhn check SINs use
 
 STREET_SUFFIX = (r"(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Dr|Lane|Ln|Way|Crescent|Cres|"
-                 r"Court|Ct|Place|Pl|Terrace|Parkway|Pkwy|Circle|Trail|Square|Sq|Highway|Hwy)")
+                 r"Court|Ct|Place|Pl|Terrace|Ter|Parkway|Pkwy|Circle|Cir|Trail|Trl|Square|Sq|Highway|Hwy)")
 _SP = r"[^\S\n]+"  # spaces on one line: an address never runs across lines ("2024\n\nREFERENCES\nDr. ...")
 ADDRESS = re.compile(
     r"\b(?:(?:Unit|Apt|Suite)[^\S\n]*\d+[A-Za-z]?,?[^\S\n]*|\d+[A-Za-z]?-)?\d{1,6}[A-Za-z]?" + _SP
-    + r"(?:[A-Z][A-Za-z'.-]*" + _SP + r"){1,4}"
-    + STREET_SUFFIX + r"\b\.?(?:" + _SP + r"(?:East|West|North|South|E|W|N|S)\b)?"
+    + r"(?:(?:[A-Z][A-Za-z'.-]*|\d{1,4}(?:st|nd|rd|th)?)" + _SP + r"){1,4}"   # "Maple", "4th", "130th", "6"
+    + STREET_SUFFIX + r"\b\.?(?:" + _SP + r"(?:East|West|North|South|NE|NW|SE|SW|E|W|N|S)\b)?"
 )
 _STREET_FIRST = (r"(?i:Calle|C/|Avenida|Avda\.|Av\.|Carrera|Cra\.|Paseo|Camino|Rue|Chemin|Boulevard|Boul\.|Rang|"
                  r"All[ée]e|Impasse)")
@@ -104,6 +120,8 @@ ADDRESS_STREET_FIRST = re.compile(
 )
 UNIT = re.compile(r"\b(?:Apt|Apartment|Unit|Suite)\.?\s*#?\d+[A-Za-z]?(?=\s*,)")  # "Apt 4B," after the street
 PO_BOX = re.compile(r"\bP\.?\s?O\.?\s*Box\s*\d+", re.IGNORECASE)
+POSTAL_LABEL = re.compile(r"(?i:\b((?:postal\s*code|post\s*code|zip(?:\s*code)?|pin\s*code|pin)\s*[:#]?\s*))"
+                          r"(\d{5,6}(?:-\d{4})?|[A-Z]\d[A-Z]\s?\d[A-Z]\d)\b")
 POSTAL_CODE = re.compile(r"\b[A-CEGHJ-NPR-TVXY]\d[A-CEGHJ-NPR-TV-Z]\s?\d[A-CEGHJ-NPR-TV-Z]\d\b"
                          r"|(?<=\b[A-Z]{2}\s)\d{5}(?:-\d{4})?\b")  # Canada, or "NY 10001" in the US
 
@@ -119,19 +137,53 @@ HEADINGS = {
 TITLES = {"resume", "résumé", "cv", "curriculum vitae", "curriculum"}
 HONORIFIC = re.compile(r"^(?:Dr|Mr|Mrs|Ms|Miss|Mx|Prof)\.?\s+", re.IGNORECASE)
 NAME_LABEL = re.compile(r"^\s*(?:full\s+)?name\s*[:\-–]\s*(.+)$", re.IGNORECASE)
+# Forms split the name: "First Name: Grace" / "- **Last Name:** Okafor". Group 1 is the label, group 2 the value.
+NAME_PART = re.compile(r"^([\s*#>•\-|]*(?:(?:first|given|last|family|middle)\s+name|surname)[\s*|]*[:\-–|][\s*|]*)"
+                       r"([^\W\d_]+(?:[-'’][^\W\d_]+)*(?: [^\W\d_]+(?:[-'’][^\W\d_]+)*)?)(?=[\s*|]*$)",
+                       re.IGNORECASE | re.MULTILINE)
+DECORATION = "*_#>•▪●■◆=~`\"'“”"  # markdown bold, bullets and quotes around a header name: "**Grace Okafor**"
 PARTICLES = {"de", "da", "del", "della", "der", "di", "do", "dos", "du", "la", "le", "van", "von", "bin", "al",
              "los", "las", "dal", "dei", "degli", "ibn", "bint", "ter", "ten", "den", "zu"}
 # Words that end the name: credentials and province codes ("Grace Okafor RN", "Ana Demo ON").
 STOP_TOKENS = {"rn", "bscn", "msw", "rsw", "phd", "md", "mba", "msc", "bsc", "ba", "ma", "cpa", "oct", "eit",
                "p.eng", "peng", "jr", "sr", "ii", "iii", "ccfp", "c.psych", "on", "qc", "bc", "ab", "mb", "sk",
-               "ns", "nb", "nl", "pe", "yt", "nt", "nu"}
+               "ns", "nb", "nl", "pe", "yt", "nt", "nu",
+               # contact labels end the name too: "GRACE OKAFOR Mobile ..." -> Grace Okafor; "Email Address" -> none
+               "email", "e-mail", "mail", "address", "phone", "mobile", "mob", "tel", "telephone", "contact"}
 # If the first line holds one of these, it is a job title or a heading, not a name ("Data Analyst").
 NOT_A_NAME = {"analyst", "engineer", "developer", "manager", "designer", "scientist", "nurse", "teacher",
               "consultant", "specialist", "coordinator", "assistant", "director", "officer", "technician",
               "administrator", "accountant", "architect", "therapist", "physician", "electrician", "intern",
               "student", "graduate", "data", "software", "senior", "junior", "lead", "principal", "head", "chief",
               "summary", "profile", "contact", "experience", "education", "skills", "objective", "professional",
-              "portfolio", "page", "cover", "letter", "resume", "résumé", "curriculum", "vitae"}
+              "portfolio", "page", "cover", "letter", "resume", "résumé", "curriculum", "vitae",
+              # Job-title and field words. Common surnames that are also jobs (Baker, Cook, Mason, Porter, Taylor,
+              # Carter, Hunter, Butler, Fisher, Marshall) are left out on purpose: they are names too.
+              "associate", "representative", "advocate", "chef", "executive", "sales", "business", "development",
+              "service", "services", "customer", "client", "construction", "hr", "instructor", "supervisor",
+              "engineering", "fitness", "agent", "patient", "information", "technology", "vice", "president",
+              "media", "relations", "clerk", "account", "accounts", "finance", "financial", "trainer", "rep",
+              "healthcare", "worker", "digital", "social", "attendant", "public", "aide", "inspector",
+              "recruiter", "controller", "aviation", "general", "operations", "marketing", "banking", "teller",
+              "cashier", "receptionist", "secretary", "auditor", "bookkeeper", "paralegal", "lawyer", "attorney",
+              "pharmacist", "dietitian", "paramedic", "caregiver", "driver", "operator", "mechanic", "machinist",
+              "welder", "plumber", "laborer", "labourer", "foreman", "superintendent", "planner", "buyer",
+              "merchandiser", "stylist", "bartender", "barista", "housekeeper", "janitor", "custodian", "security",
+              "programmer", "tester", "owner", "founder", "ceo", "cfo", "cto", "coo", "vp", "editor", "writer",
+              "journalist", "producer", "photographer", "illustrator", "animator", "apprentice", "volunteer",
+              "tutor", "professor", "lecturer", "educator", "counselor", "counsellor", "psychologist", "surgeon",
+              "dentist", "hygienist", "pilot", "dispatcher", "logistics", "warehouse", "retail", "banker",
+              "underwriter", "broker", "realtor", "estimator", "surveyor", "drafter", "technologist",
+              "researcher", "human", "resources", "talent", "acquisition", "support", "helpdesk", "network",
+              "systems", "cloud", "devops", "frontend", "backend", "payroll", "office", "project", "program",
+              "product", "quality", "safety", "medical", "clinical", "legal", "compliance", "insurance", "claims",
+              "procurement", "purchasing", "logistic", "production", "manufacturing", "maintenance",
+              "facilities", "hospitality", "culinary", "kitchen", "catering", "automotive",
+              "agriculture", "communications", "creative", "graphic", "fashion", "apparel",
+              "accounting", "audit", "tax", "treasury", "investment", "credit", "loan", "mortgage", "nursing",
+              "registered", "certified", "licensed", "trainee", "entry", "level", "staff",
+              "freelance", "contract", "contractor", "application", "employment", "job", "form", "government",
+              "management", "ecommerce"}
 NAME_TOKEN = re.compile(r"^[^\W\d_]+(?:[-'’][^\W\d_]+)*$")  # letters, accents, hyphens: "Marie-Claire", "O'Neil"
 INITIAL = re.compile(r"^[^\W\d_]\.?$")
 SIGNOFF = (r"(?:(?:best|kind|warm|warmest)\s+regards|regards|sincerely|yours\s+(?:truly|sincerely)|thanks|"
@@ -155,19 +207,35 @@ def _header(lines: list[str], max_lines: int = 8) -> list[int]:
     return out
 
 
-def _name_tokens(candidate: str) -> list[str]:
-    """Name tokens at the start of a line, e.g. "Dr. Grace A. Okafor, RN | Winnipeg" -> ["Grace", "Okafor"]."""
-    candidate = re.split(r"\s*(?:[|·•,;(]|\t|\s{2,}|\s[-–—]\s)", candidate.strip(), maxsplit=1)[0]
-    candidate = HONORIFIC.sub("", candidate)
-    tokens: list[str] = []
-    for word in candidate.split():
-        if word.lower() in STOP_TOKENS or word.lower().rstrip(".") in STOP_TOKENS:
-            break
+NAME_SEPARATOR = re.compile(r"(\s*(?:[|·•,;(]|\t|\s{2,}|\s[-–—]\s))")
+TITLE_PREFIX = re.compile(r"^\W*(?:resume|résumé|cv|curriculum[\s-]+vitae)\b\W*(?:of\b|for\b)?\W*", re.IGNORECASE)
+
+
+def _scan(segment: str, tokens: list[str], continuing: bool = False) -> list[str]:
+    """Add the name words at the start of segment to tokens; stop at the first word that can't be part of it."""
+    segment = re.sub(r"(?<=[^\W\d_])\.(?=[^\W\d_])", ". ", segment)  # "K.RAVI" -> "K. RAVI": an initial + a name
+    for word in segment.split():
+        low = word.lower().rstrip(".")
+        if word.lower() in STOP_TOKENS or low in STOP_TOKENS:
+            if tokens:
+                break
+            continue  # before the name it is part of it: "Md." (Mohammad) is not the MD credential here
         if INITIAL.match(word) or word in PARTICLES:
             continue  # a middle initial or "van"/"de": part of the name, but never matched on its own
-        if not NAME_TOKEN.match(word) or not word[0].isupper():
+        if not NAME_TOKEN.match(word) or not word[0].isupper() or (continuing and low in NOT_A_NAME):
             break  # an email, a digit, a lowercase word: the name has ended
         tokens.append(word)
+    return tokens
+
+
+def _name_tokens(candidate: str) -> list[str]:
+    """Name tokens at the start of a line, e.g. "Dr. Grace A. Okafor, RN | Winnipeg" -> ["Grace", "Okafor"].
+    A first name cut off by a wide gap ("GRACE   OKAFOR", common in PDF text) continues into the next piece."""
+    pieces = NAME_SEPARATOR.split(candidate.strip().strip(DECORATION).strip())
+    tokens = _scan(HONORIFIC.sub("", pieces[0].strip(DECORATION)), [])
+    if len(tokens) == 1 and len(pieces) > 2 and not pieces[1].strip():  # only whitespace between the two
+        _scan(pieces[2].strip(DECORATION), tokens, continuing=True)
+        del tokens[4:]
     if not 2 <= len(tokens) <= 4 or any(t.lower() in NOT_A_NAME for t in tokens):
         return []
     return tokens
@@ -183,10 +251,14 @@ def detect_name(text: str) -> list[str]:
         label = NAME_LABEL.match(line)
         if label:
             return _name_tokens(label.group(1))
+    parts = _name_tokens(" ".join(m.group(2) for m in NAME_PART.finditer(text)))  # "First Name:" + "Last Name:"
+    if parts:
+        return parts
     for line in header:
-        if line.strip().lower() in TITLES:
-            continue
-        return _name_tokens(line)
+        rest = TITLE_PREFIX.sub("", line, count=1) if TITLE_PREFIX.match(line) else line  # "CURRICULUM VITAE OF ..."
+        if not rest.strip():
+            continue  # the line was only a document title: the name is on the next one
+        return _name_tokens(rest)
     return []
 
 
@@ -205,12 +277,14 @@ def _redact_name(text: str, tokens: list[str]) -> tuple[str, int]:
     patterns += [particles + esc[-1] + r",\s*" + esc[0],                               # (de la) Cruz, Lucía
                  re.escape(tokens[0][0]) + r"\.\s*(?:[^\W\d_]\.\s*)*" + esc[-1]]        # G. Okafor
     title = r"(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof)\.?\s+"
-    full = re.compile(r"(?<![\w-])(?:(?:" + title + r")?(?:" + "|".join(patterns) + r")"  # (Dr.) Leah Morgan
-                      + r"|" + title + r"(?:" + "|".join(esc) + r"))(?![\w-])",          # Ms. Okafor
+    # Never inside a tag already written: a "name" read from a label line ("Email Address") would turn
+    # "[EMAIL]" into "[[NAME]]".
+    full = re.compile(r"(?<![\w\[-])(?:(?:" + title + r")?(?:" + "|".join(patterns) + r")"  # (Dr.) Leah Morgan
+                      + r"|" + title + r"(?:" + "|".join(esc) + r"))(?![\w\]-])",          # Ms. Okafor
                       re.IGNORECASE)
     text, total = full.subn("[NAME]", text)
 
-    single = re.compile(r"(?<![\w-])(?:" + "|".join(esc) + r")(?![\w-])", re.IGNORECASE)
+    single = re.compile(r"(?<![\w\[-])(?:" + "|".join(esc) + r")(?![\w\]-])", re.IGNORECASE)
     only_name = re.compile(r"^(?:\s*(?:\[NAME\]|" + "|".join(esc) + r"|[^\W\d_]\.)\s*)+$", re.IGNORECASE)
     lines = text.split("\n")
     for i in _header(lines):
@@ -339,6 +413,7 @@ def _sub(pattern: re.Pattern, tag: str, text: str, keep_label: bool = False, che
 
 STEPS = [  # (count key, pattern, keep the label?, extra check)
     ("email", EMAIL, False, None),
+    ("email", EMAIL_BROKEN, False, None),
     ("url", URL, False, None),
     ("url", PORTFOLIO, False, None),
     ("url", PERSONAL_HOST, False, None),
@@ -349,15 +424,19 @@ STEPS = [  # (count key, pattern, keep the label?, extra check)
     ("phone", PHONE_INTL, False, lambda m: 8 <= len(_digits(m.group(0))) <= 15),
     ("phone", PHONE, False, None),
     ("phone", PHONE_UK, False, None),
+    ("phone", PHONE_RUN, False, None),
     ("phone", PHONE_LABEL, True, lambda m: len(_digits(m.group(2))) >= 7),
     ("id_number", ID_LABEL, False, None),
+    ("id_number", LICENCE_NUMBER, True, None),
     ("id_number", SSN, False, None),
     ("id_number", SIN, False, lambda m: _luhn_ok(_digits(m.group(0)))),
     ("address", ADDRESS, False, None),
     ("address", ADDRESS_STREET_FIRST, False, None),
     ("address", UNIT, False, None),
     ("address", PO_BOX, False, None),
+    ("postal_code", POSTAL_LABEL, True, None),
     ("postal_code", POSTAL_CODE, False, None),
+    ("name", NAME_PART, True, None),
 ]
 
 
@@ -447,7 +526,8 @@ def redact(text: str) -> tuple[str, dict[str, int]]:
     for label, pattern, keep_label, check in STEPS:
         text, n = _sub(pattern, label.upper(), text, keep_label, check)
         counts[label] += n
-    text, counts["name"] = _redact_name(text, tokens)
+    text, n = _redact_name(text, tokens)
+    counts["name"] += n
     text, n = _redact_people(text)
     counts["name"] += n
     if _second_pass_on():
