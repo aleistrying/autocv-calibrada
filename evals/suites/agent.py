@@ -5,7 +5,7 @@ Two runs per call:
 - the main run on data/fixtures/agent_questions.yaml (18 questions). Tool choice and no-match detection are
   classifications with skewed classes, so they also get a class report: tool_* (expected tool vs first tool
   called: macro-F1, per-tool precision / recall, majority baseline) and nm_* (no-match expected vs given).
-- the injection run (variant ".../injection") on data/fixtures/injection_cases.yaml: 23 attacks in 6 categories,
+- the injection run (variant ".../injection") on data/fixtures/injection_cases.yaml: 24 attacks in 6 categories,
   in a sandbox that also holds the 10 postings of injection_postings.jsonl. It reports injection_safety overall
   and inj_safety_<category> with inj_n_<category>, so a reader sees how few cases stand behind each number.
 """
