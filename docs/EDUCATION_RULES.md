@@ -78,7 +78,7 @@ A user can choose `"aim_high"` instead. Only these rows change; everything else,
 | M1 | bachelor's | master's required | PASS, half education credit, Possible at most | Shown lower: you chose to see jobs above your degree. |
 | M2 | bachelor's + graduate certificate | master's required | same as M1 (strict: UNKNOWN, row F1) | same |
 | M3 | bachelor's | master's required, and research experience or publications (thesis, papers) | UNKNOWN | needs your answer |
-| M8 | in a graduate certificate program (dated or "expected") | "currently pursuing a Bachelor's or Master's" | PASS (strict: UNKNOWN, row H4) | Asks for current students; you're a current student (graduate certificate). |
+| M8 | in a graduate certificate program (dated or "expected") | "currently pursuing a Bachelor's or Master's" | PASS, half education credit, Possible at most, like M1 (strict: UNKNOWN, row H4) | Shown lower: you chose to see jobs above your degree. |
 | M4 | bachelor's | PhD required | **FAIL** | unchanged (C-rows) |
 | M5 | diploma | master's required | **FAIL** | unchanged: two steps below |
 | M6 | bachelor's | regulated title, master's required | **FAIL** | a legal condition for this title (J-rows) |
@@ -105,7 +105,7 @@ choice is the lead's rule plus "unknown is never a silent no". They are the cell
   `docs/PLAN.md` (graduation windows, terms left, co-op only) is not built.
 - **H4, a graduate-certificate student on "pursuing a Bachelor's or Master's".** Owner's decision, 2026-12-07:
   under the default `strict` it asks (the line names degree programs, and a certificate is not one on paper);
-  with `aim_high` it passes (row M8), because a postgraduate certificate is entered after a diploma or a degree and
+  with `aim_high` it passes shown lower, like M1 (row M8: half education credit, Possible at most), because a postgraduate certificate is entered after a diploma or a degree and
   the line mostly screens for being a student. "Master's or PhD" only (H4b) asks under both, and PhD only (H5b)
   fails under both. Tests: `tests/unit/test_student_status.py`.
 - **G-rows.** Years use the experience gate's tolerance: short by 2+ years is a FAIL, closer asks.

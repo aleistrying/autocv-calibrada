@@ -650,8 +650,8 @@ jobs that entered a top 15 for the first time (13) were labelled after unblindin
   Engineer, Affirm ML Engineer II; 5 senior roles remain, below them. The two Instacart "Measurement Science
   Manager" roles enter at #14-15 (their title shares "science" with "Data Science Intern"): that variant's misses.
 - The graduation year changes nothing under `strict`: the Lyft internships ask for university Bachelor's or
-  Master's students, which a graduate-certificate student only passes with aim_high. With aim_high, Lyft Data
-  Engineer Intern enters at #8.
+  Master's students, which a graduate-certificate student only passes with aim_high. With aim_high (row M8: half education credit, Possible at most),
+  Lyft Data Engineer Intern enters at #9.
 - The only Strong on main (a senior search/recommendation ML scientist role) is Possible in every branch run, and
   the two Okta "Staff ... Secures AI" roles are out of every top 15 (they were #7-8 before the level rule).
 - Still hidden: Lyft Data Science Intern (Algorithms) asks for Master's or PhD students (row H4b, UNKNOWN) and only

@@ -108,3 +108,18 @@ def test_h13_a_year_only_graduation_date_counts_until_the_end_of_that_year():
     cert_2027 = ("diploma", "Ontario Graduate Certificate in Artificial Intelligence", date(2027, 1, 1))
     gate = gate_education(profile(BA, cert_2027), posting(PURSUING), date(2027, 6, 1))
     assert gate.status == "PASS", gate.reason
+
+
+def test_m8_aim_high_pass_is_shown_lower_like_m1():
+    """M8 is a stretch: half education credit and Possible at most, the same as M1."""
+    from ml.gates import is_degree_stretch
+    from ml.score import cap_label
+    from ml.scorers import WeightedScorer
+
+    p, job = profile(BA, CERT_DATED), posting(PURSUING)
+    gate = gate_education(p, job, TODAY)
+    assert gate.status == "PASS" and is_degree_stretch([gate])
+    assert "Shown lower" in gate.reason
+    _, _, cats = WeightedScorer(datetime(2026, 12, 6, tzinfo=UTC)).breakdown(p, job, [gate])
+    assert cats["education"] == 0.5
+    assert cap_label("strong", [gate]) == "possible"

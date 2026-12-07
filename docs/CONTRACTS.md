@@ -566,7 +566,7 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
     (None = skills, owner's decision 2026-12-07; `/v1/preferences/suggest` also suggests "skills").
   - `ml.gates.gate_education(profile, posting, today=None)` and `education_profile(profile, today=None)`:
     an education fact with an end date after `today` is in progress (a 1 January date counts to 31 December).
-    `evaluate_gates` passes `now.date()`. Row H4 passes only with `degree_strictness="aim_high"` (new row M8; strict still asks); rows H4b, H9-H13 added
+    `evaluate_gates` passes `now.date()`. Row H4 passes only with `degree_strictness="aim_high"` (new row M8, a stretch like M1: reason `ml.gates.STUDENT_STRETCH_REASON`, which `is_degree_stretch` also recognises, so half education credit and Possible at most; strict still asks); rows H4b, H9-H13 added
     (`docs/EDUCATION_RULES.md`).
   - `ml.gates.SENIOR_TITLE`: "Staff" followed by up to two words and Engineer/Developer/Scientist is senior
     ("Staff Fullstack Engineer"); "Staff Accountant" is still not.

@@ -402,6 +402,9 @@ REGULATED_TITLE = re.compile(r"\b(registered nurse|nurse practitioner|rn|lawyer|
 RESEARCH = re.compile(r"\b(research (experience|track record|background)|publications?|published|peer-reviewed|"
                       r"first-author|thesis|research papers?)\b", re.I)
 STRETCH_REASON = "Asks for a master's; you have a bachelor's. Shown lower: you chose to see jobs above your degree."
+# aim_high, row M8: a graduate-certificate student on "currently pursuing a Bachelor's or Master's" is a stretch too.
+STUDENT_STRETCH_REASON = ("Asks for degree students; you're a current student in a graduate certificate program. "
+                          "Shown lower: you chose to see jobs above your degree.")
 # A profile education line like "MSc, expected 2027" or "BSc (in progress)" means the user is studying for it.
 STUDENT_FACT = re.compile(r"\b(expected|in progress|ongoing|currently|candidate|present)\b", re.I)
 HELD_WORDS = {0: "no degree", 1: "a diploma", 2: "a bachelor's", 3: "a master's", 4: "a PhD"}
@@ -516,7 +519,7 @@ def gate_education(profile: ProfileView, posting: PostingView, today: date | Non
             return result("FAIL", "Asks for PhD students; you're in a graduate certificate program.")
         # H4: with aim_high, a postgraduate program counts as a bachelor's-level student; strict asks (below).
         if cert_studying and min(named) <= 2 and profile.degree_strictness == "aim_high":
-            return result("PASS", "Asks for current students; you're a current student (graduate certificate).")
+            return result("PASS", STUDENT_STRETCH_REASON)
         if cert_studying:
             return result("UNKNOWN", "Asks for students in a degree program; you're in a graduate certificate "
                                      "program. Ask if it counts.")
@@ -575,8 +578,10 @@ def gate_education(profile: ProfileView, posting: PostingView, today: date | Non
 
 
 def is_degree_stretch(gates: list[Gate]) -> bool:
-    """The education gate passed only because the user chose aim_high (a master's job, a bachelor's held)."""
-    return any(g.name == "education" and g.status == "PASS" and g.reason == STRETCH_REASON for g in gates)
+    """The education gate passed only because the user chose aim_high: a master's job with a bachelor's held (M1), or
+    a degree-student line for a graduate-certificate student (M8)."""
+    return any(g.name == "education" and g.status == "PASS" and g.reason in (STRETCH_REASON, STUDENT_STRETCH_REASON)
+               for g in gates)
 
 
 def gate_licence(profile: ProfileView, posting: PostingView) -> Gate:
