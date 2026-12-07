@@ -28,6 +28,8 @@ export interface Preferences {
   /** Jobs that ask for a degree above the user's: "strict" hides them (blocked), "aim_high" shows them lower. */
   degree_strictness?: DegreeStrictness;
   updated_at?: string | null;
+  /** When the user finished or skipped the onboarding (any browser); null = not yet. Read-only. */
+  onboarded_at?: string | null;
 }
 export type FitFocus = "skills" | "mix" | "direction";
 export type DegreeStrictness = "strict" | "aim_high";

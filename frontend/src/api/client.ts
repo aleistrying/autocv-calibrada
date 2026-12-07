@@ -91,6 +91,7 @@ export const api = {
   patchFact: (id: number, body: T.FactPatch) => request<T.Fact>("PATCH", `/v1/profile/facts/${id}`, body),
   deleteFact: (id: number) => request<void>("DELETE", `/v1/profile/facts/${id}`),
   suggestPreferences: () => request<T.PreferencesSuggest>("GET", "/v1/preferences/suggest"),
+  markOnboarded: () => request<void>("POST", "/v1/preferences/onboarded"),
 
   feed: (params: T.FeedParams) => request<T.Feed>("GET", `/v1/jobs/feed${query(params)}`),
   job: (id: number) => request<T.JobDetail>("GET", `/v1/jobs/${id}`),

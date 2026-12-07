@@ -144,6 +144,9 @@ function Wizard({
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
   // After "Change" on the summary, Next goes back to the summary instead of the next question.
   const [returnToSummary, setReturnToSummary] = useState(editing);
+  // "Guess for me" jumps from the welcome screen straight to the summary, so Back there returns to the welcome
+  // screen (where the user came from), not to the last question they never saw.
+  const [guessed, setGuessed] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const index = STEPS.indexOf(step);
 
@@ -153,7 +156,10 @@ function Wizard({
     setStep(next);
   };
   const next = () => go(returnToSummary || step === "degree" ? "summary" : STEPS[index + 1], "fwd");
-  const back = () => go(returnToSummary && step !== "summary" ? "summary" : STEPS[Math.max(index - 1, 0)], "back");
+  const back = () => {
+    if (step === "summary" && guessed) return go("welcome", "back");
+    go(returnToSummary && step !== "summary" ? "summary" : STEPS[Math.max(index - 1, 0)], "back");
+  };
 
   // Move focus to the new question so keyboard and screen-reader users start at the top of it.
   useEffect(() => heading.current?.focus(), [step]);
@@ -203,7 +209,10 @@ function Wizard({
             icon="sparkles"
             label="Guess for me"
             sub="We fill it in. You check one screen."
-            onClick={() => go("summary", "fwd")}
+            onClick={() => {
+              setGuessed(true);
+              go("summary", "fwd");
+            }}
             testId="onboarding-guess"
           />
           <Choice
@@ -211,7 +220,11 @@ function Wizard({
             icon="sliders"
             label="I'll choose"
             sub="6 quick questions, already filled in."
-            onClick={() => go("work", "fwd")}
+            onClick={() => {
+              setGuessed(false);
+              setReturnToSummary(false);
+              go("work", "fwd");
+            }}
             testId="onboarding-choose"
           />
         </div>
@@ -267,7 +280,7 @@ function Wizard({
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-xl flex-col px-4 pt-3 pb-4 sm:pt-10 sm:pb-6" data-testid="onboarding" data-step={step}>
+    <main className="mx-auto flex min-h-dvh max-w-2xl flex-col px-4 pt-3 pb-4 sm:pt-6 sm:pb-6" data-testid="onboarding" data-step={step}>
       <header className="mb-4 flex items-center gap-3 sm:mb-6">
         <span className="flex items-center gap-2 font-bold">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-acc text-acc-ink">
@@ -640,7 +653,8 @@ function Summary({
   onChange: (s: Step) => void;
 }) {
   const modes = MODES.filter((m) => answers.modes.includes(m.value)).map((m) => m.label);
-  const rows: { step: Step; label: string; value: string; why: string; strict?: boolean }[] = [
+  // ask: we had nothing to fill it with (no city on the CV), so the row asks instead of showing a guess.
+  const rows: { step: Step; label: string; value: string; why: string; strict?: boolean; ask?: boolean }[] = [
     { step: "work", label: "Work", value: answers.titles.join(", ") || "Any title", why: suggest.target_titles.why },
     { step: "focus", label: "Ranks first", value: FOCUS.find((f) => f.value === answers.focus)!.label, why: suggest.fit_focus.why },
     {
@@ -649,6 +663,7 @@ function Summary({
       value: [answers.locations.join(", ") || "Anywhere", modes.join(", ") || "Any mode"].join(" · "),
       why: suggest.locations.why,
       strict: answers.hard.length > 0,
+      ask: answers.locations.length === 0,
     },
     { step: "pay", label: "Pay from", value: answers.salary ? `${money(answers.salary)} a year` : "Any pay", why: suggest.min_salary_cad.why },
     { step: "pace", label: "Jobs a day", value: String(answers.cap), why: suggest.feed_cap.why },
@@ -668,23 +683,26 @@ function Summary({
       />
       <ul className="flex flex-col divide-y divide-line rounded-2xl border border-line bg-card" data-testid="onboarding-summary">
         {rows.map((r) => (
-          <li key={r.step} className="flex items-center gap-3 px-4 py-2.5 sm:py-3" data-testid={`summary-${r.step}`}>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm text-ink-muted">{r.label}</p>
-              <p className="text-[1.0625rem] font-semibold break-words">
-                {r.value}
-                {r.strict && <span className="ml-2 text-sm font-medium text-ink-muted">(must match)</span>}
-              </p>
-              {!editing && (
-                <p className="mt-0.5 flex items-center gap-1 text-sm text-ink-muted">
-                  <Icon name="sparkles" size={14} />
-                  {r.why}
+          <li key={r.step} className="flex items-center gap-3 px-4 py-2.5" data-testid={`summary-${r.step}`}>
+            {/* Wider screens: the label sits left of the value, so the six rows and Save fit 1366x768. */}
+            <div className="min-w-0 flex-1 sm:grid sm:grid-cols-[8.5rem_1fr] sm:gap-x-3">
+              <p className="text-sm text-ink-muted sm:pt-0.5">{r.label}</p>
+              <div className="min-w-0">
+                <p className="text-[1.0625rem] font-semibold break-words">
+                  {r.value}
+                  {r.strict && <span className="ml-2 text-sm font-medium text-ink-muted">(must match)</span>}
                 </p>
-              )}
+                {!editing && (
+                  <p className={`mt-0.5 flex items-center gap-1 text-sm ${r.ask ? "font-medium text-warn" : "text-ink-muted"}`}>
+                    <Icon name={r.ask ? "help" : "sparkles"} size={14} />
+                    {r.why}
+                  </p>
+                )}
+              </div>
             </div>
             <Button variant="ghost" size="sm" onClick={() => onChange(r.step)} aria-label={`Change ${r.label.toLowerCase()}`}>
-              <Icon name="pencil" size={16} />
-              Change
+              <Icon name={r.ask ? "plus" : "pencil"} size={16} />
+              {r.ask ? "Pick" : "Change"}
             </Button>
           </li>
         ))}
