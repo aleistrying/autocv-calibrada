@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from backend.app.auth import current_user
 from backend.app.db import get_session
 from backend.app.models import User
+from backend.app.observability import log_event
 from backend.app.schemas import PreferencesSuggestOut
 from backend.app.services import preferences_suggest as svc
 from backend.app.services.jobs import get_preferences
@@ -32,6 +33,7 @@ def onboarded(user: User = Depends(current_user), session: Session = Depends(get
     prefs = get_preferences(session, user)
     if prefs.onboarded_at is None:
         prefs.onboarded_at = datetime.now(UTC)
+        log_event("preferences.onboarded")
     session.commit()
     return Response(status_code=204)
 
@@ -43,5 +45,6 @@ def tour_seen(user: User = Depends(current_user), session: Session = Depends(get
     prefs = get_preferences(session, user)
     if prefs.tour_seen_at is None:
         prefs.tour_seen_at = datetime.now(UTC)
+        log_event("preferences.tour_seen")
     session.commit()
     return Response(status_code=204)
