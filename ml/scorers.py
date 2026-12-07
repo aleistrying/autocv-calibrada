@@ -13,9 +13,10 @@ from datetime import UTC, datetime
 
 import numpy as np
 from rank_bm25 import BM25Okapi
-from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
 
 from ai.embeddings import cosine, embed_one, l2_normalize
+from backend.app.config import get_settings
 from ml import direction
 from ml.contracts import Gate, PostingView, ProfileView
 from ml.gates import evaluate_gates, is_degree_stretch, posted_days, required_years, user_years
@@ -197,6 +198,17 @@ def tokenize(text: str) -> list[str]:
     return _TOKEN.findall(text.lower())
 
 
+def remove_stopwords() -> bool:
+    """LEXICAL_STOPWORDS=remove drops English stop words in the lexical scorers (TF-IDF, BM25); default keep (X02)."""
+    return get_settings().LEXICAL_STOPWORDS == "remove"
+
+
+def lexical_tokens(text: str) -> list[str]:
+    """BM25 tokens: `tokenize`, without sklearn's English stop words when LEXICAL_STOPWORDS=remove."""
+    tokens = tokenize(text)
+    return [t for t in tokens if t not in ENGLISH_STOP_WORDS] if remove_stopwords() else tokens
+
+
 def title_matches(target: str, title: str) -> bool:
     """A target title matches when it shares at least two words with the job title (or all, if shorter)."""
     want, have = set(tokenize(target)), set(tokenize(title))
@@ -357,6 +369,7 @@ class TfidfCosineScorer:
             lowercase=True,
             ngram_range=(1, 2),
             sublinear_tf=True,
+            stop_words="english" if remove_stopwords() else None,
         )
 
         self._profile_vec = None
@@ -422,7 +435,7 @@ class BM25Scorer:
         self.ids = [p.id for p in candidates]
 
         docs = [
-            tokenize(posting_text(p)) or ["empty"]
+            lexical_tokens(posting_text(p)) or ["empty"]
             for p in candidates
         ] or [["empty"]]
 
@@ -435,7 +448,7 @@ class BM25Scorer:
         }
 
         raw = (
-            self.bm25.get_scores(tokenize(profile_text(profile)))
+            self.bm25.get_scores(lexical_tokens(profile_text(profile)))
             if candidates
             else []
         )

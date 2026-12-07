@@ -77,6 +77,7 @@ RERANK_SCOPE=visible                                # visible | wide (experiment
 RERANK_WIDE_CAP=150                                 # wide: most jobs judged per feed load (shown + weak)
 RERANK_WIDE_MIN_DIRECTION=0.5                       # wide: a weak job is judged only with direction fit >= this
 RERANK_WIDE_MIN_SCORE=60                            # wide: a judged weak job is shown only with an AI score >= this
+LEXICAL_STOPWORDS=keep                              # keep | remove: English stop words in the TF-IDF and BM25 scorers (X02; keep)
 
 LLM_PROVIDER=fake                                   # fake | ollama | openai_compat | cli
 LLM_MODEL=                                          # e.g. qwen3:8b, qwen3:0.6b, gpt-4o-mini, llama-3.1-8b-instant
@@ -344,6 +345,7 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `/v1/admin`, dev only), `JWT_EXPIRE_MINUTES`, `LLM_CACHE_DIR`, `PROMPT_PINS` (`cv_extract=1,...`),
   `ACTIVE_SCORER` (default `weighted`, the Phase 1 ranker; `auto` = learned if `ml/artifacts/learned_v1.joblib`
   exists, else weighted),
+  `LEXICAL_STOPWORDS` (`keep` | `remove`, default `keep`; X02, feat/ml-stopwords-x02),
   `ML_ARTIFACT_DIR`, `RAG_MIN_SCORE` (empty = per-embedder default), `MAX_UPLOAD_BYTES` (pasted-job files, 10 MiB),
   `MAX_CV_UPLOAD_BYTES` (CV upload and redact preview, 20 MiB; feat/ai-redact-preview),
   `MAX_UPLOAD_PAGES`, `EVAL_HISTORY_PATH`; Docker: `SITE_ADDRESS`, `HTTP_PORT`, `HTTPS_PORT`,
