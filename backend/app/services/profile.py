@@ -97,12 +97,22 @@ def _own_fact(session: Session, user: User, fact_id: int) -> Fact:
 REQUIRED_FACT_FIELDS = ("kind", "value", "confirmed")
 
 
+def _check_fact_dates(start, end, valid_until) -> None:
+    """Dates must make sense: an end or an expiry cannot come before the start (checked on the saved + new values)."""
+    if start and end and end < start:
+        raise AppError(422, "invalid_dates", "The end date is before the start date.")
+    if start and valid_until and valid_until < start:
+        raise AppError(422, "invalid_dates", "The expiry date is before the start date.")
+
+
 def patch_fact(session: Session, user: User, fact_id: int, body: FactPatch) -> FactOut:
     fact = _own_fact(session, user, fact_id)
     changes = body.model_dump(exclude_unset=True)
     nulls = [k for k in REQUIRED_FACT_FIELDS if k in changes and changes[k] is None]
     if nulls:
         raise AppError(422, "validation_error", f"{nulls[0]} can't be empty; leave it out to keep it.")
+    _check_fact_dates(changes.get("start_date", fact.start_date), changes.get("end_date", fact.end_date),
+                      changes.get("valid_until", fact.valid_until))
     for key, value in changes.items():
         setattr(fact, key, value)
     session.flush()

@@ -48,6 +48,9 @@ class Experiment(BaseModel):
     metrics: list[str]
     flag: str = ""
     notes: str = ""
+    # env mode only: compare these suite variants one by one (e.g. the lexical scorers in X02). Empty = the first
+    # run that reports the metric, which is right when each suite run has one variant.
+    variants: list[str] = Field(default_factory=list)
 
 
 def load_registry() -> list[Experiment]:
@@ -82,6 +85,15 @@ def delta_table(exp: Experiment, baseline: list[EvalRun], candidates: dict[str, 
     return rows
 
 
+def per_variant_rows(exp: Experiment, baseline: list[EvalRun], candidates: dict[str, list[EvalRun]]) -> list[dict]:
+    """delta_table once per listed variant; the candidate column reads "<candidate>/<variant>"."""
+    rows = []
+    for v in exp.variants:
+        only = {f"{name}/{v}": [r for r in runs if r.variant == v] for name, runs in candidates.items()}
+        rows += delta_table(exp, [r for r in baseline if r.variant == v], only)
+    return rows
+
+
 def run_experiment(exp: Experiment) -> list[dict]:
     if exp.status == "planned":
         raise SystemExit(f"{exp.id} is planned: implement {exp.flag or 'its flag'} first, then set status: ready")
@@ -101,7 +113,7 @@ def run_experiment(exp: Experiment) -> list[dict]:
         for c in exp.candidates:
             assert isinstance(c, Variant)
             candidates[c.name] = _run_suites(exp, f"{base_id}-{exp.id}-{c.name}", f"{exp.id}:{c.name}", c.env)
-    rows = delta_table(exp, baseline, candidates)
+    rows = per_variant_rows(exp, baseline, candidates) if exp.variants else delta_table(exp, baseline, candidates)
     report = write_report(exp, baseline_name, rows)
     log_experiment(exp, baseline_name, base_id, rows, report)
     return rows
