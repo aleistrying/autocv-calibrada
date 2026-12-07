@@ -75,6 +75,28 @@ def test_analyze_creates_private_scored_posting(client, ana):
     assert client.post("/v1/analyze", headers=ana, json={"text": "too short"}).status_code == 422
 
 
+PASTED_TWICE = ("Junior Data Analyst - Ottawa, ON (Hybrid)\n\nRequirements:\n- Strong SQL skills\n"
+                "- Experience with Power BI\n\nSalary: $60,000 - $70,000 per year.")
+
+
+def test_same_text_analyzed_twice_in_a_row_gives_two_201s(client, ana):
+    """Used to return 500: the source_id had the time in seconds, so a repeat in the same second collided."""
+    first = client.post("/v1/analyze", headers=ana, json={"text": PASTED_TWICE})
+    second = client.post("/v1/analyze", headers=ana, json={"text": PASTED_TWICE})
+    assert first.status_code == 201, first.text
+    assert second.status_code == 201, second.text
+    assert first.json()["posting"]["id"] != second.json()["posting"]["id"]
+
+
+def test_same_text_analyzed_many_times_keeps_each_row(client, ana):
+    ids = set()
+    for _ in range(5):
+        r = client.post("/v1/analyze", headers=ana, json={"text": PASTED_TWICE})
+        assert r.status_code == 201, r.text
+        ids.add(r.json()["posting"]["id"])
+    assert len(ids) == 5
+
+
 def test_upload_validation(client, ana):
     up = lambda name, data, mime: client.post("/v1/profile/cv", headers=ana, files={"file": (name, data, mime)})  # noqa: E731
     assert up("cv.pdf", b"", "application/pdf").json()["code"] == "empty_file"
