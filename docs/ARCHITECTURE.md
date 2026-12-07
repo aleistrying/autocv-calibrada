@@ -2,7 +2,8 @@
 
 One Python process (FastAPI) holds all domain code; the React app talks to it over `/v1`. The
 same code runs on a laptop (SQLite, fake providers) and on the server (PostgreSQL + pgvector,
-real providers) — only `.env` changes.
+real providers) — only `.env` changes. Free hosts that give one container run `infra/single_app.py`, where the
+API also serves the React build (no Caddy). The Phase 3 AWS target is in [CLOUD_PLAN.md](CLOUD_PLAN.md).
 
 ```
 browser ──> Caddy ──> web (static React build)
@@ -19,7 +20,7 @@ files per box: [`diagram/index.html`](diagram/index.html).
 
 ```mermaid
 flowchart TB
-  U(["👤 User"]) <--> FE["Frontend · React<br/>Radar · Check a job · Applications · Profile · Ask · Lab"]
+  U(["👤 User"]) <--> FE["Frontend · React<br/>Radar · Check a job · Applications · Profile · Ask · Lab (dev mode)"]
   FE <-->|"REST /v1 + JWT"| API["Backend API · FastAPI<br/>auth · validation · business rules · /health"]
   API <--> DB[("PostgreSQL + pgvector<br/>users · facts · postings · chunks · matches<br/>applications · agent_runs · llm_calls · eval_runs")]
   API --- FS[("File store<br/>raw CVs")]
@@ -48,7 +49,7 @@ flowchart TB
   DB --> G
   FEED --> FE
   FEED --> SLK["Slack daily digest"]
-  PASTE["Check a job: pasted text"] --> JX2{{"LLM: job_extract"}} --> G
+  PASTE["Check a job: text · Markdown · link · file<br/>(services/intake.py)"] --> JX2{{"LLM: job_extract"}} --> G
 
   subgraph AG["④ Assistant · one agent, max 4 steps"]
     direction LR
@@ -87,7 +88,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | Package | Files | Responsibility |
 |---|---|---|
 | `backend/app` | `main.py` | app factory, CORS, error handlers, `ROUTERS` list, scheduler start |
-| | `config.py` | every setting (`Settings`), read from env / `.env` |
+| | `config.py` | every setting (`Settings`), read from env / `.env`; `DEV_MODE` gates the Lab and the debug fields in responses |
 | | `db.py` | engine, sessions, `Vector384` (pgvector or JSON), `UTCDateTime` |
 | | `models.py`, `alembic/` | tables (CONTRACTS §3) and migrations |
 | | `schemas.py` | request/response models (CONTRACTS §5) |
@@ -96,6 +97,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `routers/*.py` | thin HTTP layer: parse, call a service, return a schema |
 | | `services/jobs.py` | ProfileView/PostingView builders, match cache, feed, private analyses |
 | | `services/profile.py` | preferences, facts, CV upload -> text -> redaction -> extraction |
+| | `services/intake.py` | Check a job's smart input: text/Markdown/link/file -> posting text + guessed title and company; link fetch with the SSRF guard |
 | | `services/applications.py` | tracker with transition rules + event log |
 | | `services/demo_data.py` | Ana/Ben + fixture catalog seeding, sample CV rendering |
 | `ingest` | `contracts.py` | `RawPosting`, `SourceAdapter`, `Requirements`, `NormalizedPosting` |
@@ -147,6 +149,12 @@ unconfirmed facts. Only confirmed, unexpired facts reach matching.
 **Check a job** `POST /v1/analyze` → posting with `scope=private, owner_user_id=me` → `job_extract`
 → chunks for the owner's RAG → score in the context of the user's catalog. Private postings never
 appear in the feed or in anyone else's search: the scope filter is in the SQL query, before ranking.
+The page itself uses `POST /v1/analyze/source`: one input that takes pasted text or Markdown, a link or a
+file (PDF, DOCX, TXT, MD, HTML). `services/intake.py` reads it into plain text offline (pypdf,
+python-docx, the standard library's `html.parser`, JSON-LD JobPosting when a page has one), guesses the
+title and company, and hands it to the same `analyze_private`. A link is fetched only after the SSRF
+guard (public addresses only, every redirect re-checked, timeout and size cap); LinkedIn is refused.
+`PATCH /v1/analyze/{id}` lets the owner fix the guessed title or company, and rescores.
 
 **Assistant** `POST /v1/agent/ask` → `ai.agent.ask`: up to 4 steps of `agent_system` →
 `{"action":"tool"}` runs `ai.tools.run_tool(session, user, ...)` (user injected, `user_id`

@@ -128,9 +128,14 @@ def seed() -> None:
     run([py(), "scripts/seed.py"])
 
 
+# Local development runs in dev mode (the Lab, per-scorer numbers, raw posting text). The server's default is off.
+# A DEV_MODE set in the shell wins, e.g. `DEV_MODE=false python scripts/dev.py api` to see what users see.
+DEV_ENV = {"DEV_MODE": os.environ.get("DEV_MODE", "true")}
+
+
 def api() -> None:
     run([py(), "-m", "uvicorn", "backend.app.main:app", "--reload", "--port", "8000",
-         "--reload-dir", "backend", "--reload-dir", "ai", "--reload-dir", "ml", "--reload-dir", "ingest"])
+         "--reload-dir", "backend", "--reload-dir", "ai", "--reload-dir", "ml", "--reload-dir", "ingest"], env=DEV_ENV)
 
 
 def web() -> None:
@@ -138,7 +143,8 @@ def web() -> None:
 
 
 def dev() -> None:
-    procs = [subprocess.Popen([py(), "-m", "uvicorn", "backend.app.main:app", "--reload", "--port", "8000"], cwd=ROOT),
+    procs = [subprocess.Popen([py(), "-m", "uvicorn", "backend.app.main:app", "--reload", "--port", "8000"], cwd=ROOT,
+                              env={**os.environ, **DEV_ENV}),
              subprocess.Popen([npm(), "run", "dev"], cwd=FRONTEND)]
     print("API http://localhost:8000/docs   Web http://localhost:5173   (Ctrl+C to stop)")
     try:

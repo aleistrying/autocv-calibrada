@@ -53,7 +53,10 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Google button missing | `GOOGLE_CLIENT_ID` empty, or the API was not restarted after editing `.env` |
 | CORS errors in dev | use the Vite proxy (relative `/v1` URLs) instead of calling `http://localhost:8000` directly; through Caddy there is no CORS at all |
 | Token expired after 12 h | `JWT_EXPIRE_MINUTES`; the client logs out on 401 |
-| `/v1/admin/*` is open to any signed-in user | set `ADMIN_EMAILS` on the server |
+| `/v1/admin/*` is open to any signed-in user | only with `DEV_MODE=true` (local dev); otherwise it answers 404 except to `ADMIN_EMAILS`. Set `ADMIN_EMAILS` on any shared dev server |
+| The Lab link or "How it was scored" is missing | the API runs without `DEV_MODE` (the deployed default). `python scripts/dev.py api` turns it on; restart the API after editing `.env` |
+| Rate limits reset on restart, and each process counts alone | `LLM_RATE_LIMIT_*` counters live in memory (`backend/app/ratelimit.py`); fine for one container, and Render's sleep resets them. The LLM key's own spend limit is the real cap; Phase 3 moves the counters to a shared store |
+| Pasting the same job text twice within one second returns 500 | `/v1/analyze` builds the private posting's `source_id` from the user, the text hash and the time in whole seconds, so the second insert hits the unique key (found 2026-12-06 while writing the rate-limit tests, not fixed): wait a second between identical pastes; fix: add a random suffix or reuse the existing private posting |
 
 ## Team workflow: merge-conflict hotspots
 
@@ -107,6 +110,25 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
   runs to the timeout, and about 1 real posting in 10 (qwen3:4b) fails the `job_extract` schema.
 
 ## Product/logic caveats already known
+
+- Check a job intake (feat/frontend-check-job-intake, 2026-12-06), limits by design:
+  - Images are refused: there is no offline OCR dependency (tesseract may exist on a laptop, but it is not a
+    project dependency). Scanned PDFs get "no text, paste the text instead".
+  - Links: only ports 80/443, at most 3 redirects, 8 s, 2 MiB. Pages built by JavaScript, sign-in walls and
+    LinkedIn (a later phase in AGENTS.md) get "Couldn't read that page. Paste the text instead." The login-wall
+    test is a heuristic (a short page that mentions signing in).
+  - The SSRF guard resolves the host and checks every address, but httpx resolves it again when it connects,
+    so a DNS-rebinding host could in theory answer differently the second time. Pinning the checked address
+    in the connection is the fix if the app is ever hosted for strangers (Phase 3).
+  - Title and company are guesses (JSON-LD, page title, "Title:"/"Company:" lines, "X at Y", the first
+    sentence cut before "in <place>"); the user fixes them under the result.
+  - Documents over 20,000 characters are cut, and the result says so.
+  - Checking exactly the same text twice within one second fails on the private posting's `source_id`
+    (`services/jobs.py`, issue #48, Carlos's fix pending); the page blocks resending an unchanged input,
+    which covers the common case (a double click).
+  - The fake offline extractor reads a line that starts with "Requirements:" as a heading and drops the rest
+    of that line, so a one-line posting like "... Requirements: Python, SQL and a bachelor degree. ..." gets
+    no degree requirement offline. A real model reads it. (`ai/fake_llm.py`, not changed here.)
 
 - With `agent_system.v1` (pin `PROMPT_PINS=agent_system=1`) the fake provider still misses q06 "What
   does the CAD Technician job pay?" and q18 "What do I need to study to be ready for mechanical

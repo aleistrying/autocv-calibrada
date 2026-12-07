@@ -68,7 +68,7 @@ def test_degree_strictness_is_saved_and_kept_when_not_sent(client, ana):
     assert bad.status_code == 422
 
 
-def test_job_detail_has_gates_reasons_and_scorers(client, ana, seeded):
+def test_job_detail_has_gates_reasons_and_scorers(client, ana, seeded, dev_mode):
     r = client.get(f"/v1/jobs/{pid(seeded, 'fx-005')}", headers=ana).json()
     m = r["match"]
     assert len(m["gates"]) == 9 and len(m["reasons"]) == 3 and len(m["scorers"]) >= 8

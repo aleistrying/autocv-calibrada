@@ -64,11 +64,17 @@ DATABASE_URL=sqlite:///./var/calibrada.db          # or postgresql+psycopg://cal
 JWT_SECRET=change-me-in-your-env
 DEMO_LOGIN=true                                     # shows "Continue as Ana / Ben (demo)"
 GOOGLE_CLIENT_ID=                                   # empty hides the Google button
+DEV_MODE=false                                      # developer view (Lab, scorer numbers, raw posting text); dev.py api/dev set true
+ALLOWED_EMAILS=                                     # Google invite list: emails and/or @domain; empty = anyone (2026-12-06)
+ADMIN_EMAILS=                                       # who may use /v1/admin; empty = every signed-in user (dev only)
+LLM_RATE_LIMIT_PER_HOUR=0                           # AI requests per user per rolling hour; 0 = off; 429 rate_limited
+LLM_RATE_LIMIT_GLOBAL_PER_DAY=0                     # AI requests from everyone per rolling 24 h; 0 = off
 
 LLM_PROVIDER=fake                                   # fake | ollama | openai_compat | cli
 LLM_MODEL=                                          # e.g. qwen3:8b, qwen3:0.6b, gpt-4o-mini, llama-3.1-8b-instant
 LLM_BASE_URL=                                       # ollama: http://localhost:11434 (a trailing /v1 is ignored); any OpenAI-compatible URL
 LLM_API_KEY=
+LLM_FAKE_WITHOUT_KEY=false                          # openai_compat + empty key -> fake provider (public test)
 LLM_CLI_COMMAND=                                    # cli mode, prompt on stdin, answer on stdout, e.g. "claude -p"
 LLM_TIMEOUT_S=60
 LLM_NUM_CTX=8192                                    # ollama context size (native /api/chat), #27
@@ -259,7 +265,7 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | Method | Path | Logic owner | Notes |
 |---|---|---|---|
 | GET | /health | Carlos | db, embedder, llm provider, scheduler status |
-| GET | /v1/auth/config | Carlos | `{google_client_id, demo_login}` for the login page |
+| GET | /v1/auth/config | Carlos | `{google_client_id, demo_login, dev_mode}` for the login page; `dev_mode` = `DEV_MODE` (the app shows the Lab and the Dev panels only when true) |
 | POST | /v1/auth/google | Carlos | `{id_token}` → verify audience → upsert user → `{access_token, user}` |
 | POST | /v1/auth/demo | Carlos | `{user: "ana" or "ben"}`, only when `DEMO_LOGIN=true` |
 | GET | /v1/me | Carlos | |
@@ -267,8 +273,10 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | POST | /v1/profile/cv | Carlos → Alejandro `extract_facts` | multipart PDF/DOCX ≤ 10 MiB, ≤ 20 pages → unconfirmed facts |
 | PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit, remove |
 | GET | /v1/jobs/feed | Carlos → Lili `score` | posted_within_days, city, work_mode, education, sort=fit/date/salary, include_blocked=false; capped and never padded with weak jobs; returns `{items, checked_count, last_checked_at}` |
-| GET | /v1/jobs/{id} | Carlos | posting + `MatchResult` |
+| GET | /v1/jobs/{id} | Carlos | posting + `MatchOut` (a `MatchResult`; debug fields and `posting.description` only with `DEV_MODE`, see §8 "Dev mode") |
 | POST | /v1/analyze | Carlos → Alejandro extract → Lili score | `{text}` ≤ 20,000 chars; stored with scope=private |
+| POST | /v1/analyze/source | Carlos (intake added 2026-12-06) | multipart, exactly one of `text` (pasted text or Markdown; a lone link counts as `url`), `url` (http/https) or `file` (PDF, DOCX, TXT, MD, HTML ≤ 10 MiB; images refused) → `services/intake.py` turns it into posting text, guesses title/company, cuts it at 20,000 chars → same private path as `/v1/analyze`, under the same `LLM_RATE_LIMIT_*` limits (429 `rate_limited`) → `AnalyzeSourceOut` (`AnalyzeOut` + `source_kind`, `truncated`, `chars`). Errors: `no_input`, `too_many_inputs`, `too_little_text`, `empty_file`, `file_too_large`, `unsupported_type`, `image_not_supported`, `unreadable_file`, `no_text`, `too_many_pages`, `bad_url`, `url_not_allowed`, `url_unreadable`, `page_too_large` |
+| PATCH | /v1/analyze/{id} | Carlos (2026-12-06) | `AnalyzeLabelsIn {title?, company?}` (1-300 chars each): fix the guessed labels of your own private posting; rescored without the LLM, so not rate-limited; `AnalyzeOut`. Anything else is 404 |
 | GET | /v1/skills/gaps | Lili | `posting_ids=`; skill, job_count, required/nice, job ids |
 | GET / POST | /v1/applications | Carlos | POST is idempotent per (user, posting) |
 | GET | /v1/applications/{id} | Carlos | added Day 0 |
@@ -276,7 +284,7 @@ def record_run(run: EvalRun) -> None: ... # appends to evals/history/runs.jsonl 
 | POST | /v1/agent/ask | Brayan | `{question}` → `AgentAnswer` |
 | POST | /v1/agent/approve | Brayan → Carlos | `{run_id}` → executes the `proposed_action` stored on that run, once |
 | POST | /v1/feedback | Carlos | thumbs up/down on a match or an agent answer |
-| POST | /v1/admin/ingest/run | Alejandro | 202 + run id; uses fixtures when offline |
+| POST | /v1/admin/ingest/run | Alejandro | 202 + run id; uses fixtures when offline. This and the three Lab endpoints below: 404 without `DEV_MODE` unless the user is in `ADMIN_EMAILS` |
 | GET | /v1/admin/runs | Alejandro | ingest runs |
 | GET | /v1/admin/llm-stats | Alejandro | calls, error rate, p50/p95 latency, tokens by purpose and prompt version |
 | GET | /v1/evals/runs | Alejandro | eval history for the Lab page; filter by suite |
@@ -422,6 +430,29 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   (right first tool and right answer) for each expected tool.
 - **DOCX page limit** is approximated (3,000 characters per page); PDFs use the real page count.
 
+### Check-a-job intake (feat/frontend-check-job-intake, 2026-12-06, additive)
+
+- `backend/app/schemas.py`: `AnalyzeSourceOut(AnalyzeOut)` adds `source_kind` (`text | markdown | url | pdf |
+  docx | txt | md | html`), `truncated` and `chars`; `AnalyzeLabelsIn` has optional `title` and `company`.
+  `AnalyzeIn`/`AnalyzeOut` and `POST /v1/analyze` are unchanged.
+- `backend/app/services/intake.py`: `intake(text, url, file_bytes, filename, fetcher) -> Intake`, `read_file`,
+  `read_html`, `fetch_url`, `check_url`, `relabel_private`. The link fetcher is the `Fetcher` protocol
+  (`resolve(host) -> [ip]`, `get(url, max_bytes, timeout) -> FetchResult`) behind the FastAPI dependency
+  `get_fetcher`; tests override it with `app.dependency_overrides[get_fetcher]`, so they never open a socket.
+- Link rules: http/https, ports 80/443, no user:password, every resolved address public (`is_global`, not
+  multicast; IPv4-mapped IPv6 unwrapped), at most 3 redirects each re-checked, 8 s timeout, 2 MiB page cap.
+  `linkedin.com` and `lnkd.in` are refused with "paste the text instead" (LinkedIn is a later phase).
+- File rules: the CV upload's checks (size `MAX_UPLOAD_BYTES`, empty, extension must match magic bytes `%PDF`
+  / `PK`, pages `MAX_UPLOAD_PAGES`); text files must not contain NUL bytes; images are refused because there
+  is no offline OCR dependency.
+- Frontend: `api.analyzeSource({text} | {url} | {file})`, `api.relabelCheckedJob(id, {title, company})`;
+  types `AnalyzeSourceIn`, `AnalyzeSourceOut`, `AnalyzeLabelsIn`, `SourceKind`. New test ids on the Check a
+  job page: `intake-dropzone`, `intake-input`, `intake-file-button`, `intake-file-input`, `intake-file-chip`,
+  `intake-file-remove`, `intake-drop-overlay`, `intake-url-mode`, `intake-text-mode`, `intake-hint`,
+  `intake-count`, `intake-submit`, `intake-progress`, `intake-error`, `intake-error-action`, `intake-result`,
+  `intake-again`, `intake-edit`, `intake-edit-form`, `intake-edit-save`. A blocked result uses the shared
+  `MatchBadges` rule (only "Blocked"; the failed requirement is a `reason-chip` with `data-kind="blocked"`).
+
 ## 9. Evaluation additions (feat/evals-grounding-experiments)
 
 - New suite `rag_quality` and `ai.judge.judge_faithfulness(question, answer, sources) -> JudgeFaithfulness`
@@ -479,6 +510,16 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   with its call-level fields (e.g. the posting ids `skill_gaps` checked); `ai.judge.SYSTEM_FACTS` is the agent
   prompt's rule about fit. `rag_quality` passes both to `judge_answer` / `judge_faithfulness` (signatures
   unchanged). `get_provider("judge")` uses `JUDGE_PROVIDER or LLM_PROVIDER` with `JUDGE_MODEL` when either is set.
+- **Dev mode** (feat/frontend-radar-drawer-devmode, 2026-12-06, additive): setting `DEV_MODE: bool = False`.
+  `AuthConfigOut` adds `dev_mode: bool`. New response schema `MatchOut(MatchResult)` used by `FeedItem.match`,
+  `JobDetailOut.match` and `AnalyzeOut.match`: the `MATCH_DEBUG_FIELDS` (`fit`, `active_scorer`, `scorers`,
+  `coverage`, `explanations`, `scorer_version`) are optional there and left out of the JSON when `DEV_MODE` is
+  off (pydantic `exclude_if`). `PostingDetailOut.description` (raw posting text) is optional and left out the same
+  way; `url`, `requirements` and every other field are unchanged. `MatchResult` itself, the match cache and the
+  agent's tools keep every field. Lab endpoints (`/v1/admin/*`, `/v1/evals/runs`, dependency
+  `routers.admin.admin_user`): with `DEV_MODE` any signed-in user, or only `ADMIN_EMAILS` when set (403 for the
+  rest); without it, `ADMIN_EMAILS` only and 404 `not_found` for everyone else. `python scripts/dev.py api` and
+  `dev` run with `DEV_MODE=true` unless the shell sets it.
 - **Threshold sweep** (fix/ai-real-model-findings, 2026-12-06, additive): `ml.score.fit_label(fit, cov, thresholds,
   elig="PASS", skill_floor=None)`; `skill_floor` replaces `SKILL_FLOOR` for that call (default unchanged).
   `evals/threshold_sweep.py` (`python scripts/dev.py sweep`) reports macro-F1, accuracy, strong precision /
