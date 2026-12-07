@@ -156,3 +156,33 @@ def test_qualification_aliases_have_no_collisions(alias_group):
 def test_fixture_licence_aliases(raw, expected):
     """Recognize licence variants used in the posting fixtures."""
     assert normalize_licence(raw) == expected
+
+@pytest.mark.parametrize(
+    "required, held, expected",
+    [
+        ("Valid G2 driver's licence with a clean driving abstract", "G2 driver's licence", True),
+        ("Minimum Class 5 License", "G2 driver's licence", True),
+        ("Valid driver’s license, as you may be required to move vehicles", "driver's licence", True),
+        ("Minimum G2 License with a clean driver's record", "Class 5 driver's licence", True),
+        ("Class 1 driver's licence", "G2 driver's licence", False),  # commercial: only word for word
+        ("AZ licence", "driver's licence", False),
+        ("G2 gas licence", "G2 driver's licence", False),  # the gas technician G2, not a driver's licence
+    ],
+)
+def test_drivers_licences_match_in_any_wording(required, held, expected):
+    assert licences_match(required, held) == expected
+
+
+@pytest.mark.parametrize(
+    "raw, label",
+    [
+        ("License: Minimum G2 Driver’s License with a clean driver’s abstract", "G2 driver's licence"),
+        ("Minimum class 5 driver’s license with a clean driving record", "Class 5 driver's licence"),
+        ("A valid driver's licence, a clean driving record", "driver's licence"),
+        ("313A certificate of qualification", "313A certificate of qualification"),
+    ],
+)
+def test_licence_label_is_short_for_drivers_licences(raw, label):
+    from ml.qualifications import licence_label
+
+    assert licence_label(raw) == label

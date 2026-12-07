@@ -100,7 +100,8 @@ def test_a_reload_costs_nothing_and_a_profile_change_judges_again(client, ana, s
     _feed(client, ana)
     assert call_stats()["provider_calls"] == before  # every judgment came from the cache
 
-    client.put("/v1/profile", headers=ana, json={"new_facts": [{"kind": "skill", "value": "tableau"}]})
+    # A skill Ana lacks: re-adding one she has (tableau) now updates that fact and changes nothing.
+    client.put("/v1/profile", headers=ana, json={"new_facts": [{"kind": "skill", "value": "snowflake"}]})
     _feed(client, ana)
     assert call_stats()["provider_calls"] > before
 
