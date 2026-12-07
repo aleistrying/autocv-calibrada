@@ -221,6 +221,18 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 
 ## Product/logic caveats already known
 
+- Relocation preference (feat/ml-relocation-preference, 2026-12-07), limits by design:
+  - A city in `relocate_to` matches only by its name, so "Burlington, ON" matches a Burlington posting but a
+    province entry ("ON") matches only postings whose province is known or whose city is in the 35-city
+    `CITY_PROVINCE` table; a Canadian posting with neither stays UNKNOWN under "Only to…".
+  - Remote jobs ignore relocation: a remote job limited to another province stays UNKNOWN, as before.
+  - "Anywhere in Canada" passes postings with no city too (Canada only), shown lower; it never gives in-city
+    credit, so those jobs rank under jobs in the user's own cities with the same skills.
+  - The AI re-rank judge's profile summary (`ai/rerank.py`) does not include relocation yet, so the beta "ai" order
+    may still rank a job lower for being in another city; gates and labels are unaffected.
+  - No suggestions for `relocate_to` (it is typed); the onboarding's "Guess for me" keeps the saved answer ("No"
+    for a new user).
+
 - Wider Canadian catalog (feat/ingest-canada-boards, measured 2026-12-07 with `scripts/fetch_canada.py`):
   - 578 of the 2,702 unique postings have no province (mostly "Remote - Canada" or "Canada"), and 931 have no
     parsed city: `CITY_PROVINCE` in `ingest/normalize.py` knows only about 35 cities (Banff, Lévis or Burlington, for example,
