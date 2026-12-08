@@ -38,7 +38,14 @@ export interface Preferences {
   tour_seen_at?: string | null;
 }
 /** POST /v1/cv/redact-preview: the CV text exactly as a model would get it, and how many of each item were removed. */
-export interface RedactPreview { text: string; counts: Record<string, number> }
+/** One piece of the original CV text: `tag` null = kept as is, else the kind removed ("name", "email"...). */
+export interface RedactSegment { text: string; tag: string | null }
+export interface RedactPreview {
+  text: string;
+  counts: Record<string, number>;
+  /** The original text in pieces, removed ones tagged; null when the server could not line them up. */
+  segments?: RedactSegment[] | null;
+}
 export type FitFocus = "skills" | "mix" | "direction";
 export type DegreeStrictness = "strict" | "aim_high";
 /** GET /v1/preferences/suggest: a prefilled answer and a one-line "why" per onboarding step. */
@@ -185,4 +192,16 @@ export type DemoUser = "ana" | "ben" | "new";
 export interface AuthConfig {
   /** PASSWORD_LOGIN on the server: the login page's email + password form works. */
   password_login?: boolean;
+}
+/** The model that reads CVs and answers the assistant (GET /v1/auth/config `ai`). */
+export interface AiInfo {
+  provider: string;
+  model: string;
+  /** "Claude Haiku", "offline demo", "qwen3:4b (local)". */
+  label: string;
+  /** True when the cleaned text leaves this server for the model. */
+  sends_out: boolean;
+}
+export interface AuthConfig {
+  ai?: AiInfo | null;
 }
