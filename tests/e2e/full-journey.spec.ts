@@ -4,9 +4,9 @@
  *
  * Setup is the same as journey.spec.ts (API on :8000, seeded DB, fake providers). The CV is the synthetic
  * tests/e2e/fixtures/cv_ben_synthetic.docx (made from data/fixtures/cv_ben.txt, no real person).
- * The demo DB keeps state between runs, so the test undoes what it changed (see restore()). When the journey
- * has to create an application, only the demo server's POST /demo/reset can undo it, so run it against
- * docs/slides/demo/serve.py (E2E_BASE_URL=http://localhost:<port>) unless Ben already tracks a strong match.
+ * The demo DB keeps state between runs, so the test undoes what it changed (see restore()). An application the
+ * journey had to create is removed only on the demo server (docs/slides/demo/serve.py, POST /demo/reset); on the
+ * normal dev setup it is moved to "withdrawn" instead, so it stays out of Ben's Saved and Applied lists.
  *
  * To refresh the README screenshots: SHOTS=1 npx playwright test full-journey
  */
@@ -34,6 +34,8 @@ async function applicationStatuses(api: Api): Promise<Record<number, string>> {
 
 /** How to walk an application the journey marked applied back to the status it had (the API's allowed moves). */
 const BACK_FROM_APPLIED: Record<string, string[]> = { saved: ["withdrawn", "saved"], withdrawn: ["withdrawn"], rejected: ["rejected"] };
+/** Statuses the API lets move to "withdrawn" (TRANSITIONS in backend/app/services/applications.py). */
+const CAN_WITHDRAW = ["saved", "applied", "interview", "offer"];
 
 /**
  * Undo what the journey changed, even when it failed half way, and check every call worked.
@@ -41,9 +43,10 @@ const BACK_FROM_APPLIED: Record<string, string[]> = { saved: ["withdrawn", "save
  * - An application Ben already had goes back to its old status. Its event log keeps the extra moves: the API
  *   never deletes events, and the list only shows the status.
  * - An application the journey created cannot be removed through the app's API (there is no
- *   DELETE /v1/applications/{id}). The demo server (docs/slides/demo/serve.py) has POST /demo/reset, which
- *   puts the whole demo database back to its template, so that is used. Without it the test fails and says
- *   which application is left, instead of quietly leaving Ben a new saved job on every run.
+ *   DELETE /v1/applications/{id}). In order: (1) POST /demo/reset, which only the demo server
+ *   (docs/slides/demo/serve.py) has and which puts the whole demo database back to its template; (2) otherwise
+ *   PATCH it to "withdrawn" when the API allows that move, so it leaves Ben's Saved and Applied lists; (3)
+ *   otherwise a console warning names it. The test does not fail on a leftover: the normal dev setup has no reset.
  */
 async function restore(api: Api, before: Record<number, string>, factValues: string[]) {
   const headers = await bearer(api);
@@ -72,11 +75,19 @@ async function restore(api: Api, before: Record<number, string>, factValues: str
   }
   if (created.length === 0) return;
   const reset = await api.post("/demo/reset");
-  expect(
-    reset.ok(),
-    `the journey created application(s) ${created.join(", ")} and the API cannot delete one; POST /demo/reset ` +
-      `answered ${reset.status()}. Run this spec against docs/slides/demo/serve.py, or re-seed the demo database.`,
-  ).toBeTruthy();
+  if (reset.ok()) return;
+  const statuses = await applicationStatuses(api);
+  for (const id of created) {
+    if (!CAN_WITHDRAW.includes(statuses[id])) {
+      console.warn(
+        `full-journey left application ${id} (${statuses[id]}) for Ben: the API cannot delete it and ` +
+          `POST /demo/reset answered ${reset.status()}. Re-seed the demo database, or run against docs/slides/demo/serve.py.`,
+      );
+      continue;
+    }
+    const res = await api.patch(`/v1/applications/${id}`, { headers, data: { status: "withdrawn" } });
+    expect(res.ok(), `PATCH application ${id} -> withdrawn: ${res.status()}`).toBeTruthy();
+  }
 }
 
 /** Only when SHOTS=1: save a README screenshot named after the step and the screen size. */
