@@ -1,0 +1,487 @@
+pair_id,labeller,label,justification,annotation_type
+pair_001,alejandro,strong,"[AI clear-case] Same job, 3/3 must skills, same city and mode",original
+pair_002,carlos,not,"Outside hard location constraint (Mississauga, ON not in Ottawa, ON).",original
+pair_002,lili,not,"Hard location constraint unmet: job in Mississauga, ON (onsite), candidate wants Ottawa, ON.",original
+pair_003,alejandro,not,"[AI draft, reviewed] 0/2 must skills; different profession (Staff Accountant vs Property Claims Adjuster); outside hard location; required licence not on CV: Ontario general insurance adjuster licence.",original
+pair_003,david,not,"The job is in Toronto while the candidate wants Ottawa, and it requires an adjuster licence they don't have.",original
+pair_004,lili,not,"Hard location constraint unmet: job in Toronto, ON (Hybrid) (hybrid), candidate wants Ottawa, ON. Also Staff Accountant vs Business Intelligence Analyst: few or no must-have skills evidenced.",original
+pair_005,alejandro,not,0/3 must skills; different/related profession; EIT not on CV; outside location constraint,original
+pair_005,carlos,not,"Different profession (Staff Accountant vs Mechanical Engineer); under 1/3 must-have skills (0/3); missing required licence (EIT); outside hard location constraint (Toronto, ON not in Ottawa, ON).",original
+pair_006,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Staff Accountant vs Security Engineer); outside hard location.,original
+pair_007,brayan,not,0/4 must skills; different/related profession; outside location constraint,original
+pair_007,lili,not,"Hard location constraint unmet: job in Vancouver, BC (Hybrid) (hybrid), candidate wants Ottawa, ON. Also Staff Accountant vs DevOps Engineer: few or no must-have skills evidenced.",original
+pair_008,carlos,not,"Different profession (Staff Accountant vs HVAC Service Technician); under 1/3 must-have skills (0/2); missing required licence (313A certificate, G2 gas licence); outside hard location constraint (Toronto, ON not in Ottawa, ON).",original
+pair_009,alejandro,possible,"Same profession and location fit. Has reconciliation and Excel, QuickBooks only basic; holds a diploma where a bachelor's is asked, which needs confirming rather than ruling out.",adjudication
+pair_009,brayan,strong,3/3 must skills; needs bachelor,original
+pair_009,lili,not,"Same profession, 5/6 of must-haves evidenced (QuickBooks basic). Mandatory bachelor not met (diploma, no equivalent accepted). BORDERLINE: could be possible.",original
+pair_010,lili,not,"Hard location constraint unmet: job in Toronto, ON (Hybrid) (hybrid), candidate wants Ottawa, ON. Also Accounting Assistant vs Senior Accountant: few or no must-have skills evidenced. Required licence not held: CPA.",original
+pair_011,david,not,"The job asks for a bachelor's degree and the candidate has a diploma, and Excel is the only one of the three key skills they bring.",original
+pair_012,carlos,not,Different profession (Accounting Assistant vs Data Analyst); only 1/3 must-have skills (excel); missing required bachelor degree (has diploma).,original
+pair_013,carlos,not,"Different profession (Accounting Assistant vs Junior Data Scientist); under 1/3 must-have skills (0/4); missing required language (french); outside hard location constraint (Montreal, QC not in Ottawa, ON).",original
+pair_014,david,not,A cybersecurity job needs technical security skills and a bachelor's degree that an accounting assistant doesn't have.,original
+pair_015,alejandro,not,"[AI draft, reviewed] 0/3 must skills; different profession (Accounting Assistant vs Security Engineer); outside hard location.",original
+pair_015,carlos,not,"Different profession (Accounting Assistant vs Security Engineer); under 1/3 must-have skills (0/3); missing required bachelor degree (has diploma); outside hard location constraint (Calgary, AB not in Ottawa, ON).",original
+pair_016,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Accounting Assistant vs Mechanical Engineer); outside hard location; required licence not on CV: EIT.,original
+pair_017,alejandro,not,"Outside the hard location constraint (Toronto only, job in Ottawa); confirmed by Alejandro",original
+pair_017,carlos,not,"Outside hard location constraint (Ottawa, ON not in Toronto, ON).",original
+pair_018,carlos,strong,"Same profession (Senior Accountant), matches 3/3 must-have skills (financial reporting, IFRS, account reconciliation), holds required CPA licence, exceeds bachelor/experience requirements (master's, 8 yrs), and fits Toronto hybrid constraint.",original
+pair_019,alejandro,not,"[AI draft, reviewed] 0/3 must skills; different profession (Senior Accountant vs Data Analyst, Public Health); no fit issue beyond profession.",original
+pair_019,carlos,not,"Different profession (Senior Accountant vs Data Analyst, Public Health); under 1/3 must-have skills (0/3).",original
+pair_020,lili,possible,"Adjacent profession (accounting to underwriting). Only Excel evidenced (1/3 of must-haves); underwriting and risk assessment missing. Toronto hybrid, education and years fit.",original
+pair_021,david,not,"A nursing job needs clinical skills and an RN registration that an accountant doesn't have, and it's in Ottawa rather than Toronto.",original
+pair_022,lili,not,"Hard location constraint unmet: job in Ottawa, ON (Hybrid) (hybrid), candidate wants Toronto, ON. Also Senior Accountant vs Clinical Informatics Nurse: few or no must-have skills evidenced. Required licence not held: CNO registration (RN).",original
+pair_023,brayan,possible,1/3 must skills; different/related profession; outside location constraint,original
+pair_024,carlos,not,Different profession (Senior Accountant vs CAD Technician); under 1/3 must-have skills (0/2).,original
+pair_025,lili,strong,"Same family (accountant to financial analyst). Financial modeling and Excel evidenced, SQL not on CV (2/3 of must-haves). Ottawa hybrid, bachelor met, 5 yrs vs 2.",original
+pair_026,brayan,not,1/2 must skills; different/related profession; outside location constraint,original
+pair_027,lili,not,Different profession (Financial Accountant vs Property Claims Adjuster); 0% of must-haves evidenced. Required licence not held: Ontario general insurance adjuster licence.,original
+pair_028,alejandro,not,"Different profession (accountant vs data analyst): no SQL and no Python, two of the three must-have skills.",adjudication
+pair_028,carlos,not,Different profession (Financial Accountant vs Insurance Data Analyst); only 1/3 must-have skills (excel).,original
+pair_028,lili,possible,"Adjacent profession (finance to data analyst). Only Excel evidenced (1/3 of must-haves); SQL and Python missing. Remote role, education and years fit.",original
+pair_029,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Financial Accountant vs Industrial Electrician); outside hard location; required licence not on CV: 309A certificate of qualification.,original
+pair_030,lili,not,"Hard location constraint unmet: job in Montreal, QC (Hybrid) (hybrid), candidate wants Toronto, ON, Ottawa, ON. Also Financial Accountant vs Junior Data Scientist: few or no must-have skills evidenced.",original
+pair_031,carlos,not,Different profession (Financial Accountant vs Cybersecurity Analyst (Government Programs)); under 1/3 must-have skills (0/3).,original
+pair_031,lili,not,Different profession (Financial Accountant vs Cybersecurity Analyst (Government Programs)); 0% of must-haves evidenced. Government security clearance also required.,original
+pair_032,lili,not,"Different profession (Financial Accountant vs HVAC Service Technician); 0% of must-haves evidenced. Required licence not held: 313A certificate, G2 gas licence.",original
+pair_033,alejandro,strong,"[AI draft, reviewed] 2/2 must skills; HR coordinator with payroll skills vs payroll role (near-adjacent); Mississauga onsite fits.",original
+pair_034,brayan,not,1/3 must skills; outside location constraint,original
+pair_034,david,not,"The job is in Ottawa and the candidate only wants to work in Toronto or Mississauga, so it doesn't fit.",original
+pair_035,lili,not,Different profession (Human Resources Coordinator vs Property Claims Adjuster); 50% of must-haves evidenced. Required licence not held: Ontario general insurance adjuster licence.,original
+pair_036,david,not,"This BI job is built around SQL, Tableau and Python, and an HR coordinator doesn't have any of them.",original
+pair_037,brayan,not,0/3 must skills; different/related profession; EIT not on CV,original
+pair_038,alejandro,not,1/3 must skills; different/related profession; CPA not on CV,original
+pair_038,david,not,"The job requires a CPA, which the candidate doesn't have, and account reconciliation is the only one of the three key skills they bring.",original
+pair_039,carlos,not,"Different profession (Human Resources Coordinator vs Manufacturing Engineer); under 1/3 must-have skills (0/3); outside hard location constraint (Windsor, ON not in Mississauga, ON, Toronto, ON).",original
+pair_040,brayan,not,0/4 must skills; different/related profession; outside location constraint,original
+pair_041,carlos,strong,"Same profession (Architectural Designer targeting BIM Coordinator), matches 3/3 must-have skills (Revit, Navisworks, BIM), exceeds diploma/experience requirements (master's, 6 yrs), and fits Toronto hybrid constraint.",original
+pair_042,brayan,possible,1/2 must skills; different/related profession,original
+pair_043,alejandro,not,[AI clear-case] 1/3 must skills; different profession (Architectural Designer vs Mechanical Engineer); required licence not on CV: EIT.,original
+pair_044,brayan,possible,2/3 must skills; different/related profession; P.Eng. not on CV; outside location constraint,original
+pair_045,lili,not,"Different profession (Architectural Designer vs HVAC Service Technician); 0% of must-haves evidenced. Required licence not held: 313A certificate, G2 gas licence.",original
+pair_046,brayan,not,0/1 must skills; different/related profession; LLQP not on CV; outside location constraint,original
+pair_046,lili,not,"Hard location constraint unmet: job in Ottawa, ON (onsite), candidate wants Toronto, ON. Also Architectural Designer vs Life Insurance Advisor: few or no must-have skills evidenced. Required licence not held: LLQP.",original
+pair_047,brayan,not,0/3 must skills; different/related profession; CNO registration (RN) not on CV; outside location constraint,original
+pair_048,david,not,"A security operations job has nothing to do with architectural design, and it's in Ottawa while the candidate wants Toronto.",original
+pair_049,david,possible,"CAD work is close to BIM coordination and the job is in Toronto, but the candidate only knows Revit and is missing Navisworks and BIM, so it's a long shot that could still be worth a look.",original
+pair_050,carlos,strong,"Same profession (Junior CAD Technician), matches 2/2 must-have skills (AutoCAD, Civil 3D), meets diploma and 1+ yr experience requirements, and fits Toronto onsite constraint.",original
+pair_051,alejandro,not,[AI clear-case] 1/3 must skills; different profession (Junior CAD Technician vs Industrial Electrician); outside hard location; required licence not on CV: 309A certificate of qualification.,original
+pair_052,brayan,possible,1/3 must skills; different/related profession; needs 3+ yrs; needs bachelor; EIT not on CV,original
+pair_053,alejandro,not,"[AI draft, reviewed] 0/1 must skills; different profession (Junior CAD Technician vs Life Insurance Advisor); outside hard location; required licence not on CV: LLQP.",original
+pair_053,david,not,"Selling life insurance is a different career from CAD drafting, it needs an LLQP licence the candidate doesn't have, and it's in Ottawa rather than Toronto.",original
+pair_054,carlos,not,"Different profession (Junior CAD Technician vs Cybersecurity Analyst (Government Programs)); under 1/3 must-have skills (0/3); missing required bachelor degree (has diploma); outside hard location constraint (Ottawa, ON not in Toronto, ON).",original
+pair_054,lili,not,"Hard location constraint unmet: job in Ottawa, ON (Hybrid) (hybrid), candidate wants Toronto, ON. Also Junior CAD Technician vs Cybersecurity Analyst (Government Programs): few or no must-have skills evidenced.",original
+pair_055,lili,not,Different profession (Junior CAD Technician vs Corporate Lawyer); 0% of must-haves evidenced. Required licence not held: LSO lawyer licence.,original
+pair_056,alejandro,not,[AI clear-case] 0/2 must skills; different profession (Junior CAD Technician vs Identity and Access Management Specialist); no fit issue beyond profession.,original
+pair_057,brayan,possible,1/2 must skills; different/related profession; needs master; OAA intern registration not on CV,original
+pair_058,brayan,possible,1/2 must skills; different/related profession,original
+pair_059,carlos,not,"Different profession (BIM Coordinator vs Industrial Electrician); under 1/3 must-have skills (0/3); missing required licence (309A certificate of qualification); outside hard location constraint (Hamilton, ON not in Toronto, ON, Mississauga, ON).",original
+pair_060,brayan,possible,0/2 must skills; different/related profession,original
+pair_061,lili,not,"Hard location constraint unmet: job in Kingston, ON (onsite), candidate wants Toronto, ON, Mississauga, ON. Also BIM Coordinator vs Registered Practical Nurse: few or no must-have skills evidenced. Required licence not held: CNO registration (RPN).",original
+pair_062,carlos,not,"Different profession (BIM Coordinator vs Cybersecurity Analyst (Government Programs)); under 1/3 must-have skills (0/3); outside hard location constraint (Ottawa, ON not in Toronto, ON, Mississauga, ON).",original
+pair_062,lili,not,"Hard location constraint unmet: job in Ottawa, ON (Hybrid) (hybrid), candidate wants Toronto, ON, Mississauga, ON. Also BIM Coordinator vs Cybersecurity Analyst (Government Programs): few or no must-have skills evidenced.",original
+pair_063,david,not,"This is a Java developer job, and a BIM coordinator doesn't have the programming skills it asks for (Java, Spring Boot, SQL, REST APIs).",original
+pair_064,carlos,not,"Different profession (BIM Coordinator vs Staff Accountant); under 1/3 must-have skills (0/3); outside hard location constraint (Ottawa, ON not in Toronto, ON, Mississauga, ON).",original
+pair_065,david,possible,"An architecture graduate is close to a BIM coordinator and already uses Revit and BIM, but they have one year of experience where the job asks for two, so it's a possible fit.",original
+pair_066,lili,possible,"Adjacent profession (architecture grad to CAD technician). AutoCAD evidenced at intermediate; Civil 3D not on CV (about 1/2 of must-haves). Diploma, 1 yr and Toronto onsite all fit.",original
+pair_067,lili,not,Different profession (architecture grad vs mechanical engineer). Only AutoCAD evidenced (1/3); EIT not documented; 1 yr vs 3+ required.,original
+pair_068,lili,not,"Hard location constraint unmet: job in Mississauga, ON (Hybrid) (hybrid), candidate wants Toronto, ON. Also Architecture Graduate vs Mechanical Design Engineer: few or no must-have skills evidenced.",original
+pair_069,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Architecture Graduate vs Industrial Electrician); outside hard location; required licence not on CV: 309A certificate of qualification.,original
+pair_070,carlos,not,"Different profession (Architecture Graduate vs Cybersecurity Analyst (Government Programs)); under 1/3 must-have skills (0/3); outside hard location constraint (Ottawa, ON not in Toronto, ON).",original
+pair_070,lili,not,"Hard location constraint unmet: job in Ottawa, ON (Hybrid) (hybrid), candidate wants Toronto, ON. Also Architecture Graduate vs Cybersecurity Analyst (Government Programs): few or no must-have skills evidenced.",original
+pair_071,david,not,"Underwriting is unrelated to architecture, and the candidate has none of the underwriting, risk assessment or Excel skills the job asks for.",original
+pair_072,carlos,not,"Different profession (Architecture Graduate vs SOC Analyst); under 1/3 must-have skills (0/3); outside hard location constraint (Ottawa, ON not in Toronto, ON).",original
+pair_072,lili,not,"Hard location constraint unmet: job in Ottawa, ON (onsite), candidate wants Toronto, ON. Also Architecture Graduate vs SOC Analyst: few or no must-have skills evidenced.",original
+pair_073,alejandro,strong,"[AI clear-case] Target title is CAD Technician, 2/2 must skills (Civil 3D basic), Toronto onsite OK",original
+pair_073,david,strong,"Great match: it's CAD design work like the candidate's, they know AutoCAD and have some Civil 3D, their education meets the requirement, and it's on-site in Toronto as they want.",original
+pair_074,alejandro,not,[AI clear-case] 1/2 must skills; different profession (Mechanical Designer vs Intern Architect); required licence not on CV: OAA intern registration.,original
+pair_074,carlos,not,Missing required licence (OAA intern registration); missing required master degree (has bachelor).,original
+pair_075,david,not,"The job is in Mississauga while the candidate only wants Toronto, and it asks for FEA experience they don't have.",original
+pair_076,alejandro,not,"[AI draft, reviewed] 2/3 must skills; adjacent (mechanical designer vs HVAC engineer); Ottawa job vs Toronto-only; P.Eng. not on CV; 5y needed.",original
+pair_077,david,not,"Selling life insurance is a different career from mechanical design, it requires an LLQP licence the candidate doesn't have, and it's in Ottawa rather than Toronto.",original
+pair_078,brayan,strong,3/3 must skills; EIT not on CV,original
+pair_079,lili,not,"Hard location constraint unmet: job in Kingston, ON (onsite), candidate wants Toronto, ON. Also Mechanical Designer vs Registered Practical Nurse: few or no must-have skills evidenced. Required licence not held: CNO registration (RPN).",original
+pair_080,brayan,not,0/3 must skills; different/related profession; outside location constraint,original
+pair_081,david,strong,"Great match: same job title, and the candidate already has every key skill asked for (SIEM, Splunk, incident response), plus the Security+ and Python they mention as a bonus. It's on-site in Ottawa, which suits them.",original
+pair_082,carlos,not,Under 1/3 must-have skills (0/2).,original
+pair_083,alejandro,not,[AI clear-case] 0/4 must skills; different profession (SOC Analyst vs Full-Stack Developer (React/TypeScript)); no fit issue beyond profession.,original
+pair_083,david,not,"This is a software developer job, and a SOC analyst doesn't have the programming skills it asks for (React, TypeScript, Node.js).",original
+pair_084,david,not,"Claims adjusting is a different field from security operations, it needs an adjuster licence, and it's in Toronto rather than Ottawa.",original
+pair_085,david,not,"A practical nursing job needs clinical skills and an RPN registration that a SOC analyst doesn't have, and it's in Kingston rather than Ottawa.",original
+pair_086,carlos,not,"Different profession (SOC Analyst vs Mechanical Engineer); under 1/3 must-have skills (0/3); missing required licence (EIT); outside hard location constraint (Toronto, ON not in Ottawa, ON).",original
+pair_087,carlos,not,Different profession (SOC Analyst vs HVAC Mechanical Engineer); under 1/3 must-have skills (0/3); missing required licence (P.Eng.).,original
+pair_088,david,not,"A nursing job needs clinical skills and an RN registration, and this candidate is a SOC analyst with neither.",original
+pair_089,brayan,possible,2/3 must skills; needs 5+ yrs; needs bachelor; outside location constraint,original
+pair_090,carlos,not,Missing required bachelor degree (has diploma).,original
+pair_091,carlos,not,"Different profession (Junior Security Analyst vs DevOps Engineer); under 1/3 must-have skills (0/4); outside hard location constraint (Vancouver, BC not in Ottawa, ON).",original
+pair_092,brayan,not,0/3 must skills; different/related profession; needs bachelor; outside location constraint,original
+pair_093,alejandro,not,[AI clear-case] 0/1 must skills; different profession (Junior Security Analyst vs Life Insurance Advisor); required licence not on CV: LLQP.,original
+pair_094,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Junior Security Analyst vs Industrial Electrician); outside hard location; required licence not on CV: 309A certificate of qualification.,original
+pair_095,carlos,not,"Different profession (Junior Security Analyst vs Business Intelligence Analyst); under 1/3 must-have skills (0/3); missing required bachelor degree (has diploma); outside hard location constraint (Toronto, ON not in Ottawa, ON).",original
+pair_096,brayan,not,0/3 must skills; different/related profession; needs bachelor; outside location constraint,original
+pair_096,lili,not,"Hard location constraint unmet: job in Windsor, ON (onsite), candidate wants Ottawa, ON. Also Junior Security Analyst vs Manufacturing Engineer: few or no must-have skills evidenced.",original
+pair_097,alejandro,not,[AI clear-case] 0/3 must skills; different profession (IAM Specialist vs SOC Analyst); outside hard location.,original
+pair_098,carlos,not,"Under 1/3 must-have skills (0/3); outside hard location constraint (Ottawa, ON not in Toronto, ON).",original
+pair_099,alejandro,not,[AI clear-case] 1/3 must skills; different profession (IAM vs insurance data analyst); location and mode fit.,original
+pair_099,carlos,not,Different profession (IAM Specialist vs Insurance Data Analyst); only 1/3 must-have skills (python).,original
+pair_100,brayan,not,0/4 must skills; different/related profession,original
+pair_101,alejandro,not,[AI clear-case] 1/3 must skills; different profession (IAM Specialist vs Security Engineer); outside hard location.,original
+pair_102,brayan,not,0/3 must skills; different/related profession; P.Eng. not on CV; outside location constraint,original
+pair_103,brayan,not,0/3 must skills; different/related profession; outside location constraint,original
+pair_103,david,not,"The job is in Ottawa while the candidate wants Toronto, and financial analysis is a different line of work from access management.",original
+pair_104,brayan,not,0/2 must skills; different/related profession; 313A certificate not on CV; G2 gas licence not on CV,original
+pair_105,lili,not,"Network admin (IT, adjacent) but IAM and Active Directory not evidenced (0 of must-haves). Location fits via remote role.",original
+pair_106,lili,not,"Hard location constraint unmet: job in Ottawa, ON (onsite), candidate wants Calgary, AB. Also Network Administrator vs SOC Analyst: few or no must-have skills evidenced.",original
+pair_107,carlos,not,"Different profession (Network Administrator vs Life Insurance Advisor); under 1/3 must-have skills (0/1); missing required licence (LLQP); outside hard location constraint (Ottawa, ON not in Calgary, AB).",original
+pair_108,alejandro,not,"[AI clear-case] 1/4 must skills; job in Vancouver, candidate Calgary-only",original
+pair_108,david,not,"The job is in Vancouver and the candidate only wants to work in Calgary, so it doesn't fit.",original
+pair_109,brayan,not,0/2 must skills; different/related profession; 313A certificate not on CV; G2 gas licence not on CV; outside location constraint,original
+pair_110,brayan,not,0/3 must skills; different/related profession; needs bachelor; CNO registration (RN) not on CV; outside location constraint,original
+pair_110,lili,not,"Hard location constraint unmet: job in Ottawa, ON (Hybrid) (hybrid), candidate wants Calgary, AB. Also Network Administrator vs Clinical Informatics Nurse: few or no must-have skills evidenced. Required licence not held: CNO registration (RN).",original
+pair_111,david,not,"Being a corporate lawyer requires a law licence and an advanced degree a network administrator doesn't have, and it's in Toronto rather than Calgary.",original
+pair_112,lili,not,"Hard location constraint unmet: job in Toronto, ON (onsite), candidate wants Calgary, AB. Also Network Administrator vs Mechanical Engineer: few or no must-have skills evidenced. Required licence not held: EIT.",original
+pair_113,brayan,not,0/2 must skills; different/related profession,original
+pair_114,carlos,possible,"Adjacent profession (Insurance Risk Analyst with network security/vulnerability management targeting cybersecurity), matches 1/3 must-have skills (incident response; missing SIEM, Splunk), meets diploma/experience and Ottawa location hard constraint (onsite is a soft preference mismatch).",original
+pair_115,lili,not,"Hard location constraint unmet: job in Vancouver, BC (Hybrid) (hybrid), candidate wants Ottawa, ON, Toronto, ON. Also Insurance Risk Analyst vs DevOps Engineer: few or no must-have skills evidenced.",original
+pair_116,david,possible,"Risk analysis and underwriting are close fields, the candidate brings risk assessment and Excel, and the job is in Toronto. They're missing underwriting experience itself, so it's a possible fit.",original
+pair_117,david,not,"Paralegal work is a different field from insurance risk analysis, and it needs a paralegal licence the candidate doesn't have.",original
+pair_118,brayan,not,0/3 must skills; different/related profession; CNO registration (RN) not on CV,original
+pair_118,david,not,A clinical informatics nurse needs nursing training and an RN registration that an insurance risk analyst doesn't have.,original
+pair_119,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Insurance Risk Analyst vs Senior Accountant); required licence not on CV: CPA.,original
+pair_120,lili,not,Different profession (Insurance Risk Analyst vs Corporate Lawyer); 0% of must-haves evidenced. Required licence not held: LSO lawyer licence.,original
+pair_121,alejandro,strong,"[AI draft, reviewed] 3/3 must skills; same profession (data analyst); location/work mode fit (remote Canada).",original
+pair_122,alejandro,not,"[AI draft, reviewed] ⚑ YOUR CALL: Same field, 2/3 must skills (no Tableau; has Power BI). Only the hard location (Toronto job vs Ottawa-only) sinks it || 2/3 must skills; same profession (data analyst); Toronto job is outside Ottawa-only hard location.",original
+pair_122,david,not,"The job is in Toronto and the candidate only wants to work in Ottawa, so it doesn't fit.",original
+pair_123,brayan,possible,0/4 must skills; different/related profession; outside location constraint,original
+pair_124,carlos,not,Different profession (Senior Data Analyst vs Full-Stack Developer (React/TypeScript)); under 1/3 must-have skills (0/4).,original
+pair_125,alejandro,not,"[AI clear-case] 0/2 must skills; different profession (Senior Data Analyst vs HVAC Service Technician); outside hard location; required licence not on CV: 313A certificate, G2 gas licence.",original
+pair_126,alejandro,not,"[AI draft, reviewed] 0/3 must skills; different profession (Senior Data Analyst vs Cybersecurity Analyst (Government Programs)); no fit issue beyond profession.",original
+pair_127,brayan,possible,0/2 must skills; different/related profession,original
+pair_128,david,not,"The job is on-site in Toronto while the candidate wants Ottawa, and mechanical engineering isn't their field.",original
+pair_129,lili,not,"Relevant profession, but SQL intermediate and Tableau/Python only basic (about 2/3 partial). Mandatory bachelor not met (diploma, no equivalent accepted) and 1 yr vs 3+ required. BORDERLINE: could be possible.",original
+pair_130,david,not,"The job is in Montreal while the candidate wants Toronto, and it requires fluent French, which they don't have.",original
+pair_131,brayan,possible,0/4 must skills; different/related profession,original
+pair_132,brayan,not,0/3 must skills; different/related profession; needs 5+ yrs; needs bachelor; CPA not on CV,original
+pair_133,brayan,not,0/1 must skills; different/related profession; LLQP not on CV; outside location constraint,original
+pair_134,carlos,not,"Different profession (Junior Data Analyst vs Registered Nurse, Medicine Unit); under 1/3 must-have skills (0/3); missing required licence (CNO registration (RN)); missing required bachelor degree (has diploma); outside hard location constraint (Ottawa, ON not in Toronto, ON).",original
+pair_135,david,not,"This is an identity and access management role, and a junior data analyst has no background in IAM or Active Directory.",original
+pair_136,alejandro,not,[AI clear-case] 0/2 must skills; different profession (Junior Data Analyst vs Paralegal); outside hard location; required licence not on CV: LSO paralegal licence.,original
+pair_137,david,possible,"A data scientist can easily do data analyst work and already has Python and SQL, and the job is remote. Data visualization isn't on their CV, so it's a possible fit rather than a strong one.",original
+pair_138,alejandro,strong,"[AI clear-case] Same profession, 4/4 must skills, master + English/French, Montreal hybrid as wanted",original
+pair_138,carlos,strong,"Same profession (Data Scientist), matches 4/4 must-have skills (Python, scikit-learn, SQL, machine learning), holds required master's degree and English/French fluency, 3 yrs exp >= 1 yr, and fits Montreal hybrid constraint.",original
+pair_139,alejandro,not,[AI clear-case] 0/1 must skills; different profession (Data Scientist vs Life Insurance Advisor); outside hard location; required licence not on CV: LLQP.,original
+pair_139,david,not,"Selling life insurance is a different career from data science, it needs an LLQP licence, and it's in Ottawa while the candidate wants Montreal.",original
+pair_140,carlos,not,"Different profession (Data Scientist vs Staff Accountant); under 1/3 must-have skills (0/3); outside hard location constraint (Ottawa, ON not in Montreal, QC).",original
+pair_141,carlos,not,"Different profession (Data Scientist vs Intern Architect); under 1/3 must-have skills (0/2); missing required licence (OAA intern registration); outside hard location constraint (Toronto, ON not in Montreal, QC).",original
+pair_142,david,not,"A nursing job needs clinical skills and an RN registration that a data scientist doesn't have, and it's in Ottawa while the candidate wants Montreal.",original
+pair_143,carlos,not,"Different profession (Data Scientist vs SOC Analyst); under 1/3 must-have skills (0/3); outside hard location constraint (Ottawa, ON not in Montreal, QC).",original
+pair_144,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Data Scientist vs Security Engineer); outside hard location.,original
+pair_145,alejandro,not,"[AI clear-case] 0/4 must skills; job hybrid in Montreal vs remote/Ottawa-only; French required, candidate basic",original
+pair_146,alejandro,possible,"[AI draft, reviewed] ⚑ YOUR CALL: Wants Data Analyst, remote OK, but exactly 1/3 must skills (no SQL, no Python): the Possible/Not border || 1/3 must skills; same family (BI analyst vs data analyst); remote Canada fits hard constraints.",original
+pair_146,david,possible,"It's a related data role and it allows remote work, but the candidate only covers data visualization and is missing SQL and Python, so it's a stretch.",original
+pair_147,david,not,"The job is a hybrid role in Toronto, but the candidate wants fully remote work from Ottawa, and underwriting isn't their field anyway.",original
+pair_148,alejandro,not,"[AI draft, reviewed] 0/4 must skills; different profession (Business Intelligence Analyst vs Backend Developer (Java)); outside hard location; violates hard work mode.",original
+pair_149,brayan,not,0/2 must skills; different/related profession; needs master; OAA intern registration not on CV; outside location constraint; work mode conflict,original
+pair_150,david,not,"Selling life insurance is a different career from BI work, it needs an LLQP licence, and it's on-site when the candidate only wants remote work.",original
+pair_151,david,not,"This is a mechanical engineering job, not data work, and it's a hybrid role in Mississauga when the candidate wants fully remote work from Ottawa.",original
+pair_152,carlos,not,"Different profession (Business Intelligence Analyst vs Registered Nurse, Medicine Unit); under 1/3 must-have skills (0/3); missing required licence (CNO registration (RN)); outside hard work-mode constraint (onsite not in remote).",original
+pair_153,alejandro,not,"[AI draft, reviewed] 3/3 must skills; adjacent (financial analyst vs data analyst), skills fit; Ottawa job is outside Toronto-only hard location.",original
+pair_154,brayan,not,2/4 must skills; needs master; french missing; outside location constraint,original
+pair_154,lili,not,"Hard location constraint unmet: job in Montreal, QC (Hybrid) (hybrid), candidate wants Toronto, ON.",original
+pair_155,alejandro,not,Hard location constraint is Toronto; the job is on-site in Mississauga. Also no payroll experience.,adjudication
+pair_155,brayan,possible,1/2 must skills; different/related profession; outside location constraint,original
+pair_155,lili,not,"Hard location constraint unmet: job in Mississauga, ON (onsite), candidate wants Toronto, ON.",original
+pair_156,carlos,not,Different profession (Financial Analyst vs Property Claims Adjuster); under 1/3 must-have skills (0/2); missing required licence (Ontario general insurance adjuster licence).,original
+pair_156,lili,not,Different profession (Financial Analyst vs Property Claims Adjuster); 0% of must-haves evidenced. Required licence not held: Ontario general insurance adjuster licence.,original
+pair_157,brayan,not,0/3 must skills; different/related profession; CNO registration (RN) not on CV; outside location constraint,original
+pair_158,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Financial Analyst vs Industrial Electrician); outside hard location; required licence not on CV: 309A certificate of qualification.,original
+pair_159,brayan,not,0/2 must skills; different/related profession; outside location constraint,original
+pair_160,alejandro,not,"[AI draft, reviewed] 0/2 must skills; different profession (Financial Analyst vs Registered Practical Nurse); outside hard location; required licence not on CV: CNO registration (RPN).",original
+pair_161,brayan,strong,2/2 must skills,original
+pair_162,carlos,not,Missing required bachelor degree (has diploma).,original
+pair_163,carlos,not,"Different profession (Property Claims Adjuster vs SOC Analyst); under 1/3 must-have skills (0/3); outside hard location constraint (Ottawa, ON not in Toronto, ON).",original
+pair_164,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Property Claims Adjuster vs Senior Accountant); required licence not on CV: CPA.,original
+pair_165,brayan,not,0/2 must skills; different/related profession; needs phd; LSO lawyer licence not on CV,original
+pair_165,lili,not,Different profession (Property Claims Adjuster vs Corporate Lawyer); 0% of must-haves evidenced. Required licence not held: LSO lawyer licence.,original
+pair_166,lili,not,"Hard location constraint unmet: job in Ottawa, ON (onsite), candidate wants Toronto, ON. Also Property Claims Adjuster vs Registered Nurse, Medicine Unit: few or no must-have skills evidenced. Required licence not held: CNO registration (RN).",original
+pair_167,brayan,not,0/3 must skills; different/related profession; needs bachelor; P.Eng. not on CV; outside location constraint,original
+pair_168,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Property Claims Adjuster vs Mechanical Engineer); required licence not on CV: EIT.,original
+pair_168,carlos,not,Different profession (Property Claims Adjuster vs Mechanical Engineer); under 1/3 must-have skills (0/3); missing required licence (EIT); missing required bachelor degree (has diploma).,original
+pair_169,alejandro,not,"[AI clear-case] 1/3 must skills; bachelor required, candidate has a diploma",original
+pair_169,carlos,not,Missing required bachelor degree (has diploma).,original
+pair_170,alejandro,possible,"Same profession and location fit, with claims handling and customer service. The required Ontario adjuster licence is not mentioned in the CV, so it needs confirming rather than ruling out.",adjudication
+pair_170,brayan,strong,2/2 must skills; Ontario general insurance adjuster licence not on CV,original
+pair_170,lili,possible,"Adjacent profession (insurance assistant to adjuster). Customer service advanced, claims handling basic (about 3/4 partial). Mandatory Ontario adjuster licence not documented, so needs confirmation.",original
+pair_171,david,not,"The job is in Ottawa while the candidate wants Toronto, and it also asks for a bachelor's degree they don't have.",original
+pair_172,brayan,not,1/2 must skills; different/related profession; outside location constraint,original
+pair_172,david,not,"The job is on-site in Mississauga while the candidate wants Toronto, and it needs payroll experience they don't have.",original
+pair_173,brayan,not,0/2 must skills; different/related profession; 313A certificate not on CV; G2 gas licence not on CV,original
+pair_174,lili,not,"Hard location constraint unmet: job in Montreal, QC (Hybrid) (hybrid), candidate wants Toronto, ON. Also Insurance Assistant vs Junior Data Scientist: few or no must-have skills evidenced.",original
+pair_175,alejandro,not,"[AI draft, reviewed] 0/3 must skills; different profession (Insurance Assistant vs CNC Machinist / Programmer); no fit issue beyond profession.",original
+pair_176,lili,not,Different profession (Insurance Assistant vs Intern Architect); 0% of must-haves evidenced. Required licence not held: OAA intern registration.,original
+pair_177,alejandro,not,"[AI draft, reviewed] 1/1 must skills; different profession (Commercial Underwriter vs Life Insurance Advisor); outside hard location; required licence not on CV: LLQP.",original
+pair_178,alejandro,possible,"[AI draft, reviewed] 1/2 must skills; adjacent insurance profession (underwriter vs claims adjuster); adjuster licence not on CV (open question).",original
+pair_179,brayan,not,0/3 must skills; different/related profession,original
+pair_179,david,not,"The candidate is an underwriter, and this BI job is built around SQL, Tableau and Python, none of which they have.",original
+pair_180,lili,not,"Hard location constraint unmet: job in Ottawa, ON (Hybrid) (hybrid), candidate wants Toronto, ON. Also Commercial Underwriter vs Cybersecurity Analyst (Government Programs): few or no must-have skills evidenced.",original
+pair_181,david,not,An HVAC service job needs hands-on technical skills and trade licences (313A and G2) that an underwriter doesn't have.,original
+pair_182,carlos,not,Different profession (Commercial Underwriter vs Intern Architect); under 1/3 must-have skills (0/2); missing required licence (OAA intern registration); missing required master degree (has bachelor).,original
+pair_183,carlos,not,"Different profession (Commercial Underwriter vs Manufacturing Engineer); under 1/3 must-have skills (0/3); outside hard location constraint (Windsor, ON not in Toronto, ON).",original
+pair_184,alejandro,not,"[AI draft, reviewed] 0/4 must skills; different profession (Commercial Underwriter vs Backend Developer (Java)); no fit issue beyond profession.",original
+pair_185,carlos,not,"Under 1/3 must-have skills (0/3); missing required bachelor degree (has diploma); outside hard location constraint (Toronto, ON not in Ottawa, ON).",original
+pair_186,carlos,not,Under 1/3 must-have skills (0/3); missing required bachelor degree (has diploma).,original
+pair_186,lili,not,Different profession (Customer Service Representative vs Insurance Data Analyst); 0% of must-haves evidenced.,original
+pair_187,brayan,not,0/3 must skills; different/related profession; needs bachelor; outside location constraint,original
+pair_188,alejandro,not,[AI clear-case] 0/2 must skills; different profession (Customer Service Representative vs Payroll Specialist); outside hard location.,original
+pair_188,carlos,not,"Different profession (Customer Service Representative vs Payroll Specialist); under 1/3 must-have skills (0/2); outside hard location constraint (Mississauga, ON not in Ottawa, ON).",original
+pair_189,alejandro,not,"[AI clear-case] 0/2 must skills; different profession (Customer Service Representative vs HVAC Service Technician); outside hard location; required licence not on CV: 313A certificate, G2 gas licence.",original
+pair_189,carlos,not,"Different profession (Customer Service Representative vs HVAC Service Technician); under 1/3 must-have skills (0/2); missing required licence (313A certificate, G2 gas licence); outside hard location constraint (Toronto, ON not in Ottawa, ON).",original
+pair_190,lili,not,"Hard location constraint unmet: job in Toronto, ON (Hybrid) (hybrid), candidate wants Ottawa, ON. Also Customer Service Representative vs Senior Accountant: few or no must-have skills evidenced. Required licence not held: CPA.",original
+pair_191,alejandro,not,[AI clear-case] 0/4 must skills; different profession (Customer Service Representative vs Full-Stack Developer (React/TypeScript)); no fit issue beyond profession.,original
+pair_191,david,not,"This is a software developer job, and a customer service rep has none of the programming skills it asks for (React, TypeScript, Node.js).",original
+pair_192,lili,not,"Hard location constraint unmet: job in Kingston, ON (onsite), candidate wants Ottawa, ON. Also Customer Service Representative vs Registered Practical Nurse: few or no must-have skills evidenced. Required licence not held: CNO registration (RPN).",original
+pair_193,carlos,not,"Outside hard location constraint (Toronto, ON not in Ottawa, ON).",original
+pair_194,alejandro,not,[AI clear-case] 0/2 must skills; different profession (Business Intelligence Analyst vs Property Claims Adjuster); outside hard location; required licence not on CV: Ontario general insurance adjuster licence.,original
+pair_195,alejandro,not,"[AI draft, reviewed] 0/3 must skills; different profession (Business Intelligence Analyst vs Senior Accountant); outside hard location; required licence not on CV: CPA.",original
+pair_196,carlos,not,"Different profession (Business Intelligence Analyst vs Security Engineer); under 1/3 must-have skills (0/3); outside hard location constraint (Calgary, AB not in Ottawa, ON).",original
+pair_196,lili,not,"Hard location constraint unmet: job in Calgary, AB (onsite), candidate wants Ottawa, ON. Also Business Intelligence Analyst vs Security Engineer: few or no must-have skills evidenced.",original
+pair_197,david,not,"A nursing job needs clinical skills and an RN registration, and this candidate is a BI analyst with neither.",original
+pair_198,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Business Intelligence Analyst vs Mechanical Engineer); outside hard location; required licence not on CV: EIT.,original
+pair_199,david,not,"The job is in Toronto and the candidate only wants to work in Ottawa, so it doesn't fit.",original
+pair_200,david,not,"An industrial electrician job is a licensed trade (309A) with nothing in common with BI work, and it's in Hamilton rather than Ottawa.",original
+pair_201,alejandro,not,"[AI draft, reviewed] 2/2 must skills; adjacent legal (law clerk vs lawyer); PhD and LSO lawyer licence missing.",original
+pair_202,brayan,strong,2/2 must skills,original
+pair_202,david,strong,"Great match: same kind of role, the candidate has both key skills (litigation support and legal drafting) plus e-discovery as a bonus, and it's on-site in Toronto as they want.",original
+pair_203,lili,not,"Different profession (Law Clerk vs Data Analyst, Public Health); 0% of must-haves evidenced.",original
+pair_204,david,not,"Underwriting is a different field from law clerk work, and the job asks for a bachelor's degree the candidate doesn't have.",original
+pair_205,alejandro,not,"[AI draft, reviewed] 0/3 must skills; different profession (Law Clerk vs HVAC Mechanical Engineer); outside hard location; required licence not on CV: P.Eng..",original
+pair_206,alejandro,not,"[AI draft, reviewed] 0/2 must skills; different profession (Law Clerk vs Property Claims Adjuster); required licence not on CV: Ontario general insurance adjuster licence.",original
+pair_206,carlos,not,Different profession (Law Clerk vs Property Claims Adjuster); under 1/3 must-have skills (0/2); missing required licence (Ontario general insurance adjuster licence).,original
+pair_207,alejandro,not,"[AI draft, reviewed] 0/3 must skills; different profession (Law Clerk vs Industrial Electrician); outside hard location; required licence not on CV: 309A certificate of qualification.",original
+pair_207,carlos,not,"Different profession (Law Clerk vs Industrial Electrician); under 1/3 must-have skills (0/3); missing required licence (309A certificate of qualification); outside hard location constraint (Hamilton, ON not in Toronto, ON).",original
+pair_208,lili,not,"Hard location constraint unmet: job in Mississauga, ON (onsite), candidate wants Toronto, ON. Also Law Clerk vs Payroll Specialist: few or no must-have skills evidenced.",original
+pair_209,brayan,possible,1/3 must skills; different/related profession; needs bachelor,original
+pair_209,lili,possible,Adjacent legal-to-eDiscovery. Only Excel evidenced (about 1/3 of must-haves); SQL and e-discovery missing. Diploma but employer accepts equivalent experience; 1 yr meets 1+; Ottawa hybrid fits.,original
+pair_210,david,not,"The candidate does have the legal research and drafting skills, but the job requires a paralegal licence and they don't hold one.",original
+pair_211,david,not,"The candidate has the customer service side covered, but this is an insurance sales job that needs an LLQP licence they don't have.",original
+pair_212,brayan,not,1/3 must skills; different/related profession; needs bachelor,original
+pair_213,carlos,not,Different profession (Legal Assistant vs Mechanical Engineer); under 1/3 must-have skills (0/3); missing required licence (EIT); missing required bachelor degree (has diploma).,original
+pair_214,lili,not,"Different profession (Legal Assistant vs HVAC Service Technician); 0% of must-haves evidenced. Required licence not held: 313A certificate, G2 gas licence.",original
+pair_215,alejandro,not,"[AI draft, reviewed] 0/4 must skills; different profession (Legal Assistant vs Full-Stack Developer (React/TypeScript)); no fit issue beyond profession.",original
+pair_215,carlos,not,Different profession (Legal Assistant vs Full-Stack Developer (React/TypeScript)); under 1/3 must-have skills (0/4).,original
+pair_216,david,not,"The job is on-site in Windsor, far from Ottawa or Toronto, and manufacturing engineering isn't related to legal assistant work.",original
+pair_217,carlos,not,"Outside hard location constraint (Toronto, ON not in Ottawa, ON).",original
+pair_218,lili,not,"Legal profession adjacent, but none of e-discovery, SQL or Excel evidenced (0 of must-haves). Location fits. Borderline with possible due to adjacency.",original
+pair_219,carlos,not,"Different profession (Paralegal vs Data Analyst, Public Health); under 1/3 must-have skills (0/3); missing required bachelor degree (has diploma).",original
+pair_220,alejandro,not,[AI clear-case] 1/2 must skills; different profession (Paralegal vs Property Claims Adjuster); outside hard location; required licence not on CV: Ontario general insurance adjuster licence.,original
+pair_221,david,not,"Mechanical engineering is a different field from paralegal work, it needs an engineering degree and EIT status the candidate doesn't have, and it's in Toronto rather than Ottawa.",original
+pair_222,carlos,not,"Different profession (Paralegal vs Junior Data Scientist); under 1/3 must-have skills (0/4); outside hard location constraint (Montreal, QC not in Ottawa, ON).",original
+pair_223,lili,not,Different profession (Paralegal vs Full-Stack Developer (React/TypeScript)); 0% of must-haves evidenced.,original
+pair_224,lili,not,"Hard location constraint unmet: job in Toronto, ON (onsite), candidate wants Ottawa, ON. Also Paralegal vs HVAC Service Technician: few or no must-have skills evidenced. Required licence not held: 313A certificate, G2 gas licence.",original
+pair_225,brayan,possible,1/2 must skills; different/related profession,original
+pair_226,lili,not,"Strong skill match (drafting, research), but PhD required (candidate master) and LSO lawyer licence not documented: required degree unmet.",original
+pair_227,brayan,not,0/3 must skills; different/related profession,original
+pair_228,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Legal Consultant vs Data Analyst); outside hard location.,original
+pair_229,david,not,"An industrial electrician job is a licensed trade (309A) with nothing in common with legal consulting, and it's in Hamilton rather than Toronto.",original
+pair_230,lili,not,Different profession (Legal Consultant vs Intern Architect); 0% of must-haves evidenced. Required licence not held: OAA intern registration.,original
+pair_231,alejandro,not,[AI clear-case] 0/4 must skills; different profession (Legal Consultant vs Full-Stack Developer (React/TypeScript)); no fit issue beyond profession.,original
+pair_232,carlos,not,"Different profession (Legal Consultant vs Registered Practical Nurse); under 1/3 must-have skills (0/2); missing required licence (CNO registration (RPN)); outside hard location constraint (Kingston, ON not in Toronto, ON).",original
+pair_233,carlos,not,Under 1/3 must-have skills (0/2); missing required licence (LSO paralegal licence).,original
+pair_233,lili,not,Different profession (Data Analyst vs Paralegal); 0% of must-haves evidenced. Required licence not held: LSO paralegal licence.,original
+pair_234,lili,not,"Hard location constraint unmet: job in Toronto, ON (Hybrid) (hybrid), candidate wants Ottawa, ON. Also Data Analyst vs Corporate Lawyer: few or no must-have skills evidenced. Required licence not held: LSO lawyer licence.",original
+pair_235,alejandro,not,[AI clear-case] 0/1 must skills; different profession (Data Analyst vs Life Insurance Advisor); required licence not on CV: LLQP.,original
+pair_236,david,not,"The job is in Toronto and the candidate only wants to work in Ottawa, so it doesn't fit.",original
+pair_237,lili,not,Different profession (Data Analyst vs Clinical Informatics Nurse); 33% of must-haves evidenced. Required licence not held: CNO registration (RN).,original
+pair_238,brayan,not,0/3 must skills; different/related profession; needs 5+ yrs; outside location constraint,original
+pair_239,lili,not,"Hard location constraint unmet: job in Toronto, ON (Hybrid) (hybrid), candidate wants Ottawa, ON. Also Data Analyst vs Senior Accountant: few or no must-have skills evidenced. Required licence not held: CPA.",original
+pair_240,alejandro,not,0/2 must skills; different/related profession; CNO registration (RPN) not on CV; outside location constraint,original
+pair_241,lili,strong,"Same profession (mechanical engineer). SolidWorks and FEA both advanced (2/2 must-haves). 6 yrs vs 4, bachelor met, Mississauga hybrid within preferred locations.",original
+pair_242,carlos,not,"Outside hard location constraint (Windsor, ON not in Toronto, ON, Mississauga, ON).",original
+pair_243,carlos,not,"Different profession (Mechanical Engineer vs Industrial Electrician); under 1/3 must-have skills (0/3); missing required licence (309A certificate of qualification); outside hard location constraint (Hamilton, ON not in Toronto, ON, Mississauga, ON).",original
+pair_244,david,possible,"A mechanical engineer can handle a lot of CAD drafting work and already knows AutoCAD, and the job is in Toronto. The gap is Civil 3D, which they haven't used, so it's worth a look but not a sure thing.",original
+pair_245,alejandro,not,"[AI draft, reviewed] 0/3 must skills; different profession (Mechanical Engineer vs Cybersecurity Analyst (Government Programs)); outside hard location.",original
+pair_245,david,not,"A cybersecurity job has nothing in common with mechanical engineering, and it's in Ottawa while the candidate wants Toronto or Mississauga.",original
+pair_246,david,not,"Despite the HVAC overlap, a technician job is a licensed trade (313A and G2) with hands-on skills a mechanical engineer doesn't list.",original
+pair_247,carlos,not,"Different profession (Mechanical Engineer vs Registered Practical Nurse); under 1/3 must-have skills (0/2); missing required licence (CNO registration (RPN)); outside hard location constraint (Kingston, ON not in Toronto, ON, Mississauga, ON).",original
+pair_248,alejandro,not,"[AI draft, reviewed] 0/3 must skills; different profession (Mechanical Engineer vs Insurance Data Analyst); no fit issue beyond profession.",original
+pair_248,david,not,"An insurance data job is built around SQL, Excel and Python, and this mechanical engineer doesn't list any of them.",original
+pair_249,david,not,"The job is on-site in Ottawa while the candidate wants Toronto, and it requires a P.Eng. they don't have.",original
+pair_250,alejandro,not,Hard location constraint is Toronto; the job is in Mississauga. Also no FEA (a must-have) and 1 year of experience vs 4+ required.,adjudication
+pair_250,brayan,possible,1/2 must skills; needs 4+ yrs; outside location constraint,original
+pair_250,david,not,"The job is in Mississauga while the candidate only wants Toronto, and it asks for FEA experience they don't have.",original
+pair_251,brayan,not,0/3 must skills; different/related profession; needs 3+ yrs; 309A certificate of qualification not on CV; outside location constraint,original
+pair_251,lili,not,"Hard location constraint unmet: job in Hamilton, ON (onsite), candidate wants Toronto, ON. Also Junior Mechanical Engineer vs Industrial Electrician: few or no must-have skills evidenced. Required licence not held: 309A certificate of qualification.",original
+pair_252,brayan,not,0/3 must skills; different/related profession,original
+pair_253,brayan,not,0/2 must skills; different/related profession; 313A certificate not on CV; G2 gas licence not on CV,original
+pair_254,brayan,not,0/2 must skills; different/related profession; CNO registration (RPN) not on CV; outside location constraint,original
+pair_255,carlos,not,Different profession (Junior Mechanical Engineer vs Backend Developer (Java)); under 1/3 must-have skills (0/4).,original
+pair_256,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Junior Mechanical Engineer vs Clinical Informatics Nurse); outside hard location; required licence not on CV: CNO registration (RN).,original
+pair_256,david,not,"A clinical informatics nurse needs nursing training and an RN registration that a mechanical engineer doesn't have, and it's in Ottawa rather than Toronto.",original
+pair_257,alejandro,not,"[AI clear-case] P.Eng exceeds the EIT requirement, but 1/3 must skills and job in Toronto vs Ottawa-only",original
+pair_258,david,not,"The job is in Windsor and the candidate only wants to work in Ottawa, so it doesn't fit.",original
+pair_259,brayan,not,0/3 must skills; different/related profession; 309A certificate of qualification not on CV; outside location constraint,original
+pair_259,david,not,"The job is on-site in Hamilton while the candidate wants Ottawa, and it requires a 309A licence they don't have.",original
+pair_260,alejandro,not,"[AI draft, reviewed] 1/2 must skills; different profession (HVAC Mechanical Engineer vs Intern Architect); outside hard location; required licence not on CV: OAA intern registration.",original
+pair_261,brayan,not,0/2 must skills; 313A certificate not on CV; G2 gas licence not on CV; outside location constraint,original
+pair_261,david,not,"The job is on-site in Toronto while the candidate wants Ottawa, and it needs the 313A and G2 licences they don't have.",original
+pair_262,carlos,not,Different profession (HVAC Mechanical Engineer vs Cybersecurity Analyst (Government Programs)); under 1/3 must-have skills (0/3).,original
+pair_263,brayan,not,0/3 must skills; different/related profession,original
+pair_264,david,not,"The job is in Montreal while the candidate wants Ottawa, and it's a data science role they don't have the skills for.",original
+pair_265,alejandro,not,"[AI clear-case] Engineer role requires a bachelor; candidate has a diploma, 1/2 must skills (no FEA), 3 vs 4 yrs",original
+pair_266,brayan,not,1/3 must skills; needs 5+ yrs; needs bachelor; P.Eng. not on CV; outside location constraint,original
+pair_266,david,not,"The job is on-site in Ottawa, while the candidate wants Toronto or Mississauga, and it needs a P.Eng. and a bachelor's degree they don't have.",original
+pair_267,carlos,not,"Different profession (Mechanical Design Technician vs Industrial Electrician); only 1/3 must-have skills (blueprint reading); missing required licence (309A certificate of qualification); outside hard location constraint (Hamilton, ON not in Toronto, ON, Mississauga, ON).",original
+pair_268,carlos,possible,"Adjacent profession (Mechanical Design Technician targeting CAD Technician), matches 1/2 must-have skills (AutoCAD; missing Civil 3D), meets diploma and 3 yrs exp, and fits Toronto onsite constraint.",original
+pair_269,brayan,possible,0/1 must skills; different/related profession; LLQP not on CV; outside location constraint,original
+pair_270,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Mechanical Design Technician vs Security Engineer); outside hard location.,original
+pair_271,lili,not,"Hard location constraint unmet: job in Ottawa, ON (onsite), candidate wants Toronto, ON, Mississauga, ON. Also Mechanical Design Technician vs SOC Analyst: few or no must-have skills evidenced.",original
+pair_272,lili,not,"Different profession (Mechanical Design Technician vs Law Clerk, Litigation); 0% of must-haves evidenced.",original
+pair_273,lili,not,"Hard location constraint unmet: job in Mississauga, ON (Hybrid) (hybrid), candidate wants Windsor, ON, Toronto, ON. Also Industrial Engineer vs Mechanical Design Engineer: few or no must-have skills evidenced.",original
+pair_274,david,not,"The job requires EIT status, which the candidate doesn't have, and AutoCAD is the only one of the three key skills they bring.",original
+pair_275,david,not,"Despite the similar title, an industrial electrician is a licensed trade (309A) with hands-on electrical skills the candidate doesn't have. The job is also in Hamilton, not Windsor or Toronto.",original
+pair_276,carlos,not,"Different profession (Industrial Engineer vs HVAC Service Technician); under 1/3 must-have skills (0/2); missing required licence (313A certificate, G2 gas licence).",original
+pair_276,lili,not,"Different profession (Industrial Engineer vs HVAC Service Technician); 0% of must-haves evidenced. Required licence not held: 313A certificate, G2 gas licence.",original
+pair_277,brayan,not,0/3 must skills; different/related profession; outside location constraint,original
+pair_278,carlos,not,"Different profession (Industrial Engineer vs Junior Data Scientist); under 1/3 must-have skills (0/4); missing required language (french); outside hard location constraint (Montreal, QC not in Windsor, ON, Toronto, ON).",original
+pair_279,david,not,"A practical nursing job needs clinical skills and an RPN registration that an industrial engineer doesn't have, and it's in Kingston rather than Windsor or Toronto.",original
+pair_280,carlos,not,Different profession (Industrial Engineer vs Corporate Lawyer); under 1/3 must-have skills (0/2); missing required licence (LSO lawyer licence); missing required phd degree (has bachelor).,original
+pair_280,lili,not,Different profession (Industrial Engineer vs Corporate Lawyer); 0% of must-haves evidenced. Required licence not held: LSO lawyer licence.,original
+pair_281,lili,strong,"Same profession (registered nurse). All must-haves evidenced; CNO (RN) registration held. 7 yrs, bachelor met, Ottawa onsite.",original
+pair_282,lili,not,"Hard location constraint unmet: job in Kingston, ON (onsite), candidate wants Ottawa, ON. Required licence not held: CNO registration (RPN).",original
+pair_283,lili,not,"Hard location constraint unmet: job in Toronto, ON (Hybrid) (hybrid), candidate wants Ottawa, ON. Also Registered Nurse vs Business Intelligence Analyst: few or no must-have skills evidenced.",original
+pair_284,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Registered Nurse vs Data Analyst); no fit issue beyond profession.,original
+pair_285,david,not,"Claims adjusting is a different field from nursing, it needs an adjuster licence, and it's in Toronto rather than Ottawa.",original
+pair_286,lili,not,Different profession (Registered Nurse vs Life Insurance Advisor); 0% of must-haves evidenced. Required licence not held: LLQP.,original
+pair_287,carlos,not,"Different profession (Registered Nurse vs Commercial Lines Underwriter); under 1/3 must-have skills (0/3); outside hard location constraint (Toronto, ON not in Ottawa, ON).",original
+pair_287,lili,not,"Hard location constraint unmet: job in Toronto, ON (Hybrid) (hybrid), candidate wants Ottawa, ON. Also Registered Nurse vs Commercial Lines Underwriter: few or no must-have skills evidenced.",original
+pair_288,brayan,not,0/2 must skills; different/related profession,original
+pair_289,david,not,"The job is in Ottawa while the candidate wants Kingston, and it needs an RN registration when they're registered as an RPN.",original
+pair_290,alejandro,not,"[AI draft, reviewed] 3/3 must skills; adjacent nursing (RPN vs RN); Kingston-only candidate, Ottawa job; RN registration missing.",original
+pair_291,brayan,not,0/3 must skills; different/related profession; needs 3+ yrs; needs bachelor; outside location constraint,original
+pair_291,david,not,"This BI analyst job needs data skills and a bachelor's degree that a practical nurse doesn't have, and it's in Toronto rather than Kingston.",original
+pair_292,alejandro,not,"[AI clear-case] 0/3 must skills; different profession (Registered Practical Nurse vs Data Analyst, Public Health); no fit issue beyond profession.",original
+pair_293,carlos,not,"Different profession (Registered Practical Nurse vs Junior Data Scientist); under 1/3 must-have skills (0/4); missing required language (french); outside hard location constraint (Montreal, QC not in Kingston, ON).",original
+pair_294,lili,not,"Hard location constraint unmet: job in Toronto, ON (Hybrid) (hybrid), candidate wants Kingston, ON. Also Registered Practical Nurse vs Property Claims Adjuster: few or no must-have skills evidenced. Required licence not held: Ontario general insurance adjuster licence.",original
+pair_295,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Registered Practical Nurse vs Mechanical Engineer); outside hard location; required licence not on CV: EIT.,original
+pair_296,brayan,not,0/2 must skills; different/related profession; outside location constraint,original
+pair_296,lili,not,"Hard location constraint unmet: job in Mississauga, ON (onsite), candidate wants Kingston, ON. Also Registered Practical Nurse vs Payroll Specialist: few or no must-have skills evidenced.",original
+pair_297,david,strong,"Great match: same role, the candidate has all the key skills and the RN registration, and it's hybrid in Ottawa as they want.",original
+pair_298,lili,not,"Hard location constraint unmet: job in Kingston, ON (onsite), candidate wants Ottawa, ON. Also Clinical Informatics Nurse vs Registered Practical Nurse: few or no must-have skills evidenced. Required licence not held: CNO registration (RPN).",original
+pair_299,lili,strong,"Clinical informatics nurse to public-health data analyst. SQL and data visualization evidenced, Python missing (2/3 of must-haves). Remote role satisfies location; remote not among preferred modes (soft). 6 yrs, master. BORDERLINE with possible.",original
+pair_300,brayan,not,1/4 must skills; different/related profession; outside location constraint,original
+pair_301,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Clinical Informatics Nurse vs Industrial Electrician); outside hard location; required licence not on CV: 309A certificate of qualification.,original
+pair_301,david,not,"An industrial electrician job needs trade skills and a 309A licence that a nurse doesn't have, and it's in Hamilton rather than Ottawa.",original
+pair_302,alejandro,not,"[AI draft, reviewed] 0/2 must skills; different profession (Clinical Informatics Nurse vs Corporate Lawyer); outside hard location; required licence not on CV: LSO lawyer licence.",original
+pair_302,carlos,not,"Different profession (Clinical Informatics Nurse vs Corporate Lawyer); under 1/3 must-have skills (0/2); missing required licence (LSO lawyer licence); missing required phd degree (has master); outside hard location constraint (Toronto, ON not in Ottawa, ON).",original
+pair_303,alejandro,possible,"[AI draft, reviewed] ⚑ YOUR CALL: 2/3 must skills (SQL, Excel) but a different profession (nurse vs legal e-discovery). Rubric: different profession means Not; skills say Possible || 2/3 must skills; nurse informatics vs e-discovery analyst (loosely adjacent, data skills); Ottawa hybrid fits, no licence required.",original
+pair_304,carlos,not,Different profession (Clinical Informatics Nurse vs Staff Accountant); only 1/3 must-have skills (excel).,original
+pair_305,brayan,strong,2/3 must skills; CNO registration (RN) not on CV,original
+pair_306,david,not,"The candidate has all the skills, but the job requires an RN registration and they don't hold one.",original
+pair_307,lili,not,"Hard location constraint unmet: job in Toronto, ON (Hybrid) (hybrid), candidate wants Ottawa, ON. Also Internationally Educated Nurse vs Business Intelligence Analyst: few or no must-have skills evidenced.",original
+pair_308,brayan,not,0/3 must skills; different/related profession,original
+pair_308,lili,not,"Different profession (Internationally Educated Nurse vs Data Analyst, Public Health); 0% of must-haves evidenced.",original
+pair_309,david,not,"Mechanical engineering is a different field from nursing, it needs EIT status the candidate doesn't have, and it's in Toronto rather than Ottawa.",original
+pair_310,carlos,not,"Different profession (Internationally Educated Nurse vs Junior Data Scientist); under 1/3 must-have skills (0/4); missing required language (french); outside hard location constraint (Montreal, QC not in Ottawa, ON).",original
+pair_311,alejandro,not,"[AI draft, reviewed] 0/2 must skills; different profession (Internationally Educated Nurse vs Law Clerk, Litigation); outside hard location.",original
+pair_312,brayan,not,0/3 must skills; different/related profession,original
+pair_312,david,not,"A financial analyst job is built around financial modeling, Excel and SQL, and this nurse has none of them.",original
+pair_313,alejandro,not,[AI clear-case] 0/2 must skills; different profession (Healthcare Data Analyst vs Registered Practical Nurse); outside hard location; required licence not on CV: CNO registration (RPN).,original
+pair_313,david,not,"The job is on-site in Kingston while the candidate wants Ottawa, and it needs an RPN registration they don't have.",original
+pair_314,carlos,not,Under 1/3 must-have skills (0/3); missing required licence (CNO registration (RN)).,original
+pair_315,lili,not,"Hard location constraint unmet: job in Montreal, QC (Hybrid) (hybrid), candidate wants Ottawa, ON.",original
+pair_316,lili,strong,"Same profession (data analyst). SQL and Power BI advanced, Excel not on CV (2/3 of must-haves). Ottawa hybrid fits, 4 yrs vs 2, bachelor met; French only preferred.",original
+pair_317,lili,not,Different profession (Healthcare Data Analyst vs Cybersecurity Analyst (Government Programs)); 0% of must-haves evidenced. Government security clearance also required.,original
+pair_318,brayan,possible,2/3 must skills; CNO registration (RN) not on CV,original
+pair_319,brayan,not,0/3 must skills; different/related profession; outside location constraint,original
+pair_320,lili,strong,"Same profession (data analyst, healthcare to insurance). SQL and Python evidenced, Excel not on CV (2/3 of must-haves). Remote role, 4 yrs vs 2 required, bachelor met.",original
+pair_321,david,not,"The job is on-site in Toronto while the candidate wants Ottawa, and it's a Java role when they don't know Java or Spring Boot.",original
+pair_322,david,strong,"Great match: same kind of role, the candidate knows everything the job asks for (Python, Django, REST APIs, Git), and it's hybrid in Ottawa as they want.",original
+pair_323,carlos,not,"Different profession (Python Developer vs Business Intelligence Analyst); only 2/3 must-have skills (sql, python); outside hard location constraint (Toronto, ON not in Ottawa, ON).",original
+pair_324,brayan,possible,0/2 must skills; different/related profession,original
+pair_325,brayan,not,0/2 must skills; different/related profession; needs master; OAA intern registration not on CV; outside location constraint,original
+pair_325,david,not,"An architecture internship needs a master's degree, an OAA intern registration and design tools a Python developer doesn't use. It's also in Toronto, not Ottawa.",original
+pair_326,lili,not,Different profession (Python Developer vs Cybersecurity Analyst (Government Programs)); 0% of must-haves evidenced. Government security clearance also required.,original
+pair_327,brayan,not,0/3 must skills; different/related profession; CPA not on CV; outside location constraint,original
+pair_328,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Python Developer vs HVAC Mechanical Engineer); required licence not on CV: P.Eng..,original
+pair_328,david,not,An HVAC engineering job needs design experience and a P.Eng. that a Python developer doesn't have.,original
+pair_329,david,not,"The job is on-site in Toronto while the candidate wants Ottawa, it's a Java role they don't have the skills for, and it asks for a bachelor's degree they don't have.",original
+pair_330,carlos,not,"Under 1/3 must-have skills (0/4); outside hard location constraint (Vancouver, BC not in Ottawa, ON).",original
+pair_331,carlos,not,"Different profession (Junior Software Developer vs Business Intelligence Analyst); only 1/3 must-have skills (python); missing required bachelor degree (has diploma); outside hard location constraint (Toronto, ON not in Ottawa, ON).",original
+pair_332,david,not,"A SOC analyst job is built around SIEM, Splunk and incident response, and this software developer doesn't have any of that.",original
+pair_333,brayan,not,0/1 must skills; different/related profession; LLQP not on CV,original
+pair_334,david,not,"Being a corporate lawyer requires a law licence and an advanced degree a software developer doesn't have, and it's in Toronto rather than Ottawa.",original
+pair_335,david,not,"The job is on-site in Mississauga while the candidate wants Ottawa, and payroll isn't their line of work.",original
+pair_336,lili,not,"Hard location constraint unmet: job in Mississauga, ON (Hybrid) (hybrid), candidate wants Ottawa, ON. Also Junior Software Developer vs Mechanical Design Engineer: few or no must-have skills evidenced.",original
+pair_337,brayan,possible,1/4 must skills; different/related profession; outside location constraint,original
+pair_338,brayan,not,0/4 must skills; different/related profession; outside location constraint,original
+pair_339,david,not,"The job is in Ottawa and the candidate only wants to work in Vancouver, so it doesn't fit.",original
+pair_340,alejandro,not,"[AI clear-case] 1/4 must skills; different profession (DevOps Engineer vs Junior Data Scientist); outside hard location; French required, not on CV.",original
+pair_340,carlos,not,"Different profession (DevOps Engineer vs Junior Data Scientist); under 1/3 must-have skills (1/4); missing required language (french); outside hard location constraint (Montreal, QC not in Vancouver, BC).",original
+pair_341,brayan,not,0/2 must skills; different/related profession; needs master; OAA intern registration not on CV; outside location constraint,original
+pair_341,lili,not,"Hard location constraint unmet: job in Toronto, ON (Hybrid) (hybrid), candidate wants Vancouver, BC. Also DevOps Engineer vs Intern Architect: few or no must-have skills evidenced. Required licence not held: OAA intern registration.",original
+pair_342,carlos,not,"Different profession (DevOps Engineer vs Registered Practical Nurse); under 1/3 must-have skills (0/2); missing required licence (CNO registration (RPN)); outside hard location constraint (Kingston, ON not in Vancouver, BC).",original
+pair_342,lili,not,"Hard location constraint unmet: job in Kingston, ON (onsite), candidate wants Vancouver, BC. Also DevOps Engineer vs Registered Practical Nurse: few or no must-have skills evidenced. Required licence not held: CNO registration (RPN).",original
+pair_343,brayan,not,0/3 must skills; different/related profession; outside location constraint,original
+pair_343,lili,not,"Hard location constraint unmet: job in Toronto, ON (onsite), candidate wants Vancouver, BC. Also DevOps Engineer vs CNC Machinist / Programmer: few or no must-have skills evidenced.",original
+pair_344,lili,not,"Hard location constraint unmet: job in Toronto, ON (onsite), candidate wants Vancouver, BC. Also DevOps Engineer vs Law Clerk, Litigation: few or no must-have skills evidenced.",original
+pair_345,alejandro,not,"[AI clear-case] 0/4 must skills (no Java/Spring/SQL/REST); candidate requires remote, job is onsite",original
+pair_346,brayan,not,0/4 must skills; different/related profession; needs bachelor; outside location constraint; work mode conflict,original
+pair_347,alejandro,not,Different profession: a frontend developer with no identity and access management or Active Directory experience.,adjudication
+pair_347,brayan,possible,0/2 must skills; different/related profession; needs bachelor,original
+pair_347,lili,not,"Frontend developer vs IAM specialist: different profession, none of the must-haves (IAM, Active Directory) evidenced. Remote location fits.",original
+pair_348,carlos,not,Different profession (Frontend Developer vs Business Intelligence Analyst); under 1/3 must-have skills (0/3); missing required bachelor degree (has diploma); outside hard work-mode constraint (hybrid not in remote).,original
+pair_349,alejandro,not,[AI clear-case] 0/2 must skills; different profession (Frontend Developer vs Corporate Lawyer); violates hard work mode; required licence not on CV: LSO lawyer licence.,original
+pair_350,carlos,not,"Different profession (Frontend Developer vs Life Insurance Advisor); under 1/3 must-have skills (0/1); missing required licence (LLQP); outside hard location constraint (Ottawa, ON not in Toronto, ON); outside hard work-mode constraint (onsite not in remote).",original
+pair_351,david,not,"Law clerk work is unrelated to frontend development, and the job is on-site when the candidate only wants remote work.",original
+pair_352,brayan,not,0/3 must skills; different/related profession; needs 5+ yrs; needs bachelor; P.Eng. not on CV; outside location constraint; work mode conflict,original
+pair_352,david,not,"This is an engineering job for someone with HVAC design experience and a P.Eng., which a frontend developer doesn't have. It's also in Ottawa, while the candidate wants Toronto.",original
+pair_353,brayan,strong,3/4 must skills,original
+pair_354,alejandro,possible,"[AI draft, reviewed] ⚑ YOUR CALL: Wants Backend Developer, 2/4 must skills (SQL, REST basic) but no Java/Spring, the core of the job; job onsite vs hybrid/remote preference || 2/4 must skills; adjacent (data engineer vs Java backend developer); Toronto fits; onsite not a hard constraint.",original
+pair_355,brayan,possible,2/3 must skills; different/related profession,original
+pair_356,lili,possible,"Adjacent profession (data engineer to data analyst). SQL evidenced; Power BI and Excel not on CV (about 1/3 of must-haves). Education, years and Ottawa/Toronto location fit.",original
+pair_357,carlos,not,Different profession (Data Engineer vs Property Claims Adjuster); under 1/3 must-have skills (0/2); missing required licence (Ontario general insurance adjuster licence).,original
+pair_358,carlos,not,Different profession (Data Engineer vs Paralegal); under 1/3 must-have skills (0/2); missing required licence (LSO paralegal licence).,original
+pair_359,alejandro,possible,"[AI clear-case] Adjacent (data engineer to data analyst), 2/3 must skills, remote OK",original
+pair_360,brayan,possible,0/3 must skills; different/related profession,original
+pair_361,brayan,possible,2/2 must skills; different/related profession; 313A certificate not on CV; G2 gas licence not on CV; outside location constraint,original
+pair_362,lili,strong,"Same profession (industrial electrician). All must-haves evidenced; 309A certificate held. 7 yrs vs 3, Hamilton onsite.",original
+pair_363,alejandro,not,"[AI draft, reviewed] 0/2 must skills; different profession (Industrial Electrician vs Mechanical Design Engineer); outside hard location.",original
+pair_364,lili,not,"Hard location constraint unmet: job in Ottawa, ON (onsite), candidate wants Hamilton, ON. Also Industrial Electrician vs HVAC Mechanical Engineer: few or no must-have skills evidenced. Required licence not held: P.Eng..",original
+pair_365,lili,not,"Hard location constraint unmet: job in Toronto, ON (Hybrid) (hybrid), candidate wants Hamilton, ON. Also Industrial Electrician vs Intern Architect: few or no must-have skills evidenced. Required licence not held: OAA intern registration.",original
+pair_366,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Industrial Electrician vs Security Engineer); outside hard location.,original
+pair_367,carlos,not,"Different profession (Industrial Electrician vs Life Insurance Advisor); under 1/3 must-have skills (0/1); missing required licence (LLQP); outside hard location constraint (Ottawa, ON not in Hamilton, ON).",original
+pair_368,carlos,not,"Different profession (Industrial Electrician vs e-Discovery Analyst); under 1/3 must-have skills (0/3); outside hard location constraint (Ottawa, ON not in Hamilton, ON).",original
+pair_369,lili,not,"Hard location constraint unmet: job in Toronto, ON (onsite), candidate wants Hamilton, ON. Also Electrical Apprentice vs CNC Machinist / Programmer: few or no must-have skills evidenced.",original
+pair_370,brayan,strong,2/2 must skills; 313A certificate not on CV; G2 gas licence not on CV; outside location constraint,original
+pair_371,david,not,"The job is in Toronto while the candidate wants Hamilton, and BIM coordination is unrelated to electrical apprentice work.",original
+pair_372,david,not,"The job is in Toronto and the candidate only wants to work in Hamilton, so it doesn't fit.",original
+pair_373,brayan,not,0/2 must skills; different/related profession; LSO paralegal licence not on CV; outside location constraint,original
+pair_373,david,not,"Paralegal work is a completely different field from electrical work, and it needs a paralegal licence the candidate doesn't have. The job is also in Ottawa, far from Hamilton.",original
+pair_374,alejandro,not,"[AI draft, reviewed] 0/4 must skills; different profession (Electrical Apprentice vs Junior Data Scientist); outside hard location; French required, not on CV.",original
+pair_375,brayan,not,0/3 must skills; different/related profession; needs bachelor; outside location constraint,original
+pair_375,david,not,"Accounting is a different field from electrical work, the job asks for a bachelor's degree the candidate doesn't have, and it's in Ottawa rather than Hamilton.",original
+pair_376,brayan,not,0/2 must skills; different/related profession; needs 4+ yrs; needs phd; LSO lawyer licence not on CV; outside location constraint,original
+pair_377,carlos,strong,"Same profession (HVAC Service Technician), matches 2/2 must-have skills (preventive maintenance, blueprint reading), holds required 313A certificate and G2 gas licence, meets diploma/experience (6 yrs), and fits Toronto onsite constraint.",original
+pair_377,lili,strong,"Same profession (HVAC service technician). All must-haves evidenced; 313A and G2 licences held. 6 yrs vs 2, Toronto onsite.",original
+pair_378,carlos,not,"Missing required licence (309A certificate of qualification); outside hard location constraint (Hamilton, ON not in Toronto, ON).",original
+pair_379,carlos,not,"Different profession (HVAC Service Technician vs Mechanical Design Engineer); under 1/3 must-have skills (0/2); missing required bachelor degree (has diploma); outside hard location constraint (Mississauga, ON not in Toronto, ON).",original
+pair_380,carlos,not,"Different profession (HVAC Service Technician vs HVAC Mechanical Engineer); only 1/3 must-have skills (hvac design); missing required licence (P.Eng.); missing required bachelor degree (has diploma); outside hard location constraint (Ottawa, ON not in Toronto, ON).",original
+pair_381,carlos,not,"Different profession (HVAC Service Technician vs Cybersecurity Analyst (Government Programs)); under 1/3 must-have skills (0/3); missing required bachelor degree (has diploma); outside hard location constraint (Ottawa, ON not in Toronto, ON).",original
+pair_382,brayan,not,0/3 must skills; different/related profession; needs bachelor; CPA not on CV,original
+pair_383,alejandro,not,[AI clear-case] 0/3 must skills; different profession (HVAC Service Technician vs Financial Analyst); outside hard location.,original
+pair_384,david,not,"e-Discovery is legal tech work an HVAC technician has no background in, and the job is in Ottawa rather than Toronto.",original
+pair_385,brayan,not,2/3 must skills; different/related profession; 309A certificate of qualification not on CV; outside location constraint,original
+pair_386,david,not,"The candidate has the skills for the job, but it requires a 313A certificate and they only hold a G2 gas licence.",original
+pair_387,alejandro,not,[AI clear-case] 1/3 must skills; different profession (Maintenance Technician vs HVAC Mechanical Engineer); outside hard location; required licence not on CV: P.Eng..,original
+pair_388,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Maintenance Technician vs BIM Coordinator); no fit issue beyond profession.,original
+pair_389,david,not,"Mechanical engineering needs an engineering degree and EIT status that a maintenance technician doesn't have, and the skills don't overlap.",original
+pair_390,alejandro,not,[AI clear-case] 0/2 must skills; different profession (Maintenance Technician vs Registered Practical Nurse); outside hard location; required licence not on CV: CNO registration (RPN).,original
+pair_391,brayan,not,0/2 must skills; different/related profession; needs bachelor,original
+pair_392,alejandro,not,"[AI clear-case] 0/4 must skills; different profession (Maintenance Technician vs Junior Data Scientist); outside hard location; French required, not on CV.",original
+pair_393,carlos,possible,"Adjacent profession (Mechanical Design Technician targeting CNC Machinist/Programmer); matches 3/3 must-have skills (blueprint reading, CAM, basic CNC programming), meets diploma, 4 yrs exp, and Toronto onsite constraint, though hands-on CNC programming is only basic.",original
+pair_394,alejandro,not,[AI clear-case] 1/2 must skills; different trade (design technician vs HVAC technician); 313A and G2 licences missing.,original
+pair_395,brayan,not,0/3 must skills; different/related profession,original
+pair_396,alejandro,not,[AI clear-case] 0/3 must skills; different profession (Mechanical Design Technician vs Manufacturing Engineer); outside hard location.,original
+pair_397,carlos,not,"Different profession (Mechanical Design Technician vs HVAC Mechanical Engineer); under 1/3 must-have skills (0/3); missing required licence (P.Eng.); missing required bachelor degree (has diploma); outside hard location constraint (Ottawa, ON not in Toronto, ON).",original
+pair_398,lili,not,Different profession (Mechanical Design Technician vs Senior Accountant); 0% of must-haves evidenced. Required licence not held: CPA.,original
+pair_399,carlos,not,Different profession (Mechanical Design Technician vs Backend Developer (Java)); under 1/3 must-have skills (0/4); missing required bachelor degree (has diploma).,original
+pair_400,brayan,not,0/4 must skills; different/related profession,original

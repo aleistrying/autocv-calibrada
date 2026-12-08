@@ -10,9 +10,22 @@ from sklearn.metrics import (
     precision_recall_curve,
 )
 
+from evals.calibrate_human import OUTPUT as RESULTS
+from evals.history import load_runs
+
 ROOT = Path(__file__).resolve().parents[1]
-RESULTS = ROOT.parent / "pr4-calibration-results"
 FIGURES = ROOT / "ml" / "reports" / "figures"
+
+SCORER_NAMES = {
+    "weighted": "Weighted",
+    "tfidf_cosine": "TF-IDF cosine",
+    "dense_cosine": "Dense cosine",
+    "skill_coverage": "Skill coverage",
+    "maxsim": "MaxSim",
+    "jaccard": "Jaccard",
+    "hybrid_rrf": "Hybrid RRF",
+    "bm25": "BM25",
+}
 
 CLASSES = ["strong", "possible", "not"]
 
@@ -104,28 +117,30 @@ def plot_precision_recall():
     plt.close(fig)
 
 
+def latest_pr_auc(split):
+    """PR-AUC of each scorer in the latest recorded matching run on labels_human.csv:<split>."""
+
+    runs = [
+        run
+        for run in load_runs("matching")
+        if run.dataset == f"labels_human.csv:{split}"
+        and run.variant in SCORER_NAMES
+    ]
+
+    latest = {}
+
+    for run in sorted(runs, key=lambda item: item.created_at):
+        latest[run.variant] = run.metrics["pr_auc"]
+
+    return {SCORER_NAMES[variant]: value for variant, value in latest.items()}
+
+
 def plot_scorer_comparison():
     scores = pd.DataFrame(
         {
-            "DEV": [
-                0.727, 0.700, 0.674, 0.651,
-                0.648, 0.625, 0.493, 0.478,
-            ],
-            "TEST": [
-                0.691, 0.590, 0.620, 0.656,
-                0.656, 0.652, 0.344, 0.299,
-            ],
-        },
-        index=[
-            "Weighted",
-            "TF-IDF cosine",
-            "Dense cosine",
-            "Skill coverage",
-            "MaxSim",
-            "Jaccard",
-            "Hybrid RRF",
-            "BM25",
-        ],
+            "DEV": latest_pr_auc("dev"),
+            "TEST": latest_pr_auc("test"),
+        }
     )
 
     ax = scores.sort_values("TEST").plot.barh(

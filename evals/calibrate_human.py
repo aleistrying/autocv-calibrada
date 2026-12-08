@@ -25,7 +25,8 @@ from ml.fixture_views import (
 ROOT = Path(__file__).resolve().parents[1]
 LABELS = ROOT / "data" / "labels" / "labels_human.csv"
 
-OUTPUT = ROOT.parent / "pr4-calibration-results"
+# Intermediate CSVs (predictions, the configuration grid); var/ is git-ignored.
+OUTPUT = ROOT / "var" / "human-calibration"
 
 LEVEL_2_GRID = [0.75, 0.85, 0.90, 1.00]
 STRONG_THRESHOLD_GRID = [0.70, 0.75, 0.80]
