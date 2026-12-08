@@ -321,8 +321,7 @@ went from 0.972 to 0.986, small but in the right direction. I also tuned when th
 
 **On the slide**
 - One FastAPI process, 32 routes under `/v1`, JWT; Postgres with pgvector, or SQLite on a laptop
-- A scheduler at 08:00 UTC, then one Slack digest of new matches (the message is a mock until the webhook
-  exists)
+- A scheduler at 08:00 UTC, then one Slack digest of new matches (posted through the team's Incoming Webhook)
 - CI: 5 jobs on every PR (the fake LLM and embeddings, no key needed, are said in the notes)
 - Demo day: a local run with a backup video; free public test on Render + Neon (sleeps after 15 idle minutes)
 - One Haiku run over 173 postings: about USD 0.21
@@ -414,6 +413,6 @@ row in `AI_USE.md` saying how it was verified.
 | Item | Slide | Waiting on | What produces it |
 |---|---|---|---|
 | Final contributions data | 12 | Alejandro | commands in `docs/slides/contributions.md`, run on Dec 9 |
-| Slack webhook (the digest is a mock until then) and the Google OAuth client | 9, 4 | Alejandro | create the webhook and set `SLACK_WEBHOOK_URL`; set `GOOGLE_CLIENT_ID` |
 | Backup demo video (3 minutes, required), linked in the README | 4 | David | `docs/slides/demo/record.py` |
+| Google OAuth client | 4 | Alejandro | set `GOOGLE_CLIENT_ID` |
 | Person-made labels for matching (blind labelling set) | 6, 11 | the team | labels merged into `data/labels/`, then `python scripts/dev.py eval` |
