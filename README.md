@@ -9,6 +9,8 @@ changes anything without your approval.
 > Course project for AML-3303 (Software Tools and Emerging Technologies): presentation Thu December 10
 > (12 minutes + 5 minutes Q&A), D2L submission due Wed December 9, 11:59 pm.
 
+**Final report (course term project):** [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md).
+
 **Demo video (3 minutes, backup for the live demo):** link added here once recorded (Tue Dec 8).
 
 ## Team
