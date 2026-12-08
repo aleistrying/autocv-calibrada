@@ -356,6 +356,7 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   exists, else weighted),
   `LEXICAL_STOPWORDS` (`keep` | `remove`, default `keep`; X02, feat/ml-stopwords-x02),
   `REDACT_SECOND_PASS` (`off` | `llm`, default `off`) and `REDACT_LLM_MODEL/BASE_URL/TIMEOUT_S` (X23, feat/ai-pii-bench),
+  `REDACT_LLM_SCOPE` (`cv` | `lines`, default `cv`; X24, feat/evals-x24-pii-size),
   `MATCHING_LABELS` and `MATCHING_SPLIT` (the matching suite on the team's blind labels, feat/evals-team-labels),
   `ML_ARTIFACT_DIR`, `RAG_MIN_SCORE` (empty = per-embedder default), `MAX_UPLOAD_BYTES` (pasted-job files, 10 MiB),
   `MAX_CV_UPLOAD_BYTES` (CV upload and redact preview, 20 MiB; feat/ai-redact-preview),
@@ -863,6 +864,20 @@ was added: the app never imports the package.
     format (results under `var/pii_bench/<file stem>/`). Arms whose packages or model are missing are skipped. Dataset:
     `evals/datasets/pii/cvs.jsonl` from `python -m evals.datasets.pii.generate` (each line: `id`, `layout`,
     `text`, `pii: [{start, end, label, variant, text, form?}]`, `keep: [{start, end, kind, text}]`).
+- **Privacy filter: candidate-line scope and smaller name detectors** (feat/evals-x24-pii-size, 2026-12-07,
+  additive; X24 in `docs/EXPERIMENTS.md`):
+  - Setting `REDACT_LLM_SCOPE` (`cv` | `lines`, default `cv`; any other value is treated as `cv` with a warning).
+    With `REDACT_SECOND_PASS=llm` and `lines`, the second pass sends only `candidate_lines(rules output)` to the
+    model (no call when there are none) and replaces the names it returns everywhere in the text. `cv` is the
+    X23 behaviour, unchanged.
+  - `ai/redact.py`: `second_pass_names(text, ask=None, scope="cv")` (new keyword, old calls unchanged),
+    `candidate_lines(text) -> list[str]`, `maybe_name_word(word) -> bool` (capitalised, letters only, not in
+    `NOT_A_NAME`/`STOP_TOKENS`/`ORG_WORDS`/`COMMON_WORDS`, a skill alias of `data/taxonomy/skills.csv` or a city or
+    province of `ingest.normalize`), `_ask_local_model(text, model=None, options=None)`.
+  - Bench arms: `rules_llm@<ollama model>[/<cv|lines>[/<gpu|cpu>]]` (the second pass with another model, scope or
+    device; also saves `failed_calls`, `llm_calls`, `share_sent`, `server_peak_rss_mb`), `spacy_person`,
+    `gazetteer` (`X24_GAZETTEER_DIR`), `bert_onnx_int8` (`X24_BERT_DIR`; `--export-bert DIR` builds it). Their
+    packages are in `requirements-bench.txt`, never in `requirements.txt`.
 - **Relocation preference** (feat/ml-relocation-preference, 2026-12-07, additive):
   - `preferences.open_to_relocate: bool = false` and `preferences.relocate_to: JSON[str] = []` (migration
     `0008_relocation`, down_revision `0007_tour_seen`; existing rows get the defaults). `PreferencesIn` /

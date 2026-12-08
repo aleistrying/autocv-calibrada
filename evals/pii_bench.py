@@ -6,6 +6,13 @@
     python -m evals.pii_bench --arm gliner_small                # needs gliner (+ torch, CPU)
     python -m evals.pii_bench --arm llm:qwen2.5:0.5b            # needs a local Ollama with that model
     python -m evals.pii_bench --report --union rules+gliner_small
+    # X24: the second pass with another model / scope / device: rules_llm@<ollama model>/<cv|lines>/<gpu|cpu>
+    python -m evals.pii_bench --arm rules_llm@qwen2.5:0.5b-instruct-q8_0/lines/cpu
+    python -m evals.pii_bench --arm spacy_person                # en_core_web_sm PERSON, filtered
+    python -m evals.pii_bench --arm gazetteer                   # census name lists, path in X24_GAZETTEER_DIR
+    (the spaCy and BERT arms need requirements-bench.txt, in a separate venv)
+    python -m evals.pii_bench --export-bert DIR                 # dslim/bert-base-NER -> ONNX int8, once
+    python -m evals.pii_bench --arm bert_onnx_int8              # that model, path in X24_BERT_DIR
 
 Every arm reads the same synthetic set (evals/datasets/pii/cvs.jsonl, see its generator) and the 5 CVs of the
 extraction set, and writes its predicted character spans to var/pii_bench/<arm>.json. `--report` scores every
@@ -32,7 +39,7 @@ import time
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from ai.redact import SECOND_PASS_SYSTEM, parse_pii_json, whole_word_pattern
+from ai.redact import SECOND_PASS_SYSTEM, maybe_name_word, parse_pii_json, whole_word_pattern
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT / "evals" / "datasets" / "pii" / "cvs.jsonl"
@@ -335,6 +342,203 @@ class LlmArm:
         return out
 
 
+class SecondPassArm:
+    """X24: the rules, then the names-only second pass of ai.redact with a chosen Ollama model (a quantization
+    tag), scope ("cv" = the whole redacted CV, the shipped path; "lines" = only `candidate_lines`) and device
+    ("gpu" = Ollama's default placement, "cpu" = num_gpu 0). Counts failed calls (fail-open = rules only) and
+    the share of characters actually sent to the model."""
+
+    def __init__(self, model: str, scope: str = "cv", device: str = "gpu") -> None:
+        if scope not in {"cv", "lines"} or device not in {"gpu", "cpu"}:
+            raise SystemExit(f"rules_llm@model/scope/device: scope cv|lines, device gpu|cpu, got {scope}/{device}")
+        self.model, self.scope, self.device = model, scope, device
+        self.failed = self.calls = self.chars_sent = self.chars_total = 0
+
+    def load(self) -> None:
+        import os
+
+        from ai.redact import _ask_local_model, redact, second_pass_names
+
+        os.environ["REDACT_SECOND_PASS"] = "off"  # the rules alone; the second pass is called below
+        from backend.app.config import get_settings
+
+        get_settings.cache_clear()
+        options = {"num_gpu": 0} if self.device == "cpu" else {}
+
+        def ask(text: str) -> str:
+            self.calls += 1
+            self.chars_sent += len(text)
+            try:
+                reply = _ask_local_model(text, model=self.model, options=options)
+            except Exception:
+                self.failed += 1
+                raise
+            if parse_pii_json(reply) is None:
+                self.failed += 1
+            return reply
+
+        self._redact, self._second, self._ask = redact, second_pass_names, ask
+        self.size_mb = _ollama_mb(self.model)
+        _ask_local_model("Ana Demo\nData Analyst", model=self.model, options=options)  # load before the clock
+
+    def predict(self, text: str) -> list[Span]:
+        rules_out = self._redact(text)[0]
+        self.chars_total += len(rules_out)
+        out, _ = self._second(rules_out, ask=self._ask, scope=self.scope)
+        return spans_from_redaction(text, out)
+
+
+def _filtered_name(text: str, start: int, end: int) -> bool:
+    """A predicted name span is kept only if each of its words could be a name (`maybe_name_word`: not a
+    skill, a city, a job word ...); initials and honorifics are ignored."""
+    words = [w for w in re.split(r"\s+", text[start:end]) if w and not re.fullmatch(r"[^\W\d_]\.?", w)
+             and w.rstrip(".").lower() not in {"dr", "mr", "mrs", "ms", "miss", "mx", "prof"}]
+    return bool(words) and all(maybe_name_word(w) for w in words)
+
+
+class SpacyPersonArm:
+    """spaCy en_core_web_sm PERSON entities, each kept only if `_filtered_name` accepts it (the X23 failure
+    of Presidio: "Julia", "Tableau", "Hamilton" taken for names)."""
+
+    def load(self) -> None:
+        import spacy
+
+        self.nlp = spacy.load("en_core_web_sm", disable=["lemmatizer"])
+        self.size_mb = _dir_mb(Path(spacy.util.get_package_path("en_core_web_sm")))
+
+    def predict(self, text: str) -> list[Span]:
+        return [(e.start_char, e.end_char, "name") for e in self.nlp(text).ents
+                if e.label_ == "PERSON" and _filtered_name(text, e.start_char, e.end_char)]
+
+
+GAZETTEER_DIR = Path.home() / "autocv-local" / "experiments" / "x24" / "gazetteer"
+WORD = re.compile(r"[^\W\d_]+(?:[-'’][^\W\d_]+)*\.?")
+
+
+class GazetteerArm:
+    """Public census name lists, never committed (X24_GAZETTEER_DIR, default ~/autocv-local/...): US Census 1990
+    first names (dist.male.first, dist.female.first) and the 2010 surnames (surnames2010/Names_2010Census.csv,
+    the `min_count` most common kept). A run of 2-4 capitalised words on one line that pass `maybe_name_word`,
+    the first a first name and the last a first name or a surname, is a name; so is a line that is only a first
+    name ("Grace" under a sign-off)."""
+
+    def __init__(self, min_count: int = 1000) -> None:
+        self.min_count = min_count
+
+    def load(self) -> None:
+        import csv
+        import os
+
+        folder = Path(os.environ.get("X24_GAZETTEER_DIR", GAZETTEER_DIR)).expanduser()
+        self.first: set[str] = set()
+        for name in ("dist.male.first", "dist.female.first"):
+            self.first |= {line.split()[0].lower() for line in (folder / name).read_text().splitlines() if line}
+        with open(folder / "surnames2010" / "Names_2010Census.csv", encoding="utf-8") as f:
+            self.last = {r["name"].lower() for r in csv.DictReader(f)
+                         if r["count"].isdigit() and int(r["count"]) >= self.min_count}
+        self.size_mb = round(sum((folder / n).stat().st_size for n in ("dist.male.first", "dist.female.first",
+                                 "surnames2010/Names_2010Census.csv")) / 1e6, 1)
+
+    def predict(self, text: str) -> list[Span]:
+        out: list[Span] = []
+        pos = 0
+        for line in text.splitlines(keepends=True):
+            words = [(m.start() + pos, m.end() + pos, m.group().rstrip(".")) for m in WORD.finditer(line)]
+            ok = [maybe_name_word(w) for _, _, w in words]
+            if len(words) == 1 and ok[0] and words[0][2].lower() in self.first:
+                out.append((words[0][0], words[0][1], "name"))
+            i = 0
+            while i < len(words):
+                j = i
+                while j < len(words) and ok[j] and j - i < 4:
+                    j += 1
+                if (j - i >= 2 and words[i][2].lower() in self.first
+                        and words[j - 1][2].lower() in self.first | self.last):
+                    out.append((words[i][0], words[j - 1][1], "name"))
+                i = max(j, i + 1)
+            pos += len(line)
+        return out
+
+
+BERT_REPO = "dslim/bert-base-NER"
+BERT_DIR = Path.home() / "autocv-local" / "experiments" / "x24" / "bert"
+
+
+def export_bert_onnx(out_dir: Path, repo: str = BERT_REPO) -> Path:
+    """Download dslim/bert-base-NER, export it to ONNX (opset 17) and quantize the weights to 8-bit with
+    onnxruntime's dynamic quantization. Writes model.onnx, model.int8.onnx, tokenizer.json and labels.json."""
+    import torch
+    from onnxruntime.quantization import QuantType, quantize_dynamic
+    from transformers import AutoModelForTokenClassification, AutoTokenizer
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tok = AutoTokenizer.from_pretrained(repo)
+    model = AutoModelForTokenClassification.from_pretrained(repo).eval()
+    tok.save_pretrained(out_dir)
+    (out_dir / "labels.json").write_text(json.dumps(model.config.id2label), encoding="utf-8")
+    sample = tok("Grace Okafor lives in Winnipeg", return_tensors="pt")
+    torch.onnx.export(model, (sample["input_ids"], sample["attention_mask"], sample["token_type_ids"]),
+                      str(out_dir / "model.onnx"), input_names=["input_ids", "attention_mask", "token_type_ids"],
+                      output_names=["logits"], opset_version=17, dynamo=False,
+                      dynamic_axes={n: {0: "batch", 1: "seq"} for n in
+                                    ["input_ids", "attention_mask", "token_type_ids", "logits"]})
+    quantize_dynamic(str(out_dir / "model.onnx"), str(out_dir / "model.int8.onnx"), weight_type=QuantType.QInt8)
+    return out_dir / "model.int8.onnx"
+
+
+class BertOnnxArm:
+    """dslim/bert-base-NER as 8-bit ONNX on CPU (onnxruntime + tokenizers only, no torch at run time). The CV
+    goes in by whole lines, chunks of at most 200 words (BERT reads 512 word pieces); a word takes the label of
+    its first piece, B-PER/I-PER words are merged into spans, and a span is kept only if `_filtered_name` accepts
+    it."""
+
+    def load(self) -> None:
+        import os
+
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
+
+        folder = Path(os.environ.get("X24_BERT_DIR", BERT_DIR)).expanduser()
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = 4
+        self.session = ort.InferenceSession(str(folder / "model.int8.onnx"), opts,
+                                            providers=["CPUExecutionProvider"])
+        self.tok = Tokenizer.from_file(str(folder / "tokenizer.json"))
+        self.tok.enable_truncation(512)
+        self.labels = {int(k): v for k, v in json.loads((folder / "labels.json").read_text()).items()}
+        self.size_mb = round((folder / "model.int8.onnx").stat().st_size / 1e6, 1)
+
+    def predict(self, text: str) -> list[Span]:
+        import numpy as np
+
+        out: list[Span] = []
+        for offset, chunk in _chunks(text, 200):
+            enc = self.tok.encode(chunk)
+            feed = {"input_ids": np.array([enc.ids], dtype=np.int64),
+                    "attention_mask": np.array([enc.attention_mask], dtype=np.int64),
+                    "token_type_ids": np.array([enc.type_ids], dtype=np.int64)}
+            tags = self.session.run(None, feed)[0][0].argmax(-1)
+            words: dict[int, list] = {}  # word index -> [start, end, label of its first piece]
+            for wid, (start, end), tag in zip(enc.word_ids, enc.offsets, tags, strict=True):
+                if wid is None:  # [CLS] / [SEP]
+                    continue
+                if wid in words:
+                    words[wid][1] = end
+                else:
+                    words[wid] = [start, end, self.labels[int(tag)]]
+            current: list[int] | None = None
+            for start, end, label in (words[w] for w in sorted(words)):
+                if label.endswith("PER") and current and label.startswith("I-"):
+                    current[1] = end
+                else:
+                    if current:
+                        out.append((offset + current[0], offset + current[1], "name"))
+                    current = [start, end] if label.endswith("PER") else None
+            if current:
+                out.append((offset + current[0], offset + current[1], "name"))
+        return [s for s in out if _filtered_name(text, s[0], s[1])]
+
+
 def find_all(text: str, value: str) -> list[tuple[int, int]]:
     """Every whole-word occurrence of value (exact case first, then any case)."""
     pattern = whole_word_pattern(value)
@@ -385,6 +589,15 @@ def make_arm(name: str):
         return RulesArm()
     if name == "rules_llm":
         return RulesArm(second_pass=True)
+    if name.startswith("rules_llm@"):  # rules_llm@<model>[/<cv|lines>[/<gpu|cpu>]]
+        model, *rest = name.removeprefix("rules_llm@").split("/")
+        return SecondPassArm(model, *rest)
+    if name == "spacy_person":
+        return SpacyPersonArm()
+    if name == "gazetteer":
+        return GazetteerArm()
+    if name == "bert_onnx_int8":
+        return BertOnnxArm()
     if name in {"presidio_sm", "presidio_lg", "presidio_sm_all"}:
         return PresidioArm("en_core_web_" + name.split("_")[1], all_entities=name.endswith("_all"))
     if name in GLINER_MODELS:
@@ -396,12 +609,28 @@ def make_arm(name: str):
     raise SystemExit(f"unknown arm {name!r}")
 
 
-def _ollama_peak_mb() -> float | None:
-    """Peak resident memory of the Ollama runner process (VmHWM), if one is running."""
+def _ollama_blob(model: str, host: str = "http://localhost:11434") -> str | None:
+    """The sha256 digest of the model's weights blob, which the runner's command line names."""
+    import urllib.request
+
+    try:
+        req = urllib.request.Request(host + "/api/show", data=json.dumps({"model": model}).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            found = re.search(r"sha256-[0-9a-f]{64}", json.loads(resp.read()).get("modelfile", ""))
+    except OSError:
+        return None
+    return found.group(0) if found else None
+
+
+def _ollama_peak_mb(model: str | None = None) -> float | None:
+    """Peak resident memory of the Ollama runner process (VmHWM), if one is running; with model, only the
+    runner that serves that model's weights (another experiment may hold a bigger model at the same time)."""
+    blob = _ollama_blob(model) if model else None
     for status in Path("/proc").glob("[0-9]*/status"):
         try:
             cmd = (status.parent / "cmdline").read_bytes().replace(b"\x00", b" ").decode(errors="replace")
-            if "ollama" in cmd and "runner" in cmd:
+            if "ollama" in cmd and "runner" in cmd and (not blob or blob in cmd):
                 for line in status.read_text().splitlines():
                     if line.startswith("VmHWM:"):
                         return round(int(line.split()[1]) / 1024, 1)
@@ -440,6 +669,10 @@ def run_arm(name: str, dataset: Path = DATASET) -> dict | None:
     if isinstance(arm, LlmArm):
         result.update(invalid_json=arm.invalid_json, llm_items=arm.returned, llm_not_found=arm.not_found,
                       server_peak_rss_mb=_ollama_peak_mb(), params=arm.params)
+    if isinstance(arm, SecondPassArm):
+        result.update(failed_calls=arm.failed, llm_calls=arm.calls, server_peak_rss_mb=_ollama_peak_mb(arm.model),
+                      share_sent=round(arm.chars_sent / max(1, arm.chars_total), 3), bench_peak_rss_mb=
+                      result["peak_rss_mb"], scope=arm.scope, device=arm.device)
     out_dir = _out_dir(dataset)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / (name.replace(":", "_").replace("/", "_") + ".json")
@@ -535,12 +768,16 @@ def report(unions: list[str], dataset: Path = DATASET) -> str:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--arm", action="append", default=[], help="rules, presidio_sm, presidio_lg, presidio_sm_all, "
-                    + ", ".join(GLINER_MODELS) + ", llm:<ollama model>[+json]")
+                    + ", ".join(GLINER_MODELS) + ", llm:<ollama model>[+json], rules_llm@<model>/<cv|lines>/<gpu|cpu>,"
+                    " spacy_person, gazetteer, bert_onnx_int8")
     ap.add_argument("--report", action="store_true", help="score every saved arm and print the tables")
     ap.add_argument("--union", action="append", default=[], help="a combination to score, e.g. rules+gliner_small")
     ap.add_argument("--dataset", help="another span file in the same format (default: the committed synthetic set)")
+    ap.add_argument("--export-bert", metavar="DIR", help="export dslim/bert-base-NER to 8-bit ONNX in DIR (X24)")
     args = ap.parse_args(argv)
     dataset = Path(args.dataset).expanduser().resolve() if args.dataset else DATASET
+    if args.export_bert:
+        print(f"wrote {export_bert_onnx(Path(args.export_bert).expanduser())}")
     for name in args.arm:
         run_arm(name, dataset)
     if args.report:

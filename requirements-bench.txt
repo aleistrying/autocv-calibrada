@@ -1,0 +1,15 @@
+# Optional: the PII bench's model arms (evals/pii_bench.py, X23/X24 in docs/EXPERIMENTS.md). Never needed by the
+# app, the tests or `python scripts/dev.py eval`; tests that need these packages skip without them. Install into
+# a separate venv, outside the repo, then `pip install pydantic-settings pyyaml httpx` for ai.redact itself.
+#   spacy + en_core_web_sm -> --arm spacy_person (and presidio_* with presidio-analyzer)
+#   onnxruntime + tokenizers -> --arm bert_onnx_int8 (CPU, no torch at run time)
+#   torch (CPU) + transformers + onnx -> --export-bert DIR, once: dslim/bert-base-NER to 8-bit ONNX (~2.2 GB RAM peak)
+spacy==3.8.18
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+onnxruntime==1.32.0
+tokenizers==0.23.3
+numpy==2.4.6
+onnx==1.23.2
+transformers==5.22.2
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0
