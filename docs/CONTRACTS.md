@@ -779,7 +779,7 @@ was added: the app never imports the package.
   off (pydantic `exclude_if`). `PostingDetailOut.description` (raw posting text) is optional and left out the same
   way; `url`, `requirements` and every other field are unchanged. `MatchResult` itself, the match cache and the
   agent's tools keep every field. Lab endpoints (`/v1/admin/*`, `/v1/evals/runs`, dependency
-  `routers.admin.admin_user`): with `DEV_MODE` any signed-in user, or only `ADMIN_EMAILS` when set (403 for the
+  `backend.app.auth.admin_user`): with `DEV_MODE` any signed-in user, or only `ADMIN_EMAILS` when set (403 for the
   rest); without it, `ADMIN_EMAILS` only and 404 `not_found` for everyone else. `python scripts/dev.py api` and
   `dev` run with `DEV_MODE=true` unless the shell sets it.
 - **Direction fit and dated student status** (feat/ml-direction-fit, 2026-12-07, additive; no table or HTTP change):

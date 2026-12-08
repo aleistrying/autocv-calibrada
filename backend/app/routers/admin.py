@@ -6,35 +6,13 @@ from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.app.auth import current_user
-from backend.app.config import get_settings
+from backend.app.auth import admin_user
 from backend.app.db import get_session, session_scope
-from backend.app.errors import AppError
 from backend.app.models import IngestRun, LLMCall, User
 from backend.app.observability import log_event, timed
 from backend.app.schemas import IngestRunOut, IngestStartOut, LLMStatsOut, LLMStatsRow
 
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
-
-
-def _admin_emails() -> set[str]:
-    return {e.strip().lower() for e in get_settings().ADMIN_EMAILS.split(",") if e.strip()}
-
-
-def admin_user(user: User = Depends(current_user)) -> User:
-    """Who may use the Lab endpoints (/v1/admin/*, /v1/evals/*).
-
-    DEV_MODE on: every signed-in user, or only ADMIN_EMAILS when that list is set (403 for the rest).
-    DEV_MODE off: only ADMIN_EMAILS (so an operator can still start an ingest); everyone else gets a 404,
-    as if the Lab did not exist, because for users it does not.
-    """
-    allowed = _admin_emails()
-    is_admin = user.email.lower() in allowed
-    if not get_settings().DEV_MODE and not is_admin:
-        raise AppError(404, "not_found", "Not found.")
-    if allowed and not is_admin:
-        raise AppError(403, "forbidden", "Admins only.")
-    return user
 
 
 def _run_in_background(run_ids: list[int]) -> None:

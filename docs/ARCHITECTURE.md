@@ -159,6 +159,7 @@ row's module (or add a row in the same PR). One implementation per concern.
 | PDF / DOCX -> raw text | `backend/app/services/documents.py` (`read_pdf`, `read_docx_lines`) | callers (CV upload, Check a job) keep their own limits wording and clean-up |
 | A user's tracked jobs, one application | `services/jobs.py` (`saved_posting_ids`), `services/applications.py` (`find_application`) | routers never write these queries |
 | API errors `{code, message, trace_id}` | `backend/app/errors.py` (`AppError`) | |
+| Signed-in user, Lab access (`ADMIN_EMAILS`) | `backend/app/auth.py` (`current_user`, `admin_user`); email lists via `config.py` (`Settings.admin_emails`, `email_allowed`) | routers never import another router (import-linter) |
 | Logging / observability | `backend/app/observability.py` (`log_event`, `log_http`, `timed`, `log_exception`) | never log CV text or prompts |
 | Database session, `Vector384`, `UTCDateTime` | `backend/app/db.py` | |
 | HTML -> text, location / province / work mode, salary, content hash | `ingest/normalize.py` | intake and discovery still have their own HTML parsers (KNOWN_ISSUES) |
