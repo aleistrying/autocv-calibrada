@@ -4,11 +4,12 @@ Course format: a 12-minute presentation plus 5 minutes of Q&A, at most 12-13 sli
 slide that is checked against the Git history, and a 3-minute backup video linked in the README. D2L
 submission due Wed Dec 9, 11:59 pm.
 
-The deck is `docs/slides/deck.html` (with `anim/`, `demo/` and `NUMBERS.md` next to it; kept locally, not committed
-yet): 13 slides, 10:55 of speaking time inside the 12-minute slot, each animated slide built step by step
+The deck (`docs/slides/deck.html`), its numbers file (`NUMBERS.md`), the demo runbook (`DEMO.md`), the
+presenter view, `anim/`, `demo/` and the videos live on the `docs/slides-deck` branch, not on `main`:
+[docs/slides on that branch](https://github.com/aleistrying/autocv-calibrada/tree/docs/slides-deck/docs/slides). The deck has 13 slides, 10:55 of speaking time inside the 12-minute slot, each animated slide built step by step
 from a scene in `docs/slides/anim/<name>/scene.html`. The deck holds the final on-slide text and the speaker
 notes (one short cue per build step, plus an "If asked" line); this outline says what each slide is for, who
-presents it, and where its evidence lives. Every number on a slide is traced in `docs/slides/NUMBERS.md`, and
+presents it, and where its evidence lives. Every number on a slide is traced in [`docs/slides/NUMBERS.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/NUMBERS.md), and
 `check_numbers.py` (animated-deck skill) fails the deck if one is not.
 
 Two rules for every number. The PR or doc that measured it is cited next to it. Numbers from the fake
@@ -18,8 +19,8 @@ Claude Haiku (kept) and Claude Sonnet (compared), `docs/EXPERIMENTS.md`. Labels 
 
 What the audience sees carries no meta text: no owner names, PR numbers or process notes on screen. The slide
 footer shows only the page number; the owner of each slide appears in the presenter view
-(`docs/slides/presenter.html`) and in this outline. PR numbers, sources and caveats live in the speaker notes
-and in `docs/slides/NUMBERS.md`. A data-honesty label stays on screen only where a number would otherwise
+([`docs/slides/presenter.html`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/presenter.html)) and in this outline. PR numbers, sources and caveats live in the speaker notes
+and in [`docs/slides/NUMBERS.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/NUMBERS.md). A data-honesty label stays on screen only where a number would otherwise
 mislead (for example "synthetic test set" on slide 8).
 
 | # | Title on the slide | Deck name | Owner (presenter view only) | Time |
@@ -53,7 +54,7 @@ old 10 (privacy and harm) is the risks step of 12; old 11 (UX) lives in the demo
 old 12 (contributions) is 13. Slides 10 (tools) and 11 (what broke) are new.
 
 Presenting: `python3 docs/slides/demo/serve.py`, then open `http://localhost:8765/slides/deck.html`; the
-presenter view is `docs/slides/presenter.html`. `docs/slides/DEMO.md` is the demo runbook and
+presenter view is [`docs/slides/presenter.html`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/presenter.html). [`docs/slides/DEMO.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/DEMO.md) is the demo runbook and
 `python3 docs/slides/demo/check_deck.py` checks the deck end to end.
 
 ---
@@ -73,7 +74,7 @@ calibrated. Then let the funnel build: 173 down to 44.
 
 **Evidence / figure**
 - The Dec 6 run (Claude Haiku extraction) rescored on current `main`; the before/after counts for #70, #73
-  and #75 are in the slide's "If asked" note and in `docs/slides/NUMBERS.md`, slide 1
+  and #75 are in the slide's "If asked" note and in [`docs/slides/NUMBERS.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/NUMBERS.md), slide 1
 
 ---
 
@@ -94,7 +95,7 @@ location, work mode) separately from the score and show fewer jobs rather than p
 
 **Evidence / figure**
 - Screening-time model and outside sources (Brysbaert 2019, Krueger & Mueller 2011, US BLS 2018): the
-  slide's "If asked" note and `docs/slides/NUMBERS.md`, slides 1-2
+  slide's "If asked" note and [`docs/slides/NUMBERS.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/NUMBERS.md), slides 1-2
 - `docs/screenshots/radar-desktop.png` (the feed with reasons)
 
 ---
@@ -140,7 +141,7 @@ The flow follows the e2e journey test. The assistant moment shows a tool chip wi
 that waits for Approve. Demo day runs locally on a laptop; the backup is the recorded video.
 
 **Evidence / figure**
-- `docs/slides/DEMO.md` (runbook), `docs/slides/demo/autodemo.js` (the auto demo),
+- [`docs/slides/DEMO.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/DEMO.md) (runbook), `docs/slides/demo/autodemo.js` (the auto demo),
   `docs/slides/demo/record.py` (the backup video)
 - `docs/screenshots/journey-*`, `assistant-*`, `check-job-*`, `applications-*` (desktop and mobile-360)
 - `tests/e2e/journey.spec.ts`, `radar.spec.ts`, `check-job.spec.ts`, `profile-applications.spec.ts`
@@ -173,7 +174,7 @@ Phase 2 because it needs each user's own thumbs up and down.
 
 **Evidence / figure**
 - `ml/gates.py`, `ml/score.py`, `tests/unit/test_gates.py`; `docs/screenshots/radar-drawer-desktop.png`
-- Synthetic demo postings with the real gate results for Ana (`docs/slides/NUMBERS.md`, slide 5)
+- Synthetic demo postings with the real gate results for Ana ([`docs/slides/NUMBERS.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/NUMBERS.md), slide 5)
 
 ---
 
@@ -194,7 +195,7 @@ The Claude arm is our re-rank judge prompt (`rerank_judge` v1) on Claude Haiku, 
 notes, not on screen).
 
 **Evidence / figure**
-- `docs/slides/NUMBERS.md`, slide 6. Only aggregate counts are in the repo: the person's postings and
+- [`docs/slides/NUMBERS.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/NUMBERS.md), slide 6. Only aggregate counts are in the repo: the person's postings and
   ratings are personal data and stay outside it
 - Background from the old "matching results" slide: X01 baseline (64 synthetic pairs) and the model zoo
   (#44) are on slide 12; the first check against real ratings is #30 (Spearman combined_fit 0.308 → 0.367)
@@ -246,7 +247,8 @@ guard is word matching ("Did I mark the CAD Technician job as applied?" can stil
 proposal through), but nothing is written without Approve.
 
 **Evidence / figure**
-- Assistant screenshot: not in `docs/screenshots/` yet (TBD)
+- Assistant screenshots: `docs/screenshots/assistant-desktop.png` (an answer with its sources) and
+  `docs/screenshots/assistant-approve-desktop.png` (a proposed change waiting for Approve)
 - `ai/agent.py`, `ai/tools.py`, `prompts/agent_system.v4.md` (the default; v1 to v3 kept for comparison)
 - Safety tests: `tests/unit/test_agent_hardening.py`, `tests/integration/test_agent_hardening_api.py` (#23),
   `tests/unit/test_agent_system_v3.py` (#26), `tests/unit/test_agent_system_v4.py` (#81); open items in
@@ -391,7 +393,7 @@ made ranking worse, caught before shipping (#30), and hidden reasoning that time
 by turning thinking off (#59). Lili #13 and #76; David #6, pinned in #79; Brayan #81, guard in #102; Carlos #72.
 
 **Evidence / figure**
-- The PRs above; `docs/slides/NUMBERS.md`, "What broke"
+- The PRs above; [`docs/slides/NUMBERS.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/NUMBERS.md), "What broke"
 
 ---
 
@@ -449,5 +451,4 @@ row in `AI_USE.md` saying how it was verified.
 | Item | Slide | Waiting on | What produces it |
 |---|---|---|---|
 | Final contributions data | 13 | Alejandro | commands in `docs/slides/contributions.md`, run on Dec 9 |
-| Google OAuth client | 4 | Alejandro | set `GOOGLE_CLIENT_ID` |
 | Person-made labels for matching (blind labelling set) | 6, 12 | the team | labels merged into `data/labels/`, then `python scripts/dev.py eval` |
