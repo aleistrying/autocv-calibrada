@@ -171,6 +171,8 @@ row's module (or add a row in the same PR). One implementation per concern.
 | Prompt loading, LLM calls, JSON validation | `ai/prompts.py`, `ai/llm.py` | |
 | Embeddings, cosine | `ai/embeddings.py` | |
 | Eval metrics | `evals/metrics.py` | app code never imports `evals` |
+| Features of labelled (user, posting) pairs for offline training | `evals/model_zoo.py` (`featurize`, `Pairs`) | model zoo and X25; `catalog=True` scores against every active posting |
+| Rule-made training labels (`label_source="rules"`, never human) | `evals/rules_labels.py` | rubric rules and the formula's label; no LLM ever labels |
 | Frontend: every API call | `frontend/src/api/client.ts` | ESLint blocks `fetch` anywhere else |
 | Frontend: queries several screens share (key + cache policy) | `frontend/src/api/queries.ts` (`useAuthConfig`) | add `useProfile` etc. here, not a new `useQuery` per page |
 | Frontend: dates, money, salary, percent, place line | `frontend/src/format.ts` (`formatDate`, `formatDateTime`, `formatShortDateTime`, `pct(x, digits)`, ...) | no `toLocaleString` / `toFixed` for display in a page |

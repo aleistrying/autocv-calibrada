@@ -270,6 +270,18 @@ CVs: about half the jobs carry at least one unknown, and most of those are quest
 | The security-clearance question can't be answered | `gate_authorization` keeps any clearance line UNKNOWN whatever the facts | shown as an employer question |
 | Authorization answers rely on exact phrases | `gate_authorization` compares normalised sentences ("authorized to work in canada") | the drawer's four buttons save those phrases; a free-text work-permit fact typed in Profile ("PR", "open work permit") is not recognised |
 
+## Learned scorer on human labels (X25, feat/ml-train-human-labels, 2026-12-08)
+
+- No learned configuration beat the weighted formula on the human TEST pairs with an interval that excludes zero, and
+  rule-made training pairs made the model worse, so `ACTIVE_SCORER` stays `weighted` and `ml/train.py` is unchanged
+  (`docs/EXPERIMENTS.md`, "X25 result").
+- nDCG@10 on `labels_human.csv` is about 0.44 for every scorer and model: each persona has about 3 pairs per split
+  side and most have no relevant one. Use PR-AUC Strong and Strong precision / recall to compare matchers on it.
+- The learned features (`ml/features.py`) do not include the profession relation, which is what the rubric and
+  the people lean on most; a learned scorer cannot learn it from these features.
+- `evals/train_human.py` reads the split through `evals/calibrate_human.prepare_split`, which asserts 189 / 151 active
+  pairs. If `labels_human.csv` changes, that check (and the X25 numbers) change with it.
+
 ## Product/logic caveats already known
 
 - **Place names (fixed 2026-12-07, fix/ml-place-names).** The location gate compared cities as typed, so a required city "Montreal" blocked every "Montréal" job, "St Johns" missed "St. John's", and "Québec" or "Newfoundland and Labrador" in `relocate_to` matched nothing. Accents, case, dots and apostrophes are now ignored (`ml.gates._place`). Still literal: the feed's `?city=` filter (SQL `lower()`), city names outside `ingest.normalize.CITY_PROVINCE` for province lookups, and a remote posting that names "London, UK" still matches a London, ON user.

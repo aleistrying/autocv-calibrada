@@ -20,6 +20,7 @@
     python scripts/dev.py train     train the learned scorer from data/labels
     python scripts/dev.py agree     AutoCV fit vs one person's own ratings: agree --email E --ratings PATH
     python scripts/dev.py zoo       compare ML models on the learned scorer's features (evals/model_zoo.py)
+    python scripts/dev.py x25       learned scorer on human labels vs rule-made examples (evals/train_human.py)
     python scripts/dev.py sweep     strong threshold x skill floor: macro-F1 / false strong (evals/threshold_sweep.py)
     python scripts/dev.py crossdomain  personas x other professions' postings: false strong rate (evals/crossdomain.py)
     python scripts/dev.py grid      every label setting x weights, cross-validated; CSV outside the repo
@@ -280,6 +281,10 @@ def zoo() -> None:
     run([py(), "-m", "evals.model_zoo", *sys.argv[2:]])
 
 
+def x25() -> None:
+    run([py(), "-m", "evals.train_human", *sys.argv[2:]])
+
+
 def sweep() -> None:
     run([py(), "-m", "evals.threshold_sweep", *sys.argv[2:]])
 
@@ -308,7 +313,7 @@ COMMANDS = {
     "up": up, "down": down, "logs": logs, "setup": setup, "doctor": doctor, "db": db, "seed": seed,
     "up-pg": up_pg, "api": api, "web": web, "dev": dev, "test": test, "arch": arch, "eval": eval_, "exp": exp,
     "train": train, "reembed": reembed,
-    "agree": agree, "zoo": zoo, "sweep": sweep, "grid": grid, "backfill": backfill,
+    "agree": agree, "zoo": zoo, "x25": x25, "sweep": sweep, "grid": grid, "backfill": backfill,
     "crossdomain": crossdomain,
 }
 
