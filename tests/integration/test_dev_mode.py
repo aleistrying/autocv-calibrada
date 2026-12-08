@@ -1,7 +1,7 @@
 """DEV_MODE: scoring internals, the raw posting text and the Lab reach the browser only in dev mode.
 
 The gate is in the API response itself (backend/app/schemas.py MatchOut / PostingDetailOut and
-backend/app/routers/admin.py admin_user), so these tests read the JSON, not the UI.
+backend/app/auth.py admin_user), so these tests read the JSON, not the UI.
 """
 
 import pytest

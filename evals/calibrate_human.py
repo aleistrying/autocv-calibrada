@@ -35,7 +35,10 @@ POSSIBLE_FLOOR_GRID = [0.1875, 0.20, 0.25]
 
 MIN_STRONG_PRECISION = 0.80
 
-BASELINE = (0.75, 0.70, 0.70, 0.25)
+# The shipped configuration, read from ml so it cannot drift: (level-2 weight, strong threshold, strong skill
+# floor, possible skill floor), the same order as a grid configuration.
+BASELINE = (scorers.LEVEL_WEIGHT[2], score.DEFAULT_THRESHOLDS["strong"], score.SKILL_FLOOR["strong"],
+            score.SKILL_FLOOR["possible"])
 
 def prepare_split(split="dev"):
     """Prepare active pairs using the posting-disjoint split."""

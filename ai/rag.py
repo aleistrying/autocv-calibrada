@@ -75,9 +75,11 @@ def index_posting(session: Session, posting: Posting) -> int:
     return len(chunks)
 
 
-def _scope_filter(user_id: int):
-    return (Posting.status == "active",
-            or_(Posting.scope == "public", (Posting.scope == "private") & (Posting.owner_user_id == user_id)))
+def visible_clause(user_id: int, active_only: bool = True) -> tuple:
+    """The tenant rule as WHERE clauses: public, or private AND owned by `user_id`; plus active unless
+    `active_only=False`. The one place this rule is written (the feed, Check a job and RAG all use it)."""
+    clauses = (or_(Posting.scope == "public", (Posting.scope == "private") & (Posting.owner_user_id == user_id)),)
+    return clauses + (Posting.status == "active",) if active_only else clauses
 
 
 def vector_search(session: Session, user_id: int, query: str, k: int = 5) -> list[Hit]:
@@ -91,12 +93,12 @@ def vector_search(session: Session, user_id: int, query: str, k: int = 5) -> lis
         stmt = (select(PostingChunk.id, PostingChunk.posting_id, Posting.title, Posting.company, PostingChunk.text,
                        (1 - dist).label("score"))
                 .join(Posting, Posting.id == PostingChunk.posting_id)
-                .where(*_scope_filter(user_id)).order_by(dist).limit(k * 4))
+                .where(*visible_clause(user_id)).order_by(dist).limit(k * 4))
         rows = [Hit(r[0], r[1], r[2], r[3], r[4], float(r[5])) for r in session.execute(stmt)]
     else:
         stmt = (select(PostingChunk.id, PostingChunk.posting_id, Posting.title, Posting.company, PostingChunk.text,
                        PostingChunk.embedding)
-                .join(Posting, Posting.id == PostingChunk.posting_id).where(*_scope_filter(user_id)))
+                .join(Posting, Posting.id == PostingChunk.posting_id).where(*visible_clause(user_id)))
         data = session.execute(stmt).all()
         if not data:
             return []

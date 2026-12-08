@@ -16,6 +16,11 @@ MIN_JWT_SECRET_CHARS = 32
 DEV_ENVIRONMENTS = {"dev", "test"}  # APP_ENV values where the placeholder secret is accepted
 
 
+def _email_set(csv: str) -> set[str]:
+    """A comma-separated list of emails (or "@domain" entries) as a lower-case set; blanks are dropped."""
+    return {e.strip().lower() for e in csv.split(",") if e.strip()}
+
+
 class Settings(BaseSettings):
     """All configuration keys. Defaults run the whole app offline with fake providers."""
 
@@ -126,9 +131,14 @@ class Settings(BaseSettings):
     def cors_origins(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
 
+    @property
+    def admin_emails(self) -> set[str]:
+        """ADMIN_EMAILS as a set of lower-case addresses (empty set when the setting is empty)."""
+        return _email_set(self.ADMIN_EMAILS)
+
     def email_allowed(self, email: str) -> bool:
         """True when ALLOWED_EMAILS is empty, lists this email, or lists its "@domain"."""
-        entries = {e.strip().lower() for e in self.ALLOWED_EMAILS.split(",") if e.strip()}
+        entries = _email_set(self.ALLOWED_EMAILS)
         if not entries:
             return True
         email = email.strip().lower()

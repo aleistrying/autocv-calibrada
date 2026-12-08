@@ -3,13 +3,12 @@
  * or "AI: offline demo". It comes from GET /v1/auth/config `ai` (backend ai.llm.describe_ai), the provider the
  * server really runs, so a missing key that fell back to the fake says "offline demo", not the configured model.
  */
-import { useQuery } from "@tanstack/react-query";
-import { api } from "../api/client";
+import { useAuthConfig } from "../api/queries";
 import type { AiInfo } from "../api/types";
 
 /** The server's AI, or null while loading or on an older server without the field. */
 export function useAiInfo(): AiInfo | null {
-  const config = useQuery({ queryKey: ["auth-config"], queryFn: api.authConfig, staleTime: Infinity });
+  const config = useAuthConfig();
   return config.data?.ai ?? null;
 }
 

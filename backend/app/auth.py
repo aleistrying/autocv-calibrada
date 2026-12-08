@@ -64,6 +64,22 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     return user
 
 
+def admin_user(user: User = Depends(current_user)) -> User:
+    """Who may use the Lab endpoints (/v1/admin/*, /v1/evals/*).
+
+    DEV_MODE on: every signed-in user, or only ADMIN_EMAILS when that list is set (403 for the rest).
+    DEV_MODE off: only ADMIN_EMAILS (so an operator can still start an ingest); everyone else gets a 404,
+    as if the Lab did not exist, because for users it does not.
+    """
+    allowed = get_settings().admin_emails
+    is_admin = user.email.lower() in allowed
+    if not get_settings().DEV_MODE and not is_admin:
+        raise AppError(404, "not_found", "Not found.")
+    if allowed and not is_admin:
+        raise AppError(403, "forbidden", "Admins only.")
+    return user
+
+
 def verify_google_id_token(token: str) -> dict:
     """Verify signature, expiry and audience (GOOGLE_CLIENT_ID). Tests monkeypatch this function."""
     from google.auth.transport import requests as google_requests

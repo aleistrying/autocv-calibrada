@@ -157,8 +157,10 @@ row's module (or add a row in the same PR). One implementation per concern.
 | Polite job-board HTTP (1 req/s, timeout, UA) | `ingest/sources/http.py` | ingest adapters only |
 | Job-board adapter boilerplate: injectable `get_json`, payload hook, Canada filter + skip count, health | `ingest/sources/base.py` (`AtsSource`) | a new ATS adapter extends it and writes only its URL and mapping |
 | PDF / DOCX -> raw text | `backend/app/services/documents.py` (`read_pdf`, `read_docx_lines`) | callers (CV upload, Check a job) keep their own limits wording and clean-up |
+| Which postings a user may see (public, or private and theirs; active only by default) | `ai/rag.py` (`visible_clause`) | `services/jobs.visible_postings` and RAG search both filter with it, in the query |
 | A user's tracked jobs, one application | `services/jobs.py` (`saved_posting_ids`), `services/applications.py` (`find_application`) | routers never write these queries |
 | API errors `{code, message, trace_id}` | `backend/app/errors.py` (`AppError`) | |
+| Signed-in user, Lab access (`ADMIN_EMAILS`) | `backend/app/auth.py` (`current_user`, `admin_user`); email lists via `config.py` (`Settings.admin_emails`, `email_allowed`) | routers never import another router (import-linter) |
 | Logging / observability | `backend/app/observability.py` (`log_event`, `log_http`, `timed`, `log_exception`) | never log CV text or prompts |
 | Database session, `Vector384`, `UTCDateTime` | `backend/app/db.py` | |
 | HTML -> text, location / province / work mode, salary, content hash | `ingest/normalize.py` | intake and discovery still have their own HTML parsers (KNOWN_ISSUES) |
@@ -179,7 +181,7 @@ row's module (or add a row in the same PR). One implementation per concern.
 | Frontend: colours, label/tone maps | `frontend/src/design/tokens.ts` + `index.css` variables | no hex colours in components |
 | Frontend: icons | `frontend/src/components/Icon.tsx` | no inline `<svg>` elsewhere |
 | Frontend: buttons, cards, `ErrorBox`, chips | `frontend/src/components/ui.tsx` | |
-| Frontend: localStorage flags | `frontend/src/lib/storage.ts` (`readFlag`, `writeFlag`) | |
+| Frontend: localStorage flags and JSON values | `frontend/src/lib/storage.ts` (`readFlag`, `writeFlag`, `readJson`, `writeJson`) | never call `localStorage` in a page: blocked storage throws |
 
 **Layers** (checked by `python scripts/dev.py arch`, `pyproject.toml [tool.importlinter]` and
 `frontend/eslint.config.js`): routers are imported only by `main.py`; app code never imports `evals`; `ml` has no
