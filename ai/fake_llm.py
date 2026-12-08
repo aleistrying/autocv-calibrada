@@ -242,6 +242,31 @@ STATES_REQUIREMENT = re.compile(r"\b(required|requires?|must|need|needs|minimum|
 ASSET_LINE = re.compile(r"\b(an asset|is a plus|nice to have|preferred|bonus)\b", re.I)
 # job_extract.v3 (few-shot example): "3 to 5 years" or "3-5 years" means a minimum of 3.
 YEARS_RANGE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*\d+(?:\.\d+)?\s*years", re.I)
+# job_extract.v4: skills offered as alternatives ("one or more of X, Y or Z", "such as X or Y", "X or Y") are ONE
+# must-have "x or y or z". A list phrase makes the rest of the line one group; otherwise a clause (split at "and"
+# or ";") with an "or" that is not "or equivalent/related/similar" is one group.
+ALT_LIST = re.compile(r"\b(?:one or more of|any of|at least one of|one of|either|such as|e\.g\.)\s*:?\s*(?P<alts>.+)$",
+                      re.I)
+CLAUSE_SPLIT = re.compile(r"\s+and\s+|;", re.I)
+OR_WORD = re.compile(r"\bor\b(?!\s+(?:equivalent|related|similar|a related))", re.I)
+# job_extract.v4: generic CS fundamentals are left out when the posting asks for a degree or 2+ years.
+FUNDAMENTALS = {"data structures": r"data structures?", "algorithms": r"\balgorithms?\b",
+                "object-oriented programming": r"object[- ]oriented (?:programming|design)|\boop\b",
+                "computer science fundamentals": r"(?:computer science|cs) fundamentals",
+                "software development lifecycle": r"software development life ?cycle|\bsdlc\b"}
+
+
+def skill_groups(line: str) -> list[str]:
+    """job_extract.v4: the must-have items of one line, alternatives joined by " or " (see ALT_LIST)."""
+    m = ALT_LIST.search(line)
+    if m:
+        before, alts = find_skills(line[:m.start()]), find_skills(m["alts"])
+        return before + ([" or ".join(alts)] if len(alts) > 1 else alts)
+    out: list[str] = []
+    for clause in CLAUSE_SPLIT.split(line):
+        found = find_skills(clause)
+        out += [" or ".join(found)] if len(found) > 1 and OR_WORD.search(clause) else found
+    return out
 
 
 def job_extract(user: str, version: str | int = 1) -> dict:
@@ -275,6 +300,7 @@ def job_extract(user: str, version: str | int = 1) -> dict:
                  "languages_required": [], "languages_preferred": [], "licences_required": [],
                  "work_authorization_text": None, "domain": [], "evidence": {}}
     ev = out["evidence"]
+    fundamentals: list[str] = []
     for line in must_lines:
         low = line.lower()
         lang_hits = [lang for lang in LANGS if lang in low]
@@ -308,12 +334,20 @@ def job_extract(user: str, version: str | int = 1) -> dict:
         if m and out["years_experience_min"] is None:
             out["years_experience_min"] = float(m.group(1))
             ev["years_experience_min"] = line
+        if v >= 4:  # v4: fundamentals are listed only when no degree or 2+ years is asked (decided below)
+            fundamentals += [name for name, pat in FUNDAMENTALS.items()
+                             if re.search(pat, low) and name not in fundamentals]
         # Every version's prompt asks for the must-have skills, so a years line ("5+ years of Python")
         # gives both the years and its skills.
-        for skill in find_skills(line):
+        for skill in (skill_groups(line) if v >= 4 else find_skills(line)):
             if skill not in out["must_skills"]:
                 out["must_skills"].append(skill)
                 ev.setdefault("must_skills", line)
+    covered = out["education_min"] in ("bachelor", "master", "phd") or (out["years_experience_min"] or 0) >= 2
+    if fundamentals and not covered:  # v4: no degree or years requirement, so the fundamentals stay must-haves
+        out["must_skills"] += [f for f in fundamentals if f not in out["must_skills"]]
+        ev.setdefault("must_skills", next(ln for ln in must_lines if any(
+            re.search(FUNDAMENTALS[f], ln.lower()) for f in fundamentals)))
     for line in nice_lines:
         low = line.lower()
         lang_hits = [lang for lang in LANGS if lang in low]
@@ -464,6 +498,8 @@ def _final_from(tool: str, data: dict) -> dict:
         action = data.get("proposed_action")
         if not action and data.get("already"):  # the job already has that status: nothing to approve
             return {"answer": data["already"], "confidence": "high", "source_ids": [data["posting_id"]]}
+        if not action and data.get("not_proposed"):  # the agent dropped a proposal nobody asked for
+            return {"answer": data["not_proposed"], "confidence": "high", "source_ids": [data["posting_id"]]}
         if not action:
             return {"answer": "", "confidence": "low", "source_ids": []}
         return {"answer": action["summary"] + " Click Approve to confirm.", "confidence": "high",

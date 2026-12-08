@@ -45,48 +45,93 @@ The checklist at the end is the review we run before showing a screen.
 Trust, as rated in the preferences: High for G1-G4 (W3C standard or peer-reviewed), Medium for
 G5-G11 (NN/g study or established guideline), Low for G12.
 
-## Contrast audit (2026-12-06)
+## Contrast audit (2026-12-07, theme "Field notes")
 
-Tokens from `frontend/src/design/tokens.ts` and `frontend/src/index.css`; pairs found by grepping
-`frontend/src` for where each class or token is used. There is no dark mode yet, so only light mode
-is audited. Regenerate with `python scripts/contrast_audit.py`.
+Light and dark, read straight from the tokens in `frontend/src/index.css` (the script parses the light `:root`
+block and the dark one, so it cannot drift from the app). Pairs are the ones the components use. Regenerate
+with `python scripts/contrast_audit.py`; `tests/unit/test_contrast_audit.py` fails if any pair falls below its
+threshold.
 
-| Pair | Colours | Ratio | Needs | Result | Proposal (same hue) | Used in |
-|---|---|---|---|---|---|---|
-| ink on bg | #1B2A41 / #FAF7F2 | 13.51 | 4.5:1 | PASS | - | body text on the page |
-| ink on surface | #1B2A41 / #FFFFFF | 14.44 | 4.5:1 | PASS | - | text in cards, inputs, header |
-| ink-muted on surface | #4A5568 / #FFFFFF | 7.53 | 4.5:1 | PASS | - | secondary text in cards |
-| ink-muted on bg | #4A5568 / #FAF7F2 | 7.04 | 4.5:1 | PASS | - | secondary text and gate Unknown label in the drawer |
-| ink on accent | #1B2A41 / #E8A33D | 6.70 | 4.5:1 | PASS | - | primary button label |
-| ink on line | #1B2A41 / #E5DED3 | 10.81 | 4.5:1 | PASS | - | pressed feedback button |
-| surface on ink | #FFFFFF / #1B2A41 | 14.44 | 4.5:1 | PASS | - | toast |
-| white on strong | #FFFFFF / #2E7D5B | 5.00 | 4.5:1 | PASS | - | Strong / Eligible badge (12 px) |
-| white on possible | #FFFFFF / #8A5A00 | 5.93 | 4.5:1 | PASS | - | Possible badge (12 px) |
-| white on blocked | #FFFFFF / #6B7280 | 4.83 | 4.5:1 | PASS | - | Weak / Blocked badge (12 px) |
-| strong on bg | #2E7D5B / #FAF7F2 | 4.68 | 4.5:1 | PASS | - | gate Pass label in the drawer |
-| blocked on bg | #6B7280 / #FAF7F2 | 4.52 | 4.5:1 | PASS | - | gate Fail label in the drawer |
-| blocked on surface | #6B7280 / #FFFFFF | 4.83 | 4.5:1 | PASS | - | Closed / expired text in cards |
-| danger on surface | #B42318 / #FFFFFF | 6.57 | 4.5:1 | PASS | - | danger button, inline error |
-| danger on danger/5 on bg | #B42318 / #F6ECE7 | 5.66 | 4.5:1 | PASS | - | ErrorBox alert |
-| danger on danger/5 on bg | #B42318 / #F6ECE7 | 5.66 | 4.5:1 | PASS | - | ErrorBox trace id (full opacity since 2026-12-06) |
-| accentLine on surface | #CB8318 / #FFFFFF | 3.09 | 3:1 | PASS | - | Lab chart line |
-| ink on surface | #1B2A41 / #FFFFFF | 14.44 | 4.5:1 | PASS | - | Lab chart legend text |
-| possible on surface | #8A5A00 / #FFFFFF | 5.93 | 3:1 | PASS | - | Lab chart line |
-| blocked on surface | #6B7280 / #FFFFFF | 4.83 | 3:1 | PASS | - | Lab chart line |
-| violet on surface | #7C3AED / #FFFFFF | 5.70 | 3:1 | PASS | - | Lab chart line |
-| cyan on surface | #0E7490 / #FFFFFF | 5.36 | 3:1 | PASS | - | Lab chart line |
+The theme: warm paper `#F5EFE3`, ink `#1F1B16`, marigold `#E39B2D` (dark: `#15120E` / `#F2EBDF` /
+`#EAA640`), flat cards with a border and no shadow, the fit's colour as a 3 px top edge on job cards,
+square-cornered status tags, and Fraunces (self-hosted serif) for page and card titles. Keyboard focus has its
+own token, `--focus`: `#9A5A00` in light mode, because marigold on the paper was 2.0:1.
 
-**Applied on 2026-12-06** (the three earlier FAILs, fixed through tokens; see `docs/ui-audit/2026-12-06.md`):
+| Theme | Pair | Colours | Ratio | Needs | Result | Proposal (same hue) | Used in |
+|---|---|---|---|---|---|---|---|
+| light | ink on bg | #1F1B16 / #F5EFE3 | 14.95 | 4.5:1 | PASS | - | body text on the page |
+| light | ink on card | #1F1B16 / #FFFCF6 | 16.72 | 4.5:1 | PASS | - | text in cards, inputs, header |
+| light | ink on sunken | #1F1B16 / #EDE4D3 | 13.56 | 4.5:1 | PASS | - | text on hover rows, chips and quiet blocks |
+| light | mute on card | #5C5346 / #FFFCF6 | 7.37 | 4.5:1 | PASS | - | secondary text in cards |
+| light | mute on bg | #5C5346 / #F5EFE3 | 6.59 | 4.5:1 | PASS | - | secondary text on the page, section labels (Today's 3) |
+| light | mute on sunken | #5C5346 / #EDE4D3 | 5.98 | 4.5:1 | PASS | - | secondary text on quiet blocks |
+| light | acc-ink on acc | #1F1B16 / #E39B2D | 7.33 | 4.5:1 | PASS | - | primary button label |
+| light | bg on ink | #F5EFE3 / #1F1B16 | 14.95 | 4.5:1 | PASS | - | toast |
+| light | ok on ok-bg | #1D6A43 / #E1EEDF | 5.48 | 4.5:1 | PASS | - | Strong / Eligible / Pass tags |
+| light | warn on warn-bg | #875300 / #F7E7C9 | 5.27 | 4.5:1 | PASS | - | Possible / Needs your answer tags, unknown chip |
+| light | bad on bad-bg | #A7311D / #F6E0D6 | 5.34 | 4.5:1 | PASS | - | Blocked / Fail / Expired tags, ErrorBox |
+| light | ok on card | #1D6A43 / #FFFCF6 | 6.42 | 4.5:1 | PASS | - | Strong fit label, green reason checks, card top edge |
+| light | warn on card | #875300 / #FFFCF6 | 6.28 | 4.5:1 | PASS | - | Possible fit label, amber reason marks, card top edge |
+| light | bad on card | #A7311D / #FFFCF6 | 6.61 | 4.5:1 | PASS | - | blocker reason, danger button, card top edge |
+| light | line-strong on card | #8A7B62 / #FFFCF6 | 4.03 | 3:1 | PASS | - | input borders, Today's 3 rank numeral (large text) |
+| light | line-strong on bg | #8A7B62 / #F5EFE3 | 3.60 | 3:1 | PASS | - | borders on the page |
+| light | focus on bg | #9A5A00 / #F5EFE3 | 4.78 | 3:1 | PASS | - | keyboard focus ring on the page |
+| light | focus on card | #9A5A00 / #FFFCF6 | 5.35 | 3:1 | PASS | - | keyboard focus ring in cards |
+| light | chart-1 on card | #1F1B16 / #FFFCF6 | 16.72 | 3:1 | PASS | - | Lab chart line |
+| light | chart-2 on card | #1D6A43 / #FFFCF6 | 6.42 | 3:1 | PASS | - | Lab chart line |
+| light | chart-3 on card | #875300 / #FFFCF6 | 6.28 | 3:1 | PASS | - | Lab chart line |
+| light | chart-4 on card | #6B6458 / #FFFCF6 | 5.71 | 3:1 | PASS | - | Lab chart line |
+| light | chart-5 on card | #7C3AED / #FFFCF6 | 5.56 | 3:1 | PASS | - | Lab chart line |
+| light | chart-6 on card | #0E7490 / #FFFCF6 | 5.23 | 3:1 | PASS | - | Lab chart line |
+| light | chart-7 on card | #A7311D / #FFFCF6 | 6.61 | 3:1 | PASS | - | Lab chart line |
+| light | chart-8 on card | #B06F0A / #FFFCF6 | 4.00 | 3:1 | PASS | - | Lab chart line |
+| light | chart-9 on card | #3D4652 / #FFFCF6 | 9.34 | 3:1 | PASS | - | Lab chart line |
+| light | chart-1 on tint-1 | #1F1B16 / #E9E6E0 | 13.74 | 3:1 | PASS | - | Profile kind tile icon |
+| light | chart-2 on tint-2 | #1D6A43 / #DFE8DD | 5.23 | 3:1 | PASS | - | Profile kind tile icon |
+| light | chart-3 on tint-3 | #875300 / #EEE4D4 | 5.11 | 3:1 | PASS | - | Profile kind tile icon |
+| light | chart-4 on tint-4 | #6B6458 / #EAE7E0 | 4.74 | 3:1 | PASS | - | Profile kind tile icon |
+| light | chart-5 on tint-5 | #7C3AED / #EDE1F5 | 4.53 | 3:1 | PASS | - | Profile kind tile icon |
+| light | chart-6 on tint-6 | #0E7490 / #DDE9E8 | 4.31 | 3:1 | PASS | - | Profile kind tile icon |
+| light | chart-9 on tint-9 | #3D4652 / #E4E3DF | 7.45 | 3:1 | PASS | - | Profile kind tile icon |
+| light | ink on tint-acc | #1F1B16 / #F9E7CA | 14.11 | 4.5:1 | PASS | - | text on the marigold tint |
+| dark | ink on bg | #F2EBDF / #15120E | 15.76 | 4.5:1 | PASS | - | body text on the page |
+| dark | ink on card | #F2EBDF / #1D1914 | 14.75 | 4.5:1 | PASS | - | text in cards, inputs, header |
+| dark | ink on sunken | #F2EBDF / #28221B | 13.28 | 4.5:1 | PASS | - | text on hover rows, chips and quiet blocks |
+| dark | mute on card | #B6AB98 / #1D1914 | 7.71 | 4.5:1 | PASS | - | secondary text in cards |
+| dark | mute on bg | #B6AB98 / #15120E | 8.24 | 4.5:1 | PASS | - | secondary text on the page, section labels (Today's 3) |
+| dark | mute on sunken | #B6AB98 / #28221B | 6.94 | 4.5:1 | PASS | - | secondary text on quiet blocks |
+| dark | acc-ink on acc | #1F1B16 / #EAA640 | 8.17 | 4.5:1 | PASS | - | primary button label |
+| dark | bg on ink | #15120E / #F2EBDF | 15.76 | 4.5:1 | PASS | - | toast |
+| dark | ok on ok-bg | #72CF9A / #182B1F | 7.91 | 4.5:1 | PASS | - | Strong / Eligible / Pass tags |
+| dark | warn on warn-bg | #F2BD5F / #33270F | 8.50 | 4.5:1 | PASS | - | Possible / Needs your answer tags, unknown chip |
+| dark | bad on bad-bg | #F39182 / #3A1D18 | 6.71 | 4.5:1 | PASS | - | Blocked / Fail / Expired tags, ErrorBox |
+| dark | ok on card | #72CF9A / #1D1914 | 9.25 | 4.5:1 | PASS | - | Strong fit label, green reason checks, card top edge |
+| dark | warn on card | #F2BD5F / #1D1914 | 10.17 | 4.5:1 | PASS | - | Possible fit label, amber reason marks, card top edge |
+| dark | bad on card | #F39182 / #1D1914 | 7.64 | 4.5:1 | PASS | - | blocker reason, danger button, card top edge |
+| dark | line-strong on card | #7F735F / #1D1914 | 3.76 | 3:1 | PASS | - | input borders, Today's 3 rank numeral (large text) |
+| dark | line-strong on bg | #7F735F / #15120E | 4.02 | 3:1 | PASS | - | borders on the page |
+| dark | focus on bg | #EAA640 / #15120E | 8.91 | 3:1 | PASS | - | keyboard focus ring on the page |
+| dark | focus on card | #EAA640 / #1D1914 | 8.35 | 3:1 | PASS | - | keyboard focus ring in cards |
+| dark | chart-1 on card | #F2EBDF / #1D1914 | 14.75 | 3:1 | PASS | - | Lab chart line |
+| dark | chart-2 on card | #72CF9A / #1D1914 | 9.25 | 3:1 | PASS | - | Lab chart line |
+| dark | chart-3 on card | #F2BD5F / #1D1914 | 10.17 | 3:1 | PASS | - | Lab chart line |
+| dark | chart-4 on card | #B6AB98 / #1D1914 | 7.71 | 3:1 | PASS | - | Lab chart line |
+| dark | chart-5 on card | #B49CF7 / #1D1914 | 7.52 | 3:1 | PASS | - | Lab chart line |
+| dark | chart-6 on card | #5EC8E0 / #1D1914 | 9.00 | 3:1 | PASS | - | Lab chart line |
+| dark | chart-7 on card | #F39182 / #1D1914 | 7.64 | 3:1 | PASS | - | Lab chart line |
+| dark | chart-8 on card | #EAA640 / #1D1914 | 8.35 | 3:1 | PASS | - | Lab chart line |
+| dark | chart-9 on card | #A3AEBD / #1D1914 | 7.78 | 3:1 | PASS | - | Lab chart line |
+| dark | chart-1 on tint-1 | #F2EBDF / #322E28 | 11.38 | 3:1 | PASS | - | Profile kind tile icon |
+| dark | chart-2 on tint-2 | #72CF9A / #293227 | 7.03 | 3:1 | PASS | - | Profile kind tile icon |
+| dark | chart-3 on tint-3 | #F2BD5F / #3B301E | 7.51 | 3:1 | PASS | - | Profile kind tile icon |
+| dark | chart-4 on tint-4 | #B6AB98 / #322D26 | 6.02 | 3:1 | PASS | - | Profile kind tile icon |
+| dark | chart-5 on tint-5 | #B49CF7 / #322B34 | 5.90 | 3:1 | PASS | - | Profile kind tile icon |
+| dark | chart-6 on tint-6 | #5EC8E0 / #263231 | 6.83 | 3:1 | PASS | - | Profile kind tile icon |
+| dark | chart-9 on tint-9 | #A3AEBD / #302E2C | 6.02 | 3:1 | PASS | - | Profile kind tile icon |
+| dark | ink on tint-acc | #F2EBDF / #4A381E | 9.45 | 4.5:1 | PASS | - | text on the marigold tint |
 
-- **Possible badge:** `possible` is now `#8A5A00` (was `#B7791F`, 3.64 with white), the labeler's
-  amber ink, which leaves room for anti-aliasing at 12 px.
-- **ErrorBox trace id:** `opacity-70` removed, so it is plain `text-danger` (was 3.46).
-- **Lab chart marigold line:** a new `accentLine` token `#CB8318` is used for the line only (was
-  `accent`, 2.16; graphics need 3:1). `accent` stays as the button background with ink text (6.70).
-  Legend text is now ink instead of the line colour.
-- **Borderline passes:** `blocked` on `bg` (4.52) and `strong` on `bg` (4.68) pass by a hair and
-  fail on any tint. If they ever sit on a tinted chip, use the labeler inks: green `#157A42`,
-  muted `#565D6E`, red `#B42D2D`.
+History: the 2026-12-06 audit (navy palette, light only) fixed three FAILs through tokens (Possible badge,
+ErrorBox trace id, Lab chart marigold line); see `docs/ui-audit/2026-12-06.md`.
 
 ## Review checklist (one screen)
 

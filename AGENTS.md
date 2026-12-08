@@ -18,9 +18,13 @@ Read before editing: `README.md`, `docs/PLAN.md`, `docs/CONTRACTS.md`, `docs/ARC
 5. **Git.** Small branches `feat/<area>-<thing>`, PRs into `main`, never push to `main`. Commits are
    authored by your human with their own git identity. No AI co-author trailers. AI use is disclosed
    in `AI_USE.md`.
-6. **Evidence.** Run `python scripts/dev.py test` before saying something works and paste the real
+6. **Evidence.** GitHub Actions is paused (the Actions minutes budget); local runs are the only gate. Run `python scripts/dev.py test` before every push and before saying something works, and paste the real
    output. A PR that changes a prompt, scorer, model or retrieval setting includes the before/after
    `python scripts/dev.py eval` table. Report failures honestly.
 7. **Explainable code.** Plain Python over frameworks, short docstrings, no clever magic. Your human
    must be able to explain every file in the demo Q&A.
+   **No duplicated code.** Before writing a helper, check `docs/ARCHITECTURE.md` "Where shared code lives" and
+   import from the module it names; a new shared concern gets a row there in the same PR. Run
+   `python scripts/dev.py arch` (layer rules + copy-paste detector) before pushing; the
+   `architecture-reviewer` agent (`.claude/agents/architecture-reviewer.md`) reviews a diff for it.
 8. **Language.** Code, comments, docs, commits and UI copy in English.

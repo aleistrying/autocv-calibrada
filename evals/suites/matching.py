@@ -21,9 +21,11 @@ so these numbers test the plumbing; real-model numbers come from the search3 exp
 from __future__ import annotations
 
 import csv
+import hashlib
 from collections import defaultdict
+from pathlib import Path
 
-from backend.app.config import REPO_ROOT
+from backend.app.config import REPO_ROOT, get_settings
 from evals.history import dataset_hash, make_run
 from evals.metrics import binary_prf, class_report, mrr, ndcg_at_k, pr_auc, precision_at_k
 from ml.fixture_views import (
@@ -69,6 +71,65 @@ GAIN = {"strong": 2.0, "possible": 1.0, "not": 0.0}
 CLASSES = ["strong", "possible", "not"]
 
 
+def load_labels(path: Path) -> list[dict]:
+    """Rows of a labels CSV with `user`, `posting_source_id` and `label` (strong / possible / not); other columns
+    are kept. One row per (user, posting): a double-annotated file must be adjudicated first, so a repeated pair
+    is an error instead of a silent "last row wins"."""
+    with open(path, encoding="utf-8-sig", newline="") as f:  # -sig: Excel's "CSV UTF-8" starts with a BOM
+        reader = csv.DictReader(f)
+        rows = list(reader)
+        columns = set(reader.fieldnames or [])
+    missing = {"user", "posting_source_id", "label"} - columns
+    if missing:
+        raise ValueError(f"{path.name}: missing column(s) {sorted(missing)}")
+    if not rows:
+        raise ValueError(f"{path.name}: no label rows under the header")
+    for r in rows:  # " Strong " typed in a sheet is "strong"
+        r["label"] = (r["label"] or "").strip().lower()
+    bad = sorted({r["label"] for r in rows} - set(CLASSES))
+    if bad:
+        raise ValueError(f"{path.name}: labels must be one of {CLASSES}, found {bad}")
+    seen: dict[tuple[str, str], int] = defaultdict(int)
+    for r in rows:
+        seen[(r["user"], r["posting_source_id"])] += 1
+    repeated = sorted(k for k, n in seen.items() if n > 1)
+    if repeated:
+        raise ValueError(f"{path.name}: {len(repeated)} pair(s) labelled more than once, e.g. {repeated[0]}; "
+                         "keep one adjudicated label per pair")
+    return rows
+
+
+def posting_halves() -> dict[str, str]:
+    """{posting source id: "dev" | "test"} for every fixture posting. Within each profession the postings are
+    ordered by a hash of their source id and alternate dev, test, dev, ... So the split is fixed, every pair of
+    one posting lands on the same side (tuning on dev never sees a test posting, docs/briefs/lili.md item 4),
+    and each profession has postings on both sides."""
+    by_profession: dict[str, list[str]] = defaultdict(list)
+    for p in fixture_postings():
+        by_profession[p["profession"]].append(p["source_id"])
+    halves = {}
+    for ids in by_profession.values():
+        for i, sid in enumerate(sorted(ids, key=lambda x: hashlib.sha256(x.encode()).hexdigest())):
+            halves[sid] = "dev" if i % 2 == 0 else "test"
+    return halves
+
+
+def split_rows(rows: list[dict], part: str) -> list[dict]:
+    """All rows ("all"), or only the pairs whose posting is on the dev or the test side."""
+    if part == "all":
+        return rows
+    if part not in ("dev", "test"):
+        raise ValueError(f"MATCHING_SPLIT must be all, dev or test, not {part!r}")
+    halves = posting_halves()
+    return [r for r in rows if halves.get(r["posting_source_id"]) == part]
+
+
+def labels_source() -> tuple[Path, str]:
+    """(labels file, split) from MATCHING_LABELS / MATCHING_SPLIT; empty MATCHING_LABELS = labels_sample.csv."""
+    s = get_settings()
+    return (s.path(s.MATCHING_LABELS) if s.MATCHING_LABELS else LABELS), s.MATCHING_SPLIT
+
+
 def shown_class(eligibility: str, fit_label: str) -> str:
     """The label a user sees for a pair: a FAIL gate hides the job and "weak" is not recommended, so both are "not"."""
     return fit_label if eligibility != "FAIL" and fit_label in ("strong", "possible") else "not"
@@ -82,9 +143,12 @@ def decision_report(prefix: str, y_true: list[int], y_pred: list[int]) -> dict[s
                                             "majority_macro_f1")}
 
 
-def run(run_id: str, labels_path=LABELS) -> list:
-    with open(labels_path, encoding="utf-8") as f:
-        labels = list(csv.DictReader(f))
+def run(run_id: str, labels_path: Path | None = None, split: str | None = None) -> list:
+    default_path, default_split = labels_source()
+    labels_path = Path(labels_path or default_path)
+    split = split or default_split
+    labels = split_rows(load_labels(labels_path), split)
+    dataset = labels_path.name if split == "all" else f"{labels_path.name}:{split}"
     id_map = source_id_to_view_id()
     views = {v.id: v for v in posting_views() if v.status == "active"}
     profession = {i: p["profession"] for i, p in enumerate(fixture_postings(), start=1)}
@@ -100,6 +164,8 @@ def run(run_id: str, labels_path=LABELS) -> list:
         user_labels = {id_map[r["posting_source_id"]]: r["label"] for r in labels
                        if r["user"] == user and id_map.get(r["posting_source_id"]) in views}
         cands = [views[i] for i in user_labels]
+        if not cands:  # every labelled posting of this user is closed or a duplicate
+            continue
         results = score_many(profile_view(user), cands, REFERENCE_NOW, active="weighted")
         n_pairs += len(results)
         for pool, shown_only in (("rerank", True), ("rerank_passing", False)):
@@ -143,16 +209,16 @@ def run(run_id: str, labels_path=LABELS) -> list:
         values = {k: sum(v) / len(v) for k, v in metrics.items()}
         values["pr_auc"] = pr_auc(*pooled[scorer])
         note = "trained on these labels: optimistic until the team adds held-out labels" if scorer == "learned" else ""
-        runs.append(make_run("matching", scorer, labels_path.name, h, n_pairs, values, run_id, note))
+        runs.append(make_run("matching", scorer, dataset, h, n_pairs, values, run_id, note))
     sp, sr, sf = binary_prf(decisions["true_strong"], decisions["pred_strong"])
     vp, vr, vf = binary_prf(decisions["true_shown"], decisions["pred_shown"])
-    runs.append(make_run("matching", "feed_threshold", labels_path.name, h, n_pairs,
+    runs.append(make_run("matching", "feed_threshold", dataset, h, n_pairs,
                          {"strong_precision": sp, "strong_recall": sr, "strong_f1": sf,
                           "shown_precision": vp, "shown_recall": vr, "shown_f1": vf,
                           **decision_report("strong_", decisions["true_strong"], decisions["pred_strong"]),
                           **decision_report("shown_", decisions["true_shown"], decisions["pred_shown"])}, run_id,
                          "decisions of the weighted scorer at its thresholds, FAIL gates hidden"))
-    runs.append(make_run("matching", "feed_classes", labels_path.name, h, n_pairs,
+    runs.append(make_run("matching", "feed_classes", dataset, h, n_pairs,
                          class_report(decisions["true_class"], decisions["pred_class"], labels=CLASSES), run_id,
                          "label shown by the feed (weak or FAIL = not) vs the rubric label"))
     for variant, metrics in rerank.items():
@@ -160,14 +226,14 @@ def run(run_id: str, labels_path=LABELS) -> list:
         values = {k: sum(v) / len(v) for k, v in metrics.items()}
         values |= {"judged": float(judged[pool]), "judge_failures": float(failures[pool])}
         which = "feed-visible" if pool == "rerank" else "gate-passing (weak included)"
-        runs.append(make_run("matching", variant, labels_path.name, h, judged[pool], values, run_id,
+        runs.append(make_run("matching", variant, dataset, h, judged[pool], values, run_id,
                              f"{which} labelled jobs; same jobs and labels, only the order differs; the AI is the "
                              "configured provider (fake in CI: a skill-and-title rule, not a model)"))
     all_ex = [x for xs in excluded.values() for x in xs]
     gate_metrics = {"false_exclusion_rate": sum(all_ex) / len(all_ex) if all_ex else 0.0}
     gate_metrics |= {f"false_exclusion_{p}": sum(x) / len(x) for p, x in sorted(excluded.items())}
     gate_metrics |= decision_report("fail_vs_not_", decisions["true_not"], decisions["pred_fail"])
-    runs.append(make_run("matching", "gates", labels_path.name, h, len(all_ex), gate_metrics, run_id,
+    runs.append(make_run("matching", "gates", dataset, h, len(all_ex), gate_metrics, run_id,
                          "n = relevant pairs (strong/possible); false_exclusion_* is the share blocked by a FAIL "
                          f"gate; fail_vs_not_* is the gate decision on all {n_pairs} pairs"))
     return runs

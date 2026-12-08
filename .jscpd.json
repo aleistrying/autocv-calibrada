@@ -1,0 +1,17 @@
+{
+  "minTokens": 50,
+  "minLines": 5,
+  "format": ["python", "typescript", "tsx"],
+  "ignore": [
+    "**/node_modules/**",
+    "**/.venv/**",
+    "**/dist/**",
+    "**/__pycache__/**",
+    "backend/alembic/versions/**",
+    "frontend/src/api/schema.d.ts"
+  ],
+  "reporters": ["console"],
+  "exitCode": 1,
+  "gitignore": true,
+  "absolute": false
+}

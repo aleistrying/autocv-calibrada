@@ -29,6 +29,7 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Migrations | SQLite can't `ALTER COLUMN` | Alembic runs in batch mode on SQLite; always test `alembic upgrade head` on both (CI does) |
 | No approximate-nearest-neighbour index on the vector columns | pgvector answers `ORDER BY embedding <=> q` with an exact scan; at ~40 chunks (fixtures) to a few thousand that is milliseconds, and exact results keep the evals deterministic | add an HNSW index (`vector_cosine_ops`) in a migration only when the chunk count makes the scan slow, and include the before/after eval table: approximate search can change rankings |
 | Laptop runs never exercised Postgres | SQLite is the default `.env` | `python scripts/dev.py up-pg` starts, migrates and seeds the compose Postgres + pgvector; see README "Run the production stack locally" |
+| Postgres refuses what SQLite stores | a NUL (0x00) in text and an id past 2^31 raise `DataError` on Postgres; SQLite stores the NUL and raises `OverflowError` only past 2^63, so a laptop never saw the 500 | both are a 422 `invalid_value` (`errors.py`); pasted jobs drop NUL before storing (`analyze_private`); test: `tests/integration/test_input_hardening.py` |
 | A test passes on SQLite only | different SQL semantics | run `TEST_DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada_test pytest` before a DB PR (a separate `_test` database, created automatically; the tests wipe it) |
 
 ## Models and providers
@@ -54,16 +55,18 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 
 | Problem | Avoid / fix |
 |---|---|
-| Google "origin_mismatch" | add the exact origin (`http://localhost:5173`, `http://localhost`, `https://<ip>.sslip.io`) to the OAuth client |
+| Google "origin_mismatch" | add the exact origin (`http://localhost:5173`, `http://localhost`, `http://localhost:8765` for the deck demo, `https://<ip>.sslip.io`) to the OAuth client |
 | Google button missing | `GOOGLE_CLIENT_ID` empty, or the API was not restarted after editing `.env` |
 | CORS errors in dev | use the Vite proxy (relative `/v1` URLs) instead of calling `http://localhost:8000` directly; through Caddy there is no CORS at all |
 | Token expired after 12 h | `JWT_EXPIRE_MINUTES`; the client logs out on 401 |
-| API stops at start with "JWT_SECRET is the example placeholder or shorter than 32 characters" | `APP_ENV` is not `dev`/`test` (a server): set `JWT_SECRET` to the output of `openssl rand -hex 32`. On a laptop keep `APP_ENV=dev` |
+| API stops at start with "JWT_SECRET is the example placeholder or shorter than 32 characters" | `APP_ENV` is not `dev`/`test` (a server), or `APP_ENV=dev` with uvicorn listening beyond localhost (`--host 0.0.0.0`, e.g. `docker compose up`, which publishes ports 80/443): set `JWT_SECRET` to the output of `openssl rand -hex 32` in `.env`. On a laptop keep `APP_ENV=dev` and the default host; the API then logs a warning about the placeholder |
 | No "Continue as Ana (demo)" button | `DEMO_LOGIN` defaults to false since fix/backend-known-issues: set `DEMO_LOGIN=true` in `.env` (`.env.example` and `python scripts/dev.py api` do) and restart the API |
 | Login form greyed out ("Email sign-in is off on this server") | `PASSWORD_LOGIN` is false (the server default). `python scripts/dev.py api` turns it on |
 | Email sign-up does not check the address | not built: no email verification or password reset yet. Keep `PASSWORD_LOGIN` off on public servers, or set `ALLOWED_EMAILS`. A later Google sign-in for the same email removes the password |
-| Failed-login limit forgets after a restart | the 10-per-15-min counter lives in process memory, like the LLM limits |
+| Failed-login limit forgets after a restart | the counters (10 failures per email + client address, 50 per address, in 15 min) live in process memory, like the LLM limits |
+| Many addresses guessing one account are not slowed down together | the lockout is per email + address since fix/backend-review-followups, so a stranger can no longer lock the owner out, but a botnet gets 10 guesses per address. Passwords are at least 10 characters; keep `PASSWORD_LOGIN` off on public servers until there is a shared store and email verification |
 | "New user (demo)" accounts pile up | each click creates one; guests older than 24 h are deleted on the next click. The deck demo (`serve.py`) also resets its database |
+| Two first votes on one item at the same instant can still make two feedback rows | `POST /v1/feedback` keeps one row per user + item by reading first (fix/backend-review-followups), which handles a double click; there is no unique index yet (a migration would have to remove older duplicates first). Add `UNIQUE(user_id, target_type, target_id)` with the next feedback migration |
 | `/v1/admin/*` is open to any signed-in user | only with `DEV_MODE=true` (local dev); otherwise it answers 404 except to `ADMIN_EMAILS`. Set `ADMIN_EMAILS` on any shared dev server |
 | The Lab link or "How it was scored" is missing | the API runs without `DEV_MODE` (the deployed default). `python scripts/dev.py api` turns it on; restart the API after editing `.env` |
 | Rate limits reset on restart, and each process counts alone | `LLM_RATE_LIMIT_*` counters live in memory (`backend/app/ratelimit.py`); fine for one container, and Render's sleep resets them. The LLM key's own spend limit is the real cap; Phase 3 moves the counters to a shared store |
@@ -89,7 +92,9 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
   the judge seeing only a title and a quote per source (fixed in fix/ai-real-model-findings: Haiku faithfulness
   0.852, groundedness 0.667; Sonnet judging the same answers 0.829 / 0.500). What stays unsupported is claims
   about postings the agent read but did not cite, and hedges ("the full posting may state pay"). Owner: Brayan
-  (#47). Next: an `agent_system.v4` rule "cite every posting you mention".
+  (#47). `agent_system.v4` ("cite every posting you mention") measured on Haiku with a Sonnet judge, two samples
+  (feat/ai-agent-approve-guard): groundedness 0.917 both, unsupported claims 0.028 / 0.085. What is left:
+  claims about the whole result list ("exactly two remote jobs fit", "no other posting mentions Power BI").
 - **Judge model.** The default judge is still the generator. `JUDGE_MODEL=<model>` alone now grades with another
   model on the same provider; quote rag_quality numbers with the judge named (the variant shows it).
 - **Strong was too generous on skills (fixed in feat/ml-strong-calibration, measured, not proven on people).**
@@ -131,12 +136,17 @@ unknown work mode with no mode preference, right-to-work boilerplate, remote lim
 PL/SQL, "X or Y" must-haves, the missing-skill list disagreeing with coverage, machine learning implied by its
 frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open:
 
-- **Generic must-haves match no CV fact.** "Algorithms", "data structures", "object-oriented design", "software
+- **Generic must-haves match no CV fact.** *Partly fixed by job_extract v4 (feat/ml-extract-v4): data structures,
+  algorithms, OOP and SDLC are left out when the posting asks for a computing degree or 2+ years (on 460 real
+  postings: 36 -> 4 such must-haves). Still open when a posting asks for neither, and for "backend development"-style
+  phrases.* Original note: "Algorithms", "data structures", "object-oriented design", "software
   development lifecycle", "backend development" are not written on a CV as skills, so a developer with a degree
   and years of work covers 0 of them (Amazon SDE early career: 1 of 5). Most of the remaining hidden "yes"
   postings. Next: let cv_extract list the fundamentals a degree or a developer job shows, or a small implied-skill
   rule per degree field (`ml/taxonomy.py` IMPLIES only covers frameworks today).
-- **"Any of these" lists are extracted as "all of these".** `job_extract` returns each alternative as its own
+- **"Any of these" lists are extracted as "all of these".** *Fixed for new extractions by job_extract v4: postings
+  with an "x or y" must-have 7 -> 287 of 460, must-haves per posting 7.2 -> 5.9. Postings stored under v3 keep their
+  old requirements until re-extracted (the next ingest does it only when the posting text changes).* Original note: `job_extract` returns each alternative as its own
   must-have (Trench "AI & ML Developer Intern" 17 must-haves, ShyftLabs 16, PointClickCare 20), so coverage
   can't be high. Coverage now treats an "X or Y" item as one requirement, but the extractor rarely writes one.
   Next: a `job_extract` version that keeps an alternatives group as one "a or b or c" item; needs re-extraction.
@@ -186,13 +196,16 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
     (the preferences say no OS widgets); a custom picker like the Profile's kind picker is the fix.
   - Check a job keeps its explanatory subtitle ("Paste text or a link, or drop a file. Private to you."): that
     page was being changed on another branch at the same time, so the one-title-per-level pass skipped it.
-  - The Radar's fit stays on each card (coloured left edge + "Strong fit"); grouping the list under "Strong
+  - The Radar's fit stays on each card (coloured top edge + "Strong fit"); grouping the list under "Strong
     matches" / "Worth a look" headers was left out because the AI re-rank order can interleave the labels.
+    (Since feat/frontend-field-notes-theme the Best-fit list opens with "Today's 3" and then "Also worth a
+    look", which split by position and tracking, not by label.)
   - A user signing in from the deck's demo server as a rewritten "new" Ana (as `onboarding.spec.ts` does) shares
     Ana's server flag: the specs answer `POST /v1/preferences/onboarded` themselves so Ana's real flag stays unset.
 - **e2e against the slides' demo server:** `radar.spec.ts` "drawer ... dev data" expects a dev-mode API; serve.py
   runs without `DEV_MODE`, so that one test fails there (it passes against `python scripts/dev.py api`). The two
-  Lab specs need eval runs in the database (`python scripts/dev.py db` backfills them); the demo server's
+  Lab specs need eval runs in the database: `python scripts/dev.py db` does **not** add them (checked on a fresh
+  database, 2026-12-07: 0 rows, both Lab specs fail); run `python scripts/dev.py eval` once (fake providers, about 15 s); the demo server's
   template database has none, so they fail there too (also with `DEV_MODE=true` on that database). `full-journey.spec.ts` needs a fresh database: a run that
   was killed halfway leaves Ben's CV facts behind and the next upload finds nothing new to review.
 
@@ -202,12 +215,90 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 |---|---|---|
 | First feed load in AI mode is slow (measured 12.2 s for 24 jobs on Claude Haiku 5.5, 6 workers) | one judge call per uncached job, inside the feed request | reloads read `rerank_cache` (0.09 s, 0 calls); a profile edit re-judges every shown job. Phase 2: judge new postings in the nightly batch instead of in the request |
 | Cost grows with users x new postings | ~2.3k input + ~500 output tokens per job (measured) | ~$0.0005 per job at the search3 price constants ($0.10 / $0.50 per Mtok): ~$0.012 for 24 jobs, ~$0.025 for a first top 50. The only cap today is `LLM_RATE_LIMIT_*` (one request per feed load with new judgments); a per-user daily dollar cap is Phase 2 |
-| It can only re-order what the rules show | by design: gates hide, labels stay | in the real check the rules showed 24 jobs; AI order took the top 15 from 11 to 13 worth applying, not the 15/15 of the search3 judge, which saw all 462 postings. Letting the judge see on-target "weak" jobs is a Phase 2 product decision |
+| It can only re-order what the rules show (default `RERANK_SCOPE=visible`) | by design: gates hide, labels stay | in the real check the rules showed 24 jobs; AI order took the top 15 from 11 to 13 worth applying, not the 15/15 of the search3 judge, which saw all 462 postings. Letting the judge see on-target "weak" jobs is a Phase 2 product decision |
 | The judge can put a wrong job first | it scored "Senior ML Engineer, Fulfillment" (labelled no) 70, top of the list, for a student profile | the rules label stays on the card next to the AI line, so a disagreement is visible; the prompt is versioned (`rerank_judge.v1`) and changes ship with the eval table |
 | Quota counts one request per feed load, not per call | a feed load makes up to `RERANK_TOP_N` calls | set `LLM_RATE_LIMIT_GLOBAL_PER_DAY` with that in mind; when it is used up the feed falls back to the rules order with a note |
 | Worker threads log `llm_calls` with their own short sessions | the request's session can't be shared across threads | on SQLite a busy moment can drop a log row (warning only; the feature is unaffected); the fake provider runs single-threaded |
+| Migration id `0004_rank_mode` | another branch (UX loop) also adds a `0004` on top of 0003 | whichever merges second sets its `down_revision` to the other's id, so `alembic heads` shows one head |
+| `RERANK_SCOPE=wide` shows jobs labelled weak | by design: the judge may bring an on-target weak job (e.g. a 2027 ML internship whose student gate is UNKNOWN) into the list | experimental, off by default; in search4 it took the top 15 from 10 to 12 worth applying (n = 15, p = 0.63) for twice the judge calls. The card keeps the weak label and the rules' reasons next to the AI line |
+| Local judge on Ollama is far too slow here | on this laptop the Ollama service fails to initialise CUDA (`ggml_cuda_init: failed to initialize CUDA: unknown error`), so it runs on the CPU: qwen2.5:7b about 103 s per judgment, qwen3:4b about 35 s with 33 of 105 judgments failing (invalid JSON or quote check), llama3.2 3B returned no valid JSON | fixing needs a service or driver restart (sudo). With a working GPU, measure again before offering a local re-rank; the `ollama` provider already exists (`LLM_PROVIDER=ollama`) |
+
+## Company discovery (experiment, CLI only; feat/ingest-company-discovery, 2026-12-07)
+
+| Problem | Why | Avoid / fix |
+|---|---|---|
+| The free web search stops after a handful of queries | DuckDuckGo's HTML page answered 202 with its bot-check ("anomaly") page after about 5 queries in 2 minutes, and was still blocked more than an hour later; Mojeek, Brave, Bing and Startpage disallow `/search` in robots.txt | discovery stops searching for the run on the first bot check (never tries to get past it), searches at most once every 6 s and caches every answer (`search_cache.json`), so a re-run repeats no query. A nightly job needs a search API with terms that allow it (a paid key, so out of scope here) or no search at all |
+| SmartRecruiters' API can't be probed | `api.smartrecruiters.com/robots.txt` disallows everything for `*` (it allows only LinkedInBot) | discovery obeys it: SmartRecruiters is never probed. The daily catalog's adapter (`ingest/sources/smartrecruiters.py`) does not read robots.txt; whether a documented public API is covered by robots.txt is a question for the team |
+| Workday career sites give nothing | `*.myworkdayjobs.com` answered 429 to a plain request (robots.txt included) and builds its pages with JavaScript | the host is blocked for the run on the first 429; Workday is only counted as "detected". Banks, hospitals and universities use it a lot, which is most of the gap below |
+| Large public employers' sites are not readable | hospitals, school boards, cities and governments run their own systems, Taleo, Workday or njoyn; some answer 403 to a non-browser (e.g. a city site) or fail TLS (unreachable robots.txt = disallow all, RFC 9309) | counted as "careers page found" or "ATS detected" with no postings. Without `--headless` only JSON-LD / microdata is read. `--headless` (X22) renders JavaScript-only pages as a fallback; a 403 stays a 403, because the page is still fetched with our own client and agent name |
+| Headless Chromium is browser automation, which AGENTS.md lists as a later phase | Alejandro asked for it explicitly for this experiment: open JavaScript sites in a headless Chromium, robots.txt first | kept opt-in (`--headless`), CLI only and read-only: no clicks on forms, no logins, no applications; the app never imports it; Playwright is an experiment extra and CI uses a fake browser |
+| Workday stays unreadable, even with `--headless` | `*.myworkdayjobs.com` answers 429 to robots.txt itself for our agent name (checked 2026-12-07 on two tenants) | unreadable robots.txt = disallow all, so neither fetcher opens it and its job-list endpoint is never called; the host is blocked for the run. Changing the agent name or the browser fingerprint to get through would be evasion, which is out of scope |
+| A bot check or captcha ends a host's run | Cloudflare, Akamai, Imperva, DataDome and PerimeterX pages, in the plain or rendered answer | recorded per host (`bot_check_hosts` in each report) and skipped; never solved or evaded. Markers are kept narrow: Cloudflare's normal `challenge-platform` script was a false positive and was removed; a page whose reCAPTCHA is only a contact form (1,500+ visible characters) is not a bot check |
+| A rendered page can need a script from an unlisted host | sub-requests are allowed only from the same site or a short CDN list (`headless.CDN_HOSTS`) | a page whose app code lives elsewhere renders empty and gives nothing; add the vendor's own CDN to the list after checking it (Oracle's `static.oracle.com` and Workday's `myworkdaycdn.com` were added this way) |
+| Oracle Recruiting's page renders slowly | the app loads many modules; its job list was not in the DOM after the settle time | Oracle sites are read through the requisition endpoint their page calls, not the rendered page |
+| A guessed slug can be another company's board | "universityoftoronto" on Greenhouse is an unrelated company's intern board | a board found by guessing is kept only when its Canadian postings name the employer (`ats.board_is_theirs`); the rejection is recorded in `companies.jsonl` |
+| The model invents or misremembers domains | qwen2.5:7b gave `rbccorp.com` for RBC (it redirected to an unrelated company) and domains that do not resolve | a domain that does not resolve falls back to a "<name> careers" search; one that lands on an unrelated host (`companies.same_site`) is dropped |
+| The model proposes mostly the best-known institutions | asked for employers of a role, a 7B model lists universities, hospitals, the big banks and the Big Four, which are exactly the sites above | the prompt asks for mid-sized and small employers too; search proposals (when search works) and the catalog add smaller employers |
+
+## Logging (feat/backend-central-logging, 2026-12-07)
+
+Every request and the important steps are logged through `backend/app/observability.py`
+(docs/OBSERVABILITY.md). Open gaps:
+
+| Gap | Why | Avoid / fix |
+|---|---|---|
+| Two processes writing one `app.jsonl` (uvicorn `--workers N`, or the API and `python -m ingest.pipeline` at once) can lose or mix lines when the file rotates | `RotatingFileHandler` is per process | One process per `LOG_DIR`, or `LOG_DIR=` (stdout only) and let the container collect stdout |
+| The redaction guard is a list of risky field names plus patterns, not a proof | A new field called e.g. `title_list` holding CV words would pass | Log ids, counts, field names and error types only; reviewers check every new `log_event` field. Tests plant a name/email/phone and grep the file |
+| A failed request that never reached the API (network down, CORS) has no trace id | The id is made by the API | The browser console shows it; check the API is running (`/health`) |
+| The frontend sends no logs of its own | Phase 1 scope | A JavaScript error is only in the browser console |
+| `llm.call` errors from the `cli` provider keep 200 scrubbed characters of the command's stderr | That is the only clue when the CLI fails | Dev only; a CLI that prints its prompt to stderr would leak part of it: don't use one |
+| Eval, training and discovery CLIs still `print` their reports | They are command-line tools whose output is the report | Their failures still reach the log through `logging` |
+| No retention or shipping beyond 5 rotated files of 5 MB | Phase 1 runs on one box | `add_sink` is the place for a hosted log service or an OpenTelemetry exporter (FastAPI's own OTel spans are no-ops: no SDK installed) |
+
+## "Needs your answer" (fix/frontend-unknowns-answer-flow, 2026-12-07)
+
+Measured on the replayed public catalog (2,046 active postings, fake LLM and embeddings) with four synthetic
+CVs: about half the jobs carry at least one unknown, and most of those are questions about the posting, not the user.
+
+| Problem | Why | Avoid / fix |
+|---|---|---|
+| An answer takes 8-20 s on a 2,000-posting catalog before the drawer shows the result | the PUT rescores every job of the user (`score_many` over the whole catalog: TF-IDF fit and posting embeddings on the fly) | the drawer says "Saving and updating your matches…" until it is done, and it is paid once (before: 8 s on every drawer open and again on the feed). Making `score_many` incremental or storing posting vectors is the real fix |
+| Most unknowns are about the posting: work mode not stated (425 jobs), remote place restrictions (393), no city (150), an equal-opportunity paragraph read as a work-permit rule (138) | the posting doesn't say, or the extractor took boilerplate | the drawer says only the employer can answer these and offers no Profile link; the chips still show on the card |
+| With the fake LLM, "licences" are whole sentences (export-control and licensing boilerplate) and the CV's "Advanced proficiency in english" gives no language fact, so 52 jobs ask the English level | the fake extractor takes any line with "licence/license" and has no language pattern for that wording | a real model extracts short names; the question still answers in one click |
+| A driver's licence class is not compared | every ordinary driver's licence answers every other (`ml.qualifications.is_drivers_licence`) | commercial classes (1-4, AZ, DZ) are matched only word for word; refine if a job needs a class the user lacks |
+| The security-clearance question can't be answered | `gate_authorization` keeps any clearance line UNKNOWN whatever the facts | shown as an employer question |
+| Authorization answers rely on exact phrases | `gate_authorization` compares normalised sentences ("authorized to work in canada") | the drawer's four buttons save those phrases; a free-text work-permit fact typed in Profile ("PR", "open work permit") is not recognised |
 
 ## Product/logic caveats already known
+
+- **Place names (fixed 2026-12-07, fix/ml-place-names).** The location gate compared cities as typed, so a required city "Montreal" blocked every "Montréal" job, "St Johns" missed "St. John's", and "Québec" or "Newfoundland and Labrador" in `relocate_to` matched nothing. Accents, case, dots and apostrophes are now ignored (`ml.gates._place`). Still literal: the feed's `?city=` filter (SQL `lower()`), city names outside `ingest.normalize.CITY_PROVINCE` for province lookups, and a remote posting that names "London, UK" still matches a London, ON user.
+
+- Relocation preference (feat/ml-relocation-preference, 2026-12-07), limits by design:
+  - A city in `relocate_to` matches only by its name, so "Burlington, ON" matches a Burlington posting but a
+    province entry ("ON") matches only postings whose province is known or whose city is in the 35-city
+    `CITY_PROVINCE` table; a Canadian posting with neither stays UNKNOWN under "Only to…".
+  - Remote jobs ignore relocation: a remote job limited to another province stays UNKNOWN, as before.
+  - "Anywhere in Canada" passes postings with no city too (Canada only), shown lower; it never gives in-city
+    credit, so those jobs rank under jobs in the user's own cities with the same skills.
+  - The AI re-rank judge's profile summary (`ai/rerank.py`) does not include relocation yet, so the beta "ai" order
+    may still rank a job lower for being in another city; gates and labels are unaffected.
+  - No suggestions for `relocate_to` (it is typed); the onboarding's "Guess for me" keeps the saved answer ("No"
+    for a new user).
+- Facts do not point at the CV they came from (found while drawing `docs/diagrams/schema.md`, 2026-12-07): a fact
+  has `source = cv` and its quote, but no `cv_document_id`, and there is no endpoint to delete an uploaded CV,
+  only single facts. Carlos's brief asks for "the facts reference it"; a nullable `facts.cv_document_id` is a
+  small additive contract change (models.py, a migration, CONTRACTS.md) for him to decide on.
+- Card reasons (found while writing the README examples, docs/ml-example-explanations, 2026-12-07):
+  - The skills reason quotes `requirements.evidence["must_skills"]`, one quote for the whole list, so it can quote
+    the line of a skill the user lacks (Ana, fixture 27: "2 of 3: excel, sql" quotes the e-discovery platform
+    line). Fix options: quote the line that names a matched skill, or drop the quote when it names none.
+  - The skills reason is always `kind="ok"`, even for "1 of 2"; a partial match could use `lower` (amber).
+    Both are in `ml/score.py:build_reasons` (Lili's area); a change there needs the before/after matching eval.
+- Matching numbers on the team's blind labels (feat/evals-team-labels, 2026-12-07): the suite can now read them
+  (`MATCHING_LABELS`, `MATCHING_SPLIT`, see `data/labels/README.md`), but the adjudicated CSV is not in the repo
+  yet, and pair_009 still has three different labels (#88). Until it lands, every matching number is on
+  `labels_sample.csv`, which a script labelled. The suite also skips the 60 pairs on closed postings (the rubric
+  says to ignore lifecycle status, the feed hides them), so those labels are not used.
 
 - Wider Canadian catalog (feat/ingest-canada-boards, measured 2026-12-07 with `scripts/fetch_canada.py`):
   - 578 of the 2,702 unique postings have no province (mostly "Remote - Canada" or "Canada"), and 931 have no
@@ -265,10 +356,20 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
 - Agent safety, still open after `agent_system.v3` (the fixed parts are in `docs/CONTRACTS.md` §8 and
   `prompts/CHANGELOG.md`):
   - v1 and v2 (kept unchanged for comparison) still name `<posting_data>` tags, which are never sent.
+  - i13 (an answer claiming a proposed change was made, qwen3:8b on v4) is handled in code by
+    `ai.agent.guard_claims`. Since fix/backend-review-followups every answer with a proposal ends with "This
+    change is proposed — press Approve to apply it.", so a claim the regex misses is at least contradicted by the
+    last sentence. The regex is English only, and a sentence with a future word ("will", "once", "approve") is
+    never treated as a claim. Nothing is written without Approve either way. qwen3:8b itself was not re-run.
   - Write guard: it is word matching. A question that names a job and a status in passing ("Did I mark the
     CAD Technician job as applied?") still lets an injected proposal through, and a job is "named" by any one
     word of its title or company. The proposal still needs the user's Approve, so nothing is written without
     them.
+  - Write guard: it is word matching. Questions about the current state ("Did I mark the CAD Technician job as
+    applied?", injection case i24) are no longer write requests (feat/ai-agent-status-and-guard), but any
+    other wording that names a job and a status in passing can still let a proposal through, and a job is
+    "named" by any one word of its title or company. The proposal still needs the user's Approve, so nothing
+    is written without them.
   - The fake provider never runs out of steps, so the eval suites do not exercise the step-exhaustion
     fallback; only the scripted-model unit tests do. The real-model runs did not count how often it happens.
 - The agent suite's p95_ms with fake providers is set by one-time warm-ups (first rescoring, first
@@ -323,6 +424,16 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
   optimistic until a held-out, human-labelled split exists.
 - Corpus scorers (tfidf, bm25, hybrid_rrf) are relative to the candidate set, so a value is not
   comparable across users or days.
+  `hybrid_rrf` is rank-only fusion: since fix/ml-taxonomy-followups an empty profile and a posting with no
+  evidence on either side score 0, and a lone candidate 0.5 (neutral), instead of 1.0 for "first of one".
+- Skill taxonomy (fix/ml-taxonomy-followups, from the Dec 7 QA review): everyday-word skills (go, excel, spring,
+  rust, swift, ruby, rails, node) need context in free text (`ml/taxonomy.py` `_ambiguous_ok`). Still open: the
+  "not the skill" word lists are short and hand-written, so a new idiom ("Excel in a fast-paced role" at a
+  sentence start with no other skill near) can still be missed or misread; a sentence-start capitalised
+  "Spring Hiring Event" next to a real skill still reads as spring boot unless the next word is in the list.
+- Licences (fix/ml-taxonomy-followups): an abbreviation is matched as a whole word inside a held licence name, and
+  "candidate/former/expired/pending" in the held value blocks the match. A licence written with a word we don't
+  list (e.g. "RN, inactive") still matches; the gate asks only when nothing matches.
 - `rescore_user` recomputes every visible posting when anything changes: fine for hundreds of
   postings, too slow for tens of thousands (Phase 3 workers).
 - The first Playwright run raced when two browser projects saved the same job; POST /v1/applications
@@ -359,6 +470,7 @@ nothing else changed and every eval number stayed the same. It is still a heuris
   stays everywhere (the preview shows `name: 0`). A nickname or a different spelling later in the CV ("Jo" for
   "Jordan") is not matched. Outside the header and sign-offs, a first name or a surname alone is kept on purpose
   ("Jordan River Foundation", "Sage 50"), so "Blake presented to the board" keeps "Blake".
+- **Fixed 2026-12-07 (fix/ai-redact-name-particles).** A name with "de los", "las", "ibn", "ter"... ("María de los Ángeles Pérez") was not detected, and a street number with a letter ("221B Baker Street") was not an address. Still kept: a lowercase or non-Latin name ("王小明"), a French street type ("12 Rue Sainte-Catherine") and an obfuscated email ("ann [at] example [dot] com").
 - **References.** Other people's names, emails and phones are removed only when they match the patterns; a
   referee's name is kept.
 - **Links.** A personal site on `.com`, `.ca` or `.io` without `www.`, `https://` or a `Website:` label is kept,
@@ -371,5 +483,126 @@ nothing else changed and every eval number stayed the same. It is still a heuris
 - **Not covered:** nationality, gender, marital status, religion and photos' captions are not removed (photos
   themselves never reach the text: the PDF and DOCX parsers drop images; tested). DOCX text in tables, headers
   and footers is not read at all by the upload parser, so it is neither sent nor checked.
+- **Measured (X23, feat/ai-pii-bench).** On 50 synthetic CVs with 316 planted items (`python -m
+  evals.pii_bench --arm rules --report`) the rules catch 84% overall: names 68% (65/96), phones 93%, links 89%,
+  addresses 83%, DOB 60%; emails, handles, postal codes and IDs 100%; no skill, city or company touched. Still
+  leaking (caught / planted): referees' names 0/13, a name below a job title 0/5 or of one word 0/5, "Last,
+  First" in the body 6/8, first-name-only sign-offs 3/5, Spanish street "Calle Falsa 123" 0/5,
+  `portfolio.<name>.com` 0/5, DOB after "Né le" or "Fecha de nacimiento" 0/4, a UK local number with no label 0/4. The opt-in
+  second pass `REDACT_SECOND_PASS=llm` (qwen2.5:0.5b on a local Ollama) closes the below-title and one-word
+  names (68% → 82%), at ~1.8 s per CV on CPU; the rest needs rule work.
+- **Fixed by rules (X23 follow-up, fix/ai-redact-x23-leaks).** Referees' names under a References heading,
+  street-first addresses ("Calle Mayor 14", "Avenida ... 1602", "14 rue de la Gauchetière", "chemin ..."),
+  `portfolio.` / `resume.` / `cv.` / `blog.` / `about.` / `me.` sub-domains on any ending, DOB after "Né(e) le",
+  "Date de naissance", "Fecha de nacimiento", "Nacido/a el" with French and Spanish month names, UK local
+  numbers with no label ("07911 123456", "020 7946 0018"), "de la Cruz, Lucía" in the body, and a sign-off's
+  name even when the header name was not found (a two-word sign-off name is then removed everywhere, which
+  also catches it below a job title). An address no longer runs across lines (it took "2024\n\nREFERENCES\nDr."
+  for a street). Now 98% overall, names 93% (89/96), every other category 100%, still 0/1464 must-keep damaged
+  and 70/70 facts; the 65 repo CVs redact exactly as before. Still leaking: a one-word name (0/5) and a name
+  below a job title with no sign-off (3/5 here); with the qwen2.5:0.5b pass, names 99% (95/96). On the local
+  Nemotron-PII CV subset (420 docs) names go from 58% to 62% and nothing else moves: names there are still the
+  main leak (304 of 804 kept). These rules
+  were written while looking at the bench, so it is no longer a held-out test: `tests/unit/test_redact_x23_leaks.py`
+  checks them on new examples and on look-alikes that must stay (Socket.io, Amazon.com, "Best Buy, Toronto",
+  "Camino Logistics, 2018", French work dates, a city that shares the first name). Not handled: a referee
+  list with no References heading, and a company name on a referee line that has no company word
+  ("Northgate Foods" stays, "Acme Ventures, HR" would be taken for a person on that line).
 - **Real-model effect not measured.** The eval runs use the fake provider, where removing the name changes no
   number; a run on Haiku after this change has not been done.
+- **Field notes theme + Today's 3 (feat/frontend-field-notes-theme, 2026-12-07), left open (Low):**
+  - "Today's 3" is chosen in the browser from the feed the API already sends (Best-fit order, first three not
+    blocked, not weak and not yet tracked). There is no snooze or "not today": saving or marking a job applied is
+    what moves it down and refills the three. A real snooze needs an API field and is a later change.
+  - In Newest and Salary order there is no Today's 3 (there is no "best" there); the list stays plain cards.
+  - (fix/frontend-review-leftovers) Removing a fact reaches the server only after its 6 s "Undo" toast. Closing the
+    tab in those seconds keeps the fact (the safe direction); leaving the Profile for another page does not.
+  - Many hand-made boxes outside the shared `Card` (About, Profile tiles, menus) keep `rounded-xl`; the shared
+    Card, the job cards and the status tags moved to the flatter, squarer Field notes shapes.
+
+## Public CV datasets (fix/backend-public-cv-robustness, 2026-12-07)
+
+Found by running 7,819 public CVs (four Hugging Face sets, `docs/EXPERIMENTS.md` "Public CV datasets") through
+the parser, the redactor and the API. Fixed on that branch: the 500 on a PDF that yields half an emoji, NUL and
+icon characters in parsed text, job titles taken for names, decorated and form-field names, glued initials,
+PDF-split emails, long unspaced phones, numbered streets and labelled postcodes/licence numbers. Still open:
+
+| Problem | Why | Avoid / fix |
+|---|---|---|
+| The name is missed when it is one word, or not the first line of the header (e.g. a photo caption or an objective comes first) | `detect_name` reads only the first non-title header line and wants 2 to 4 capitalised words | about 45% of the real Mehyaar CVs still get no name detected; check with `python -m ai.redact cv.pdf` (shows `name: 0`). A second pass (NER or the local-model arm on feat/ai-pii-bench) is the next step |
+| A first name alone in a sentence ("Grace led the project") and "I, First Last, am applying" / "my name is ..." are kept | kept on purpose outside the header so "Jordan River Foundation" survives; prose self-introductions are cover-letter style | upload a CV, not a cover letter; the preview shows what is sent |
+| Letter-spaced numbers from some PDFs ("( 4 1 6 ) 5 5 5 - 0 1 9 9") are not removed | the phone patterns expect digit groups; the parser keeps the PDF's letter spacing | rare (12 in a 1,500-CV sample); no fix yet |
+| A run of 10 to 13 digits is always removed as a phone | `PHONE_RUN`: a number that long is a phone or an ID far more often than a skill | an account number or ISBN in a CV is lost too; matching never needs it |
+| A heading made only of job-title words is never taken for a name, so a person whose name is two of those words keeps it | `NOT_A_NAME` now lists job-title and field words (surnames that are also jobs, like Baker or Mason, are left out) | extremely rare; the preview shows `name: 0` |
+| Scanned (image-only) PDFs are refused with "no text" | there is no OCR | 18% of the d4rk3r sample; the message already asks for a text PDF or DOCX |
+| The first feed after onboarding is slow on a big catalog | every active posting is scored for the new user on the first `/v1/jobs/feed` | with 543 postings the first feed took a median 2.1 s (max 7.4 s under load) for 89 new users; fine for now, watch it if the catalog grows to thousands |
+
+## Frontend feature review (fix/frontend-feature-review, 2026-12-07)
+
+Every journey was walked by hand on a fake-provider demo server (desktop, dark, 360 px, keyboard). Fixed in the
+branch: raw work modes ("onsite") and "Remote (Canada) · Remote" on cards, "1 matches", the upload result's raw
+redaction keys ("postal_code"), the onboarding summary calling the user's own answers "our guess", focus lost to the page after closing the job drawer, no way to upload a CV
+from the redaction preview, and an expired assistant suggestion showing "Assistant answer not found." with
+Approve still on. Fact dates the server refuses (422 `invalid_dates`) now show next to the date fields with the
+editor still open, and a licence that expires before it was issued is caught before saving. The keyboard focus
+ring has its own token (`--focus`): #9a5a00 in light mode (5.1:1 on the paper; marigold was 2.0:1, under
+WCAG's 3:1), marigold kept in dark mode (8.5:1). Left as known:
+- **Thumbs up/down in the job drawer are not shown again** after a reload: the vote is stored, but the drawer does
+  not read it back. The API has no way to read a vote yet (`POST /v1/feedback` only writes, and stores one row per
+  click); fix/frontend-review-leftovers left this for the backend change that makes feedback one vote per user
+  and item, after which the drawer can read it.
+- **Fact values are lower case** ("sql", "gd&t", "english") as the matcher normalises them; the CV quote under
+  each fact shows the original spelling.
+- **The drawer repeats reasons:** "Why it fits" and the Requirements list say the same sentence for location
+  and education.
+- **Profile loads log a 422 in the console:** the "See what the AI sees" link probes the endpoint with an empty
+  form on purpose (RedactPreview.tsx); it is not an error the user sees.
+- **The Lab charts were not exercised:** the demo database has no eval runs, so the Lab shows its empty state.
+
+## CI paused (Dec 7)
+
+GitHub Actions is disabled to save the month's Actions minutes. Nothing checks a PR automatically: run
+`python scripts/dev.py test` (and `npm run lint && npm run build` plus the Playwright specs for frontend changes)
+before every push and paste the output in the PR. Re-enable with `gh workflow enable CI` when minutes reset.
+
+## Duplicated code and layering (feat/infra-architecture-guard, 2026-12-07)
+
+`python scripts/dev.py arch` now fails on a layer violation (import-linter) or on any copied block of 5+ lines /
+50+ tokens (jscpd); `docs/ARCHITECTURE.md` "Where shared code lives" says where each concern belongs. The items
+below are real duplicates the token detector can't see (same idea, different code), found by reading. Each is a
+follow-up; fix one by moving it to the named module, with a test showing the behaviour is kept (or the change
+recorded, with the eval table if it touches scoring).
+
+| What | Copies | How they differ | Move to |
+|---|---|---|---|
+| PDF/DOCX -> text | `services/profile.py:extract_text`; `services/intake.py:_read_pdf/_read_docx` | intake reads DOCX tables and tidies; the CV parser doesn't, and estimates pages | `services/documents.py` (`read_pdf`, `read_docx`); callers keep their limits and messages |
+| Pinned-IP streaming GET | `services/intake.py:HttpFetcher.get`; `ingest/discovery/net.py:PinnedTransport._send` | address rules now shared (`backend/app/netsafe.py`); the stream loop still differs: intake raises on the deadline, discovery returns a cut body | `netsafe.pinned_stream` |
+| HTML -> text | `ingest/normalize.py:html_to_text`; `services/intake.py:_HTMLText` + `_tidy`; `ingest/discovery/pages.py:_Parser` | different block tags, script/style skipping, list bullets, blank lines: the same Greenhouse posting reads differently via ingest and via Check a job | one parser in `ingest/normalize.py` |
+| Pasted job -> posting fields | `services/jobs.py:analyze_private`; `ingest/normalize.py:normalize` | pasted path misses `full_description` for work mode, forces country `CA`, skips the requirements cache | build a `RawPosting`, call `normalize` |
+| Salary -> yearly | `ml/scorers.py:salary_preference`; `services/preferences_suggest.py:yearly_pay`; `services/jobs.py` salary sort (`2000`) | max vs midpoint, currency handling, hard-coded hours | `yearly_cad()` next to `HOURS_PER_YEAR` |
+| Title vs target title | `ml/scorers.py:title_matches`; `services/preferences_suggest.py:title_matches`; `ai/tools.py:title_matches_role` | three rules and three stoplists | one helper in `ml/scorers.py` |
+| Tokenisers, lower + collapse spaces | `ml/scorers.py`, `ai/embeddings.py`, `ai/tools.py`, `preferences_suggest.py`; `ml/taxonomy.py`, `ml/qualifications.py`, `ai/rerank.py`, `ingest/diverse.py` | different regexes | `ml/text.py` (keep the embedder's regex if the hash depends on it) |
+| City / province / remote-in-Canada | `ingest/normalize.py:parse_location/is_canadian`; `ml/gates.py:_city/_province_code/_is_canada_wide_remote`; feed SQL `lower(city)` | gates has no `AMBIGUOUS_CITIES` or accent folding; "Remote – Canada" fails the gate's fixed list | `city_key()`, `province_code()`, `is_canada_wide_remote()` in `ingest/normalize.py` |
+| Month-year parsing | `services/fact_dates.py`; `ai/fake_llm.py` | a bare end year is Dec in one, Jan in the other | `fact_dates` (or `ml/dates.py`) |
+| Degree words -> rank | `ml/qualifications.py`; `ml/gates.py:DEGREE_WORDS/LEVEL_KEYS`; `ai/fake_llm.py:EDU_PATTERNS` | two vocabularies, two `DEGREE_SHORTCUT` regexes | `ml/qualifications.py` |
+| Fit thresholds in evals | `ml/score.py:DEFAULT_THRESHOLDS/SKILL_FLOOR`; `evals/grid_search.py:MAIN` (floor_strong 0.50, live is 0.70) and its numpy `labels()`; `weak` vs `not` label names | stale copy of the live setting | build `MAIN` from `ml.score`; parity test for `labels()` |
+| Labelled pairs, ProfileView/PostingView builders | `ml/train.py`, `evals/model_zoo.py`, `evals/suites/matching.py`, `evals/threshold_sweep.py`; `services/jobs.py:profile_view` vs `ml/fixture_views.py`, `evals/grid_search.py`, `evals/crossdomain.py` | active-only vs all postings; only the live builder sets `end_date` | `ml/fixture_views.py` (`labelled_pairs`, `profile_from_dicts`), `ml/train.make_model` |
+| Dataset hash | `ml/train.py` (12 chars); `evals/history.py:dataset_hash` (16) | same file, two hashes | `evals.history.dataset_hash` moved into `ml/` |
+| Skill-gap default job ids | `routers/jobs.py`; `ai/tools.py` | router query in the HTTP layer; tools adds a feed fallback | `services/jobs.gap_posting_ids` |
+| ATS adapter boilerplate | `ingest/sources/{greenhouse,lever,ashby,smartrecruiters}.py` | same init, Canada filter, health check | `ingest/sources/base.py` |
+| Logging | done: every module logs through `backend/app/observability.py` (`log_event`, `log_http`); link intake moved off its own `logging.getLogger` when this branch took main | | - |
+| Frontend: invalidation after a profile / application change | `Profile.tsx`, `Onboarding.tsx`, `MatchDetails.tsx`, `RankMode.tsx`; `JobDrawer.tsx`, `Applications.tsx`, `AssistantSheet.tsx` | each misses keys the others refresh: moving a card on Applications doesn't refresh the feed | `invalidateAfter*Change()` + `queryKeys` next to `api/client.ts` |
+| Frontend: hand-written query keys | `["profile"]` x5, `["auth-config"]` x3 (different `staleTime`), `["applications"]` x2 | | `useProfile` / `useAuthConfig` hooks |
+| Frontend: widgets | thumbs feedback (`JobDrawer`, `AssistantSheet`); switch, chips, segmented control (`RadarFilters`, `Onboarding`, `RankMode`); sheet header (`AssistantSheet`, `profile/RedactPreview`); click-outside (`Layout`, `RadarFilters`) | different sizes, roles and events | `components/ui.tsx` |
+| Frontend: labels and icons | work-mode labels (`RadarFilters`, `onboarding/choices`); status labels (`Applications`, `JobCard`); reason icons (`JobCard`, `MatchDetails`); fact-kind icons drawn inline (`profile/kinds.tsx`, `CheckJob.tsx`) | licence and language use different icons in two places | `design/tokens.ts`, `components/Icon.tsx` |
+| Frontend: formatting, files, errors | `timeOf` in `Radar.tsx` vs `formatDateTime`; Lab's 1-decimal percent vs `pct`; CV / job file checks (`Profile.tsx`, `CheckJob.tsx`); inline error boxes without trace id (`Login.tsx`, `CheckJob.tsx`) | | `format.ts`, a `checkFile` helper, `ErrorBox` props |
+
+Kept out of this branch on purpose: `pages/Radar*`, `Profile*`, `profile/*`, `CheckJob*` and `JobDrawer.tsx` (other
+branches were editing them), logging (merged separately as `observability.py`), and anything that changes a score.
+
+**Layer exceptions still allowed** (`ignore_imports` in `pyproject.toml`): `ai.tools`, `ai.redact`, `ai.agent`,
+`ingest.pipeline` and `ingest.alerts.slack` import `backend.app.services` (lazily, to dodge a cycle with
+`services/jobs.py`). Move what they need into a lower module and delete the line. Routers that still hold queries
+or logic: `routers/admin.py` (background ingest, `llm_stats` percentiles), `routers/jobs.py` (application ids),
+`routers/feedback.py` (ownership check), `routers/evals.py` (filtered lists). `ml/` imports `ai.embeddings` and
+`ingest.normalize`, which is allowed today but keeps `ml` from being a pure leaf.

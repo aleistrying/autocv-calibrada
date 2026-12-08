@@ -1,7 +1,11 @@
 """Application settings, read from environment variables and `.env` (see docs/CONTRACTS.md §2)."""
 
+import logging
+import os
+import sys
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -45,6 +49,13 @@ class Settings(BaseSettings):
     LLM_RERANK_ENABLED: bool = False
     RERANK_TOP_N: int = 50  # the rules' top N shown jobs are judged and re-ordered; the rest keep the rules order
     RERANK_WORKERS: int = 6  # parallel judge calls on a real provider (the fake runs one at a time)
+    # "visible" judges only shown jobs. "wide" (experimental, search4) also judges rule-"weak" jobs whose direction
+    # fit (target title + level, ml/direction.py) is at least RERANK_WIDE_MIN_DIRECTION, up to RERANK_WIDE_CAP jobs in
+    # all; such a job is shown only when the judge scores it RERANK_WIDE_MIN_SCORE or more. Gates still hide FAIL.
+    RERANK_SCOPE: str = "visible"
+    RERANK_WIDE_CAP: int = 150
+    RERANK_WIDE_MIN_DIRECTION: float = 0.5  # the value measured in search4 (docs/EXPERIMENTS.md)
+    RERANK_WIDE_MIN_SCORE: int = 60
 
     LLM_PROVIDER: str = "fake"
     LLM_MODEL: str = ""
@@ -65,11 +76,24 @@ class Settings(BaseSettings):
     JUDGE_MODEL: str = ""
     PROMPT_PINS: str = ""  # e.g. "cv_extract=1,agent_system=1"; empty = latest version
 
+    # Optional second pass of ai.redact (X23, docs/EXPERIMENTS.md): after the rules, a tiny local Ollama model
+    # lists the names they missed. off | llm. It only ever removes names, and fails open (rules output kept).
+    REDACT_SECOND_PASS: str = "off"
+    REDACT_LLM_MODEL: str = "qwen2.5:0.5b"
+    REDACT_LLM_BASE_URL: str = ""  # empty = http://localhost:11434
+    REDACT_LLM_TIMEOUT_S: int = 30
+
     EMBED_PROVIDER: str = "fake"
     EMBED_MODEL: str = "BAAI/bge-small-en-v1.5"
 
     # Phase 1 ranks with the deterministic weighted formula. "auto" = "learned" if its artifact exists (Phase 2).
     ACTIVE_SCORER: str = "weighted"
+    # X02: "remove" drops English stop words in the TF-IDF and BM25 scorers (and so in hybrid_rrf); "keep" = as before.
+    LEXICAL_STOPWORDS: Literal["keep", "remove"] = "keep"
+    # Matching suite answer key: empty = data/labels/labels_sample.csv (synthetic). Point it at the team's adjudicated
+    # blind labels (one row per user + posting). MATCHING_SPLIT: all | dev | test, split by posting (no leakage).
+    MATCHING_LABELS: str = ""
+    MATCHING_SPLIT: str = "all"
     ML_ARTIFACT_DIR: str = "./ml/artifacts"
     RAG_MIN_SCORE: float | None = None  # None = per-embedder default (see ai/rag.py)
 
@@ -86,6 +110,11 @@ class Settings(BaseSettings):
     # MLflow (pip install -r requirements-extras.txt): every eval/experiment command logs its runs there.
     MLFLOW_TRACKING_URI: str = ""  # empty = the local, git-ignored store sqlite:///mlruns/mlflow.db
     MLFLOW_DISABLE: bool = False  # true = never import or log to mlflow (the tests set it)
+    # Logs (backend/app/observability.py, docs/OBSERVABILITY.md). stdout uses LOG_FORMAT; the file under LOG_DIR
+    # is always JSON Lines (app.jsonl, rotated at 5 MB, 5 old files kept). Empty LOG_DIR = stdout only.
+    LOG_LEVEL: str = "INFO"  # DEBUG | INFO | WARNING | ERROR
+    LOG_FORMAT: Literal["text", "json"] = "text"
+    LOG_DIR: str = "./var/logs"
 
     def path(self, value: str) -> Path:
         """Resolve a relative path setting against the repository root."""
@@ -119,18 +148,52 @@ class Settings(BaseSettings):
         return self.DATABASE_URL.startswith("postgresql")
 
 
-def check_secrets(s: Settings) -> None:
-    """Refuse to start a deployed server whose JWT_SECRET is the example placeholder or shorter than
-    MIN_JWT_SECRET_CHARS: anyone who knows it could sign their own tokens. APP_ENV dev and test (laptops,
-    the test suite, CI) accept anything. The error names the key and the fix, never the value."""
-    if s.APP_ENV.strip().lower() in DEV_ENVIRONMENTS:
-        return
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
+_log = logging.getLogger("calibrada.config")
+
+
+def bind_host(argv: list[str] | None = None) -> str | None:
+    """The address uvicorn was told to listen on (`--host X`, `--host=X` or UVICORN_HOST), else None.
+
+    None means uvicorn's own default, 127.0.0.1 (only this machine), or that the app was not started by uvicorn
+    (tests, scripts)."""
+    args = sys.argv if argv is None else argv
+    for i, arg in enumerate(args):
+        if arg == "--host" and i + 1 < len(args):
+            return args[i + 1]
+        if arg.startswith("--host="):
+            return arg.split("=", 1)[1]
+    return os.environ.get("UVICORN_HOST") or None
+
+
+def weak_secret(s: Settings) -> bool:
     secret = s.JWT_SECRET.strip()
-    if secret.lower().startswith("change-me") or len(secret) < MIN_JWT_SECRET_CHARS:
-        raise RuntimeError(
-            f"JWT_SECRET is the example placeholder or shorter than {MIN_JWT_SECRET_CHARS} characters, and "
-            f"APP_ENV={s.APP_ENV.strip() or '(empty)'} is not dev or test. Set a random secret, for example the "
-            "output of `openssl rand -hex 32`, in the server's environment or .env, then start the API again.")
+    return secret.lower().startswith("change-me") or len(secret) < MIN_JWT_SECRET_CHARS
+
+
+def check_secrets(s: Settings, host: str | None = None) -> None:
+    """Refuse to start a server whose JWT_SECRET is the example placeholder or shorter than MIN_JWT_SECRET_CHARS:
+    anyone who knows it could sign their own tokens. The error names the key and the fix, never the value.
+
+    - APP_ENV other than dev/test (a deployment): always refused.
+    - APP_ENV=dev (the default, so a server that forgets APP_ENV lands here): refused when `host` (where uvicorn
+      listens, see bind_host) is reachable from other machines, e.g. 0.0.0.0 in Docker; on localhost it starts
+      with a loud warning in the log.
+    - APP_ENV=test (the test suite, CI): accepted silently.
+    """
+    env = s.APP_ENV.strip().lower()
+    if env == "test" or not weak_secret(s):
+        return
+    fix = ("Set a random secret, for example the output of `openssl rand -hex 32`, in the server's environment or "
+           ".env, then start the API again.")
+    weak = f"JWT_SECRET is the example placeholder or shorter than {MIN_JWT_SECRET_CHARS} characters"
+    if env not in DEV_ENVIRONMENTS:
+        raise RuntimeError(f"{weak}, and APP_ENV={s.APP_ENV.strip() or '(empty)'} is not dev or test. {fix}")
+    if host is not None and host.strip().lower() not in LOOPBACK_HOSTS:
+        raise RuntimeError(f"{weak}, and the API listens on {host}, which other machines can reach. Listen on "
+                           f"127.0.0.1 for local development, or: {fix}")
+    _log.warning("JWT_SECRET is the example placeholder or too short (APP_ENV=dev). Fine on this laptop only: "
+                 "anyone who knows it can sign in as any user. Never expose this API to a network as it is.")
 
 
 @lru_cache

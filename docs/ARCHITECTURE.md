@@ -102,7 +102,9 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `models.py`, `alembic/` | tables (CONTRACTS §3) and migrations |
 | | `schemas.py` | request/response models (CONTRACTS §5) |
 | | `auth.py` | JWT, `current_user`, Google ID-token check, email + password (scrypt), demo users |
-| | `errors.py` | `AppError` -> `{code, message, trace_id}`, `X-Trace-Id` header |
+| | `errors.py` | `AppError` -> `{code, message, trace_id}`, `X-Trace-Id` header, one `http.request` log line per request |
+| | `shared.py`, `netsafe.py` | standard-library helpers several packages use (`read_jsonl`, `as_utc`); SSRF address rules for outbound links |
+| | `observability.py` | the one logging function `log_event` (+ `timed`, `log_exception`, `log_http`): JSON Lines to stdout and `var/logs/app.jsonl`, trace id and user id from the request context, `safe_fields` redaction guard, `add_sink` for future destinations (docs/OBSERVABILITY.md) |
 | | `routers/*.py` | thin HTTP layer: parse, call a service, return a schema |
 | | `services/jobs.py` | ProfileView/PostingView builders, match cache, feed, private analyses |
 | | `services/profile.py` | preferences, facts, CV upload -> text -> redaction -> extraction |
@@ -115,6 +117,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | `ingest` | `contracts.py` | `RawPosting`, `SourceAdapter`, `Requirements`, `NormalizedPosting` |
 | | `sources/{fixture,greenhouse,lever,ashby,smartrecruiters}.py`, `sources/http.py` | adapters; polite HTTP (1 req/s, 10 s, UA) |
 | | `sources.yaml`, `canada_boards.yaml` | the daily catalog's boards; the wider Canadian board list (off until `canada_boards.enabled`) |
+| | `discovery/` (experiment, CLI only: `python -m ingest.discovery.run`) | company discovery: employers for a role + area (local Ollama model, DuckDuckGo HTML search, catalog) -> ATS probes and careers pages -> JSON-LD / adapter postings; search-and-click page classifier; `net.Web` = https, robots.txt, 1 req/s per host, SSRF check + pinned IP, stop on 429 and on bot checks. `--headless`: `headless.py` renders JavaScript-only careers pages in headless Chromium (Playwright extra) as a fallback, the browser offline behind a dead proxy and every request it makes fetched through `net.Web`; Workday / Oracle Recruiting read through their public job-list endpoints. Not imported by the app; raw data outside the repo |
 | | `canada.py` (+ `scripts/fetch_canada.py`) | catalog size by board, province, city, work mode and profession group; fetch and normalize only, no DB, no LLM |
 | | `normalize.py`, `dedupe.py`, `lifecycle.py` | HTML->text, location/mode/salary; content-hash dedupe + reposts; 2 misses -> gone |
 | | `pipeline.py`, `scheduler.py`, `alerts/slack.py` | orchestration + CLI; daily job; digest |
@@ -125,6 +128,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `features.py`, `train.py` | the 13 learned-scorer features; LogisticRegression training -> `artifacts/learned_v1.joblib` (Phase 2 path, off by default) |
 | | `score.py` | runs gates + all scorers, picks the active one, labels, reasons, explanations |
 | | `gaps.py`, `taxonomy.py`, `fixture_views.py` | skill gaps; alias -> canonical skills; DB-free views for evals |
+| | `qualifications.py`, `labels.py` | education levels, licence matching, language names; the one labels-CSV reader (utf-8-sig, trimmed) |
 | `ai` | `contracts.py` | `LLMRequest/Response`, `AgentAnswer`, `TOOLS`, `NO_MATCH_TEXT` |
 | | `llm.py`, `fake_llm.py`, `prompts.py` | providers (fake, native Ollama `/api/chat` with `num_ctx`, `openai_compat`, `cli`) + cache + JSON validation/retry + logging; deterministic fake; prompt loader |
 | | `redact.py`, `extract.py` | PII removal; CV facts and job requirements |
@@ -135,10 +139,54 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `experiments.py`, `experiments.yaml`, `x19_cache.py` | baseline vs candidates (`dev.py exp`); the cache experiment |
 | | `agreement.py`, `model_zoo.py` | fit vs a person's own ratings (`dev.py agree`); weighted vs trained models (`dev.py zoo`) |
 | | `tracking.py`, `mlflow_backfill.py` | MLflow logging for every eval command; import old `runs.jsonl` (`dev.py backfill`) |
-| `frontend/src` | `api/`, `design/tokens.ts`, `components/`, `pages/` | typed client, tokens, UI |
+| `frontend/src` | `api/`, `design/tokens.ts`, `components/`, `pages/`, `lib/` | typed client, tokens, UI, small browser helpers |
 | | `pages/onboarding/` | first-run preferences wizard (/welcome) and the gate that opens it once for real users |
 | | `pages/profile/` | fact kinds and icons, date parsing/formatting, the custom kind picker |
 | `infra` | `docker-compose.yml`, `Dockerfile.*`, `Caddyfile*`, `deploy/` | containers, proxy, runbook |
+
+## Where shared code lives
+
+Before writing a helper, look here: if the concern has a home, import from it; if it doesn't, add it to the
+row's module (or add a row in the same PR). One implementation per concern.
+
+| Concern | Module (import from here) | Notes |
+|---|---|---|
+| Settings, env vars, `REPO_ROOT` | `backend/app/config.py` | never read `os.environ` elsewhere (`scripts/dev.py` is the exception: it runs before the venv) |
+| JSON Lines files, naive datetime -> UTC | `backend/app/shared.py` (`read_jsonl`, `as_utc`) | standard library only; no settings, DB or network |
+| Outbound fetch of a user/model link: public-IP check, IPv4 pick, pinned URL, DNS | `backend/app/netsafe.py` | used by Check a job's link intake and company discovery |
+| Polite job-board HTTP (1 req/s, timeout, UA) | `ingest/sources/http.py` | ingest adapters only |
+| API errors `{code, message, trace_id}` | `backend/app/errors.py` (`AppError`) | |
+| Logging / observability | `backend/app/observability.py` (`log_event`, `log_http`, `timed`, `log_exception`) | never log CV text or prompts |
+| Database session, `Vector384`, `UTCDateTime` | `backend/app/db.py` | |
+| HTML -> text, location / province / work mode, salary, content hash | `ingest/normalize.py` | intake and discovery still have their own HTML parsers (KNOWN_ISSUES) |
+| Skill aliases -> canonical skill | `ml/taxonomy.py` | |
+| Degree ranks, licences | `ml/qualifications.py` | |
+| Fit labels, thresholds, skill floor | `ml/score.py` (`DEFAULT_THRESHOLDS`, `SKILL_FLOOR`) | evals import them, never copy the numbers |
+| Fact dates from an evidence quote | `backend/app/services/fact_dates.py` | |
+| PII redaction before any LLM call | `ai/redact.py` | |
+| Prompt loading, LLM calls, JSON validation | `ai/prompts.py`, `ai/llm.py` | |
+| Embeddings, cosine | `ai/embeddings.py` | |
+| Eval metrics | `evals/metrics.py` | app code never imports `evals` |
+| Frontend: every API call | `frontend/src/api/client.ts` | ESLint blocks `fetch` anywhere else |
+| Frontend: dates, money, salary, percent, place line | `frontend/src/format.ts` | |
+| Frontend: colours, label/tone maps | `frontend/src/design/tokens.ts` + `index.css` variables | no hex colours in components |
+| Frontend: icons | `frontend/src/components/Icon.tsx` | no inline `<svg>` elsewhere |
+| Frontend: buttons, cards, `ErrorBox`, chips | `frontend/src/components/ui.tsx` | |
+| Frontend: localStorage flags | `frontend/src/lib/storage.ts` (`readFlag`, `writeFlag`) | |
+
+**Layers** (checked by `python scripts/dev.py arch`, `pyproject.toml [tool.importlinter]` and
+`frontend/eslint.config.js`): routers are imported only by `main.py`; app code never imports `evals`; `ml` has no
+database, HTTP or services; `ai` and `ingest` don't import `backend.app.services` (5 listed exceptions,
+KNOWN_ISSUES); the `contracts.py` files import no services or providers; on the frontend only `api/client.ts`
+calls `fetch`, and components, the client, tokens and `lib/` never import a page.
+
+**How to add a helper.** (1) Search the table and the code (`grep -rn "def <idea>"`) before writing one.
+(2) Put it in the row's module; a new concern gets a row here in the same PR. (3) A helper used by two
+packages goes as low as it can: `backend/app/shared.py` (standard library only) or the lowest package that
+owns the concern, never in a router or a page. (4) Give it a docstring and a unit test. (5) Run
+`python scripts/dev.py arch`: it fails on a layer violation or on any copied block of 5+ lines / 50+ tokens in
+Python or TypeScript (jscpd, `.jscpd.json`). Fix a clone by moving the code, not by raising the threshold.
+The `architecture-reviewer` agent (`.claude/agents/architecture-reviewer.md`) checks a diff against this table.
 
 ## Request flows
 
@@ -151,6 +199,9 @@ sorted shown jobs (after gates and labels), reads `rerank_cache` for the top `RE
 uncached ones (`rerank_judge` prompt, one call per job, parallel on a real provider, one `LLM_RATE_LIMIT_*` request
 per feed load) and re-orders them by score; a failed judgment keeps its rules slot. Then the cap. The jobs and
 their labels are the same as in the rules order; each judged item carries its AI line (`ai_rerank`).
+With `RERANK_SCOPE=wide` (experimental, off by default) the judge also sees on-target weak jobs (direction fit
+>= `RERANK_WIDE_MIN_DIRECTION`, at most `RERANK_WIDE_CAP` jobs in all) and a weak job scored
+`RERANK_WIDE_MIN_SCORE` or more joins the list with its weak label; FAIL jobs never do.
 
 **Ingest** `ingest.pipeline.run_source(session, adapter)`: fetch → for each posting, inside a savepoint:
 normalize → upsert (dedupe) → `job_extract` (skipped when a posting with the same content hash already has

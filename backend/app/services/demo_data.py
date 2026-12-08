@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import secrets
 from datetime import UTC, date, datetime, timedelta
 
@@ -13,13 +12,13 @@ from backend.app.config import REPO_ROOT
 from backend.app.models import Fact, Posting, Preferences, User
 from backend.app.services.fact_dates import fill_missing
 from backend.app.services.profile import embed_fact
+from backend.app.shared import read_jsonl
 
 FIXTURES = REPO_ROOT / "data" / "fixtures"
 
 
 def _jsonl(name: str) -> list[dict]:
-    with open(FIXTURES / name, encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
+    return read_jsonl(FIXTURES / name)
 
 
 def ensure_demo_user(session: Session, key: str) -> User:

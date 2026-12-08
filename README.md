@@ -56,11 +56,27 @@ flowchart LR
 | CV facts | `services/profile.py` → `ai/redact.py` → `cv_extract` | on upload; only confirmed facts reach matching |
 | Gates + scoring | `ml/gates.py`, `ml/score.py` | after each ingest (rescore) and when the profile changes |
 | Feed + digest | `services/jobs.py`, `ingest/alerts/slack.py` | feed on request; digest after each daily run, new matches only |
-| Eval loop | `evals/run.py`, `evals/suites/` | on demand, and in CI on every PR |
+| Eval loop | `evals/run.py`, `evals/suites/` | on demand, locally before every push (GitHub Actions is paused; `.github/workflows/ci.yml` is kept for later) |
 
 Full component diagram (frontend, API, database, assistant, training):
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#component-diagram). Interactive version:
 [`docs/diagram/index.html`](docs/diagram/index.html) (open in a browser, works offline).
+
+## Screens
+
+The demo account (Ana, synthetic) on a laptop. Every picture also exists at 360 px wide
+(`docs/screenshots/*-mobile-360.png`). Refresh them all with
+`cd frontend && SHOTS=1 npx playwright test screens.spec full-journey.spec` (API running, see Quick start).
+
+| Radar: only jobs that fit, three reasons each | Why it fits: requirements with the posting's own words |
+|---|---|
+| ![Radar](docs/screenshots/radar-desktop.png) | ![Job drawer](docs/screenshots/radar-drawer-desktop.png) |
+| **Check a job: paste any posting, private to you** | **Profile: facts from your CV, each one confirmed by you** |
+| ![Check a job](docs/screenshots/check-job-desktop.png) | ![Profile](docs/screenshots/profile-desktop.png) |
+| **Assistant: the tool it used, why, and its sources** | **A change waits for Approve** |
+| ![Assistant](docs/screenshots/assistant-desktop.png) | ![Approve](docs/screenshots/assistant-approve-desktop.png) |
+| **Applications: status and deadlines** | **Lab (developer mode): every eval over time** |
+| ![Applications](docs/screenshots/applications-desktop.png) | ![Lab](docs/screenshots/lab-desktop.png) |
 
 ## Quick start
 
@@ -98,7 +114,7 @@ python scripts/dev.py down        # stop; the data stays in the pg_data volume
 Inspect it: `docker exec -it calibrada-db-1 psql -U calibrada` (`\dt`, `\dx` for the pgvector version).
 `up-pg` works with any `.env`: it sets `DATABASE_URL` only for its own steps.
 
-Checks: `python scripts/dev.py test` (ruff + pytest) and `python scripts/dev.py eval`. Other commands:
+Checks: `python scripts/dev.py test` (ruff + layer rules + pytest), `python scripts/dev.py arch` (layer rules + copy-paste detector) and `python scripts/dev.py eval`. Other commands:
 `doctor`, `logs`, `exp` (experiments), `zoo` (model comparison), `agree` (fit vs a 1-5 score column, e.g. a tracker's), `backfill`
 (old runs into MLflow), `train` (Phase 2 learned ranker). Everything runs offline with the `fake` LLM and
 embeddings.
@@ -148,6 +164,16 @@ FREE_PUBLIC_TEST.md).
 | Infra | `infra/` | Caddy -> web + api, Postgres | `infra/docker-compose.yml` |
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Expected problems: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+Something failed? Errors show "(trace <id>)": `grep <id> var/logs/app.jsonl` ([docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)).
+
+## Data model
+
+Sixteen tables; the diagram and how to read it are in [docs/diagrams/schema.md](docs/diagrams/schema.md).
+Three choices worth knowing: every user table has `user_id` and every query filters on the caller (postings are
+shared, so private pasted jobs carry an owner and are filtered in `visible_postings`); the raw CV file sits in the
+file store and only short, quoted, user-confirmed `facts` are matched; `matches` is a cache keyed by a hash of
+the facts, the preferences and the scorer, so a profile change rescores. One way the product could mislead a
+user, and what we built against it, is the first row of [Known limits](#known-limits): a wrong "blocked" gate.
 
 ## Evaluation
 
@@ -203,6 +229,39 @@ extracting the new postings: set `canada_boards.enabled: true` in `ingest/source
 
 Every detail view says "This is fit, not a hiring probability."
 
+### Three predictions, explained
+
+Real output of `ml.score.score_many` with the `weighted` ranker on the synthetic fixtures (Ana: data analyst,
+Ottawa, location is a hard constraint; Ben: mechanical engineer, Toronto/Mississauga), fake embedder,
+`REFERENCE_NOW` = 2026-12-01 (fixture postings 5, 27 and 15). Reproduce:
+
+```bash
+python -c "from ml.fixture_views import *; from ml.score import score_many; [print(u, m.posting_id, m.fit_label, m.eligibility, round(m.fit, 2), [r.text for r in m.reasons], [e.plain for e in m.explanations[:3]]) for u, i in [(\"ana\", 5), (\"ana\", 27), (\"ben\", 15)] for m in score_many(profile_view(u), posting_views(), REFERENCE_NOW, active=\"weighted\") if m.posting_id == i]"
+```
+
+| Who / job | Shown as | The 3 reasons on the card | What moved the score (top 3) |
+|---|---|---|---|
+| Ana / Data Analyst, Rideau Health Analytics | **Strong**, fit 1.00 | has 3 of 3 must-have skills (excel, power bi, sql); in Ottawa, one of her cities; asks for a bachelor's, she has it | skills and duties +0.32, direction (title matches "Data Analyst") +0.20, years of experience +0.12 |
+| Ana / e-Discovery Analyst, Parliament Hill Legal Technologies | **Possible**, fit 0.68 | has 2 of 3 must-have skills (excel, sql); in Ottawa; asks for a bachelor's, she has it (the posting adds "or equivalent experience") | skills +0.23, location +0.12, direction +0.10 (title only close to "Data Analyst") |
+| Ben / HVAC Mechanical Engineer, Gatineau Hills Consulting | **Hidden** (blocked), fit 0.82 | has 3 of 3 must-have skills; **blocked:** in Ottawa, outside his required cities; **needs your answer:** do you hold P.Eng.? | skills +0.23, direction +0.20, experience +0.11 |
+
+How to read them: the first is a clean match. The second has a real gap (the e-discovery platform skill) and a
+title that is only close, so it lands in Possible. The third would score high, but a hard constraint the user set
+(location) blocks it, and the open licence question is shown as a question, never as a "no".
+
+### Where the explanations can mislead
+
+- **They describe our formula, not the employer.** "Skills added 0.32" says why *we* ranked the job, not how a
+  recruiter will read the CV. Every detail view says "This is fit, not a hiring probability."
+- **The quote can point at the wrong line.** Extraction keeps one evidence quote for the whole must-have list,
+  so in the second example the skills reason ("2 of 3: excel, sql") quotes "Experience with e-discovery
+  platforms such as Relativity", which is the skill she *lacks*. `docs/KNOWN_ISSUES.md` has the details.
+- **A partial skill match is still shown as an "ok" reason.** "You have 1 of 2 must-have skills" gets the same
+  green kind as "3 of 3"; the label (Possible) carries the warning, the reason colour does not.
+- **A blocked job still has a high fit.** The third example has fit 0.82; the gate, not the number, decides.
+- **Facts are only as good as extraction.** A skill the CV shows but the extractor missed is a "missing" skill
+  in the explanation until the user adds or confirms it.
+
 ## AI components
 
 The model is whatever `LLM_PROVIDER` / `LLM_MODEL` name (fake rules offline and in CI). The latest prompt
@@ -231,14 +290,15 @@ exactly what the model would get, without uploading anything to a model:
 
 | Removed | Examples |
 |---|---|
-| Your name | the name line at the top (also in ALL CAPS, or after `Name:`), and later the full name, `J. Blake`, `Blake, Jordan`, `Ms. Blake`, and your first name after a sign-off like `Regards,` |
+| Your name | the name line at the top (also in ALL CAPS, or after `Name:`), and later the full name, `J. Blake`, `Blake, Jordan`, `Ms. Blake`, and the name after a sign-off like `Regards,` |
+| Referees' names | the name at the start of each line under a `References` heading |
 | Email | any address |
-| Links | `https://...`, `www....`, `linkedin.com/in/...`, `github.com/...`, `gitlab.com/...`, `behance.net/...`, `you.github.io`, personal sites ending in `.dev`, `.me`, `.site`, `.page`, `.design`, `.art`, ... and anything after `Portfolio:` or `Website:` |
+| Links | `https://...`, `www....`, `linkedin.com/in/...`, `github.com/...`, `gitlab.com/...`, `behance.net/...`, `you.github.io`, personal sites ending in `.dev`, `.me`, `.site`, `.page`, `.design`, `.art`, ..., `portfolio.you.com` / `resume.you.ca`, and anything after `Portfolio:` or `Website:` |
 | Social handles | `@you`, `GitHub: you`, `Twitter: you` |
-| Phone | North American numbers, international ones (`+44 20 ...`, `0044 ...`, `(+52) ...`), anything after `Phone:` or `Mobile:` |
-| Date of birth | `Date of birth: ...`, `DOB: ...`, `Born March 12, 1990`, `Age: 34` |
+| Phone | North American numbers, international ones (`+44 20 ...`, `0044 ...`, `(+52) ...`), UK local ones (`07911 123456`), anything after `Phone:` or `Mobile:` |
+| Date of birth | `Date of birth: ...`, `DOB: ...`, `Born March 12, 1990`, `Age: 34`, `Né le 3 février 1992`, `Fecha de nacimiento: 9 de mayo de 1995` |
 | ID numbers | SIN-shaped numbers that pass the SIN checksum, `123-45-6789`, and numbers after `SIN`, `SSN`, `Passport No`, `Driver's licence`, `Health card` |
-| Street address | `123 Example Street`, `Apt 4B,`, `P.O. Box 77`, postal and ZIP codes |
+| Street address | `123 Example Street`, `Apt 4B,`, `P.O. Box 77`, `Calle Mayor 14`, `14 rue de la Gauchetière`, postal and ZIP codes |
 
 **Kept on purpose**, because matching needs them: city and province (`Toronto, ON`), job titles, companies,
 skills, dates of work and study, credentials such as `RN` or `P.Eng.`, languages and work authorization.

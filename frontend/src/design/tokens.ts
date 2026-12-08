@@ -2,6 +2,10 @@
  * Design tokens (owner: David). The colour values live as CSS variables in src/index.css (light and
  * dark); this file documents them and maps every status to its word, icon and tone.
  *
+ * Theme "Field notes" (2026-12-07): warm paper, flat cards (a border, no shadow), the fit's colour as a thin
+ * top edge, square-cornered tags instead of pills, and Fraunces (serif, self-hosted) for page and card titles
+ * with Inter for everything else.
+ *
  * Rules: one primary (marigold) button per screen; status is never shown by colour alone, always
  * icon + word; 16 px base font; 8 px spacing grid; labels of 1-3 words.
  *
@@ -9,33 +13,36 @@
  *
  * | Token        | Light              | Dark               |
  * |--------------|--------------------|--------------------|
- * | bg           | #FAF7F2            | #10151F            |
- * | card         | #FFFFFF            | #18202D            |
- * | ink          | #1B2A41  14.4:1    | #E9EDF4  13.9:1    |
- * | mute         | #4F5B6E   6.9:1    | #A5AFC0   7.4:1    |
- * | line-strong  | #8C7E6A   4.0:1 UI | #6B7891   3.7:1 UI |
- * | acc (marigold, ink text on it) | #E8A33D  6.7:1 | same |
- * | ok on ok-bg  | #17683F / #E3F3E9 5.9:1 | #5CCB92 / #13301F 7.1:1 |
- * | warn on warn-bg | #8A5A00 / #FCEFD6 5.2:1 | #F0B95A / #33280F 8.1:1 |
- * | bad on bad-bg | #B42318 / #FDE7E4 5.6:1 | #F28B82 / #3A1C1C 6.5:1 |
+ * | bg           | #F5EFE3            | #15120E            |
+ * | card         | #FFFCF6            | #1D1914            |
+ * | ink          | #1F1B16  16.7:1    | #F2EBDF  14.8:1    |
+ * | mute         | #5C5346   7.4:1    | #B6AB98   7.7:1    |
+ * | line-strong  | #8A7B62   4.0:1 UI | #7F735F   3.8:1 UI |
+ * | acc (marigold, ink text on it) | #E39B2D  7.3:1 | #EAA640  8.2:1 |
+ * | focus (keyboard focus ring) | #9A5A00  4.8:1 on bg UI | #EAA640  8.9:1 on bg UI |
+ * | ok on ok-bg  | #1D6A43 / #E1EEDF 5.5:1 | #72CF9A / #182B1F 7.9:1 |
+ * | warn on warn-bg | #875300 / #F7E7C9 5.3:1 | #F2BD5F / #33270F 8.5:1 |
+ * | bad on bad-bg | #A7311D / #F6E0D6 5.3:1 | #F39182 / #3A1D18 6.7:1 |
  */
 import type { IconName } from "../components/Icon";
 
 export const colors = {
-  background: "#FAF7F2",
-  surface: "#FFFFFF",
-  ink: "#1B2A41",
-  inkMuted: "#4F5B6E",
-  border: "#E5DED3",
-  accent: "#E8A33D", // marigold, always with dark (ink) text on it
-  accentInk: "#1B2A41",
-  ok: "#17683F",
-  warn: "#8A5A00",
-  bad: "#B42318",
+  background: "#F5EFE3",
+  surface: "#FFFCF6",
+  ink: "#1F1B16",
+  inkMuted: "#5C5346",
+  border: "#E2D6C1",
+  accent: "#E39B2D", // marigold, always with dark (ink) text on it
+  accentInk: "#1F1B16",
+  focus: "#9A5A00",
+  ok: "#1D6A43",
+  warn: "#875300",
+  bad: "#A7311D",
 } as const;
 
 export const font = {
   family: "'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+  display: "'Fraunces Variable', Georgia, 'Times New Roman', serif", // h1, h2 and job titles
   baseSizePx: 16,
 } as const;
 

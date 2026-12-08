@@ -1,9 +1,9 @@
 """Pydantic v2 request/response schemas for the HTTP API (docs/CONTRACTS.md §5). Owner: Carlos."""
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from backend.app.config import get_settings
 from ingest.contracts import Requirements
@@ -13,6 +13,24 @@ FitFocus = Literal["skills", "mix", "direction"]
 FactKind = Literal["skill", "education", "experience", "domain", "language", "authorization", "licence"]
 WorkMode = Literal["onsite", "hybrid", "remote", "unknown"]
 AppStatus = Literal["saved", "applied", "interview", "offer", "rejected", "withdrawn"]
+MAX_EVIDENCE_QUOTE_CHARS = 2000
+
+
+def _not_blank(value: str | None) -> str | None:
+    """A text field of only spaces is refused (422) like an empty one; surrounding spaces are trimmed."""
+    if value is None:
+        return None
+    if not value.strip():
+        raise ValueError("must not be blank")
+    return value.strip()
+
+
+def _drop_blank(values: list[str]) -> list[str]:
+    """List entries that are only spaces are dropped; the others are trimmed."""
+    return [v.strip() for v in values if v.strip()]
+
+
+NonBlank = Annotated[str, AfterValidator(_not_blank)]
 
 
 class ORM(BaseModel):
@@ -77,7 +95,9 @@ class TokenOut(BaseModel):
 
 # ---------- profile ----------
 class PreferencesIn(BaseModel):
-    target_titles: list[str] = []
+    # At most 20 titles of 120 characters (QA review 2026-12-07: there was no limit); blank entries are dropped.
+    target_titles: Annotated[list[Annotated[str, Field(max_length=120)]], AfterValidator(_drop_blank)] = Field(
+        default=[], max_length=20)
     locations: list[str] = []
     work_modes: list[WorkMode] = []
     min_salary_cad: int | None = Field(default=None, ge=0)
@@ -90,9 +110,18 @@ class PreferencesIn(BaseModel):
     degree_strictness: Literal["strict", "aim_high"] = "strict"
     # "rules" (default) or "ai" (beta re-rank). Changes only when sent, like degree_strictness.
     rank_mode: Literal["rules", "ai"] = "rules"
+    # Relocation: True with relocate_to empty = "anywhere in Canada" (shown lower); relocate_to = "only to" these
+    # places ("Calgary, AB", "AB" or "Alberta", "Canada"). Both change only when sent, like degree_strictness.
+    open_to_relocate: bool = False
+    # Entries of only spaces are dropped (they matched no place and showed as an empty chip).
+    relocate_to: Annotated[list[Annotated[str, Field(min_length=1, max_length=80)]], AfterValidator(_drop_blank)] = (
+        Field(default=[], max_length=20))
 
 
 class PreferencesOut(PreferencesIn, ORM):
+    # Rows saved before the input limits existed are still served as they are (the limits apply to input).
+    target_titles: list[str] = []
+    relocate_to: list[str] = []
     updated_at: datetime | None = None
     onboarded_at: datetime | None = None  # set by POST /v1/preferences/onboarded; null = show the onboarding
     tour_seen_at: datetime | None = None  # set by POST /v1/preferences/tour-seen; null = show the tour once
@@ -100,10 +129,10 @@ class PreferencesOut(PreferencesIn, ORM):
 
 class FactCreate(BaseModel):
     kind: FactKind
-    value: str = Field(min_length=1, max_length=300)
+    value: NonBlank = Field(min_length=1, max_length=300)  # "   " is 422
     level: int | None = Field(default=None, ge=0, le=3)
     years: float | None = Field(default=None, ge=0, le=60)
-    evidence_quote: str | None = None
+    evidence_quote: str | None = Field(default=None, max_length=MAX_EVIDENCE_QUOTE_CHARS)
     valid_until: date | None = None
     start_date: date | None = None  # filled from the evidence quote when left out (services/fact_dates.py)
     end_date: date | None = None
@@ -111,10 +140,10 @@ class FactCreate(BaseModel):
 
 class FactPatch(BaseModel):
     kind: FactKind | None = None
-    value: str | None = Field(default=None, min_length=1, max_length=300)
+    value: NonBlank | None = Field(default=None, min_length=1, max_length=300)
     level: int | None = Field(default=None, ge=0, le=3)
     years: float | None = Field(default=None, ge=0, le=60)
-    evidence_quote: str | None = None
+    evidence_quote: str | None = Field(default=None, max_length=MAX_EVIDENCE_QUOTE_CHARS)
     confirmed: bool | None = None
     valid_until: date | None = None
     start_date: date | None = None

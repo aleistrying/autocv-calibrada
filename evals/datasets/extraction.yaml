@@ -1,4 +1,4 @@
-# Labelled set for the extraction suite: 10 postings (job_extract) and 5 CVs (cv_extract).
+# Labelled set for the extraction suite: 12 postings (job_extract) and 5 CVs (cv_extract).
 #
 # Postings given as a fixture id (fx-...) use that posting's `requirements` in data/fixtures/postings.jsonl
 # as gold; the fixture text was generated from those requirements (data/synthetic/generate_fixtures.py).
@@ -72,6 +72,51 @@ postings:
       must_skills: [account reconciliation, excel]
       nice_skills: [quickbooks]
       education_min: diploma
+      education_equivalent_experience: null
+      years_experience_min: null
+      languages_required: []
+      languages_preferred: []
+      licences_required: []
+      work_authorization_text: null
+
+  # Added 2026-12-07 with job_extract v4 (MODEL-DRAFTED like the two above): alternatives kept as one must-have,
+  # and CS fundamentals left out when a computing degree is asked for.
+  - id: ex-p03
+    text: |
+      Maplewood Analytics is hiring a Machine Learning Developer in Toronto (Hybrid).
+
+      What you will do
+      - Train and ship ranking models for our retail clients
+
+      Qualifications:
+      - 2+ years of experience building machine learning systems
+      - Proficiency in one or more of Python, Java or Go
+      - Hands-on experience with a framework such as PyTorch or TensorFlow
+      - SQL and Airflow
+      - Docker is an asset
+    gold:
+      must_skills: [machine learning, python or java or go, pytorch or tensorflow, sql, airflow]
+      nice_skills: [docker]
+      education_min: null
+      education_equivalent_experience: null
+      years_experience_min: 2
+      languages_required: []
+      languages_preferred: []
+      licences_required: []
+      work_authorization_text: null
+  - id: ex-p04
+    text: |
+      Software Engineering Intern (Summer 2027), Ottawa
+
+      Requirements:
+      - Currently pursuing a Bachelor's degree in Computer Science or a related field
+      - Strong understanding of data structures, algorithms and object-oriented programming
+      - Experience with Java or Kotlin
+      - Git
+    gold:
+      must_skills: [java or kotlin, git]
+      nice_skills: []
+      education_min: bachelor
       education_equivalent_experience: null
       years_experience_min: null
       languages_required: []

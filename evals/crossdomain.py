@@ -31,6 +31,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from backend.app.config import REPO_ROOT
+from backend.app.shared import read_jsonl
 from ingest.contracts import Requirements
 from ml.contracts import FactView, PostingView, ProfileView
 
@@ -66,15 +67,10 @@ def kind_of(persona_group: str, posting_group: str) -> str:
 
 
 # ------------------------------------------------------------------ loading
-def _read_jsonl(path: Path) -> list[dict]:
-    with open(path, encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
-
-
 def load_postings(path: Path) -> list[PostingView]:
     """Postings with `requirements` and `group` (scripts/fetch_diverse.py output, or the fixture)."""
     views = []
-    for i, p in enumerate(_read_jsonl(path), start=1):
+    for i, p in enumerate(read_jsonl(path), start=1):
         if not p.get("requirements"):
             continue
         published = p.get("published_at")
@@ -94,7 +90,7 @@ def load_personas(path: Path) -> list[tuple[str, str, ProfileView]]:
     from ai.embeddings import embed_one
 
     out = []
-    for n, p in enumerate(_read_jsonl(path), start=1):
+    for n, p in enumerate(read_jsonl(path), start=1):
         facts = [FactView(id=i, kind=f["kind"], value=f["value"], level=f.get("level"), years=f.get("years"),
                           evidence_quote=f.get("evidence_quote"), embedding=list(embed_one(f["value"])))
                  for i, f in enumerate(p["facts"], start=1)]
@@ -104,7 +100,7 @@ def load_personas(path: Path) -> list[tuple[str, str, ProfileView]]:
 
 def reference_now(path: Path) -> datetime:
     """'Now' for the posted-window gate: the day the postings were fetched (reproducible re-runs)."""
-    days = [r["fetched_at"] for r in _read_jsonl(path) if r.get("fetched_at")]
+    days = [r["fetched_at"] for r in read_jsonl(path) if r.get("fetched_at")]
     return datetime.fromisoformat(max(days)) if days else datetime.now(UTC)
 
 
