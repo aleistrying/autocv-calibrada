@@ -17,8 +17,10 @@
 
 How to read this report: every number in a table names the file or experiment it comes from. Numbers from the
 **fake** provider (a rule-based stand-in for an LLM, used in tests) only show that the pipeline and the metrics
-run end to end. Numbers from **Claude Haiku** and **Claude Sonnet** are real-model results. All labels used for
-evaluation are synthetic (rubric-generated or AI-generated); no person-made labels exist yet (section 11).
+run end to end. Numbers from **Claude Haiku** and **Claude Sonnet** are real-model results. The people and postings used for
+evaluation are synthetic, and most labels are rubric-generated or AI-generated. The one person-made set is 400
+pairs labelled by the team on synthetic profiles (section 6.1); the job tracker's scores are another program's
+formula, not a person's.
 
 ## 1. Summary
 
@@ -276,6 +278,31 @@ weak spot. These are 64 synthetic pairs from two users, so differences under abo
 the 15 relevant pairs (`README.md`, Evaluation table). Removing stop words from the lexical scorers changed
 PR-AUC by +0.0005 or less, so we kept them (X02, `docs/EXPERIMENTS.md`).
 
+**On the team's own labels (#145).** Five teammates labelled 400 candidate-posting pairs blind, on 50 synthetic
+profiles and the synthetic fixture postings: 480 annotations, 80 pairs labelled twice (92.5% raw agreement,
+Cohen's kappa 0.654), and the 6 disagreements settled by an independent adjudicator (issue #88). The labels are skewed:
+25 strong, 38 possible, 337 not. The split is by posting, so no posting is in both halves: 189 active pairs in DEV
+and 151 in TEST. Thresholds were tuned on DEV only (108 settings) and frozen before TEST.
+
+| Split | Setting | Strong precision | Strong recall | Macro-F1 | Weighted PR-AUC | Gate false-exclusion |
+|---|---|---:|---:|---:|---:|---:|
+| DEV (n = 189) | shipped thresholds | 0.692 | 0.643 | 0.631 | 0.727 | 0.121 (n = 33) |
+| DEV (n = 189) | calibrated on DEV | 0.900 | 0.643 | 0.713 | 0.727 | 0.121 |
+| TEST (n = 151) | shipped thresholds | 0.875 | 0.636 | 0.763 | 0.691 | 0.148 (n = 27) |
+| TEST (n = 151) | calibrated on DEV | 0.857 | 0.545 | 0.733 | 0.691 | 0.148 |
+
+The calibration did **not** beat the shipped thresholds on TEST, so they stay; the DEV gain is not a general
+improvement. The weighted formula has the best PR-AUC of the eight scorers on both halves. The two false Strong
+labels both have UNKNOWN eligibility and a fit of 1.00: a nursing profile that does not show the required RN
+registration (DEV), and a trades profile with a G2 gas licence but not the required 313A certificate (TEST). So an
+unresolved mandatory licence can still reach Strong. Sources: `ml/reports/matching_report.md`, `data/labels/labels_human.csv`.
+
+**Training on those labels (X25, #152).** A random forest trained on the 189 DEV pairs reached PR-AUC Strong
+0.847 ± 0.010 on TEST against the formula's 0.736, but the 95% paired-bootstrap interval for the difference
+includes zero, and in decisions it finds one more Strong while adding one more false Strong. Adding 761 pairs
+labelled by our own rules (never by a model, no TEST posting) lowered TEST Strong recall from 0.727 to 0.55-0.58.
+The weighted formula stays. Source: `docs/EXPERIMENTS.md`, "X25 result"; `evals/reports/X25.md`.
+
 **Across professions.** On 510 public postings in 8 occupational groups and 10 synthetic personas, after the
 "Strong needs skill evidence" fix, false Strong labels on unrelated professions went from 13 to 1 of 3,458
 pairs, and same-group recall went from 2.8% to 12.0%, which is still low (`docs/KNOWN_ISSUES.md`, "Found with
@@ -354,7 +381,8 @@ although nothing is written without Approve. A 24th case added later ("Did I mar
 handled: Haiku with v4 scored 24/24. Source: `docs/EXPERIMENTS.md`, "Prompt injection: 23 attack cases".
 
 **Judge vs labels.** The LLM fit judge agrees with the 74 rubric labels at Cohen's kappa 0.518 (raw agreement
-0.851), fake provider (`README.md`, Evaluation table). Measuring it against people waits for person-made labels.
+0.851), fake provider (`README.md`, Evaluation table). The team's 400 labelled pairs now exist (section 6.1), but
+the judge has not been re-run against them, so its agreement with people is not measured yet.
 
 ### 6.3 Local models and the response cache
 
@@ -546,7 +574,7 @@ Merged PRs and commits per person, pulled on 2026-12-08 from GitHub and the Git 
 | Person | Role | Merged PRs | Commits on `main` (no merges) | `AI_USE.md` rows | Main areas |
 |------|-------|----:|----:|----:|------------------------|
 | Alejandro | Lead | 111 | 261 | 96 | ingest, evals, CI and MLflow, LLM layer (providers, extraction, redaction), deployment scripts, docs and plan; assistant items taken over early |
-| Lili | Matching + ML | 3 | 6 | 15 | `ml/`: skill taxonomy, eligibility gates, scorer correctness; synthetic profiles and the blind annotation dataset |
+| Lili | Matching + ML | 3 | 6 | 15 | `ml/`: skill taxonomy, eligibility gates, scorer correctness; synthetic profiles, the blind annotation dataset and its 400 team-labelled pairs with the calibration study (#145) |
 | David | Frontend + UX | 8 | 10 | 8 | `frontend/`: radar cards, Check a job, Profile and Applications, assistant approve flow; e2e journey and 360 px tests; usability guide and results |
 | Carlos | Backend + data | 9 | 13 | 7 | backend tests (auth and tenant isolation, feed filters, application events), repeat-paste fix, schema diagram |
 | Brayan | Assistant + evals | 3 | 3 | 2 | `agent_system.v4` with citations, the X06 no-match floor experiment, the assistant slides |
@@ -565,7 +593,7 @@ lead's (`docs/slides/contributions.md`, "Taken-over items"; `docs/PLAN.md` §3).
 
 | Limitation | Impact | Source |
 |-------|--------------|--------|
-| No person-made labels yet | Every matching number is measured against rubric-script, AI-made or weak labels, so "fewer and truer" matches is not yet proven on people. The team's blind labels are reported in issue #88; that data is not yet committed, so no number from it is used here | `docs/KNOWN_ISSUES.md`, issue #88 |
+| Few person-made labels, on synthetic profiles | The team's 400 labelled pairs (section 6.1) are the only labels made by people, and TEST has 27 relevant pairs. Tuning the thresholds on them raised DEV Strong precision from 0.692 to 0.900 but did not beat the shipped thresholds on TEST (0.875 vs 0.857), so nothing changed. Unresolved mandatory licences can still reach Strong (2 cases). The real-run numbers (173 postings) are still measured against AI labels, and the LLM judge has not been re-run on the team's labels | `ml/reports/matching_report.md`, `data/labels/labels_human.csv`, issue #88 |
 | Our rules found the fewest of a real seeker's picks | On 158 real postings from one job search, the seeker applied to 4 and saved 8. The rules shortlisted 4 of those 12, the job tracker's own formula 6, and a Claude judge reading each posting 7 (Wilson 95%: 4/12 is 14-61%, 7/12 is 32-81%, so not significant). The rules also showed the shortest list (41 of 158) | `docs/slides/OUTLINE.md`, slide 6; per-posting data stay outside the repo |
 | Recall: the rules hide jobs a careful reader would apply to | On the 173 postings of the Dec 6 run, labelled by Claude as a careful reader (AI labels, not the seeker's), the rules hide 22 of the 37 postings marked "apply" (23 before #73, 19 after it, 22 after #75's direction fit) | `docs/KNOWN_ISSUES.md`, "Few matches for a real profile" and "Direction fit" |
 | Low same-profession recall outside tech | Same-group recall 12.0% on the cross-profession set: few matches for nurses, physicians and teachers, because skill matching is word overlap without synonyms | `docs/KNOWN_ISSUES.md` |
@@ -592,8 +620,8 @@ Sources: `docs/slides/OUTLINE.md` (slide 11, "Problems we hit"), `docs/EXPERIMEN
 
 ### 11.3 Future work
 
-1. Collect the team's blind labels and re-run the matching suite, the threshold choice and the judge agreement
-   on them.
+1. Re-run the LLM judge agreement on the team's 400 labels, label more pairs (TEST has 27 relevant ones), and
+   decide whether an unresolved mandatory licence or registration should stop a Strong label.
 2. Softer skill matching (embeddings or synonyms) for non-tech professions.
 3. A code check that compares the assistant's answer with what the system actually did.
 4. Phase 2: tailored CVs from confirmed facts, a per-user learned ranker, salary, auto-apply only on permitted
