@@ -11,8 +11,8 @@
  * order there is no "best", so the list stays plain cards in that order (splitTodays3).
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import type { FeedItem, FeedParams } from "../api/types";
 import { Icon } from "../components/Icon";
@@ -21,6 +21,41 @@ import { ActiveFilters, FiltersButton, SortControl } from "../components/RadarFi
 import { Button, Card, ErrorBox, Loading, PageTitle } from "../components/ui";
 
 const defaults: FeedParams = { sort: "fit", include_blocked: false };
+
+/**
+ * The filters and the sort live in the URL (?sort=date&city=Ottawa&work_mode=remote&education=bachelor&days=7
+ * &blocked=1), so they survive a reload, the back button and a shared link. Defaults are left out of the URL, and
+ * a value the API would refuse is ignored rather than sent.
+ */
+const SORTS = ["fit", "date", "salary"] as const;
+const MODES = ["onsite", "hybrid", "remote"];
+const LEVELS = ["none", "diploma", "bachelor", "master", "phd"];
+
+function readParams(q: URLSearchParams): FeedParams {
+  const sort = q.get("sort");
+  const days = Number(q.get("days"));
+  const mode = q.get("work_mode");
+  const edu = q.get("education");
+  return {
+    sort: SORTS.find((s) => s === sort) ?? "fit",
+    include_blocked: q.get("blocked") === "1",
+    ...(q.get("city") ? { city: q.get("city")! } : {}),
+    ...(mode && MODES.includes(mode) ? { work_mode: mode } : {}),
+    ...(edu && LEVELS.includes(edu) ? { education: edu } : {}),
+    ...(Number.isInteger(days) && days >= 1 && days <= 365 ? { posted_within_days: days } : {}),
+  };
+}
+
+function writeParams(p: FeedParams): URLSearchParams {
+  const q = new URLSearchParams();
+  if (p.sort && p.sort !== "fit") q.set("sort", p.sort);
+  if (p.city) q.set("city", p.city);
+  if (p.work_mode) q.set("work_mode", p.work_mode);
+  if (p.education) q.set("education", p.education);
+  if (p.posted_within_days) q.set("days", String(p.posted_within_days));
+  if (p.include_blocked) q.set("blocked", "1");
+  return q;
+}
 
 /**
  * Today's 3: the first three jobs in Best-fit order that are not blocked and not tracked yet (saved, applied...),
@@ -39,7 +74,21 @@ const timeOf = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "never";
 
 export function Radar() {
-  const [params, setParams] = useState<FeedParams>(defaults);
+  const [search, setSearch] = useSearchParams();
+  const params = useMemo(() => readParams(search), [search]);
+  // Replace, not push: each filter click would otherwise add a history entry, and Back should leave the Radar.
+  // Each change starts from the address bar, not from this render: the router renders a navigation later (in a
+  // transition), so two quick changes (a city still typing, then a work mode click) would otherwise drop one.
+  // Kept stable through a ref (setSearch changes with the URL), because the debounced city field depends on it.
+  const setSearchRef = useRef(setSearch);
+  useEffect(() => {
+    setSearchRef.current = setSearch;
+  }, [setSearch]);
+  const setParams = useCallback(
+    (next: (p: FeedParams) => FeedParams) =>
+      setSearchRef.current(writeParams(next(readParams(new URLSearchParams(window.location.search)))), { replace: true }),
+    [],
+  );
   // Keep the previous list on screen while a new filter loads, so typing a city does not flash.
   const feed = useQuery({
     queryKey: ["feed", params],
@@ -49,8 +98,8 @@ export function Radar() {
   // Filters that narrow the jobs checked ("Show blocked" widens the list, so it does not count here).
   const narrowed = !!(params.city || params.work_mode || params.education || params.posted_within_days);
   // Stable callbacks: the filter popover's debounced city field depends on `set`.
-  const reset = useCallback(() => setParams((p) => ({ ...defaults, sort: p.sort })), []);
-  const set = useCallback((patch: Partial<FeedParams>) => setParams((p) => ({ ...p, ...patch })), []);
+  const reset = useCallback(() => setParams((p) => ({ ...defaults, sort: p.sort })), [setParams]);
+  const set = useCallback((patch: Partial<FeedParams>) => setParams((p) => ({ ...p, ...patch })), [setParams]);
   const data = feed.data;
   // A brand-new account has no confirmed facts, so nothing can match yet. Without this the empty state
   // said "No strong matches today" and a first-time user had no idea the next step is the Profile.

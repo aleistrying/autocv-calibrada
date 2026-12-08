@@ -859,7 +859,8 @@ was added: the app never imports the package.
     `parse_pii_json(reply) -> list[dict] | None`, `whole_word_pattern(value) -> re.Pattern`, `SECOND_PASS_SYSTEM`.
   - Bench: `python -m evals.pii_bench --arm <rules|rules_llm|presidio_sm|presidio_lg|presidio_sm_all|gliner_edge|
     gliner_small|gliner_base|llm:<ollama model>[+json]>` writes spans to `var/pii_bench/<arm>.json`; `--report
-    [--union a+b[name]]` prints the tables. Arms whose packages or model are missing are skipped. Dataset:
+    [--union a+b[name]]` prints the tables; `--dataset <span file>` runs or reports on another file in the same
+    format (results under `var/pii_bench/<file stem>/`). Arms whose packages or model are missing are skipped. Dataset:
     `evals/datasets/pii/cvs.jsonl` from `python -m evals.datasets.pii.generate` (each line: `id`, `layout`,
     `text`, `pii: [{start, end, label, variant, text, form?}]`, `keep: [{start, end, kind, text}]`).
 - **Relocation preference** (feat/ml-relocation-preference, 2026-12-07, additive):

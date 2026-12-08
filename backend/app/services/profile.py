@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import unicodedata
 from pathlib import Path
 
 from fastapi import UploadFile
@@ -183,8 +184,30 @@ def create_facts(session: Session, user: User, facts: list[FactCreate], source: 
 
 
 # ------------------------------------------------------------------ CV upload
+def clean_text(text: str) -> str:
+    """Make parser output safe to store, return as JSON and redact. Real PDFs give odd characters: a lone
+    surrogate (half of an emoji) breaks JSON and UTF-8 encoding (a 500), NUL is refused by PostgreSQL,
+    icon-font glyphs (private use area, e.g. a phone icon before the number) glue onto words, and ligatures
+    such as "ﬁ" hide words from headings and skills. NFKC turns ligatures and full-width letters into plain
+    ones; icons and control characters become a space (a NUL often stands for an unmapped space or dash, so
+    dropping it would glue "2019 2020" into one long number); lone surrogates are dropped; newlines and tabs
+    stay."""
+    text = unicodedata.normalize("NFKC", text.replace("\r\n", "\n").replace("\r", "\n").replace("\f", "\n"))
+    out = []
+    for ch in text:
+        kind = unicodedata.category(ch)
+        if ch in "\n\t":
+            out.append(ch)
+        elif kind in {"Co", "Cc"}:
+            out.append(" ")
+        elif kind != "Cs":
+            out.append(ch)
+    return "".join(out)
+
+
 def extract_text(data: bytes, ext: str) -> tuple[str, int]:
-    """(text, pages). Raises AppError for unreadable or oversized documents."""
+    """(text, pages), with the text passed through clean_text. Raises AppError for unreadable or oversized
+    documents."""
     s = get_settings()
     if ext == ".pdf":
         from pypdf import PdfReader
@@ -198,14 +221,14 @@ def extract_text(data: bytes, ext: str) -> tuple[str, int]:
             text = "\n".join((page.extract_text() or "") for page in reader.pages)
         except PdfReadError as e:
             raise AppError(422, "unreadable_file", "We couldn't read that PDF.") from e
-        return text, pages
+        return clean_text(text), pages
     from docx import Document
 
     try:
         doc = Document(io.BytesIO(data))
     except Exception as e:  # noqa: BLE001 - python-docx raises several types for corrupt files
         raise AppError(422, "unreadable_file", "We couldn't read that DOCX file.") from e
-    text = "\n".join(p.text for p in doc.paragraphs)
+    text = clean_text("\n".join(p.text for p in doc.paragraphs))
     # A DOCX has no pages, only an estimate (3,000 characters a page). Its length is judged by characters alone:
     # read_cv_file refuses more than MAX_CV_CHARS with cv_too_long, the same answer as a long PDF gets
     # (QA review 2026-12-07: a 60,000-character DOCX got "longer than 20 pages" instead).

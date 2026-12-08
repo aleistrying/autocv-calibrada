@@ -74,6 +74,13 @@ function query(params: object): string {
   return s ? `?${s}` : "";
 }
 
+/** POST one file as multipart form data (field "file"), the shape every upload endpoint takes. */
+function upload<R>(path: string, file: File): Promise<R> {
+  const form = new FormData();
+  form.append("file", file);
+  return request<R>("POST", path, form);
+}
+
 export const api = {
   health: () => request<T.Health>("GET", "/health"),
   authConfig: () => request<T.AuthConfig>("GET", "/v1/auth/config"),
@@ -88,22 +95,14 @@ export const api = {
 
   profile: () => request<T.Profile>("GET", "/v1/profile"),
   updateProfile: (body: T.ProfilePut) => request<T.Profile>("PUT", "/v1/profile", body),
-  uploadCv: (file: File) => {
-    const form = new FormData();
-    form.append("file", file);
-    return request<T.CVUploadOut>("POST", "/v1/profile/cv", form);
-  },
+  uploadCv: (file: File) => upload<T.CVUploadOut>("/v1/profile/cv", file),
   patchFact: (id: number, body: T.FactPatch) => request<T.Fact>("PATCH", `/v1/profile/facts/${id}`, body),
   deleteFact: (id: number) => request<void>("DELETE", `/v1/profile/facts/${id}`),
   suggestPreferences: () => request<T.PreferencesSuggest>("GET", "/v1/preferences/suggest"),
   markOnboarded: () => request<void>("POST", "/v1/preferences/onboarded"),
   markTourSeen: () => request<void>("POST", "/v1/preferences/tour-seen"),
   /** Read-only: redacts a CV file and returns the text, nothing is stored and no model is called. */
-  redactPreview: (file: File) => {
-    const form = new FormData();
-    form.append("file", file);
-    return request<T.RedactPreview>("POST", "/v1/cv/redact-preview", form);
-  },
+  redactPreview: (file: File) => upload<T.RedactPreview>("/v1/cv/redact-preview", file),
   /** True when the server has /v1/cv/redact-preview: an empty form gets a 4xx other than 404, and does nothing. */
   hasRedactPreview: () =>
     request<unknown>("POST", "/v1/cv/redact-preview", new FormData()).then(

@@ -23,3 +23,50 @@ extend-exclude = ["frontend", ".venv", "var", "backend/alembic/versions"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 ignore = ["B008"]  # FastAPI Depends() in defaults is idiomatic
+
+# ---------------------------------------------------------------- architecture guard (python scripts/dev.py arch)
+# Layer rules for the Python packages, checked by import-linter. docs/ARCHITECTURE.md "Where shared code lives"
+# explains each one. `ignore_imports` lists today's known exceptions (KNOWN_ISSUES.md): remove a line when its
+# import is fixed, never add one without a KNOWN_ISSUES row.
+[tool.importlinter]
+root_packages = ["backend", "ml", "ai", "ingest", "evals"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Only the app factory imports the HTTP routers"
+type = "forbidden"
+source_modules = ["ml", "ai", "ingest", "evals", "backend.app.services", "backend.app.auth", "backend.app.db",
+                  "backend.app.models", "backend.app.schemas", "backend.app.config", "backend.app.errors"]
+forbidden_modules = ["backend.app.routers"]
+
+[[tool.importlinter.contracts]]
+name = "App code never imports the eval harness"
+type = "forbidden"
+source_modules = ["backend", "ml", "ai", "ingest"]
+forbidden_modules = ["evals"]
+
+[[tool.importlinter.contracts]]
+name = "ml is pure scoring: no database, no HTTP, no services"
+type = "forbidden"
+source_modules = ["ml"]
+forbidden_modules = ["backend.app.db", "backend.app.models", "backend.app.services", "backend.app.auth",
+                     "fastapi", "sqlalchemy", "httpx"]
+
+[[tool.importlinter.contracts]]
+name = "ai and ingest do not reach up into the backend services"
+type = "forbidden"
+source_modules = ["ai", "ingest"]
+forbidden_modules = ["backend.app.services"]
+ignore_imports = [
+    "ai.tools -> backend.app.services.jobs",
+    "ai.redact -> backend.app.services.profile",
+    "ai.agent -> backend.app.services.applications",
+    "ingest.pipeline -> backend.app.services.jobs",
+    "ingest.alerts.slack -> backend.app.services.jobs",
+]
+
+[[tool.importlinter.contracts]]
+name = "Shared contracts are leaves: they import no services, models or providers"
+type = "forbidden"
+source_modules = ["ml.contracts", "ai.contracts", "ingest.contracts", "evals.contracts"]
+forbidden_modules = ["backend.app.services", "backend.app.models", "backend.app.db", "ai.llm", "ai.embeddings"]
