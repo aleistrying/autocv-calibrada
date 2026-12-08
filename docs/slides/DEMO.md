@@ -85,7 +85,7 @@ What the auto-demo shows, as Ana:
 
 | Problem | Do this |
 |---|---|
-| The slide says "App not running" | press **V**: the backup video (2 min 16 s, recorded on the current UI) plays in place |
+| The slide says "App not running" | press **V**: the backup video (2 min 22 s, recorded Dec 8 on the current UI) plays in place |
 | The demo gets stuck | press **0** to restart, or **V** for the video |
 | Port 8010 or 8765 is busy | stop the old process (`lsof -i :8010`, then `kill <pid>`) and run `serve.py` again |
 | No laptop or no Python | open `docs/slides/media/demo-ana.mp4` in any player |
@@ -95,5 +95,5 @@ What the auto-demo shows, as Ana:
 - `docs/slides/deck.html`: the deck (13 slides); `anim/*/scene.html`: the animations;
   `presenter.html`: the presenter view
 - `docs/slides/demo/`: `serve.py`, `autodemo.js` (the cursor script), `seed_demo.py`, `record.py`
-  (re-records the backup video), `check_deck.py` (59 browser checks)
+  (re-records the backup video), `check_deck.py` (62 browser checks)
 - `docs/slides/media/demo-ana.{webm,mp4}`: the backup video

@@ -21,7 +21,7 @@ Dec 6" matters: the deadline gate depends on the date, so blocked counts can dri
 |---|---|---|---|
 | 173 postings (175 fetched, 2 duplicates) | 1, 2 | the real run database | Dec 6 |
 | Strong needs skill evidence: 70% of the must-haves (notes) | 1 | PR #70 (calibrated Strong) | Dec 6 |
-| 2 Strong / 42 Possible / 129 Not shown | 1, 10 | rescore of the run with `ml/score.py score_many` at main 548e023 | Dec 6 |
+| 2 Strong / 42 Possible / 129 Not shown | 1, 9 | rescore of the run with `ml/score.py score_many` at main 548e023 | Dec 6 |
 | 44 worth a look (2 + 42) | 1 hook | same | Dec 6 |
 | 26 blocked: language 15, deadline 10, experience 2, degree 1 (overlapping) | 1, notes | same, FAIL gates counted per posting | Dec 6 |
 | 103 weak | 1 | same, non-FAIL postings labelled weak | Dec 6 |
@@ -29,7 +29,7 @@ Dec 6" matters: the deadline gate depends on the date, so blocked counts can dri
 | Intern, Credit Risk is Possible (was Strong): "Title is unlike your target titles" | 1 | #75 Strong cap, same rescore | Dec 6 |
 | About 9 min reading the 2 Strong | 2 | 2 × 4.3 min | Dec 6 |
 | Before #70: 8 / 25 / 140; after #70, before #73: 3 / 34 / 136 (28 blocked, 108 weak) | 1 notes | same run rescored with the older code | Dec 6 |
-| #73 moved 12 postings from Not to Possible; none of the postings on slides 1, 2 or 10 changed label or reason | 1, 2, 10 | old vs new rescore, compared per posting | Dec 6 |
+| #73 moved 12 postings from Not to Possible; none of the postings on slides 1, 2 or 9 changed label or reason | 1, 2, 9 | old vs new rescore, compared per posting | Dec 6 |
 | The five funnel cards and the eight slide 2 rows | 1, 2 | real posting titles and their real gate or skill reason from the same rescore; four titles shortened to fit | Dec 6 |
 | About 6 h by hand for 173 (4.1 to 7.8 h) | 2 | reading-time model over the same 173 postings: skim at ~550 wpm to the dealbreaker plus ~15 s per page, keepers read fully at 238 wpm (Brysbaert 2019, a meta-analysis of 190 studies; "190 studies" in the slide 2 notes) | Dec 6 |
 | ~6 s a job, scored in under 1 s | 2 | the 462-posting overnight run (search3, Dec 6): 49 min wall time, USD 0.54 (Claude Haiku); scoring timed on the 173 | Dec 6 |
@@ -54,7 +54,7 @@ All use Ana and the demo catalog, so the numbers are our code's real output on s
 | cv_extract v6; redaction of names, emails, phones, links, addresses, DOB, ID numbers, with a preview (notes) | 3 | PR #73 (cv_extract v6), PR #80 (`ai/redact.py`, privacy preview) |
 | Relocation: open to moving makes the Toronto job PASS, ranked lower (notes) | 5 | PR #94 |
 | 9 gates; Bluewater 9 of 9 PASS; "Data Analyst, Project Delivery" UNKNOWN on PMP (fit 95); "Business Intelligence Analyst", Harbourline Retail, FAIL on location (Toronto) | 5 | `ml/gates.py evaluate_gates` for Ana on the demo catalog; two titles shortened |
-| search_jobs picked; source 1 "Data Analyst · Rideau Health", quote "You have 3 of 3 must-have skills: excel, power bi, sql" | 7 | real `/v1/agent/ask` reply for "Which jobs match me in Ottawa?" on the deck demo server (fake LLM provider); the slide shows the first of its sources (6 once fix/ai-fake-demo-answers is merged: the Radar's own Ottawa list; 5 before) |
+| search_jobs picked; source 1 "Data Analyst · Rideau Health", quote "You have 3 of 3 must-have skills: excel, power bi, sql" | 7 | real `/v1/agent/ask` reply for "Which jobs match me in Ottawa?" on the deck demo server (fake LLM provider); the slide shows the first of its sources; the full reply lists 6 jobs since #138 (fix/ai-fake-demo-answers, merged Dec 8: the Radar's own Ottawa list; 5 before), checked by hand in that PR |
 | 5 tools, at most 4 calls | 7 | `ai/tools.py`, `ai/agent.py` MAX_AGENT_STEPS |
 | The injected sentence | 7 | shortened from injection-eval fixture inj-001 (`data/fixtures/injection_postings.jsonl`) |
 
@@ -99,7 +99,8 @@ than Sonnet". Sonnet's numbers and the real-posting rows are notes only. (Until 
 | Number | Source |
 |---|---|
 | 32 routes under /v1 | the running API's `/openapi.json` on the private deck server (:8016, main 1dbaf5f), Dec 7: 32 operations under /v1, plus /health |
-| Slack example (the webhook is configured and has posted the digest; the slide shows an example message): "Daily run: 2 Strong · 42 Possible"; AI Intern, Supply Chain · Toronto (Strong); Sr. Full Stack Engineer · Toronto (Possible, work permit?) | the Dec 6 rescore above; the first card is a Strong posting, the second a Possible one with an UNKNOWN work-permit gate |
+| Slack example (the slide shows an example message): "Daily run: 2 Strong · 42 Possible"; AI Intern, Supply Chain · Toronto (Strong); Sr. Full Stack Engineer · Toronto (Possible, work permit?) | the Dec 6 rescore above; the first card is a Strong posting, the second a Possible one with an UNKNOWN work-permit gate |
+| The webhook is live: a real scheduled run on Dec 8 posted 3 digests, HTTP 200 (notes, slides 9 and 10) | the scheduler's run on Dec 8 with `SLACK_WEBHOOK_URL` set: 3 digest posts, each answered HTTP 200 by Slack (the webhook URL stays outside the repo) |
 | Demo day: local run + backup video, USD 0 (no AWS launch before Dec 10); EC2 script about USD 0.92 for 30 h (notes) | `infra/deploy/README.md` cost table |
 | LLM, Haiku, 173 postings, about USD 0.21 | the run's token counts, 742,840 input and 262,964 output, at list price USD 0.10 / 0.50 per million |
 | Phase 3 about USD 100–135 a month | `README.md` cost table and `docs/CLOUD_PLAN.md` |
@@ -212,7 +213,7 @@ From the research note `RESEARCH_2026-12-07.md` (kept outside the repo); only it
 ## Slide 13 (team)
 
 On screen: name, role and 2-3 plain things built per person; no PR numbers. The PR detail in the notes comes from
-`gh pr list --state merged --author <login> --limit 300`, recounted Dec 8 after #139 (`main` at 3a25bea; as of Dec 8, final recount Dec 9): Alejandro 106, Lili 3 (#76, #13,
+`gh pr list --state merged --author <login> --limit 300`, recounted Dec 8 after #144 (`main` at 85f03fd; as of Dec 8, final recount Dec 9): Alejandro 111, Lili 3 (#76, #13,
 #5), David 8 (incl. #131), Carlos 9 (#66, #110, #127, #129, #72, #93, #108, #128, #130; plus direct commit 607ba37), Brayan 3 (#81, #89, #92). The notes' AI-use
 line: `AI_USE.md`; i13 is Brayan's What-broke card (PR #81 body, his #47 answer). David's #58 note "360 px smoke test" (notes) is from its title: "full user journey and 360 px smoke test".
 
@@ -267,5 +268,5 @@ line: `AI_USE.md`; i13 is Brayan's What-broke card (PR #81 body, his #47 answer)
 
 | Number | Where | Why it is not a claim |
 |---|---|---|
-| 8765 | slide 5 notes ("present from http://localhost:8765/..."); the app-down fallback's URL is marked `data-check-skip` | the demo server's port (`docs/slides/demo/serve.py`) |
-| 555, 613 | slide 4, Ana's phone line, marked `data-check-skip` | the synthetic fixture's fake phone number, (613) 555-0142 in `data/fixtures/cv_ana.txt` |
+| 8765 | slide 4 notes ("present from http://localhost:8765/..."); the app-down fallback's URL is marked `data-check-skip` | the demo server's port (`docs/slides/demo/serve.py`) |
+| 555, 613 | the old "CV to facts" scene (`anim/cv-facts`, no longer in the deck), Ana's phone line, marked `data-check-skip` | the synthetic fixture's fake phone number, (613) 555-0142 in `data/fixtures/cv_ana.txt` |

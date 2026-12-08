@@ -19,6 +19,13 @@ What it does, in order:
 
 Plain standard library: no Vite, no websockets, nothing to reload mid-talk. Ctrl+C stops everything.
 
+--real-ai (opt-in; the offline fake stays the default, so the live demo never depends on the venue's network)
+uses the real model the environment names for CV extraction and the assistant, and fastembed for embeddings
+(the demo database is seeded with it too, so stored and query vectors match). The key is never read from .env:
+start this through the wrapper that exports LLM_PROVIDER, LLM_MODEL, LLM_BASE_URL and LLM_API_KEY, e.g.
+    <wrapper> python3 docs/slides/demo/serve.py --real-ai
+Without them it refuses. CV text still reaches the model only after ai/redact.py.
+
 --db postgres (opt-in; SQLite stays the default) runs the same demo on the production stack: the compose
 Postgres + pgvector container (started if needed, and left running), a template database
 deck_demo_template_<api-port> seeded the same way, and the live database deck_demo_<api-port> recreated from
@@ -94,6 +101,20 @@ def start_postgres() -> None:
 
 
 GOOGLE = {"off": False}
+REAL_AI = {"on": False}  # --real-ai: the environment's real model + fastembed instead of the fake providers
+
+
+def check_real_ai() -> str:
+    """Refuse --real-ai without a real model in the environment; return the one-line description to print.
+    The key is checked for presence only, never read into anything that prints."""
+    provider, model = os.environ.get("LLM_PROVIDER", ""), os.environ.get("LLM_MODEL", "")
+    keyless = provider in ("ollama", "cli")
+    if provider in ("", "fake") or not model or not (keyless or os.environ.get("LLM_API_KEY")):
+        sys.exit("--real-ai: no real model in the environment (LLM_PROVIDER, LLM_MODEL, LLM_API_KEY).\n"
+                 "Start it through your key wrapper:  <wrapper> python3 docs/slides/demo/serve.py --real-ai\n"
+                 "Without --real-ai the demo runs offline on the fake providers.")
+    host = os.environ.get("LLM_BASE_URL", "").split("//", 1)[-1].split("/", 1)[0] or "-"
+    return f"real AI: {model} ({provider} at {host}), fastembed embeddings"
 
 
 def env_file_value(name: str) -> str:
@@ -108,13 +129,18 @@ def env_file_value(name: str) -> str:
 
 
 def api_env(url: str) -> dict:
-    """Environment for the demo API: its own database and the offline fake providers."""
+    """Environment for the demo API: its own database and the offline fake providers (--real-ai: the environment's
+    model and fastembed)."""
     env = dict(os.environ)
+    if REAL_AI["on"]:
+        env.update({"EMBED_PROVIDER": "fastembed", "LLM_FAKE_WITHOUT_KEY": "false"})
+        if "anthropic.com" in env.get("LLM_BASE_URL", ""):  # its OpenAI-compatible endpoint takes neither
+            env.setdefault("LLM_JSON_MODE", "false")
+            env.setdefault("LLM_SEND_TEMPERATURE", "false")
+    else:
+        env.update({"LLM_PROVIDER": "fake", "JUDGE_PROVIDER": "fake", "EMBED_PROVIDER": "fake"})
     env.update({
         "DATABASE_URL": url,
-        "LLM_PROVIDER": "fake",
-        "JUDGE_PROVIDER": "fake",
-        "EMBED_PROVIDER": "fake",
         "SCHEDULER_ENABLED": "false",
         "INGEST_LIVE": "false",
         "DEMO_LOGIN": "true",
@@ -146,6 +172,9 @@ def make_template() -> None:
         TEMPLATE_DB.unlink(missing_ok=True)
     env = api_env(db_url("template"))
     env["SCHEDULER_ENABLED"] = "false"
+    # Seeding never calls a paid model, even with --real-ai: the fixtures carry their requirements, and the fake
+    # stands in for any posting that does not. Only the embedder follows --real-ai, so the vectors match the API's.
+    env.update({"LLM_PROVIDER": "fake", "JUDGE_PROVIDER": "fake"})
     py = venv_python()
     print("seeding the demo database ...", flush=True)
     subprocess.run([py, "-m", "alembic", "-c", "backend/alembic.ini", "upgrade", "head"], cwd=ROOT, env=env,
@@ -345,8 +374,14 @@ def main() -> None:
                     help="sqlite (default): a file in var/. postgres: the compose Postgres + pgvector container")
     ap.add_argument("--pg-url", default=PG["server"], help="with --db postgres: the server, without a database name")
     ap.add_argument("--no-google", action="store_true", help="hide the Google button even if .env has GOOGLE_CLIENT_ID")
+    ap.add_argument("--real-ai", action="store_true", help="the real model the environment names (start through the "
+                    "key wrapper) + fastembed, instead of the offline fake providers")
     args = ap.parse_args()
     GOOGLE["off"] = args.no_google
+    mode = "fake providers"
+    if args.real_ai:
+        REAL_AI["on"] = True
+        mode = check_real_ai()
     if args.root:
         set_root(args.root.resolve())
     if args.db == "postgres":
@@ -362,7 +397,7 @@ def main() -> None:
     make_template()
     api = Api(args.api_port, VAR / "deck-demo-api.log")
     where = f"Postgres database {PG['live']}" if PG["on"] else "SQLite var/deck-demo.db"
-    print(f"starting the demo API on :{args.api_port} ({where}, fake providers, log in var/deck-demo-api.log) ...",
+    print(f"starting the demo API on :{args.api_port} ({where}, {mode}, log in var/deck-demo-api.log) ...",
           flush=True)
     try:
         api.start()
