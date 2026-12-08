@@ -398,7 +398,7 @@ Increasing classification thresholds alone cannot resolve these particular error
 
 Future work should investigate whether unresolved mandatory licences or registrations should prevent a Strong classification.
 
-This hypothesis must be evaluated using an independent dataset rather than tuning against the existing held-out test examples.
+This hypothesis must be evaluated using an independent dataset rather than tuning against these two examples, which sit one in each split: pair_306 (RN) in DEV and pair_386 (313A) in the held-out TEST split.
 
 No third false Strong example is reported because only two were observed.
 
