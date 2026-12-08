@@ -149,7 +149,9 @@ a.lnk:hover{text-decoration-color:currentColor;color:var(--ink)}
 .demo-live.dl-infocus .dl-body[data-mode="live"] .dl-hint{display:block}
 .dl-nav{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
 .dl-nav .dl-btn{font-size:15px;padding:6px 16px}
-.dl-keys{font-size:12px;color:var(--mute);font-weight:600;margin-left:6px}
+.dl-keys{font-size:12px;color:var(--mute);font-weight:600;margin-left:6px;opacity:0;transition:opacity .2s}
+/* The key list is for the presenter (it is also in presenter.html): hidden from the audience, shown on hover or focus. */
+.dl-nav:hover .dl-keys,.dl-nav:focus-within .dl-keys{opacity:1}
 .dl-sink{position:absolute;width:1px;height:1px;overflow:hidden;outline:none}
 /* ==== Live demo slide (end) ==== */
 
@@ -247,7 +249,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
 
 
 <!-- 1. Hook, then the funnel at full size (one scene) -->
-<section class="slide scene" data-title="Hook" data-time="25" data-owner="Alejandro">
+<section class="slide scene" data-title="Worth your time?" data-time="25" data-owner="Alejandro">
   <iframe class="frame" src="anim/funnel/scene.html" title="The hook question, then 173 real postings filtered to the few worth applying to" tabindex="-1"></iframe>
   <aside class="n">
     <p class="say">“We are Team Latin Mafia. Calibrada is our five names: Carlos, Lili, Brayan, Alejandro, David. It also means calibrated.”</p>
@@ -265,7 +267,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
 </section>
 
 <!-- 2. Problem -->
-<section class="slide scene" data-title="Problem" data-time="25" data-owner="Alejandro">
+<section class="slide scene" data-title="Boards show it all" data-time="25" data-owner="Alejandro">
   <iframe class="frame" src="anim/problem/scene.html" title="Job boards show everything; AutoCV checks hard requirements first" tabindex="-1"></iframe>
   <aside class="n">
     <p class="say">“Job boards show everything. You filter by hand.”</p>
@@ -280,7 +282,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
 </section>
 
 <!-- 3. How it works -->
-<section class="slide scene" data-title="How it works" data-time="40" data-owner="Alejandro">
+<section class="slide scene" data-title="The daily pipeline" data-time="40" data-owner="Alejandro">
   <iframe class="frame" src="anim/daily-flow/scene.html" title="How AutoCV works every day" tabindex="-1"></iframe>
   <aside class="n">
     <ol>
@@ -366,7 +368,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
 </section>
 
 <!-- 5. Matching gates -->
-<section class="slide scene" data-title="Matching" data-time="30" data-owner="Lili">
+<section class="slide scene" data-title="Hard requirements first" data-time="30" data-owner="Lili">
   <iframe class="frame" src="anim/gates/scene.html" title="Hard requirements first, then a score" tabindex="-1"></iframe>
   <aside class="n">
     <ol>
@@ -382,7 +384,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
 </section>
 
 <!-- 6. Agreement: of the jobs one person picked, which method would have shortlisted them? -->
-<section class="slide scene" data-title="Agreement" data-time="25" data-owner="Lili">
+<section class="slide scene" data-title="Who finds the jobs?" data-time="25" data-owner="Lili">
   <iframe class="frame" src="anim/agreement/scene.html" title="Who finds the jobs a real job seeker picked" tabindex="-1"></iframe>
   <aside class="n">
     <ol>
@@ -398,7 +400,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
 </section>
 
 <!-- 7. Assistant -->
-<section class="slide scene" data-title="Assistant" data-time="30" data-owner="Brayan">
+<section class="slide scene" data-title="Assistant answers" data-time="30" data-owner="Brayan">
   <iframe class="frame" src="anim/assistant/scene.html" title="How the assistant answers: tools, tagged tool results and sources" tabindex="-1"></iframe>
   <aside class="n">
     <ol>
@@ -413,7 +415,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
 </section>
 
 <!-- 8. AI results: synthetic test set (Haiku vs Sonnet, prompt v4) and real postings (search4) -->
-<section class="slide scene" data-title="AI results" data-time="25" data-owner="Brayan">
+<section class="slide scene" data-title="How the AI parts score" data-time="25" data-owner="Brayan">
   <iframe class="frame" src="anim/ai-results/scene.html" title="AI results on the synthetic test set and on real postings" tabindex="-1"></iframe>
   <aside class="n">
     <ol>
@@ -444,7 +446,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
 </section>
 
 <!-- 10. Tools we used, and what we learned (course topics; the full table is FINAL_REPORT.md section 7.7) -->
-<section class="slide" data-title="Tools" data-time="25" data-owner="Alejandro">
+<section class="slide" data-title="Tools we used" data-time="25" data-owner="Alejandro">
   <div class="kicker">Course tools</div>
   <h2>Tools we used, and what we learned</h2>
   <div class="tools">
@@ -474,7 +476,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
 </section>
 
 <!-- 11. What broke -->
-<section class="slide scene" data-title="What broke" data-time="25" data-owner="Alejandro">
+<section class="slide scene" data-title="Problems we hit" data-time="25" data-owner="Alejandro">
   <iframe class="frame" src="anim/what-broke/scene.html" title="Problems we hit and how we fixed them" tabindex="-1"></iframe>
   <aside class="n">
     <ol>
@@ -490,7 +492,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
 </section>
 
 <!-- 12. Hardest problem -->
-<section class="slide scene" data-title="Hardest problem" data-time="30" data-owner="Alejandro"><iframe class="frame" src="anim/hardest/scene.html" title="The hardest problem: a fit score a person would agree with, then the product phases" tabindex="-1"></iframe><aside class="n">
+<section class="slide scene" data-title="Hardest problem, phases" data-time="30" data-owner="Alejandro"><iframe class="frame" src="anim/hardest/scene.html" title="The hardest problem: a fit score a person would agree with, then the product phases" tabindex="-1"></iframe><aside class="n">
     <ol>
       <li data-beat="0">The hardest problem: a fit score a person would agree with.</li>
       <li data-beat="1">Six inputs into one fit score.</li>
@@ -503,7 +505,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   </aside></section>
 
 <!-- 13. Team -->
-<section class="slide" data-title="Team" data-time="25" data-owner="Alejandro">
+<section class="slide" data-title="Team contributions" data-time="25" data-owner="Alejandro">
   <h2>Team contributions</h2>
   <div class="crew" id="crew" aria-label="Team contributions"></div>
   <div class="grow"></div>
@@ -523,19 +525,19 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   const TEAM = [
     { name: "Alejandro", ini: "AP", hue: "#E8A33D", role: "Lead · data, evals", icon: "lead",
       built: ["Live job boards", "AI that reads each posting", "Tests for every AI part"],
-      prs: [[10, "Live job boards"], [70, "Strong needs proof"], [73, "Radar fixes"]], merged: 99,
+      prs: [[10, "Live job boards"], [70, "Strong needs proof"], [73, "Radar fixes"]], merged: 106,
       linkedin: "https://www.linkedin.com/in/alejandro-parparcen-grillet", photo: "media/team/alejandro.jpg" },
     { name: "Lili", ini: "LP", hue: "#2E9461", role: "Matching + ML", icon: "ml",
       built: ["A skill dictionary", "Hard-requirement checks", "Scoring fixes"],
-      prs: [[76, "Scorer fixes, 69 tests"], [13, "Taxonomy, eligibility gates"], [5, "Annotation set (rubric)"]],
+      prs: [[76, "Scorer fixes, 69 tests"], [13, "Taxonomy, eligibility gates"], [5, "Annotation set (rubric)"]], merged: 3,
       linkedin: "https://www.linkedin.com/in/lili-perez-clavijo", photo: "" },
     { name: "David", ini: "DA", hue: "#3B7DD8", role: "Frontend + UX", icon: "ui",
       built: ["The job feed screens", "CV upload and review", "Approve before saving"],
       prs: [[51, "Assistant approve flow"], [58, "Journey, phone tests"], [9, "CV upload, fact review"],
-            [7, "Richer radar cards"], [8, "Check a job result card"], [6, "Toasts, retry, mobile nav"], [60, "Usability check guide"], [131, "Usability results"]],
+            [7, "Richer radar cards"], [8, "Check a job result card"], [6, "Toasts, retry, mobile nav"], [60, "Usability check guide"], [131, "Usability results"]], merged: 8,
       linkedin: "https://www.linkedin.com/in/ddavidestebann", photo: "media/team/david.jpg" },
     { name: "Brayan", ini: "BR", hue: "#8A63D2", role: "Assistant + evals", icon: "chat",
-      built: ["Answers cite their sources", "Says when nothing fits"], prs: [[81, "Cites sources (v4)"], [89, "RAG floor, keep 0.60"], [92, "Slides 7–8 write-up"]],
+      built: ["Answers cite their sources", "Says when nothing fits"], prs: [[81, "Cites sources (v4)"], [89, "RAG floor, keep 0.60"], [92, "Slides 7–8 write-up"]], merged: 3,
       linkedin: "https://www.linkedin.com/in/brayan-roncancio/", photo: "media/team/brayan.jpg" },
     { name: "Carlos", ini: "CG", hue: "#C0563A", role: "Backend + data", icon: "db",
       built: ["Sign-in safety tests", "Feed filter tests", "Safe re-paste"], prs: [[66, "Auth and tenant tests"], [110, "Feed filter tests"], [72, "Repeat paste fix"], [93, "AI use entry"]], merged: 9, linkedin: "https://www.linkedin.com/in/ingepsicomaster/", photo: "media/team/carlos.jpg" },
@@ -570,7 +572,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="0">Who built what, in plain words.</li>
       <li data-beat="1">Every job checked; only the ones worth your time. Questions?</li>
     </ol>
-    <p class="ask">AI use is disclosed in AI_USE.md, one row per change; when it was wrong: the false “done” (i13). The PR detail behind each card comes from <code>gh pr list --state merged --author … --limit 300</code>, recounted Dec 7 after #132; each card shows up to 3 and “+N more”. Alejandro: 99 merged; on the card #10 (live job boards), #70 (Strong needs skill proof), #73 (fixes for an empty Radar); others include #14 (every eval suite in CI), #24 (extraction prompts), #77 (AI re-rank beta), #80 (redaction), #90 (job_extract v4), #102 (approve guard, agent v4 on Haiku), #103 (a status question never proposes a change), #109 (central logging with a redaction guard). Lili, 3: #76 (scorer correctness, 69 regression tests), #13 (taxonomy and eligibility gates), #5 (synthetic profiles and the annotation set). David, 8: #51 (assistant approve flow), #58 (full-journey e2e and 360 px smoke test), #9 (CV upload and fact review), #7 (Radar cards), #8 (Check a job), #6 (toasts, retry, mobile nav), #60 (usability guide), #131 (usability results, 5 sessions). Carlos, 9: #66 (auth and tenant tests), #110 (feed filters, sort order and UNKNOWN jobs tested through real data), #127 (application event log and deadlines through the API), #129 (operational schema diagram), #72 (repeat paste fix), and AI_USE entries #93, #108, #128, #130; plus direct commit 607ba37 (long CVs refused with 422). His open points from #66 (DEMO_LOGIN defaulting to true, the JWT placeholder) were closed by #79, which also pinned opentelemetry 1.46.1. Brayan, 3: #81 (agent_system v4: every posting named must be in its sources), #89 (RAG no-match floor, kept 0.60), #92 (the slides 7 and 8 write-up). Some of Brayan’s planned AI items were taken over by the lead; each PR body says which. AI use: every AI-assisted change has a row in AI_USE.md; the case where the AI was wrong is Brayan’s i13 card (a false “done”). If anyone offers to help after: labelling about 30 jobs yes / possible / no would give us our first person-made labels.</p>
+    <p class="ask">AI use is disclosed in AI_USE.md, one row per change; when it was wrong: the false “done” (i13). The PR detail behind each card comes from <code>gh pr list --state merged --author … --limit 300</code>, recounted Dec 8 after #139 (as of Dec 8; final recount Dec 9); each card shows up to 3 and “+N more”. Alejandro: 106 merged; on the card #10 (live job boards), #70 (Strong needs skill proof), #73 (fixes for an empty Radar); others include #14 (every eval suite in CI), #24 (extraction prompts), #77 (AI re-rank beta), #80 (redaction), #90 (job_extract v4), #102 (approve guard, agent v4 on Haiku), #103 (a status question never proposes a change), #109 (central logging with a redaction guard). Lili, 3: #76 (scorer correctness, 69 regression tests), #13 (taxonomy and eligibility gates), #5 (synthetic profiles and the annotation set). David, 8: #51 (assistant approve flow), #58 (full-journey e2e and 360 px smoke test), #9 (CV upload and fact review), #7 (Radar cards), #8 (Check a job), #6 (toasts, retry, mobile nav), #60 (usability guide), #131 (usability results, 5 sessions). Carlos, 9: #66 (auth and tenant tests), #110 (feed filters, sort order and UNKNOWN jobs tested through real data), #127 (application event log and deadlines through the API), #129 (operational schema diagram), #72 (repeat paste fix), and AI_USE entries #93, #108, #128, #130; plus direct commit 607ba37 (long CVs refused with 422). His open points from #66 (DEMO_LOGIN defaulting to true, the JWT placeholder) were closed by #79, which also pinned opentelemetry 1.46.1. Brayan, 3: #81 (agent_system v4: every posting named must be in its sources), #89 (RAG no-match floor, kept 0.60), #92 (the slides 7 and 8 write-up). Some of Brayan’s planned AI items were taken over by the lead; each PR body says which. AI use: every AI-assisted change has a row in AI_USE.md; the case where the AI was wrong is Brayan’s i13 card (a false “done”). If anyone offers to help after: labelling about 30 jobs yes / possible / no would give us our first person-made labels.</p>
   </aside>
 </section>
 

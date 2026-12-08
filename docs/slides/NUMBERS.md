@@ -212,7 +212,7 @@ From the research note `RESEARCH_2026-12-07.md` (kept outside the repo); only it
 ## Slide 13 (team)
 
 On screen: name, role and 2-3 plain things built per person; no PR numbers. The PR detail in the notes comes from
-`gh pr list --state merged --author <login> --limit 300`, recounted Dec 7 after #132: Alejandro 99, Lili 3 (#76, #13,
+`gh pr list --state merged --author <login> --limit 300`, recounted Dec 8 after #139 (`main` at 3a25bea; as of Dec 8, final recount Dec 9): Alejandro 106, Lili 3 (#76, #13,
 #5), David 8 (incl. #131), Carlos 9 (#66, #110, #127, #129, #72, #93, #108, #128, #130; plus direct commit 607ba37), Brayan 3 (#81, #89, #92). The notes' AI-use
 line: `AI_USE.md`; i13 is Brayan's What-broke card (PR #81 body, his #47 answer). David's #58 note "360 px smoke test" (notes) is from its title: "full user journey and 360 px smoke test".
 

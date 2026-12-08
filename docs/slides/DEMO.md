@@ -33,7 +33,7 @@ Right before presenting (after any rehearsal or test run):
 
 The presenter view shows the slide and the step you are on ("step 3 of 8"), the cue for that step
 highlighted (done steps muted, later ones dimmed), the "Say" opening line, the "If asked" Q&A facts, what
-comes next, the total timer against the 11:55 plan (the limit is 12:00), and this slide's time against its budget. The timer
+comes next, the total timer against the 10:55 plan (the limit is 12:00), and this slide's time against its budget. The timer
 starts on the first slide change; **T** pauses it. The projector never shows notes unless **N** is pressed.
 
 One screen only: press **N** for the same cues in a panel under the slide.

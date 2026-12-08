@@ -111,7 +111,7 @@
   const STOP_DWELL_MS = 4500;  // play-through: pause at the end of each step
 
   let opts = {}, aborted = false, running = false, paused = false, fast = false, finishStep = false;
-  let stopNo = -1, stepNo = 0, advance = null, lastScore = 0;
+  let stopNo = -1, stepNo = 0, advance = null, lastScore = 0, answered = null;
   const ui = {};
 
   /* ---------- timing and lookup ---------- */
@@ -184,15 +184,15 @@
 #ad-box{position:absolute;border:4px solid #E8A33D;border-radius:12px;box-shadow:0 0 0 4000px rgba(27,42,65,.22);
   opacity:0;transition:opacity 250ms, left 350ms, top 350ms, width 350ms, height 350ms}
 #ad-box.on{opacity:1}
-#ad-cap{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);max-width:min(900px,94vw);
-  background:#1B2A41;color:#fff;border-radius:16px;padding:14px 24px;box-shadow:0 8px 24px rgba(0,0,0,.3);
-  display:flex;gap:16px;align-items:center;opacity:0;transition:opacity 250ms}
+#ad-cap{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);max-width:min(760px,90vw);
+  background:#1B2A41;color:#fff;border-radius:14px;padding:10px 20px;box-shadow:0 8px 24px rgba(0,0,0,.3);
+  display:flex;gap:14px;align-items:center;opacity:0;transition:opacity 250ms}
 #ad-cap.on{opacity:1}
-#ad-cap .n{flex:none;width:44px;height:44px;border-radius:50%;background:#E8A33D;color:#1B2A41;font-weight:800;
-  display:grid;place-items:center;font-size:22px}
-#ad-cap b{display:block;font-size:19px;color:#F3C77E;font-weight:700}
-#ad-cap span{display:block;font-size:28px;line-height:1.2;font-weight:700;margin-top:2px}
-#ad-cap .hint{font-size:15px;color:#C9D2DE;font-weight:600;margin-top:4px}
+#ad-cap .n{flex:none;width:38px;height:38px;border-radius:50%;background:#E8A33D;color:#1B2A41;font-weight:800;
+  display:grid;place-items:center;font-size:20px}
+#ad-cap b{display:block;font-size:16px;color:#F3C77E;font-weight:700}
+#ad-cap span{display:block;font-size:24px;line-height:1.2;font-weight:700;margin-top:2px}
+#ad-cap .hint{font-size:14px;color:#C9D2DE;font-weight:600;margin-top:3px}
 #ad-pause{position:absolute;right:22px;top:76px;background:#1B2A41;color:#fff;border-radius:999px;padding:10px 18px;
   font-weight:800;font-size:18px;display:none;box-shadow:0 6px 18px rgba(0,0,0,.3)}
 #ad-root.paused #ad-pause{display:block}
@@ -230,12 +230,30 @@
     placeCaption();
   }
   const say = (line) => { if (!fast) caption(stepNo, line); };
-  /* Bottom-centre; with a side sheet open it moves to the free space on the left. */
+  /* The element(s) the viewer should be looking at: the caption keeps out of their way. */
+  const setFocus = (els) => { ui.focus = [].concat(els).filter(Boolean); };
+  function focusRect() {
+    const rs = (ui.focus || []).filter((e) => e.isConnected && visible(e)).map((e) => e.getBoundingClientRect());
+    if (!rs.length) return null;
+    return { left: Math.min(...rs.map((r) => r.left)), top: Math.min(...rs.map((r) => r.top)),
+      right: Math.max(...rs.map((r) => r.right)), bottom: Math.max(...rs.map((r) => r.bottom)) };
+  }
+  const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  /* With a side sheet open: the free space on its left. Otherwise bottom-centre, unless that covers the element
+     in focus; then the bottom corner on the side away from it; then the top of the app. */
   function placeCaption() {
     const d = dialog() && dialog().getBoundingClientRect();
     const s = ui.cap.style;
-    if (d && d.left > 360) Object.assign(s, { left: "24px", transform: "none", maxWidth: d.left - 48 + "px" });
-    else Object.assign(s, { left: "50%", transform: "translateX(-50%)", maxWidth: "" });
+    const at = (o) => Object.assign(s, { top: "", bottom: "20px", left: "50%", right: "", transform: "translateX(-50%)", maxWidth: "" }, o);
+    if (d && d.left > 360) { at({ left: "24px", transform: "none", maxWidth: d.left - 48 + "px" }); return; }
+    at({});
+    const f = focusRect();
+    if (!f) return;
+    const away = (f.left + f.right) / 2 > innerWidth / 2 ? { left: "24px", transform: "none" } : { left: "auto", right: "24px", transform: "none" };
+    for (const o of [{}, away, { top: "16px", bottom: "auto" }]) {
+      at(o);
+      if (!overlaps(ui.cap.getBoundingClientRect(), f)) return;
+    }
   }
 
   async function scrollTo(el) {
@@ -256,6 +274,7 @@
   }
   async function moveTo(el, dx = 0.5, dy = 0.5) {
     if (fast) return;
+    setFocus(el);
     await scrollTo(el);
     const r = el.getBoundingClientRect();
     const x = r.left + Math.min(r.width * dx, 160), y = r.top + r.height * dy;
@@ -284,6 +303,7 @@
   async function spot(els, hold = HOLD_MS, pad = 6) {
     els = [].concat(els).filter(Boolean);
     if (!els.length || quick()) return;
+    setFocus(els);
     await scrollTo(els[0]);
     placeCaption();
     const rs = els.map((e) => e.getBoundingClientRect());
@@ -434,6 +454,7 @@
     say("Back on Radar: now Eligible");
     const again = await waitFor(() => qAll("jobCard").find((c) => (id ? c.dataset.postingId === id : true)
       && c.textContent.includes(card.querySelector("h2, h3")?.textContent || "") && !q("unknownChip", c)), "the answered job", 15000);
+    answered = again;
     const ok = withText("span", TEXT.eligible, again) || again;
     await moveTo(ok);
     await spot(again);
@@ -500,6 +521,7 @@
     say("Same job again: now Eligible");
     const card2 = await scorePosting(false);
     await sleep(400);
+    answered = card2;
     const ok = withText("span", TEXT.eligible, card2) || card2;
     await moveTo(ok);
     await spot(card2);
@@ -539,10 +561,16 @@
       await waitFor(() => q("drawer") && (q("reasons", q("drawer")) || sectionOf(TEXT.whyHeading, q("drawer"))), "job drawer", 8000);
       await sleep(2200);
       await closeDialog("closeJob");
+      // Back to the answer (the sheet keeps it), so stop 3 holds on the answer with its sources in view.
+      say("Back to the answer and its sources");
+      const again = await openAssistant();
+      await needQ("answer", again);
+      await sleep(300);
     }
   }
 
   async function step4() {
+    if (q("sheet")) await closeDialog("closeAssistant");   // stop 3 holds on the open assistant
     say("Applications: nothing saved yet");
     await click(await nav(TEXT.navApps));
     const empty = await need("main p", TEXT.appsEmpty);
@@ -578,11 +606,30 @@
 
   const STEP_FNS = [null, step1, step2, step3, step4];
 
+  /* What each stop is about: [where the pointer rests, what the caption must not cover]. */
+  const STOP_FOCUS = [
+    null,
+    () => { const cards = qAll("jobCard").slice(0, 3);
+      return cards.length && [qAll("reasons", cards[0])[0] || cards[0], cards]; },
+    () => { const card = answered && answered.isConnected ? answered : null;   // the job step 2 answered
+      return card && [q("fitLabel", card) || card.querySelector("h2, h3") || card, card]; },
+    () => { const sheet = q("sheet"); const chips = sheet ? qAll("sourceChip", sheet) : [];
+      return chips.length ? [chips[0], chips.slice(0, 2)] : sheet && q("answer", sheet) && [q("answer", sheet), q("answer", sheet)]; },
+    () => { const app = q("application", undefined, SAVED_JOB); return app && [app, app]; },
+  ];
+  async function parkAt(k) {
+    const f = STOP_FOCUS[k] && STOP_FOCUS[k]();
+    if (!f || !f[0]) return;
+    await moveTo(f[0], 0.3);
+    setFocus(f[1]);
+  }
+
   async function atStop(k) {
     stopNo = k; stepNo = k;
     if (fast) return;
     const last = k === STEP_FNS.length - 1;
     const hint = opts.mode === "play" ? "" : last ? "Press → to continue the talk" : k === 0 ? "Press → to start" : "Press → for the next step";
+    await parkAt(k);
     caption(k, STOP_LINES[k], hint);
     if (opts.mode === "play") {
       if (last && opts.exitAtEnd) { await sleep(3000); return "end"; }

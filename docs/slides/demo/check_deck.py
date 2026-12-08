@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (long lines are inline JavaScript)
 """Check the deck in a real browser: every slide reachable with →, no console errors, and the Live demo
 slide (inline app, focus in/out, backup video with seeking, auto demo step by step, back a step, pause,
 restart three times, leaving and re-entering the slide from both sides, fallback when the app is down).
@@ -17,7 +18,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-EXPECTED_SLIDES = 13   # Dec 7 grader fixes: "Tools we used, and what we learned" added after Under the hood (13 slides, 10:55)
+EXPECTED_SLIDES = 13   # "Tools we used, and what we learned" added after Under the hood (Dec 7)
 
 HERE = Path(__file__).resolve().parent
 SHOTS = HERE / "shots"
@@ -127,7 +128,7 @@ def main() -> None:
         pres = ctx.new_page()
         pres.on("pageerror", lambda e: errors.append(f"pageerror (presenter): {e}"))
         pres.goto(args.base + "/slides/presenter.html")
-        pres.wait_for_function("document.querySelector('#title').textContent === 'How it works'", timeout=5000)
+        pres.wait_for_function("document.querySelector('#title').textContent === 'The daily pipeline'", timeout=5000)
         key("ArrowLeft", 300)
         check("title first: ← from step 1 goes back to step 0", page.evaluate("stepNow().beat") == 0
               and slide() == 3)
@@ -335,7 +336,7 @@ def main() -> None:
         check("← from stop 4 goes back to stop 3", True)
         key("Escape", 300)
         check("Esc stops the auto demo", state() == "off")
-        for n in range(3):
+        for _ in range(3):
             key("ArrowRight", 500)
             key("ArrowLeft", 800)
             key("ArrowLeft", 500)
@@ -409,7 +410,8 @@ def main() -> None:
 
     # Google's sign-in button frame logs its own report-only CSP note when the app runs inside the deck's iframe
     # ("has been logged, but no further action has been taken"): Google's message, nothing blocked, not ours.
-    google_note = lambda e: "accounts.google.com" in e and "report-only Content Security Policy" in e
+    def google_note(e: str) -> bool:
+        return "accounts.google.com" in e and "report-only Content Security Policy" in e
     real = [e for e in errors if "ERR_FAILED" not in e and "ERR_CONNECTION_REFUSED" not in e and not google_note(e)]
     check("no console errors", not real, "; ".join(real[:5]))
     failed = [r for r in results if not r[1]]

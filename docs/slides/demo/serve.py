@@ -120,7 +120,8 @@ def api_env(url: str) -> dict:
         "DEMO_LOGIN": "true",
         "PASSWORD_LOGIN": "true",  # the login page's email + password form works in the demo
         "SLACK_WEBHOOK_URL": "",
-        # Google button only when the repo's .env has a client ID and --no-google is not passed (its script loads from google.com).
+        # Google button only when the repo's .env has a client ID and --no-google is not passed
+        # (its script loads from google.com).
         "GOOGLE_CLIENT_ID": "" if GOOGLE["off"] else env_file_value("GOOGLE_CLIENT_ID"),
     })
     if PG["on"]:
@@ -151,7 +152,7 @@ def make_template() -> None:
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     subprocess.run([py, "scripts/seed.py"], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)
     # Demo-only posting with a requirement Ana has not answered (docs/slides/demo/seed_demo.py).
-    subprocess.run([py, str(Path(__file__).resolve().parent / "seed_demo.py")], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([py, str(Path(__file__).resolve().parent / "seed_demo.py")], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)  # noqa: E501
 
 
 class ApiError(RuntimeError):
@@ -272,7 +273,7 @@ def make_handler(api: Api):
                     status, msg = 200, json.dumps({"ok": True, "seconds": round(secs, 2)}).encode()
                     print(f"demo reset: {secs:.1f} s", flush=True)
                 except ApiError as e:  # answer with the reason instead of dropping the connection
-                    status, msg = 503, json.dumps({"ok": False, "code": "demo_reset_failed", "message": str(e)}).encode()
+                    status, msg = 503, json.dumps({"ok": False, "code": "demo_reset_failed", "message": str(e)}).encode()  # noqa: E501
                     print(f"demo reset FAILED: {e}", flush=True)
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")

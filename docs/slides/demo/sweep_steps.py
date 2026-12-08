@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (long lines are inline JavaScript)
 """Screenshot every step of every slide, and the middle of every step's motion, then build one contact sheet
 per slide and theme, so a person can look at everything the audience will see.
 

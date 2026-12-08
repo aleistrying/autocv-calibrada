@@ -47,24 +47,24 @@ h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-sp
 .zone i{display:block;flex:1;height:1.5px;background:var(--line)}
 .tile{position:absolute;background:var(--card);border:1.5px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
   padding:12px 18px}
-.tile .h{font-size:26px;font-weight:800;white-space:nowrap;display:flex;align-items:center;gap:10px}
-.tile .s{font-size:18px;font-weight:600;color:var(--mute);margin-top:2px;white-space:nowrap}
+.tile .h{font-size:30px;font-weight:800;white-space:nowrap;display:flex;align-items:center;gap:10px}
+.tile .s{font-size:20px;font-weight:600;color:var(--mute);margin-top:2px;white-space:nowrap}
 .tag{font-size:12px;font-weight:800;letter-spacing:.06em;padding:3px 7px;border-radius:6px;background:var(--pile);color:var(--ink)}
 .rows{position:absolute;left:18px;right:18px;bottom:14px;display:flex;flex-direction:column;gap:6px}
-.r{display:grid;grid-template-columns:112px 1fr 96px;align-items:center;gap:10px;height:40px}
-.r .who{font-size:18px;font-weight:800;white-space:nowrap}
-.r .tr{height:18px;background:var(--track);border-radius:5px;overflow:hidden}
+.r{display:grid;grid-template-columns:120px 1fr 132px;align-items:center;gap:12px;height:56px}
+.r .who{font-size:20px;font-weight:800;white-space:nowrap}
+.r .tr{height:24px;background:var(--track);border-radius:5px;overflow:hidden}
 .r .tr i{display:block;height:100%;border-radius:5px}
-.r .v{font-size:34px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-#take{position:absolute;left:40px;top:460px;width:1200px;border-top:1.5px solid var(--ink);padding-top:12px}
-#take b{display:block;font-size:30px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+.r .v{font-size:48px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#take{position:absolute;left:40px;top:500px;width:1200px;border-top:1.5px solid var(--ink);padding-top:12px}
+#take b{display:block;font-size:34px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
 #take span{display:block;font-size:18px;font-weight:600;color:var(--mute);margin-top:4px;white-space:nowrap}
 </style>
 </head>
 <body>
 <div id="stage">
   <h1>How the AI parts score</h1>
-  <div class="zone" id="zSyn" style="top:96px">Synthetic test set<i></i></div>
+  <div class="zone" id="zSyn" style="top:150px">Synthetic test set<i></i></div>
   <div id="tiles"></div>
   <div id="take"></div>
 </div>
@@ -82,7 +82,7 @@ h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-sp
   window.DURATION_MS = S[S.length - 1];
   const FMT = { pct: v => Math.round(v * 100) + "%", of23: v => Math.round(v) + "/23", dec1: v => v.toFixed(1), int: v => String(Math.round(v)) };
   // [left, top, width, height] per tile, in TILES order.
-  const BOX = [[40, 150, 384, 250], [448, 150, 384, 250], [856, 150, 384, 250]];
+  const BOX = [[40, 200, 384, 250], [448, 200, 384, 250], [856, 200, 384, 250]];
 
   const tiles = TILES.map((t, n) => {
     const [x, y, w, h] = BOX[n];
