@@ -9,15 +9,15 @@
    and in docs/slides/NUMBERS.md, slide 9 "What broke".
      Alejandro: Ollama's /v1 ignored the context size, so long prompts were cut at 4,096 tokens with no error;
        the native /api/chat with num_ctx 8192 fixed it (PR #27).
-     Lili: the eligibility gates hid 3 of 15 good matches (her report, PR #13); her taxonomy work and the
-       scorer fixes of PR #76 followed; the rate is still being tuned, so the card says so.
+     Lili (her #62 answer): tied scores were ranked in arbitrary order by the hybrid RRF scorer; average ranks
+       for ties fixed it, nDCG@10 0.8716 -> 0.8954 (PR #76).
      David: opentelemetry-api 1.46.0 broke the build with fastapi 0.165 (his note on PR #6); 1.46.1 pinned (PR #79).
      Brayan: in injection case i13 the assistant said a job was marked applied, but nothing was saved (PR #81,
        his #47 answers); the guard that stops such claims merged as PR #102.
      Carlos: two pastes in the same second collided because the id was a timestamp (PR #72); now a UUID. */
 const ITEMS = [
   { who: "Alejandro", problem: "Long postings were cut off, with no error", fix: "The model now reads the whole posting" },
-  { who: "Lili",      problem: "Strict checks hid some good jobs",          fix: "A bigger skill list; still tuning", open: true },
+  { who: "Lili",      problem: "Tied scores were ranked at random",          fix: "Ties now share an average rank" },
   { who: "David",     problem: "A library update broke the build",         fix: "Pinned the version that works" },
   { who: "Brayan",    problem: "The assistant said “done” when nothing was saved", fix: "It never claims a change it didn’t make" },
   { who: "Carlos",    problem: "Pasting a job twice gave an error",         fix: "Every paste gets its own ID" },

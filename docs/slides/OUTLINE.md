@@ -328,8 +328,9 @@ which meets our targets but is one answer, within noise. I also tuned when the a
   nothing broke. The same holds for v4 (#81), which is why it was measured on qwen3:8b
 - Extraction v1 → v3 (#24, fake provider): null-vs-guess errors 38 → 0; field accuracy postings 0.930 →
   1.000, CVs 0.801 → 0.995
-- Judge vs human labels: `judge_match` kappa 0.518 on 74 synthetic pairs (fake); the team's blind labels
-  are being collected, so the real kappa is the next measurement
+- Judge vs human labels: `judge_match` kappa 0.518 on 74 synthetic pairs (fake). The team's labels now exist
+  (#145: 400 pairs, kappa 0.654 between teammates on the 80 labelled twice), but the judge has not been re-run
+  against them
 
 ---
 
@@ -388,7 +389,7 @@ Nitro hypervisor (Type-1); a laptop VM in VirtualBox would be Type-2, which Dock
 
 **On the slide** (one row per person, problem → fix in plain words; no PR numbers or metrics on screen)
 - Alejandro: long postings were cut off, with no error → the model now reads the whole posting
-- Lili: strict checks hid some good jobs → a bigger skill list; still tuning (shown as not fixed yet)
+- Lili: tied scores were ranked at random → ties now share an average rank (#76; hybrid RRF nDCG@10 0.8716 → 0.8954). Her choice in #62
 - David: a library update broke the build → pinned the version that works
 - Brayan: the assistant said "done" when nothing was saved → it never claims a change it didn't make
 - Carlos: pasting a job twice gave an error → every paste gets its own ID
@@ -411,8 +412,9 @@ by turning thinking off (#59). Lili #13 and #76; David #6, pinned in #79; Brayan
 **On the slide**
 - Six inputs (skills, experience, location, education, domain, preferences) into one fit score
 - Trained models did not beat the weighted formula: nDCG@10 0.903 each, a tie
-- Still hard: no person-made labels; recall (good jobs get hidden); and our rules found the fewest of a real job
-  seeker's picks (4 of 12, slide 6)
+- Still hard: few person-made labels (the team's 400 pairs, #145; thresholds tuned on them did not beat the
+  shipped ones on TEST); recall (good jobs get hidden); and our rules found the fewest of a real job seeker's
+  picks (4 of 12, slide 6)
 - Each risk and what we built: data leaks → CV redacted, preview shown; good jobs hidden → every hide has a
   quote; a wrong reject → Unknown asks you first
 - Second title "What's next: the phases": 1 Career Radar (built, the AI re-rank as a beta), 2 apply faster,
@@ -459,4 +461,3 @@ row in `AI_USE.md` saying how it was verified.
 | Item | Slide | Waiting on | What produces it |
 |---|---|---|---|
 | Final contributions data | 13 | Alejandro | commands in `docs/slides/contributions.md`, run on Dec 9 |
-| Person-made labels for matching (blind labelling set) | 6, 12 | the team | labels merged into `data/labels/`, then `python scripts/dev.py eval` |

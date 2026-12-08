@@ -205,15 +205,21 @@ From the research note `RESEARCH_2026-12-07.md` (kept outside the repo); only it
 | nDCG 0.903 each, a tie (weighted formula vs random forest) | `docs/EXPERIMENTS.md`: model zoo random forest 0.903 ± 0.003; the weighted formula 0.905 → 0.903 after #75 (direction-fit section, committed fixture eval) |
 | Risks and what we built: redaction with a preview, a quoted reason on every hidden job, Unknown asks | PR #80; `ml/gates.py` (every FAIL carries its quote); UNKNOWN gates (#30) |
 | Phase 1 chip "AI re-rank, opt-in beta" | PR #77 (off by default), PR #90 (wide scope, ships off) |
-| Only 64 rubric-generated pairs, unbalanced (5 strong, 10 possible, 49 not) | `docs/EXPERIMENTS.md`, same run |
+| Only 64 rubric-generated pairs, unbalanced (5 strong, 10 possible, 49 not); notes only since #145, as the base of the 0.903 tie | `docs/EXPERIMENTS.md`, same run |
+| "Few person-made labels": 400 team pairs; tuning didn't beat the baseline on test (on screen) | PR #145, `ml/reports/matching_report.md` and `data/labels/labels_human.csv` |
+| Notes: 480 annotations, 80 labelled twice, 92.5% agreement, Cohen's kappa 0.654, 6 adjudicated (#88); 25 strong / 38 possible / 337 not | `ml/reports/matching_report.md` §2 (kappa 0.6542, 74 of 80 agree) |
+| Notes: DEV 189 and TEST 151 active pairs, posting-disjoint; DEV Strong precision 0.692 → 0.900; TEST Strong precision 0.875 vs 0.857, recall 0.636 vs 0.545, macro-F1 0.763 vs 0.733 (shipped vs calibrated) | same report, §3.1, §5 and §6 |
+| Notes: weighted PR-AUC 0.727 DEV, 0.691 TEST; gate false-exclusion 0.121 (DEV, 33 relevant) and 0.148 (TEST, 27) | same report, §5, §7 and §9 (TEST: 4 of 27) |
+| Notes: false Strong cases RN registration (DEV, pair_306) and a 313A certificate (TEST, pair_386), both UNKNOWN eligibility; the LLM judge not re-run on these labels | same report, §10 |
 | Still hard, on screen since Dec 7 (replaced "Slack webhook is a mock"): our rules found 4 of the 12 jobs a real job seeker picked | slide 6 rows above (AutoCV rules 4 of 12) |
+| Lili's card: 4 merged PRs with #145 ("Team labels, calibration") | `gh pr list --state merged --author liliperezc` once #145 is merged |
 | Recall: 22 of 37 "apply" jobs hidden (25 before #70, 23 before #73, 19 after it) | AI-written reader labels (Claude reading all 173 postings blind to AutoCV; `labels_claude/compare.json`, kept outside the repo) on the fe2f69c rescore; matches #75's own 22; #75 hid 3 off-target software roles; the profile is still thin (13 skills) |
 | Accuracy 0.40 (0.399), macro-F1 0.31 vs the reader labels (notes) | same; 0.364 before #70, 0.37 after it, 0.39 after #73 |
 
 ## Slide 13 (team)
 
 On screen: name, role and 2-3 plain things built per person; no PR numbers. The PR detail in the notes comes from
-`gh pr list --state merged --author <login> --limit 300`, recounted Dec 8 after #144 (`main` at 85f03fd; as of Dec 8, final recount Dec 9): Alejandro 111, Lili 3 (#76, #13,
+`gh pr list --state merged --author <login> --limit 300`, recounted Dec 8 after #144 (`main` at 85f03fd; as of Dec 8, final recount Dec 9): Alejandro 111, Lili 4 after #145 merges (#145, #76, #13,
 #5), David 8 (incl. #131), Carlos 9 (#66, #110, #127, #129, #72, #93, #108, #128, #130; plus direct commit 607ba37), Brayan 3 (#81, #89, #92). The notes' AI-use
 line: `AI_USE.md`; i13 is Brayan's What-broke card (PR #81 body, his #47 answer). David's #58 note "360 px smoke test" (notes) is from its title: "full user journey and 360 px smoke test".
 
@@ -270,3 +276,4 @@ line: `AI_USE.md`; i13 is Brayan's What-broke card (PR #81 body, his #47 answer)
 |---|---|---|
 | 8765 | slide 4 notes ("present from http://localhost:8765/..."); the app-down fallback's URL is marked `data-check-skip` | the demo server's port (`docs/slides/demo/serve.py`) |
 | 555, 613 | the old "CV to facts" scene (`anim/cv-facts`, no longer in the deck), Ana's phone line, marked `data-check-skip` | the synthetic fixture's fake phone number, (613) 555-0142 in `data/fixtures/cv_ana.txt` |
+| 0.847 / 0.736 / 761 (slide 12 notes, X25) | PR-AUC Strong on human TEST: random forest on human DEV 0.847 ± 0.010 vs weighted formula 0.736; 761 rule-labelled pairs | `evals/reports/X25.md`, `docs/EXPERIMENTS.md` "X25 result" (#152) |

@@ -21,7 +21,7 @@ const WEIGHTS = [[40, "wrench"], [15, "case"], [15, "pin"], [10, "cap"], [10, "b
    main 548e023 hides 22 of the 37 postings the reader would apply to (25 before #70, 23 before #73, 19 after it;
    #75's direction fit hides 3 more: software roles outside his target titles); the profile is still thin, 13 skills (docs/slides/NUMBERS.md). */
 const HARD = { h: "Still hard", rows: [
-  ["person", "No person-made labels yet", "only 64 rubric-generated pairs, unbalanced"],
+  ["person", "Few person-made labels", "400 team pairs; tuning didn’t beat the baseline on test"],
   ["gauge", "Recall: good jobs get hidden", "AI reader labels: 22 of 37 “apply” jobs hidden"],
   ["search", "Our rules found the fewest picks", "4 of the 12 jobs a real job seeker picked"]] };
 /* Each risk with what we built against it: redaction with a preview (#80), a quoted reason on every hidden job,
@@ -47,7 +47,7 @@ const TITLE_B = ["What's next:", "the phases"];
     0  title only, static (arrival animates nothing else)
     1  six inputs flow along wires and merge into one number (the problem, shown)
     2  what didn't work (real models) vs what did (the plain weighted formula, with its weights)
-    3  still hard, every known limit in one card: no person-made labels, recall, the rules found the fewest of a real seeker's picks
+    3  still hard, every known limit in one card: few person-made labels, recall, the rules found the fewest of a real seeker's picks
     4  top 3 risks land
     5  everything clears, the fit disc shrinks into the Phase 1 node, and the phase timeline draws left to right
   renderAt(ms) is a pure function of time: no CSS transitions, timers or animation frames.
