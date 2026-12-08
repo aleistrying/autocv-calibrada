@@ -55,7 +55,7 @@ Built in Phase 1 beyond the table above (all Done):
 Course deliverables (Open, all due before the Thu Dec 10 presentation):
 - Each teammate's merged PRs, write-up and hardest problem, due **Tue Dec 8**: Lili #45, David #46,
   Brayan #47, Carlos #48. The contributions slide is checked against the Git history.
-- Slides (12-13), 3-minute backup video linked in the README (David records it), D2L submission.
+- Slides (12-13), backup video linked in the README (done Dec 7: the auto demo, 2 min 15 s), D2L submission.
 
 **How we run it:** Docker Compose is the primary way (db + api + web + Caddy, one command, same
 images locally and in the cloud). Laptops without Docker use the SQLite fallback for development.
@@ -459,7 +459,7 @@ clearly better and about 50% slower at p95; Sonnet's strong labels were fewer an
 | README sections, workflow diagram | README, `docs/ARCHITECTURE.md` (done, #38) | Alejandro |
 | 12-minute presentation + 5 minutes Q&A, 12-13 slides | `docs/slides/OUTLINE.md` | Alejandro + all |
 | Team contributions slide, checked against the Git history | `docs/slides/contributions.md`, issues #45-#48 | Alejandro + all |
-| 3-minute backup video linked in the README | README "Demo video" (link added once recorded) | David |
+| 3-minute backup video linked in the README | README "Demo video": done Dec 7, recorded from the auto demo | Alejandro (David may re-record) |
 | D2L submission, Wed Dec 9 11:59 pm | repo link + slides | Alejandro |
 | Bonus: cloud URL, Docker, monitoring view, AI failure write-up | Docker, the Lab + MLflow and `AI_USE.md` are done; the cloud URL is open (EC2 not launched) | Alejandro |
 
