@@ -148,6 +148,12 @@ only re-embedded when a posting changes, so after switching embedder delete `var
 must never be mixed. For Docker builds pass
 `EMBED_PROVIDER=fastembed` in `.env`; the image then downloads the model at build time.
 
+Human-label evaluation (`data/labels/labels_human.csv`, `ml/reports/matching_report.md`):
+`python -m evals.calibrate_human` (DEV grid search) and `python -m evals.analyze_human` (frozen
+configuration on TEST) write their prediction CSVs to the git-ignored `var/human-calibration/`.
+The figures need pandas and matplotlib from `requirements-extras.txt`; then
+`python -m evals.plot_human_results` redraws `ml/reports/figures/human_*.png`.
+
 ## 4. Google sign-in (optional)
 
 The Google button only appears when `GOOGLE_CLIENT_ID` is set. No client secret is needed (the

@@ -104,6 +104,7 @@ held-out labels before choosing anything.
 | X22 | Discovery for JavaScript job sites (ingest reach, experiment) | Alejandro | X21 discovery → + headless Chromium fallback and the Workday / Oracle Recruiting job-list endpoints (`--headless`) | role+area matches in the fields X21 found 0, same queries with headless off vs on; **run: 0 → 3 matches (clinical psychology 2, electrician 1), nursing and policy still 0, see "Discovery for JavaScript job sites"** |
 | X23 | CV privacy filter: second pass after the rules (privacy) | Alejandro | rules → + Presidio/spaCy, GLiNER PII, tiny local LLM (≤ 1B); **run: add qwen2.5:0.5b as an opt-in name pass, see "X23 result"; follow-up rules: 84% → 98% overall** | name recall (leak rate), at no must-keep damage |
 | X24 | CV privacy filter: a smaller or faster second pass (privacy) | Alejandro | qwen2.5:0.5b Q4_K_M on the whole CV → Q8_0 / Q3_K_M, candidate lines only, spaCy PERSON, census gazetteer, BERT NER ONNX int8; **run: no change, Q4_K_M whole-CV stays; BERT int8 is the next candidate, see "X24 result"** | name recall, at no must-keep damage; s/CV, peak RAM |
+| X25 | Learned fit scorer on human labels and rule-made examples (matching, experiment) | Alejandro | weighted formula → random forest / logistic on human DEV, on rule-made pairs, on both (rule weight 0.1 / 0.3 / 1.0); **run: no significant gain on TEST, rule-made pairs do not help, nothing shipped, see "X25 result"** | PR-AUC Strong on the human TEST pairs (+ Strong precision, nDCG@10, false exclusion) |
 
 Not run: **Tree of Thought**. It costs many model calls per answer, and none of our tasks (extraction, short
 grounded answers, a 4-step agent) has the search-over-plans shape where it helps. Self-consistency (X17)
@@ -827,8 +828,9 @@ pairs of `data/labels/labels_sample.csv`, which are rubric-script labels, not th
 titles plus the fact values (`ml/scorers.py:profile_text`), and for Ana and Ben that text has 20 tokens and
 **zero** stop words. BM25 only sums over query terms, so it cannot change; TF-IDF changes only the posting
 vector's length, which moved one pair's order (+0.0005 PR-AUC, within noise). Removing them also has a cost:
-the English list contains `it`, so "IT support" would lose its only word. Re-run on the team's blind labels
-once they are in `data/labels/`; the expectation is the same, because the profile text is built the same way.
+the English list contains `it`, so "IT support" would lose its only word. The team's labels are in
+`data/labels/labels_human.csv` since #145, but X02 has not been re-run on them; the expectation is the same,
+because the profile text is built the same way.
 
 ## X23 result: which detector finds personal data in a CV best? (feat/ai-pii-bench, 2026-12-07)
 
@@ -1516,6 +1518,95 @@ see, not true recall: a name the detectors also miss is invisible to it. The rea
 (Mehyaar) and US livecareer examples; no Canadian-format public CV set with a licence that allows this use was
 found. DataTurks' 220 annotated indeed.com CVs (Name, Email, Location, Companies) would give real ground truth
 but their licence is "Unknown", so they were not downloaded.
+
+## X25 result: a learned fit scorer on the team's human labels, plus rule-made examples (feat/ml-train-human-labels, 2026-12-08)
+
+**Question.** Lili's human labels (PR #145, `data/labels/labels_human.csv`: 400 pairs, 50 synthetic personas, 340
+active) are the first labels a person gave. Does a learned scorer trained on them beat the weighted formula on
+held-out postings, and does it help to add many more training pairs labelled by our own rules? An experiment only:
+`ml/score.py`, its weights, thresholds and the shipped artifact are unchanged.
+
+```bash
+python scripts/dev.py x25                     # 10 seeds, 2,000 bootstrap draws, writes evals/reports/X25.md
+python scripts/dev.py x25 --seeds 0 1 --boot 0
+```
+
+**Setup** (`evals/train_human.py`, `evals/rules_labels.py`).
+- Split: exactly Lili's (`evals/calibrate_human.prepare_split`, the posting-disjoint halves of
+  `evals/suites/matching.posting_halves`): 189 active DEV pairs (14 strong, 19 possible), 151 active TEST pairs
+  (11 strong, 16 possible). Everything is reported on TEST; nothing was chosen on it. DEV is out-of-fold (5 folds by
+  posting; the held-out fold's postings are dropped from the human and the rule-made training rows).
+- Rule-made pairs, `label_source="rules"`, never written to or mixed with the human file, no LLM: the 50 personas x
+  the 19 active DEV-side postings, minus every pair a person labelled = **761 pairs**. **0 share a posting with TEST**
+  (the generator drops every TEST-side posting; a unit test checks it). Two rule sets:
+  - *rubric*: the README rubric as code (any FAIL gate, an unrelated profession or under 1/3 of the must-have skills
+    = not; same profession, at least 2/3 of the must-haves and no open licence / language / authorization /
+    education question = strong; else possible). It reads the gates and must-have skills, not the formula's score.
+    761 pairs: 10 strong, 40 possible, 711 not.
+  - *formula* (a control): the label the feed shows today. 13 strong, 25 possible, 723 not.
+- Models: the model zoo's random forest and logistic regression as 3-class classifiers on the 13 features of
+  `ml/features.py`, every pair scored against the whole active catalog. Ranking score = P(strong) + 0.5 P(possible);
+  label = the most likely class; a FAIL gate is "not". Metrics are the matching suite's (`evals/metrics.py`,
+  `evals/model_zoo.py`). The formula row reproduces Lili's reported TEST baseline exactly (Strong precision 0.875,
+  recall 0.636, macro-F1 0.763), which checks the harness.
+
+**TEST, 151 human pairs** (random forest, mean ± sd over seeds 0-9; logistic in `evals/reports/X25.md`):
+
+| config | PR-AUC Strong | Strong precision | Strong recall | macro-F1 | called strong | nDCG@10 | false exclusion |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| (a) weighted formula (shipped) | 0.736 | 0.875 | 0.636 | 0.763 | 8 | 0.440 | 0.148 |
+| (b) learned on human DEV | 0.847 ± 0.010 | 0.796 ± 0.056 | 0.727 | 0.736 ± 0.018 | 10.1 | 0.439 | 0.148 |
+| (c) learned on rule-made pairs (rubric) | 0.782 ± 0.012 | 0.833 | 0.455 | 0.722 ± 0.003 | 6 | 0.440 | 0.148 |
+| (c) learned on the formula's own labels (control) | 0.876 ± 0.021 | 0.887 ± 0.004 | 0.718 ± 0.027 | 0.780 ± 0.008 | 8.9 | 0.440 | 0.148 |
+| (d) human DEV + rubric pairs, weight 0.1 | 0.821 ± 0.009 | 0.861 ± 0.007 | 0.564 ± 0.036 | 0.771 ± 0.014 | 7.2 | 0.440 | 0.148 |
+| (d) human DEV + rubric pairs, weight 0.3 | 0.815 ± 0.011 | 0.857 | 0.545 | 0.752 ± 0.003 | 7 | 0.440 | 0.148 |
+| (d) human DEV + rubric pairs, weight 1.0 | 0.822 ± 0.006 | 0.864 ± 0.013 | 0.582 ± 0.060 | 0.768 ± 0.020 | 7.4 | 0.440 | 0.148 |
+
+**DEV, 189 human pairs, out-of-fold** (random forest):
+
+| config | PR-AUC Strong | Strong precision | Strong recall | macro-F1 | nDCG@10 |
+|---|---:|---:|---:|---:|---:|
+| (a) weighted formula | 0.750 | 0.692 | 0.643 | 0.631 | 0.473 |
+| (b) human DEV | 0.867 ± 0.007 | 0.779 ± 0.020 | 0.829 ± 0.035 | 0.736 ± 0.011 | 0.471 |
+| (c) rubric pairs | 0.798 ± 0.014 | 0.750 | 0.643 | 0.692 | 0.475 ± 0.002 |
+| (c) formula labels (control) | 0.753 ± 0.023 | 0.704 ± 0.023 | 0.643 | 0.674 ± 0.002 | 0.473 |
+| (d) weight 0.1 | 0.869 ± 0.005 | 0.821 ± 0.034 | 0.650 ± 0.021 | 0.733 ± 0.011 | 0.475 ± 0.001 |
+| (d) weight 0.3 | 0.861 ± 0.005 | 0.822 ± 0.010 | 0.664 ± 0.046 | 0.736 ± 0.014 | 0.477 |
+| (d) weight 1.0 | 0.856 ± 0.007 | 0.759 ± 0.043 | 0.671 ± 0.035 | 0.715 ± 0.020 | 0.476 |
+
+95% paired bootstrap over TEST users of (candidate - formula), seed-averaged scores: Δ PR-AUC Strong is
+[-0.042, +0.281] for (b), [-0.006, +0.290] for the formula-label control, [-0.107, +0.206] for (c) rubric and about
+[-0.09, +0.27] for every (d). Every interval includes 0. Δ nDCG@10 is [-0.003, 0] or exactly 0.
+
+**Verdict, in plain words.**
+1. **No configuration is a demonstrated gain over the shipped formula on TEST.** PR-AUC Strong goes up on paper
+   (0.736 → 0.85 for the model on human DEV), but every bootstrap interval includes zero, and the decisions people
+   see move by about one pair: (b) finds one more of the 11 TEST strongs (8 vs 7) and adds about one more false
+   Strong (2 vs 1).
+2. **Rule-made examples do not help.** Adding the 761 rubric pairs to human DEV lowers TEST Strong recall (0.727 →
+   0.55-0.58) and PR-AUC Strong (0.847 → 0.82) against human DEV alone; on DEV they trade recall for precision. On
+   their own they are the weakest learned option on TEST (recall 0.455).
+3. **The PR-AUC "gain" is mostly the formula's own rules made smooth.** A model trained only on the formula's labels
+   does as well as anything (0.876). The formula's Strong label uses the fit plus the skill floor and caps, while its
+   raw fit ignores them; a model learns the combined rule. That is a reason to rank by the label first, not
+   evidence that people taught the model something.
+4. **nDCG@10 cannot separate anything here**: each user has about three TEST pairs and most have no relevant one, so
+   it is 0.44 for every row (as in Lili's report). The false-exclusion rate is the same in every row because gates
+   run before any scorer.
+5. Keep the weighted formula. Revisit a learned scorer with more human labels per user (enough for nDCG to mean
+   something) and features that see the profession, before any product change.
+
+**Caveats.**
+- Rule-made labels can teach the model the formula's (or our rubric's) own biases. The rubric rules agree with the
+  people better than the formula does (Cohen's kappa 0.63 vs 0.54 on DEV, 0.72 vs 0.68 on TEST, a diagnostic only:
+  rule labels were never trained on human pairs), yet a model trained on them is worse. Its features cannot see the
+  profession relation the rubric uses most, so it learns a blurred copy.
+- TEST is small: 151 pairs, 11 strong, 13 postings. One pair moves Strong recall by 0.09.
+- The split is by posting, not by persona: the same 50 synthetic personas are on both sides and in the rule-made
+  pairs. This measures new postings, not new people.
+- Synthetic personas and fixture postings only; labels are the team's, on synthetic data.
+- Recorded like the model zoo: `evals/reports/X25.md` and MLflow (`calibrada-x25-train-human`) when installed; no
+  `evals/history/runs.jsonl` rows, because these configurations are not the matching suite's variants.
 
 ## Metrics glossary
 

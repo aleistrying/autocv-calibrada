@@ -103,9 +103,11 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
   skipped for it. That is the "Junior Data Analyst shown Strong to a mechanical engineer" walkthrough bug, and 4 of
   the 8 strong labels on the 173-posting real run. Fix: strong needs skill evidence (must-haves, else
   nice-to-haves, at 70% or more; no listed skills = possible at most). Strong on that run 8 -> 3. What is still open:
-  - Every label set we can measure on is script- or AI-made (rubric script, silver AI-labelled, cross-domain weak
-    labels; the tracker's 1-5 scores are its own formula). No person-made yes/possible/no labels exist yet, so
-    "fewer and truer" is measured against those, not against a person.
+  - Most label sets are script- or AI-made (rubric script, silver AI-labelled, cross-domain weak labels; the
+    tracker's 1-5 scores are its own formula). The one person-made set is the team's 400 pairs on synthetic
+    profiles (#145, `data/labels/labels_human.csv`): on its posting-disjoint TEST half the current thresholds give
+    Strong precision 0.875 and recall 0.636 (151 active pairs), and thresholds tuned on DEV did not beat them
+    (`ml/reports/matching_report.md`). The 173-posting real run is still measured against AI labels only.
   - The grid search ties: thresholds 0.65-0.80, section minimums and most weight sets give the same labels on these
     sets, so they cannot choose among them. Kept the current numbers.
   - A cross-domain job that happens to list one must-have the user holds (e.g. only "Excel") can still be strong; a
@@ -270,6 +272,18 @@ CVs: about half the jobs carry at least one unknown, and most of those are quest
 | The security-clearance question can't be answered | `gate_authorization` keeps any clearance line UNKNOWN whatever the facts | shown as an employer question |
 | Authorization answers rely on exact phrases | `gate_authorization` compares normalised sentences ("authorized to work in canada") | the drawer's four buttons save those phrases; a free-text work-permit fact typed in Profile ("PR", "open work permit") is not recognised |
 
+## Learned scorer on human labels (X25, feat/ml-train-human-labels, 2026-12-08)
+
+- No learned configuration beat the weighted formula on the human TEST pairs with an interval that excludes zero, and
+  rule-made training pairs made the model worse, so `ACTIVE_SCORER` stays `weighted` and `ml/train.py` is unchanged
+  (`docs/EXPERIMENTS.md`, "X25 result").
+- nDCG@10 on `labels_human.csv` is about 0.44 for every scorer and model: each persona has about 3 pairs per split
+  side and most have no relevant one. Use PR-AUC Strong and Strong precision / recall to compare matchers on it.
+- The learned features (`ml/features.py`) do not include the profession relation, which is what the rubric and
+  the people lean on most; a learned scorer cannot learn it from these features.
+- `evals/train_human.py` reads the split through `evals/calibrate_human.prepare_split`, which asserts 189 / 151 active
+  pairs. If `labels_human.csv` changes, that check (and the X25 numbers) change with it.
+
 ## Product/logic caveats already known
 
 - **Place names (fixed 2026-12-07, fix/ml-place-names).** The location gate compared cities as typed, so a required city "Montreal" blocked every "Montréal" job, "St Johns" missed "St. John's", and "Québec" or "Newfoundland and Labrador" in `relocate_to` matched nothing. Accents, case, dots and apostrophes are now ignored (`ml.gates._place`). Still literal: the feed's `?city=` filter (SQL `lower()`), city names outside `ingest.normalize.CITY_PROVINCE` for province lookups, and a remote posting that names "London, UK" still matches a London, ON user.
@@ -295,11 +309,22 @@ CVs: about half the jobs carry at least one unknown, and most of those are quest
     line). Fix options: quote the line that names a matched skill, or drop the quote when it names none.
   - The skills reason is always `kind="ok"`, even for "1 of 2"; a partial match could use `lower` (amber).
     Both are in `ml/score.py:build_reasons` (Lili's area); a change there needs the before/after matching eval.
-- Matching numbers on the team's blind labels (feat/evals-team-labels, 2026-12-07): the suite can now read them
-  (`MATCHING_LABELS`, `MATCHING_SPLIT`, see `data/labels/README.md`), but the adjudicated CSV is not in the repo
-  yet, and pair_009 still has three different labels (#88). Until it lands, every matching number is on
-  `labels_sample.csv`, which a script labelled. The suite also skips the 60 pairs on closed postings (the rubric
-  says to ignore lifecycle status, the feed hides them), so those labels are not used.
+- Matching on the team's labels (#145, `data/labels/labels_human.csv`, report in `ml/reports/matching_report.md`):
+  400 pairs, 480 annotations, 80 labelled twice (92.5% raw agreement, Cohen's kappa 0.654), the 6 disagreements
+  adjudicated in #88; 25 strong, 38 possible, 337 not. The suite reads them with `MATCHING_LABELS` and
+  `MATCHING_SPLIT` (`data/labels/README.md`) and skips the 60 pairs on closed postings, which leaves 189 DEV and
+  151 TEST active pairs. Still open:
+  - **An unresolved mandatory licence can reach Strong.** Both false Strong labels have fit 1.00 and UNKNOWN
+    eligibility: RN registration not shown (DEV, pair_306) and a 313A certificate the profile lacks (TEST,
+    pair_386). A higher threshold cannot catch them; whether an UNKNOWN licence or registration gate should cap
+    the label at Possible is open.
+  - **The gates still hide fitting pairs:** false-exclusion 0.121 on DEV (n = 33 relevant) and 0.148 on TEST
+    (n = 27; trades 2 of 3).
+  - **Thresholds unchanged.** The DEV-calibrated setting (Strong fit 0.75, skill floor 0.80) raised DEV Strong
+    precision 0.692 → 0.900 but lost on TEST (precision 0.875 → 0.857, recall 0.636 → 0.545, macro-F1
+    0.763 → 0.733), so it is not adopted.
+  - **Small and synthetic.** The profiles and postings are synthetic, TEST has 27 relevant pairs, and the LLM
+    judge has not been re-run against these labels.
 
 - Wider Canadian catalog (feat/ingest-canada-boards, measured 2026-12-07 with `scripts/fetch_canada.py`):
   - 578 of the 2,702 unique postings have no province (mostly "Remote - Canada" or "Canada"), and 931 have no
@@ -419,7 +444,8 @@ CVs: about half the jobs carry at least one unknown, and most of those are quest
     today", but the CV extraction call sends no date, so a real model has to guess today's year. Passing
     the date in the user message would need a new prompt input.
 - The `learned` scorer is trained and evaluated on the same 76 synthetic labels: its metrics are
-  optimistic until a held-out, human-labelled split exists.
+  optimistic. A held-out, human-labelled split now exists (#145, posting-disjoint DEV/TEST), but the learned
+  scorer has not been evaluated on it.
 - Corpus scorers (tfidf, bm25, hybrid_rrf) are relative to the candidate set, so a value is not
   comparable across users or days.
   `hybrid_rrf` is rank-only fusion: since fix/ml-taxonomy-followups an empty profile and a posting with no

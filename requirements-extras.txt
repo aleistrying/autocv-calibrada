@@ -15,3 +15,7 @@ opentelemetry-semantic-conventions==0.67b1
 #                 as a fallback for careers pages that need JavaScript; then run `python -m playwright install
 #                 chromium` once. Tests use a fake browser and never need it.
 playwright==1.63.0
+#   pandas/matplotlib -> `python -m evals.plot_human_results` (the human-label evaluation figures in
+#                        ml/reports/figures); nothing else imports them.
+matplotlib==3.11.2
+pandas==3.1.2
