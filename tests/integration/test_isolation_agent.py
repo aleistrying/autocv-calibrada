@@ -48,6 +48,23 @@ def test_private_posting_absent_from_other_users_feed_and_rag(client, ana, ben, 
     assert private not in [s["id"] for s in answer["sources"]]
 
 
+def test_gone_postings_leave_the_feed_and_rag_but_stay_readable_by_id(seeded):
+    """The tenant rule's "active only" half, in both queries that use it (ai/rag.py visible_clause)."""
+    from backend.app.services.jobs import get_visible_posting, visible_postings
+
+    ana = _user(seeded, "ana")
+    posting = seeded.get(Posting, pid(seeded, "fx-005"))
+    query = f"{posting.title} {posting.description[:200]}"
+    assert posting.id in [h.posting_id for h in vector_search(seeded, ana.id, query, 40)]
+    posting.status = "gone"
+    seeded.flush()
+    assert posting.id not in seeded.scalars(visible_postings(seeded, ana).with_only_columns(Posting.id)).all()
+    every = visible_postings(seeded, ana, active_only=False).with_only_columns(Posting.id)
+    assert posting.id in seeded.scalars(every).all()
+    assert posting.id not in [h.posting_id for h in vector_search(seeded, ana.id, query, 40)]
+    assert get_visible_posting(seeded, ana, posting.id).id == posting.id
+
+
 QUESTIONS = yaml.safe_load((REPO_ROOT / "data" / "fixtures" / "agent_questions.yaml").read_text())
 # These tests use the default agent_system version (latest on disk, v3; conftest sets no PROMPT_PINS).
 # v1 missed q06 and q18 (see prompts/CHANGELOG.md); v2 and v3 route both, so no misses are skipped here.

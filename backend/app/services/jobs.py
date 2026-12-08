@@ -12,6 +12,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ai.rag import visible_clause
 from backend.app.errors import AppError
 from backend.app.models import Application, Fact, FactEmbedding, IngestRun, Match, Posting, Preferences, User
 from backend.app.observability import log_event, timed
@@ -91,11 +92,7 @@ def profile_hash(profile: ProfileView) -> str:
 
 def visible_postings(session: Session, user: User, active_only: bool = True):
     """Public postings + this user's private ones. Tenant filter lives here, in the query."""
-    stmt = select(Posting).where(or_(Posting.scope == "public",
-                                     (Posting.scope == "private") & (Posting.owner_user_id == user.id)))
-    if active_only:
-        stmt = stmt.where(Posting.status == "active")
-    return stmt
+    return select(Posting).where(*visible_clause(user.id, active_only))
 
 
 def get_visible_posting(session: Session, user: User, posting_id: int) -> Posting:
