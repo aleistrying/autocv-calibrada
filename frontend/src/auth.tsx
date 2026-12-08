@@ -5,6 +5,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, tokenStore } from "./api/client";
+import { AUTH_CONFIG_KEY } from "./api/queries";
 import type { TokenOut, User } from "./api/types";
 
 interface AuthState {
@@ -29,8 +30,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Drop every user's cached data, but keep the server's sign-in options ("auth-config"): they are the same for
     // everyone, and clearing them cancels the Login card's in-flight request, which then spins on "Loading..."
     // forever on a slow API (seen in the deck's auto demo).
-    qc.cancelQueries({ predicate: (q) => q.queryKey[0] !== "auth-config" });
-    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "auth-config" });
+    qc.cancelQueries({ predicate: (q) => q.queryKey[0] !== AUTH_CONFIG_KEY });
+    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== AUTH_CONFIG_KEY });
     qc.getMutationCache().clear();
   }, [qc]);
 
