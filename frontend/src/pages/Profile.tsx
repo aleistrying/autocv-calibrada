@@ -251,16 +251,15 @@ function CvUpload() {
         upload={{ isSuccess: upload.isSuccess, error: upload.error, retry: upload.variables ? () => upload.mutate(upload.variables) : undefined }}
         seconds={seconds}
         found={upload.data?.facts.length ?? 0}
+        waiting={waiting.length}
+        confirmAll={waiting.length > 1 ? <ConfirmAll facts={waiting} primary /> : undefined}
         facts={
           waiting.length > 0 ? (
-            <>
-              {waiting.length > 1 && <ConfirmAll facts={waiting} />}
-              <ul className="flex flex-col gap-2" aria-label="Facts to confirm">
-                {waiting.map((f, i) => (
-                  <FactRow key={f.id} fact={f} pending className="anim-stagger" style={staggerStyle(i)} />
-                ))}
-              </ul>
-            </>
+            <ul className="flex flex-col gap-2" aria-label="Facts to confirm">
+              {waiting.map((f, i) => (
+                <FactRow key={f.id} fact={f} pending className="anim-stagger" style={staggerStyle(i)} />
+              ))}
+            </ul>
           ) : (
             <p className="flex items-center gap-2 text-[0.9375rem] text-ink-muted" data-testid="cv-facts-empty">
               <Icon name="circleCheck" size={18} className="text-ok" />
@@ -327,8 +326,8 @@ function FactsSection({ facts }: { facts: Fact[] }) {
   );
 }
 
-/** Confirm every waiting fact in one go (one request per fact, one toast for all). */
-function ConfirmAll({ facts }: { facts: Fact[] }) {
+/** Confirm every waiting fact in one go (one request per fact, one toast for all). `primary`: the upload sheet's main action. */
+function ConfirmAll({ facts, primary = false }: { facts: Fact[]; primary?: boolean }) {
   const invalidate = useInvalidateFacts();
   const toast = useToast();
   const all = useMutation({
@@ -340,7 +339,13 @@ function ConfirmAll({ facts }: { facts: Fact[] }) {
   });
   return (
     <div>
-      <Button size="sm" onClick={() => all.mutate()} disabled={all.isPending} data-testid="confirm-all">
+      <Button
+        size={primary ? undefined : "sm"}
+        variant={primary ? "primary" : undefined}
+        onClick={() => all.mutate()}
+        disabled={all.isPending}
+        data-testid="confirm-all"
+      >
         <Icon name="check" size={16} />
         {all.isPending ? "Confirming…" : `Confirm all ${facts.length}`}
       </Button>

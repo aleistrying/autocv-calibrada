@@ -191,23 +191,36 @@ function Sheet({
   );
 }
 
-/** One progress line: icon + what is happening now, then its one action: Skip while the animation plays, Done after. */
+/**
+ * One progress line: icon + what is happening now, then its actions: Skip while the animation plays, Done after.
+ * With facts still waiting, the next step is to confirm them: `primary` ("Confirm all N") is the main button and
+ * Done becomes a quiet "Later" that closes the sheet (the facts stay in the Profile's "To confirm" list).
+ */
 function StageLine({
   icon,
   spin,
   text,
   onSkip,
   onDone,
+  later = false,
+  primary,
 }: {
   icon: IconName;
   spin?: boolean;
   text: string;
   onSkip?: () => void;
   onDone?: () => void;
+  later?: boolean;
+  primary?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-9 items-center gap-2">
-      <p className="flex min-w-0 flex-1 items-center gap-2 text-[0.9375rem] font-semibold" data-testid="cv-stage" aria-hidden>
+    // With two buttons the row wraps on a phone: the line keeps one line of its own, the buttons go under it.
+    <div className="flex min-h-9 flex-wrap items-center gap-2">
+      <p
+        className={`flex items-center gap-2 text-[0.9375rem] font-semibold ${primary ? "flex-auto whitespace-nowrap" : "min-w-0 flex-1"}`}
+        data-testid="cv-stage"
+        aria-hidden
+      >
         <Icon name={icon} size={18} className={spin ? "shrink-0 animate-spin text-ink-muted" : "shrink-0 text-ok"} />
         <span className="min-w-0">{text}</span>
       </p>
@@ -217,9 +230,13 @@ function StageLine({
         </Button>
       )}
       {onDone && (
-        <Button variant="primary" onClick={onDone} data-testid="cv-done">
-          Done
-        </Button>
+        // One group, so on a phone both buttons move under the line together.
+        <div className="ml-auto flex items-center gap-2">
+          <Button variant={later ? "ghost" : "primary"} onClick={onDone} data-testid="cv-done">
+            {later ? "Later" : "Done"}
+          </Button>
+          {primary}
+        </div>
       )}
     </div>
   );
@@ -324,6 +341,8 @@ export function UploadSheet({
   upload,
   seconds,
   found,
+  waiting,
+  confirmAll,
   facts,
 }: {
   open: boolean;
@@ -334,6 +353,10 @@ export function UploadSheet({
   seconds: number;
   /** How many new facts the upload found. */
   found: number;
+  /** How many of those still wait for a Confirm (a confirm drops one). */
+  waiting: number;
+  /** The "Confirm all N" button, shown as the sheet's main action while more than one fact waits. */
+  confirmAll?: ReactNode;
   facts: ReactNode;
 }) {
   const ai = useAiInfo();
@@ -354,11 +377,19 @@ export function UploadSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title="Reading your CV"
+      title={showFacts && found > 0 ? "Check your facts" : "Reading your CV"}
       subtitle={`AI: ${ai?.label ?? "…"} · your CV is cleaned first`}
       testId="cv-sequence"
     >
-      {stage && <StageLine {...stage} onSkip={playing ? skip : undefined} onDone={showFacts ? onClose : undefined} />}
+      {stage && (
+        <StageLine
+          {...stage}
+          onSkip={playing ? skip : undefined}
+          onDone={showFacts ? onClose : undefined}
+          later={waiting > 0}
+          primary={confirmAll}
+        />
+      )}
       <ErrorBox error={upload.error} onRetry={upload.retry} />
       {preview.data && cleaned && <RemovedCounts counts={preview.data.counts} />}
       {atLeast(phase, "sent") && (

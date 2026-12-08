@@ -12,7 +12,9 @@ import { useLocation } from "react-router-dom";
 import { Icon } from "./Icon";
 
 const TOAST_MS = 4000;
-const MAX_TOASTS = 3;
+/** At most two on screen: three stacked over the job drawer hid its buttons on a laptop. */
+const MAX_TOASTS = 2;
+
 
 export interface ToastOptions {
   action?: { label: string; onClick: () => void };
@@ -30,9 +32,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const dismiss = useCallback((id: number) => setToasts((list) => list.filter((t) => t.id !== id)), []);
   const toast = useCallback((message: string, options: ToastOptions = {}) => {
     const id = nextId.current++;
-    // Keep the newest three: a burst of actions (confirming facts one by one) must not stack a column of
-    // toasts over the page.
-    setToasts((list) => [...list, { id, message, ...options }].slice(-MAX_TOASTS));
+    // Keep the newest two: a burst of actions (confirming facts one by one) must not stack a column of
+    // toasts over the page. An "Undo" toast outlives the plain ones: the oldest plain toast goes first.
+    setToasts((list) => {
+      const next = [...list, { id, message, ...options }];
+      while (next.length > MAX_TOASTS) {
+        const plain = next.findIndex((t) => !t.action);
+        next.splice(plain === -1 ? 0 : plain, 1);
+      }
+      return next;
+    });
     window.setTimeout(() => dismiss(id), options.ms ?? TOAST_MS);
   }, [dismiss]);
 

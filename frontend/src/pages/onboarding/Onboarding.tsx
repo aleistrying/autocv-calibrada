@@ -478,15 +478,30 @@ function Options({
   );
 }
 
-/** A tap-to-toggle chip with a check when chosen. */
-function Chip({ label, on, onClick, title }: { label: string; on: boolean; onClick: () => void; title?: string }) {
+/**
+ * A tap-to-toggle chip with a check when chosen. `nowrap` is for chips in a fixed grid cell (work mode): the label
+ * stays on one line ("On-site" wrapped to "On-/site" at 360 px), with less side padding on phones to fit.
+ */
+function Chip({
+  label,
+  on,
+  onClick,
+  title,
+  nowrap = false,
+}: {
+  label: string;
+  on: boolean;
+  onClick: () => void;
+  title?: string;
+  nowrap?: boolean;
+}) {
   return (
     <button
       type="button"
       aria-pressed={on}
       onClick={onClick}
       title={title}
-      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border-2 px-4 text-base font-medium transition-[background-color,border-color] duration-[var(--dur-1)] ${
+      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border-2 ${nowrap ? "justify-center whitespace-nowrap px-2 sm:px-4" : "px-4"} text-base font-medium transition-[background-color,border-color] duration-[var(--dur-1)] ${
         on ? PICKED : "border-line bg-card hover:bg-sunken"
       }`}
     >
@@ -583,7 +598,7 @@ function PlaceStep({ refEl, answers, set, suggest }: StepProps) {
       <AddChip label="Add a city" onAdd={(v) => !answers.locations.some((t) => sameText(t, v)) && set({ locations: [...answers.locations, v] })} />
       <div className="mt-5 grid grid-cols-3 gap-2" role="group" aria-label="Work mode">
         {MODES.map((m) => (
-          <Chip key={m.value} label={m.label} on={answers.modes.includes(m.value)} onClick={() => set({ modes: toggle(answers.modes, m.value) })} />
+          <Chip key={m.value} label={m.label} nowrap on={answers.modes.includes(m.value)} onClick={() => set({ modes: toggle(answers.modes, m.value) })} />
         ))}
       </div>
       <div className="mt-5 flex flex-col gap-1">

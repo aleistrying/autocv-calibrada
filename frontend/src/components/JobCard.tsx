@@ -6,13 +6,14 @@
  * - "row": one compact line for "Also worth a look": title, company, place and pay, the top reason, and the fit.
  * The title button stretches over the whole card; an unknown chip sits above it and opens the job on its question.
  */
-import type { FeedItem } from "../api/types";
+import type { FeedItem, Gate } from "../api/types";
 import { gateName } from "../design/tokens";
 import { formatDate, formatSalary, placeLine, rankedReasons } from "../format";
 import { Icon } from "./Icon";
 import { useJobDrawer } from "./JobDrawer";
 import { AiReason } from "./RankMode";
 import { MatchBadges } from "./StatusBadges";
+import { askFor } from "./UnknownQuestions";
 import { Pill } from "./ui";
 
 /**
@@ -135,7 +136,7 @@ export function JobCard({ item, variant = "card", rank }: { item: FeedItem; vari
                 data-gate={g.name}
               >
                 <Icon name="help" size={16} />
-                {gateName(g.name)}?
+                {chipLabel(g)}?
               </button>
             </li>
           ))}
@@ -143,4 +144,10 @@ export function JobCard({ item, variant = "card", rank }: { item: FeedItem; vari
       )}
     </li>
   );
+}
+
+/** The unknown chip names the item when the question has one ("PMP?"), else the requirement ("Licence?"). */
+function chipLabel(gate: Gate): string {
+  const subject = askFor(gate).subject;
+  return subject && subject.length <= 24 ? subject : gateName(gate.name);
 }

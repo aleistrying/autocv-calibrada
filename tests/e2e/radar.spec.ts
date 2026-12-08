@@ -220,7 +220,7 @@ test("an unknown requirement shows a chip that opens its question", async ({ pag
   await signIn(page);
   const card = page.getByTestId("job-card").first();
   await expect(card).toContainText("Needs your answer");
-  await expect(card.getByRole("list", { name: "Needs your answer" })).toContainText("Licence?");
+  await expect(card.getByRole("list", { name: "Needs your answer" })).toContainText("PMP?"); // the chip names the licence it asks about
 
   // The chip opens the drawer on the question; "No" saves nothing.
   await card.getByTestId("unknown-chip").click();
@@ -409,4 +409,59 @@ test("filters and sort live in the URL: a reload and the back button keep them",
   await page.goto("/?sort=nonsense&work_mode=moon&days=9999");
   await expect(page.getByRole("radio", { name: "Best fit" })).toHaveAttribute("aria-checked", "true");
   await expect(chips).toHaveCount(0);
+});
+
+test("a withdrawn job offers Track again, not Mark applied (the server only allows saved -> applied)", async ({ page, request }) => {
+  await signInAsFreshAna(page, request);
+  const headers = { Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem("calibrada.token"))}` };
+  const card = page.getByTestId("job-card").first();
+  const id = Number(await card.getAttribute("data-posting-id"));
+  const created = await (await request.post("/v1/applications", { headers, data: { posting_id: id, status: "saved" } })).json();
+  const withdrawn = await request.patch(`/v1/applications/${created.id}`, { headers, data: { status: "withdrawn" } });
+  expect(withdrawn.ok(), `PATCH withdrawn: ${withdrawn.status()}`).toBeTruthy();
+
+  await page.reload();
+  await page.locator(`[data-testid="job-card"][data-posting-id="${id}"]`).click();
+  const drawer = page.getByTestId("job-drawer");
+  await expect(drawer.getByTestId("tracked-status")).toContainText("withdrawn");
+  await expect(drawer.getByTestId("mark-applied")).toHaveCount(0);
+
+  // Track again moves it back to saved; then Mark applied is offered and the server accepts it.
+  await drawer.getByTestId("track-again").click();
+  await expect(page.getByTestId("toast").filter({ hasText: "Back in Saved" })).toBeVisible();
+  await expect(drawer.getByTestId("tracked-status")).toContainText("saved");
+  await expect(drawer.getByTestId("track-again")).toHaveCount(0);
+  await drawer.getByTestId("mark-applied").click();
+  await expect(drawer.getByTestId("tracked-status")).toContainText("applied");
+  await expect(drawer.getByTestId("mark-applied")).toHaveCount(0);
+  await expect(drawer.getByRole("alert")).toHaveCount(0); // no "Can't move from ..." error
+});
+
+test("a new user with CV facts still to confirm is sent to review them; Sort and Filters wait for facts", async ({ page, request }) => {
+  const guest = await (await request.post("/v1/auth/demo", { data: { user: "new" } })).json();
+  const headers = { Authorization: `Bearer ${guest.access_token}` };
+  for (const flag of ["onboarded", "tour-seen"]) await request.post(`/v1/preferences/${flag}`, { headers });
+  await page.route("**/v1/auth/demo", (route) => route.fulfill({ json: guest }));
+  let pending = 0; // facts read from a CV but not confirmed, added to the real (empty) profile
+  await page.route("**/v1/profile", async (route) => {
+    const response = await route.fetch();
+    const profile = await response.json();
+    for (let i = 0; i < pending; i++) {
+      profile.facts.push({ id: 900000 + i, kind: "skill", value: `skill ${i}`, confirmed: false, source: "cv",
+        level: null, years: null, evidence_quote: null, valid_until: null, start_date: null, end_date: null,
+        created_at: "2026-12-08T00:00:00Z" });
+    }
+    await route.fulfill({ response, json: profile });
+  });
+  await signIn(page);
+  const empty = page.getByTestId("feed-empty-no-facts");
+  await expect(empty).toContainText("Start with your CV.");
+  await expect(page.getByTestId("sort-control")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Filters/ })).toHaveCount(0);
+
+  pending = 3;
+  await page.reload();
+  await expect(empty).toContainText("3 facts wait for your OK.");
+  await page.getByTestId("feed-review-facts").click();
+  await expect(page).toHaveURL(/\/profile$/);
 });

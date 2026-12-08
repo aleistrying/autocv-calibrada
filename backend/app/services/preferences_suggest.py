@@ -192,6 +192,15 @@ def _suggest_locations(saved: list[str], facts: list[Fact], fitting: list[tuple[
     return ListSuggestion(value=[], why="Your CV names no city. Pick where you can work.", options=options)
 
 
+def _pay_why(n: int, scope: str) -> str:
+    """The reason line under the pay suggestion. "Median" only reads right from 3 jobs up."""
+    if n == 1:
+        return f"Pay of the one job like yours {scope}."
+    if n == 2:
+        return f"Average pay of the 2 jobs like yours {scope}."
+    return f"Median pay of {n} jobs like yours {scope}."
+
+
 def _suggest_salary(saved: int | None, titles: list[str], cities: list[str],
                     postings: list[Posting]) -> IntSuggestion:
     """Median yearly pay of jobs like the target titles: in the user's cities first, then anywhere.
@@ -205,7 +214,7 @@ def _suggest_salary(saved: int | None, titles: list[str], cities: list[str],
         if pays:
             median = int(statistics.median(pays) // 5000 * 5000)
             options = [v for v in (median - 10000, median, median + 10000) if v > 0]
-            why = f"Median pay of {_plural(len(pays), 'job')} like yours {scope}."
+            why = _pay_why(len(pays), scope)
             if saved:
                 return IntSuggestion(value=saved, why=f"Your saved minimum. {why}", options=options)
             return IntSuggestion(value=median, why=why, options=options)

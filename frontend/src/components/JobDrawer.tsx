@@ -89,8 +89,10 @@ function JobDetailBody({ id, focus }: { id: number; focus?: string }) {
       return existing ? api.patchApplication(existing.id, { status }) : api.createApplication(id, status);
     },
     onSuccess: (_, status) => {
+      // A closed application (withdrawn / rejected) moving back to saved is "Track again".
+      const reopened = status === "saved" && !!job.data?.application;
       refresh();
-      toast(status === "saved" ? "Saved to Applications" : "Marked as applied");
+      toast(reopened ? "Back in Saved" : status === "saved" ? "Saved to Applications" : "Marked as applied");
     },
   });
   const feedback = useMutation({ mutationFn: (value: 1 | -1) => api.feedback("match", id, value) });
@@ -164,7 +166,9 @@ function JobDetailBody({ id, focus }: { id: number; focus?: string }) {
             Save
           </Button>
         )}
-        {application?.status !== "applied" && (
+        {/* The server allows saved -> applied only (TRANSITIONS in services/applications.py); offering it on
+            any other status answered 409. A closed application (withdrawn / rejected) can go back to saved. */}
+        {(!application || application.status === "saved") && (
           <Button
             variant={application ? "primary" : "secondary"}
             onClick={() => track.mutate("applied")}
@@ -173,6 +177,17 @@ function JobDetailBody({ id, focus }: { id: number; focus?: string }) {
           >
             <Icon name="check" size={16} />
             Mark applied
+          </Button>
+        )}
+        {(application?.status === "withdrawn" || application?.status === "rejected") && (
+          <Button
+            variant="secondary"
+            onClick={() => track.mutate("saved")}
+            disabled={track.isPending}
+            data-testid="track-again"
+          >
+            <Icon name="bookmark" size={16} />
+            Track again
           </Button>
         )}
         {posting.url && (
