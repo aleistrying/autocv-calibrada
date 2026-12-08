@@ -1,10 +1,39 @@
 /** Radar states (Playwright). Same setup as journey.spec.ts: API on :8000 with a seeded DB. */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 async function signIn(page: Page) {
   await page.goto("/login");
   await page.getByRole("button", { name: "Continue as Ana (demo)" }).click();
   await expect(page.getByRole("heading", { name: "Radar" })).toBeVisible();
+}
+
+/**
+ * Sign in as a fresh copy of Ana: a new guest account ("New user (demo)", POST /v1/auth/demo {user: "new"}) given
+ * Ana's preferences and confirmed facts through the real API, so it gets Ana's feed with nothing tracked yet.
+ * For the tests that need untracked Strong/Possible jobs: other specs save Ana's jobs (the API cannot delete an
+ * application), so after a full run the shared Ana may have none left and Today's 3 would be empty. The guest's
+ * onboarding and tour are marked done, as Ana's never open. Guests are deleted after 24 h (services/demo_data.py).
+ */
+async function signInAsFreshAna(page: Page, request: APIRequestContext) {
+  const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+  const ana = await (await request.post("/v1/auth/demo", { data: { user: "ana" } })).json();
+  const profile = await (await request.get("/v1/profile", { headers: auth(ana.access_token) })).json();
+  const guest = await (await request.post("/v1/auth/demo", { data: { user: "new" } })).json();
+  const headers = auth(guest.access_token);
+  const { updated_at: _u, onboarded_at: _o, tour_seen_at: _t, ...preferences } = profile.preferences;
+  const facts = (profile.facts as Record<string, unknown>[])
+    .filter((f) => f.confirmed)
+    .map(({ kind, value, level, years, evidence_quote, valid_until, start_date, end_date }) =>
+      ({ kind, value, level, years, evidence_quote, valid_until, start_date, end_date }));
+  const put = await request.put("/v1/profile", { headers, data: { preferences, new_facts: facts } });
+  expect(put.ok(), `PUT /v1/profile: ${put.status()}`).toBeTruthy();
+  for (const flag of ["onboarded", "tour-seen"]) {
+    const res = await request.post(`/v1/preferences/${flag}`, { headers });
+    expect(res.ok(), `POST /v1/preferences/${flag}: ${res.status()}`).toBeTruthy();
+  }
+  // The real sign-in button, answered with the guest's token instead of the shared Ana's.
+  await page.route("**/v1/auth/demo", (route) => route.fulfill({ json: guest }));
+  await signIn(page);
 }
 
 test("cards open the drawer, empty filters can be cleared, nothing overflows", async ({ page }) => {
@@ -303,8 +332,8 @@ test("reasons that only rank a job lower get an amber mark, never the green chec
   await expect(card.getByTestId("reason-chip").last()).toHaveAttribute("data-kind", "ok");
 });
 
-test("Today's 3: the best untracked jobs first, ranked; saving one moves it down and the next fills its place", async ({ page }) => {
-  await signIn(page);
+test("Today's 3: the best untracked jobs first, ranked; saving one moves it down and the next fills its place", async ({ page, request }) => {
+  await signInAsFreshAna(page, request);
   const top = page.getByTestId("todays-3").getByTestId("job-card");
   const rest = page.getByTestId("also-worth").getByTestId("job-card");
   await expect(top.first()).toBeVisible();
@@ -345,8 +374,8 @@ test("Today's 3: the best untracked jobs first, ranked; saving one moves it down
   await expect(page.getByTestId("job-card").first()).toHaveAttribute("data-variant", "card");
 });
 
-test("filters and sort live in the URL: a reload and the back button keep them", async ({ page }) => {
-  await signIn(page);
+test("filters and sort live in the URL: a reload and the back button keep them", async ({ page, request }) => {
+  await signInAsFreshAna(page, request);
   await page.getByRole("radio", { name: "Newest" }).click();
   await page.getByTestId("filters-toggle").click();
   await page.getByRole("radiogroup", { name: "Work mode" }).getByRole("radio", { name: "Remote" }).click();

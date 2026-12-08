@@ -529,6 +529,7 @@ question (the bonus task, not timed).
 
 **What confused people.** Two did not know where to start on the Radar, or whether to use the search icon or the
 Radar (one needed a hint); one asked what "How It Was Scored" means. No one reported clipped text or sideways
+scrolling on a phone. **What we changed:** nothing because of these sessions yet. "Today's 3" (#118, merged the same day as the sessions) opens the Radar with three jobs and targets the first confusion. We have not re-tested it, so we do not know whether it solves it.
 scrolling on a phone. **What we changed:** "How it was scored" now has one plain line under the heading saying
 what it shows (not re-tested with users); a clearer first step on the Radar is the next fix.
 **Not tested:** screen readers, keyboard-only use, more than five people, and people not looking for work.
