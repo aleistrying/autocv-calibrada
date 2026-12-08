@@ -139,6 +139,11 @@ test("drawer: requirement icons, no fit disclaimer, employer link; dev data only
   await expect(drawer.getByRole("link", { name: /Original posting/ })).toBeVisible();
   // The e2e API runs in dev mode (scripts/dev.py api): the developer panels are there, marked "Dev".
   await expect(drawer.getByTestId("dev-scoring")).toContainText("Dev");
+  // One plain line says what the panel is for, readable while it is still closed (usability finding #2).
+  const hint = drawer.getByTestId("dev-scoring").getByTestId("dev-panel-hint");
+  await expect(hint).toBeVisible();
+  await expect(hint).toHaveText("The fit number behind the label, what moved it most, and other scorers for comparison.");
+  expect(parseFloat(await hint.evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(14);
   await drawer.getByText("How it was scored").click();
   await expect(drawer.getByRole("table", { name: "All scorer values for comparison" })).toBeVisible();
   await page.keyboard.press("Escape");
