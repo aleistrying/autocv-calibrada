@@ -33,12 +33,14 @@ mislead (for example "synthetic test set" on slide 8).
 | 6 | Who finds the jobs a real job seeker picked? | Who finds the jobs? | Lili | 25 s |
 | 7 | How the assistant answers | Assistant answers | Brayan | 30 s |
 | 8 | How the AI parts score | How the AI parts score | Brayan | 25 s |
-| 9 | Under the hood | Under the hood | Carlos, Alejandro | 35 s |
+| 9 | Under the hood | Under the hood | Carlos | 35 s |
 | 10 | Tools we used, and what we learned | Tools we used | Alejandro | 25 s |
-| 11 | Problems we hit | Problems we hit | Alejandro, one row per teammate | 25 s |
-| 12 | The hardest problem: a fit score a person would agree with, then "What's next: the phases" | Hardest problem, phases | Alejandro | 30 s |
+| 11 | Problems we hit | Problems we hit | Carlos, one row per teammate | 25 s |
+| 12 | The hardest problem: a fit score a person would agree with, then "What's next: the phases" | Hardest problem, phases | Lili | 30 s |
 | 13 | Team contributions | Team contributions | Alejandro | 25 s |
 | | **Total** | | | **10 min 55 s** |
+
+**Speakers rebalanced on Dec 8** so each teammate presents something they built: Alejandro 1–3, 10, 13; David 4 (Brayan for the assistant part); Lili 5, 6, 12; Brayan 7, 8; Carlos 9, 11. Each speaker's last note ends with "Over to …".
 
 **Cut on Dec 7: "What finds more jobs worth applying to?" (vs LinkedIn).** Its purpose was unclear on two
 watch-throughs, so the slide and its scene were removed. Its one takeaway, "where the jobs come from matters more
@@ -333,7 +335,7 @@ which meets our targets but is one answer, within noise. I also tuned when the a
 
 ## Slide 9: Under the hood
 
-**Owner:** Carlos (backend), Alejandro (deployment and automation). **Scene:** `anim/digest`.
+**Owner:** Carlos (backend, deployment and automation; Alejandro built the automation and answers its questions). **Scene:** `anim/digest`.
 
 **On the slide**
 - One FastAPI process, 32 routes under `/v1`, JWT; Postgres with pgvector, or SQLite on a laptop
@@ -382,7 +384,7 @@ Nitro hypervisor (Type-1); a laptop VM in VirtualBox would be Type-2, which Dock
 
 ## Slide 11: Problems we hit
 
-**Owner:** Alejandro; one row per teammate. **Scene:** `anim/what-broke`.
+**Owner:** Carlos reads one row per teammate, by name. **Scene:** `anim/what-broke`.
 
 **On the slide** (one row per person, problem → fix in plain words; no PR numbers or metrics on screen)
 - Alejandro: long postings were cut off, with no error → the model now reads the whole posting
@@ -404,7 +406,7 @@ by turning thinking off (#59). Lili #13 and #76; David #6, pinned in #79; Brayan
 
 ## Slide 12: The hardest problem: a fit score a person would agree with
 
-**Owner:** Alejandro. **Scene:** `anim/hardest`.
+**Owner:** Lili (the fit score and its labels are her area). **Scene:** `anim/hardest`.
 
 **On the slide**
 - Six inputs (skills, experience, location, education, domain, preferences) into one fit score
