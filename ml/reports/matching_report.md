@@ -488,6 +488,9 @@ python -m evals.plot_human_results
 
 ```
 
+The CSVs go to the git-ignored `var/human-calibration/`; the figures need pandas and matplotlib from
+`requirements-extras.txt`, and the scorer comparison reads its PR-AUC values from `evals/history/runs.jsonl`.
+
 The diagnostic analysis uses the frozen configuration and original baseline. It does not perform additional parameter selection.
 
 ### 12.5. Evaluation Run IDs
@@ -500,7 +503,13 @@ The diagnostic analysis uses the frozen configuration and original baseline. It 
 
 | DEV calibrated | 20261208T060937-a01976 |
 
+| TEST baseline | 20261208T161205-f30084 (`feed_threshold` and `feed_classes` only) |
+
 | TEST calibrated | 20261208T061058-6f085e |
+
+In the history the calibrated runs' decision rows are named `feed_threshold:calibrated` and
+`feed_classes:calibrated`; the ranking rows (PR-AUC, nDCG and the rest) do not depend on the thresholds, so the
+DEV calibrated run keeps only its decision rows and the TEST baseline run adds only its decision rows.
 
 The official evaluation history is retained in `evals/history/runs.jsonl`.
 
