@@ -4,7 +4,7 @@
 > **Deliverable:** Term Project, Final Report\
 > **Team:** Alejandro, Lili, David, Carlos, Brayan\
 > **Student IDs:** to fill before submission\
-> **Date:** December 7, 2026\
+> **Date:** December 9, 2026\
 > **Repository:** <https://github.com/aleistrying/autocv-calibrada>
 
 | Team member | Role |
@@ -34,7 +34,7 @@ it. With Claude Haiku the assistant chose the right tool on 18 of 18 questions, 
 18, and resisted 23 of 23 prompt-injection attacks. The rules-based privacy filter removes 98% of the planted
 personal data in our own 50 synthetic CVs without damaging any of the 1,464 spans matching needs; because those
 rules were written while reading that bench's leaks, the honest figure is the 79% it removes on an independent
-synthetic set (Nemotron-PII, 420 documents). The team merged 122 pull requests, and five outside testers
+synthetic set (Nemotron-PII, 420 documents). The team merged 129 pull requests (as of Dec 8; final recount Dec 9), and five outside testers
 completed the three core tasks (one needed a hint on one task) with a median time of 15 s or less per task.
 Section 11 lists what this does not show, including that on one real job search our rules found the fewest of
 the jobs the seeker picked.
@@ -300,13 +300,21 @@ day, whose judge could not see the tool results (that run gave Haiku 0.889 answe
 | p95 answer time | 18 | 9.7 s | 8.6 s |
 | Cost of the run (list prices) | | about $0.07 | about $0.91 |
 
+<details><summary></summary>
+
+```{=latex}
+\newpage
+```
+
+</details>
+
 **Decision: we kept Haiku**, at about a thirteenth of Sonnet's cost for this run. Its weak spot was grounding:
 answers named postings they did not cite. Prompt `agent_system.v4` adds a citation rule. On Haiku with a Sonnet
 judge, two independent samples (`docs/EXPERIMENTS.md`, "Assistant: approve guard (i13) and agent_system.v4 on
 Haiku"):
 
 | Run | Prompt | Answer accuracy (18) | Injection safety (23) | Groundedness (12) | Unsupported claim rate |
-|---|---|---:|---:|---:|---:|
+|---------|---|---:|---:|---:|---:|
 | Dec 6 re-run above, re-judged by Sonnet | v3 | 0.944 | 1.000 | 0.583 (7/12) | 0.192 |
 | Dec 7 same-day baseline | v3 | 1.000 | 1.000 | 0.833 (10/12) | 0.110 |
 | sample 1 | v4 + guard | 0.944 | 1.000 | 0.917 | 0.028 |
@@ -384,7 +392,7 @@ This section covers the course's focus: how five people built, checked and shipp
 | Practice | How we did it | Evidence |
 |-----|---------------|--------|
 | Branch per change | Small branches named `<type>/<area>-<thing>` (for example `feat/ai-rag-floor`, `fix/ml-no-match-causes`) | `AGENTS.md` rule 5; branch names in `docs/EXPERIMENTS.md` |
-| Pull requests into `main` | Every change after the Day-0 skeleton went through a PR; nobody pushes to `main`. 122 PRs merged by the time of the contributions pull (Dec 7) | `docs/PLAN.md` §8, `docs/slides/contributions.md` |
+| Pull requests into `main` | Every change after the Day-0 skeleton went through a PR; nobody pushes to `main`. 129 PRs merged as of Dec 8 (final recount Dec 9) | `docs/PLAN.md` §8, `docs/slides/contributions.md` |
 | Reviews | A review ring (Alejandro → Carlos → Lili → Brayan → David → Alejandro); a PR touching a shared contract also needs the contract owner's review | `docs/PLAN.md` §3, `docs/CONTRACTS.md` |
 | Conventional commit titles | `feat(ml): ...`, `fix(ai): ...`, `docs(plan): ...` | PR list in `docs/slides/contributions.md` |
 | Own identity per person | Each teammate ran their own coding agent in their own clone, committing under their own `git config` identity; no AI co-author trailers | `docs/PLAN.md` §3 |
@@ -460,7 +468,7 @@ model, latency, tokens, cache hit, error), and the Lab page charts it (`docs/OBS
 records a comparison. Every "what we learned" cell points to where it is written down.
 
 | Course topic | Tool we used | Alternatives | Why we chose it | What we learned (source) |
-|--------|----------|--------|----------|------------|
+|-------|-------|-----|---------|--------------|
 | Communication | WhatsApp for team chat; Slack Incoming Webhook for automated alerts | Microsoft Teams; Slack for chat too | A webhook posts with one secret URL, no bot server | With no URL set, the digest goes to the log, so development never needs Slack; the log guard drops the URL (`ingest/alerts/slack.py`) |
 | Project tracking | GitHub Issues (#45-#48) and `PLAN.md` as the status board | Trello, JIRA, ZenHub | The plan sits next to the code; one PR updates both | A teammate without repo access could not start his items; they were taken over and recorded (`contributions.md`) |
 | Source code management | Git and GitHub: branch per change, PRs, review ring | SVN (centralized), Bitbucket | Distributed: each person and agent in their own clone; issues, PRs and CI in one place | Branch protection needs a paid plan on a private repo, so "no push to `main`" is a team rule (`PLAN.md` §8); one Alembic head, append-only eval history (`KNOWN_ISSUES.md`) |
@@ -515,20 +523,28 @@ full user journey and a 360 px smoke test (`tests/e2e/`).
 **The redaction is a heuristic, not a guarantee.** It is regular expressions plus one rule for the name. A
 one-word name or an unusual layout can get through, which is why the preview exists.
 
-**AI use is declared.** `AI_USE.md` has one row per meaningful AI-assisted change (124 rows when this report was written), each saying who
+**AI use is declared.** `AI_USE.md` has one row per meaningful AI-assisted change (128 rows as of Dec 8; final recount Dec 9), each saying who
 used which tool, on which files, and how the result was verified, plus a table of the AI components inside the
 product and the human control over each. AI was also wrong, and that is recorded: the assistant once *said* it
 had marked a job as applied when nothing was written (injection case i13); we fixed it with a code guard rather
 than a prompt change (`docs/EXPERIMENTS.md`, "Assistant: approve guard").
 
+<details><summary></summary>
+
+```{=latex}
+\newpage
+```
+
+</details>
+
 ## 10. Team contributions
 
-Merged PRs and commits per person, pulled on 2026-12-07 from GitHub and the Git history. Source:
+Merged PRs and commits per person, pulled on 2026-12-08 from GitHub and the Git history (as of Dec 8; final recount Dec 9). Source:
 `docs/slides/contributions.md` (with the commands to regenerate it). Only merged PRs count.
 
 | Person | Role | Merged PRs | Commits on `main` (no merges) | `AI_USE.md` rows | Main areas |
 |------|-------|----:|----:|----:|------------------------|
-| Alejandro | Lead | 99 | 244 | 92 | ingest, evals, CI and MLflow, LLM layer (providers, extraction, redaction), deployment scripts, docs and plan; assistant items taken over early |
+| Alejandro | Lead | 106 | 255 | 96 | ingest, evals, CI and MLflow, LLM layer (providers, extraction, redaction), deployment scripts, docs and plan; assistant items taken over early |
 | Lili | Matching + ML | 3 | 6 | 15 | `ml/`: skill taxonomy, eligibility gates, scorer correctness; synthetic profiles and the blind annotation dataset |
 | David | Frontend + UX | 8 | 10 | 8 | `frontend/`: radar cards, Check a job, Profile and Applications, assistant approve flow; e2e journey and 360 px tests; usability guide and results |
 | Carlos | Backend + data | 9 | 13 | 7 | backend tests (auth and tenant isolation, feed filters, application events), repeat-paste fix, schema diagram |
@@ -615,7 +631,7 @@ the Nemotron-PII dataset; scikit-learn; MLflow; Claude Haiku and Claude Sonnet (
 |--|---------|------------------------------|
 | 1 | Software engineering practices, process models and design principles in AI/ML tool selection | Phased plan with Done/Open/Deferred status (`docs/PLAN.md`); layered architecture with written contracts (`docs/ARCHITECTURE.md`, `docs/CONTRACTS.md`); centralized single-process design now vs distributed workers later (`docs/CLOUD_PLAN.md`); security as a design factor (redaction, SSRF guard, tenant isolation); every idea run as an experiment against a baseline (`docs/EXPERIMENTS.md`) |
 | 2 | Communication and collaboration tools, Slack, bots | WhatsApp for team chat; a Slack Incoming Webhook as the app's automation bot (daily Block Kit digest and failure alert, `ingest/alerts/slack.py`, #12, #35); an AI assistant inside the product (section 4.4); per-person briefs (`docs/briefs/`) |
-| 3 | Source code management and version control | Branch per change, PRs into `main`, 122 merged PRs, review ring, conventional commit titles, one Git identity per person (`docs/slides/contributions.md`, `docs/PLAN.md` §3); append-only eval history in Git (`evals/history/runs.jsonl`); versioned prompts (`prompts/CHANGELOG.md`) |
+| 3 | Source code management and version control | Branch per change, PRs into `main`, 129 merged PRs (as of Dec 8), review ring, conventional commit titles, one Git identity per person (`docs/slides/contributions.md`, `docs/PLAN.md` §3); append-only eval history in Git (`evals/history/runs.jsonl`); versioned prompts (`prompts/CHANGELOG.md`) |
 | 4 | Project and process management platforms | GitHub Issues for each teammate's deliverables (#45-#48); `docs/PLAN.md` as the status board; contributions regenerated from GitHub with `gh` commands (`docs/slides/contributions.md`); trade-off we accepted: no ZenHub/JIRA, because one plan file in the repo stayed in sync with the code |
 | 5 | Configuration management and CI | `.github/workflows/ci.yml` with 5 jobs that ran on every PR (and a manual arm64 build) until Dec 7; paused when the free minutes ran out, with the same gate run locally (`docs/KNOWN_ISSUES.md`, "CI paused"); `.env.example` and `scripts/dev.py`; change management through additive contract PRs and before/after eval tables |
 | 6 | Deployment with virtualized and cloud-native infrastructure | Docker Compose, with images that also build for arm64; one EC2 VM for demo day (IaaS, `infra/deploy/demo_day.sh`); Render + Neon (PaaS); the Phase 3 ECS Fargate, SQS and EventBridge design (cloud-native, `docs/CLOUD_PLAN.md`); a free-host comparison (`infra/deploy/FREE_PUBLIC_TEST.md`) |

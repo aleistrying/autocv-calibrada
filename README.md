@@ -11,7 +11,11 @@ changes anything without your approval.
 
 **Final report (course term project):** [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md).
 
-**Demo video (2 min 15 s, backup for the live demo):** [demo-ana.mp4](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/media/demo-ana.mp4) on the `docs/slides-deck` branch, recorded Dec 7 from the auto demo (`docs/slides/demo/record.py`) with the synthetic demo account. If the branch link does not open, the video is also in the final submission zip.
+**Slides and demo video:** the deck, its numbers file, the demo runbook and the videos live on the
+`docs/slides-deck` branch, not on `main`: [docs/slides on that branch](https://github.com/aleistrying/autocv-calibrada/tree/docs/slides-deck/docs/slides). The backup demo video
+(2 min 15 s) is [demo-ana.mp4](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/media/demo-ana.mp4), recorded Dec 7 from the auto demo
+(`docs/slides/demo/record.py` on that branch) with the synthetic demo account. The video is also in the final
+submission zip.
 
 ## Team
 
@@ -277,11 +281,11 @@ version is used unless `PROMPT_PINS` pins another; older versions stay in `promp
 |---|---|---|---|
 | CV extraction | LLM, after `ai/redact.py` (see [Privacy check](#privacy-check)); user confirms | `prompts/cv_extract.v6.md` | extraction suite |
 | Job extraction | LLM, JSON validated + one retry | `prompts/job_extract.v4.md` | extraction suite |
-| Assistant | one agent, ≤ 4 steps, 5 tools | `prompts/agent_system.v3.md` | agent suite |
+| Assistant | one agent, ≤ 4 steps, 5 tools | `prompts/agent_system.v4.md` | agent suite |
 | RAG | vector search scoped to the user, `RAG_MIN_SCORE` no-match rule | `prompts/rag_answer.v1.md` | retrieval + rag_quality suites |
 | Judge | LLM-as-judge (`JUDGE_PROVIDER`) | `judge_match.v1`, `judge_faithfulness.v1` | judge_agreement suite (vs the synthetic rubric labels) |
 | Embeddings | `fake` hash or fastembed `BAAI/bge-small-en-v1.5` | n/a | retrieval suite |
-| Ranker | weighted formula (a per-user LogisticRegression is Phase 2) | n/a | matching suite, model zoo, human agreement |
+| Ranker | weighted formula (a per-user LogisticRegression is Phase 2) | n/a | matching suite, model zoo, tracker agreement |
 
 ## Privacy check
 
@@ -345,7 +349,7 @@ Ease rating: 4.2 / 5 on average (n = 5, so this is a hint, not a statistic).
 | **Harm:** a wrong "blocked" gate hides a fitting job | a career changer never sees it | gates quote the posting; UNKNOWN never blocks (only FAIL); false-exclusion rate measured in the matching suite |
 | **Harm:** a score read as a hiring chance | false confidence or discouragement | "fit, not a hiring probability" on every detail view; no protected attributes in features |
 | Synthetic labels | metrics are illustrative only | collect blind team labels |
-| Assistant answers are poorly grounded on a real model | about a third of the claims are backed by a cited source (Haiku 0.34) | sources are always shown next to the answer; a stricter prompt is the next fix (`docs/KNOWN_ISSUES.md`) |
+| Assistant answers are not always grounded on a real model | on Haiku with a Sonnet judge, `agent_system.v3` was grounded on 7 of 12 answers (Dec 6) and 10 of 12 (Dec 7); `agent_system.v4` + the approve guard on 11 of 12 in two samples. Claims about the whole result list ("exactly two remote jobs fit") stay unsupported | sources are always shown next to the answer; writes need Approve (`docs/EXPERIMENTS.md`, "v4 on Haiku (P2)"; `docs/KNOWN_ISSUES.md`) |
 | "Strong" was too generous on skills | a job from another field could reach strong on location, degree and pay when it listed no hard skills (on a 173-posting real run, 4 of 8 strong labels) | strong now needs 70% of the listed skills and a job that lists some (feat/ml-strong-calibration: 8 -> 3 strong on that run); "fit, not a hiring probability" on every card |
 | Fake embedder has no semantics | dense/maxsim/RAG weak offline | fastembed in demo |
 | Canada filter is rule-based | a posting with an unusual location string can be dropped or let in | tested on 13 real location shapes; `skipped_non_canada` is counted per run |
