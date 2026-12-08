@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import io
 import unicodedata
 from pathlib import Path
 
@@ -27,8 +26,10 @@ from backend.app.schemas import (
     ProfileOut,
     ProfilePut,
     RedactPreviewOut,
+    RedactSegment,
     UserOut,
 )
+from backend.app.services.documents import read_docx_lines, read_pdf
 from backend.app.services.fact_dates import fill_missing
 from backend.app.services.fact_order import count_match_uses, sort_facts
 from backend.app.services.jobs import get_preferences, rescore_user
@@ -95,13 +96,18 @@ def add_or_update_facts(session: Session, user: User, facts: list[FactCreate]) -
     """Hand-typed facts (Profile > Add a fact, or an answer from a job's "Needs your answer"). A fact the user
     already has (same kind and value, any case) is updated and confirmed instead of added twice, so answering
     the same question on two jobs, or giving a language a level, never leaves duplicates."""
-    existing = {(f.kind, f.value.strip().lower()): f
+    # PostgreSQL: a second request for the same user waits here until the first commits, then sees its facts.
+    session.execute(select(User.id).where(User.id == user.id).with_for_update())
+    existing = {_fact_key(f.kind, f.value): f
                 for f in session.scalars(select(Fact).where(Fact.user_id == user.id))}
-    new = []
+    new, keys = [], set()
     for f in facts:
-        old = existing.get((f.kind, f.value.strip().lower()))
+        key = _fact_key(f.kind, f.value)
+        old = existing.get(key)
         if old is None:
-            new.append(f)
+            if key not in keys:  # the same fact twice in one request is added once
+                new.append(f)
+            keys.add(key)
             continue
         changes = {k: v for k, v in f.model_dump(exclude_unset=True).items() if v is not None and k != "value"}
         _check_fact_dates(changes.get("start_date", old.start_date), changes.get("end_date", old.end_date),
@@ -112,6 +118,34 @@ def add_or_update_facts(session: Session, user: User, facts: list[FactCreate]) -
         session.flush()
         embed_fact(session, old)
     create_facts(session, user, new, source="user", confirmed=True)
+    drop_duplicate_facts(session, user, keys)
+
+
+def _fact_key(kind: str, value: str) -> tuple[str, str]:
+    return kind, value.strip().lower()
+
+
+def drop_duplicate_facts(session: Session, user: User, keys: set[tuple[str, str]]) -> int:
+    """Keep the oldest fact for each (kind, value) in `keys` and delete the copies; returns how many were deleted.
+
+    Two requests that add the same fact at once (a double click on "Yes, I hold it") both read "not there yet" and
+    both insert. On SQLite the second insert waits for the first commit, so this check, run in the second
+    request's transaction after its insert, sees both rows and deletes its own copy; on PostgreSQL the row lock
+    in add_or_update_facts makes the second request update instead. Either way a repeat is a no-op."""
+    if not keys:
+        return 0
+    seen: set[tuple[str, str]] = set()
+    copies = []
+    for fact in session.scalars(select(Fact).where(Fact.user_id == user.id).order_by(Fact.id)):
+        key = _fact_key(fact.kind, fact.value)
+        if key in keys and key in seen:
+            copies.append(fact)
+        seen.add(key)
+    for fact in copies:
+        session.execute(delete(FactEmbedding).where(FactEmbedding.fact_id == fact.id))
+        session.delete(fact)
+    session.flush()
+    return len(copies)
 
 
 def embed_fact(session: Session, fact: Fact) -> None:
@@ -208,27 +242,10 @@ def clean_text(text: str) -> str:
 def extract_text(data: bytes, ext: str) -> tuple[str, int]:
     """(text, pages), with the text passed through clean_text. Raises AppError for unreadable or oversized
     documents."""
-    s = get_settings()
     if ext == ".pdf":
-        from pypdf import PdfReader
-        from pypdf.errors import PdfReadError
-
-        try:
-            reader = PdfReader(io.BytesIO(data))
-            pages = len(reader.pages)
-            if pages > s.MAX_UPLOAD_PAGES:
-                raise AppError(413, "too_many_pages", f"The CV has {pages} pages; the limit is {s.MAX_UPLOAD_PAGES}.")
-            text = "\n".join((page.extract_text() or "") for page in reader.pages)
-        except PdfReadError as e:
-            raise AppError(422, "unreadable_file", "We couldn't read that PDF.") from e
+        text, pages = read_pdf(data, "The CV", "We couldn't read that PDF.")
         return clean_text(text), pages
-    from docx import Document
-
-    try:
-        doc = Document(io.BytesIO(data))
-    except Exception as e:  # noqa: BLE001 - python-docx raises several types for corrupt files
-        raise AppError(422, "unreadable_file", "We couldn't read that DOCX file.") from e
-    text = clean_text("\n".join(p.text for p in doc.paragraphs))
+    text = clean_text("\n".join(read_docx_lines(data, "We couldn't read that DOCX file.")))
     # A DOCX has no pages, only an estimate (3,000 characters a page). Its length is judged by characters alone:
     # read_cv_file refuses more than MAX_CV_CHARS with cv_too_long, the same answer as a long PDF gets
     # (QA review 2026-12-07: a 60,000-character DOCX got "longer than 20 pages" instead).
@@ -276,11 +293,14 @@ async def _read_cv_file(file: UploadFile, ext: str, log: dict) -> tuple[bytes, s
 
 def redact_preview(text: str) -> RedactPreviewOut:
     """The CV text exactly as the model would get it. Stores nothing, calls no model, logs only the counts."""
-    from ai.redact import redact
+    from ai.redact import redact, redaction_segments
 
     redacted, counts = redact(text)
-    log_event("cv.redact_preview", redaction_counts=counts)  # counts per category only
-    return RedactPreviewOut(text=redacted, counts=counts)
+    segments = redaction_segments(text, redacted)
+    # counts per category and whether the pieces lined up, never the text
+    log_event("cv.redact_preview", redaction_counts=counts, segments_ok=segments is not None)
+    return RedactPreviewOut(text=redacted, counts=counts,
+                            segments=[RedactSegment(text=t, tag=g) for t, g in segments] if segments else None)
 
 
 async def upload_cv(session: Session, user: User, file: UploadFile) -> CVUploadOut:

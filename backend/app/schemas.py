@@ -48,12 +48,22 @@ class HealthOut(BaseModel):
     active_scorer: str
 
 
+class AIInfoOut(BaseModel):
+    """The model in use, for the app's "AI: ..." line. `sends_out`: the cleaned text leaves this server for it."""
+
+    provider: str  # fake | openai_compat | ollama | cli
+    model: str
+    label: str  # "Claude Haiku", "offline demo", "qwen3:4b (local)"
+    sends_out: bool
+
+
 class AuthConfigOut(BaseModel):
     google_client_id: str
     demo_login: bool
     dev_mode: bool = False  # DEV_MODE: the frontend shows the Lab and the developer panels only when true
     rerank_enabled: bool = False  # LLM_RERANK_ENABLED: the Profile's "Order my matches" toggle can pick AI
     password_login: bool = False  # PASSWORD_LOGIN: the login page's email + password form works
+    ai: AIInfoOut | None = None  # which model reads CVs and answers questions (ai.llm.describe_ai)
 
 
 class GoogleLoginIn(BaseModel):
@@ -228,11 +238,19 @@ class CVUploadOut(BaseModel):
     redactions: dict[str, int]  # how many names/emails/phones/links/... were removed before the LLM (ai/redact.py)
 
 
+class RedactSegment(BaseModel):
+    text: str
+    tag: str | None = None  # None = kept as is; else the kind removed: name, email, phone, url, address, ...
+
+
 class RedactPreviewOut(BaseModel):
     """What the AI would see of a CV: the redacted text and how many items of each kind were removed."""
 
     text: str
     counts: dict[str, int]  # email, url, phone, address, postal_code, name, dob, id_number, handle
+    # The original text in pieces, each removed piece with its kind (ai.redact.redaction_segments), so the app can
+    # show what was cleaned where. None when the two texts could not be lined up. The user's own CV, never logged.
+    segments: list[RedactSegment] | None = None
 
 
 # ---------- jobs ----------

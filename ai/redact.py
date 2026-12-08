@@ -629,6 +629,63 @@ def _second_pass_on() -> bool:
     return mode == "llm"
 
 
+# ---------------------------------------------------------------- segments: what was removed, where
+_TAG_SPLIT = re.compile(r"(\[(?:EMAIL|URL|HANDLE|DOB|PHONE|ID_NUMBER|ADDRESS|POSTAL_CODE|NAME)\])")
+_MAX_SPAN = 300  # no rule removes more than this in one piece (an address with its unit is ~80 characters)
+_PHONE_CHARS = re.compile(r"[\d\s().+/\-–—]*(?:(?:x|ext\.?)\s*\d+)?", re.IGNORECASE)
+_SPAN_OK = {
+    "email": lambda x: "@" in x,
+    "url": lambda x: not re.search(r"\s", x),
+    "handle": lambda x: not re.search(r"\s", x),
+    "phone": lambda x: _PHONE_CHARS.fullmatch(x.strip()) is not None and len(_digits(x)) >= 3,
+    "name": lambda x: len(x) <= 80 and "@" not in x and not re.search(r"\d", x) and re.search(r"[^\W\d_]", x),
+    "postal_code": lambda x: len(x) <= 12,
+}
+
+
+def redaction_segments(original: str, redacted: str, budget: int = 20_000) -> list[tuple[str, str | None]] | None:
+    """Line the redacted text up with the original: [(text, None), (removed text, "email"), ...]. Joining the
+    texts gives `original` back; putting each tag back gives `redacted`. It reads the real output of `redact`,
+    it does not redact again: between two tags the redacted text is the original, word for word, so each tag
+    covers exactly the original text between its neighbours. When that is ambiguous (a phone, a space, then an
+    email) the candidate must look like what the tag stands for, and the longest one that does wins.
+
+    None when the two texts can't be lined up (a CV that already contained "[NAME]"): callers then show the
+    redacted text alone. Used by the upload's privacy animation; never logged."""
+    parts = _TAG_SPLIT.split(redacted)  # literal, tag, literal, tag, ..., literal
+    steps = [budget]
+
+    def align(i: int, pos: int) -> list[tuple[str, str | None]] | None:
+        steps[0] -= 1
+        if steps[0] < 0:
+            return None
+        literal = parts[i]
+        if not original.startswith(literal, pos):
+            return None
+        pos += len(literal)
+        head = [(literal, None)] if literal else []
+        if i == len(parts) - 1:
+            return head if pos == len(original) else None
+        tag = parts[i + 1][1:-1].lower()
+        ok = _SPAN_OK.get(tag, lambda x: True)
+        following = parts[i + 2]
+        limit = min(len(original), pos + _MAX_SPAN)
+        if i + 2 == len(parts) - 1:  # the last literal ends the text: the span is fixed
+            ends = [len(original) - len(following)]
+        else:
+            ends, at = [], original.find(following, pos + 1) if following else pos + 1
+            while 0 <= at <= limit:
+                ends.append(at)
+                at = original.find(following, at + 1) if following else at + 1
+        for end in sorted((e for e in ends if pos < e <= limit and ok(original[pos:e])), reverse=True):
+            rest = align(i + 2, end)
+            if rest is not None:
+                return [*head, (original[pos:end], tag), *rest]
+        return None
+
+    return align(0, 0)
+
+
 # ---------------------------------------------------------------- CLI: check your own CV locally
 def main(argv: list[str]) -> int:
     """python -m ai.redact <file.pdf|.docx|.txt>: print what the AI would see, plus the counts. Nothing leaves

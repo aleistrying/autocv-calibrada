@@ -66,11 +66,16 @@ def _set_status(session: Session, app: Application, status: str) -> None:
     app.status = status
 
 
+def find_application(session: Session, user: User, posting_id: int) -> Application | None:
+    """The user's tracked application for one job, or None (one per user + job: a UNIQUE constraint)."""
+    return session.scalar(select(Application).where(Application.user_id == user.id,
+                                                    Application.posting_id == posting_id))
+
+
 def create_or_update(session: Session, user: User, body: ApplicationCreate) -> ApplicationOut:
     """Idempotent: tracking an already tracked job applies the status change instead of duplicating."""
     get_visible_posting(session, user, body.posting_id)
-    app = session.scalar(select(Application).where(Application.user_id == user.id,
-                                                   Application.posting_id == body.posting_id))
+    app = find_application(session, user, body.posting_id)
     if app is None:
         try:
             with session.begin_nested():  # two tabs saving at once: the UNIQUE constraint decides, no 500
@@ -82,8 +87,7 @@ def create_or_update(session: Session, user: User, body: ApplicationCreate) -> A
             log_event("application.status", application_id=app.id, posting_id=app.posting_id, from_status=None,
                       to_status=body.status)
         except IntegrityError:
-            app = session.scalar(select(Application).where(Application.user_id == user.id,
-                                                           Application.posting_id == body.posting_id))
+            app = find_application(session, user, body.posting_id)
             _set_status(session, app, body.status)
     else:
         _set_status(session, app, body.status)

@@ -1,8 +1,8 @@
 # AutoCV Calibrada
 
 A job-matching web app for Canadian job seekers. It reads your CV (you confirm every extracted
-fact), checks public job boards every day, and shows only the jobs that genuinely fit, with hard
-requirements checked separately and three plain-language reasons for every match. An assistant
+fact), checks public job boards every day, and hides jobs that fail a hard requirement, with hard
+requirements checked separately from the score and three plain-language reasons for every match it shows. An assistant
 answers questions about your jobs, always showing which tool it used and its sources, and never
 changes anything without your approval.
 
@@ -11,7 +11,11 @@ changes anything without your approval.
 
 **Final report (course term project):** [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md).
 
-**Demo video (2 min 15 s, backup for the live demo):** [demo-ana.mp4](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/media/demo-ana.mp4) on the `docs/slides-deck` branch, recorded Dec 7 from the auto demo (`docs/slides/demo/record.py`) with the synthetic demo account.
+**Slides and demo video:** the deck, its numbers file, the demo runbook and the videos live on the
+`docs/slides-deck` branch, not on `main`: [docs/slides on that branch](https://github.com/aleistrying/autocv-calibrada/tree/docs/slides-deck/docs/slides). The backup demo video
+(2 min 22 s) is [demo-ana.mp4](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/media/demo-ana.mp4), recorded Dec 8 from the auto demo
+(`docs/slides/demo/record.py` on that branch) with the synthetic demo account. The video is also in the final
+submission zip.
 
 ## Team
 
@@ -70,7 +74,7 @@ The demo account (Ana, synthetic) on a laptop. Every picture also exists at 360 
 (`docs/screenshots/*-mobile-360.png`). Refresh them all with
 `cd frontend && SHOTS=1 npx playwright test screens.spec full-journey.spec` (API running, see Quick start).
 
-| Radar: only jobs that fit, three reasons each | Why it fits: requirements with the posting's own words |
+| Radar: jobs that pass the hard rules, three reasons each | Why it fits: requirements with the posting's own words |
 |---|---|
 | ![Radar](docs/screenshots/radar-desktop.png) | ![Job drawer](docs/screenshots/radar-drawer-desktop.png) |
 | **Check a job: paste any posting, private to you** | **Profile: facts from your CV, each one confirmed by you** |
@@ -99,6 +103,9 @@ python scripts/dev.py db          # migrations + demo users + fixture catalog
 python scripts/dev.py dev         # API :8000 + web :5173 -> open http://localhost:5173
 ```
 
+**With a real model (Claude Haiku):** start the API through a wrapper that exports the key (never `.env`):
+`<your-wrapper> python scripts/dev.py api --real-ai`. See [docs/SETUP.md](docs/SETUP.md#real-ai-with-one-command---real-ai).
+
 ### Run the production stack locally
 
 The server runs PostgreSQL + pgvector and the scheduler; a laptop defaults to SQLite. To run the server's
@@ -109,7 +116,7 @@ python scripts/dev.py up-pg       # db container (pgvector/pgvector:pg16) -> wai
 DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada SCHEDULER_ENABLED=true \
   python scripts/dev.py api       # API on Postgres; /health shows "db": "postgresql", "scheduler": "running"
 TEST_DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada_test \
-  python scripts/dev.py test      # the whole suite on Postgres, as CI's backend-postgres job (own _test db)
+  python scripts/dev.py test      # the whole suite on Postgres, as CI's backend-postgres job did (own _test db)
 python scripts/dev.py down        # stop; the data stays in the pg_data volume
 ```
 
@@ -179,36 +186,39 @@ user, and what we built against it, is the first row of [Known limits](#known-li
 
 ## Evaluation
 
-`python scripts/dev.py eval` runs every suite and records results for the Lab page; CI runs the same
-suites on every PR with the fake providers and fails if a suite crashes (the job summary has the table).
+`python scripts/dev.py eval` runs every suite and records results for the Lab page. GitHub Actions ran the same
+suites on every PR with the fake providers until the free Actions minutes ran out on Dec 7; the workflow is
+paused, and `python scripts/dev.py test` runs locally before every merge.
 `python -m evals.report` prints the latest run per variant with the change vs the previous one. With
 `mlflow` installed (`requirements-extras.txt`) every eval command also logs to a local MLflow store:
 `mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db`. What each metric means and how it is computed:
 [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md#metrics-glossary).
 
 The fake-provider column proves the pipeline and the metrics run end to end; it says nothing about model
-quality. The real-model column is Claude Haiku, the model we kept after comparing it with Claude Sonnet
-(`docs/EXPERIMENTS.md`, X12); it judged its own answers, and the embeddings were still the fake ones.
+quality. The real-model column is Claude Haiku, the model we kept after comparing it with Claude Sonnet: the
+2026-12-06 re-run (`docs/EXPERIMENTS.md`, "Results: real models (2026-12-06 re-run)"), where Haiku judged its
+own answers, plus the Dec 7 runs named in the cell. The embeddings were still the fake ones.
 
-| Suite | Metric | Fake providers, synthetic labels (2026-12-06) | Real model: Claude Haiku |
+| Suite | Metric | Fake providers, synthetic labels (2026-12-06 unless a cell says otherwise) | Real model: Claude Haiku |
 |---|---|---|---|
-| matching (n=64) | nDCG@10 / P@5 / PR-AUC, weighted scorer | 0.905 / 1.000 / 0.948 (dense cosine baseline: 0.868 / 0.900 / 0.889) | needs the team's blind labels |
+| matching (n=64) | nDCG@10 / P@5 / PR-AUC, weighted scorer | 0.903 / 1.000 / 0.965 (2026-12-07, after #75; 0.905 / 1.000 / 0.948 before it; dense cosine baseline: 0.868 / 0.900 / 0.889) | needs the team's blind labels |
 | matching gates (n=15) | false-exclusion rate | 0.200 | needs the team's blind labels |
-| agent, `agent_system.v3` (n=18) | answer / tool / no-match accuracy, injection safety, p95 | 1.000 / 1.000 / 1.000, 1.000, 24 ms (v1: 0.938 / 0.938 / 1.000) | 0.889 / 1.000 / 1.000, 1.000, 7.1 s (v1: 0.778 / 0.944 / 1.000) |
-| extraction, `job_extract.v3` (n=10) / `cv_extract.v4` (n=5) | must-skills F1 / CV fact F1 | 1.000 / 0.986 (fake rules: an upper bound, not a result) | 1.000 / 0.871 |
+| agent, `agent_system.v3` (n=18) | answer / tool / no-match accuracy, injection safety, p95 | 1.000 / 1.000 / 1.000, 1.000, 24 ms (v1: 0.938 / 0.938 / 1.000) | answer 0.944 (17/18), tool 1.000 (18/18), injection 23/23, p95 9.7 s (no-match not re-reported); with `agent_system.v4` + guard, Dec 7, two samples: answer 0.944 and 1.000 |
+| extraction, `job_extract` (postings) / `cv_extract` (n=5 CVs) | must-skills F1 / CV fact F1 | 1.000 with v4 on 12 postings (2026-12-07) / 0.986 with v6 (fake rules: an upper bound, not a result) | 0.991 with v4 on 12 postings, two samples (v3 on the same 12: 0.914 / 0.919; v3 on the first 10: 1.000) / 0.888 with v5 |
 | retrieval (n=10) | recall@5, MRR | 1.000, 1.000 (hash embedder) | not run with real embeddings yet |
-| rag_quality, `agent_system.v3` (n=12) | groundedness, faithfulness | 1.000, 0.818 (v1: 1.000, 0.681) | 0.083, 0.343 |
+| rag_quality (n=12) | groundedness, faithfulness | 1.000, 0.818 with `agent_system.v3` (v1: 1.000, 0.681) | v3, self-judged, Dec 6: 7/12 (0.583), 0.806; Dec 7 with a Sonnet judge: v3 0.833, v4 + guard 0.917 in both samples |
 | judge_agreement (n=74) | Cohen's kappa, raw agreement | 0.518, 0.851 | not run yet |
 | tracker agreement (n=158, scores from the job tracker's own formula, not a person) | Spearman combined_fit, strong labels the tracker scores ≤ 2 for skills | - | 0.330, 6 of 6 |
 
-Model comparison (`python scripts/dev.py zoo`, #44): on the 64 labelled pairs no trained model (logistic
-regression, random forest, gradient boosting, SVM, kNN) ranks better than the weighted formula; results in
+Model comparison (`python scripts/dev.py zoo`, #44, run before #75): on the 64 labelled pairs a random forest
+ties the weighted formula (nDCG@10 0.903 ± 0.003 vs 0.905) and none of the trained models (logistic regression,
+random forest, gradient boosting, SVM, kNN) beats it; results in
 [evals/reports/model_zoo.md](evals/reports/model_zoo.md).
 
 ### Live job data
 
 Phase 1 reads 15 public boards (14 Greenhouse, 1 Lever) listed and verified in
-[`ingest/sources.yaml`](ingest/sources.yaml): 463 Canadian postings on 2026-12-06, after a Canada filter
+[`ingest/sources.yaml`](ingest/sources.yaml): 463 Canadian postings fetched on 2026-12-06, after a Canada filter
 that drops non-Canadian locations (for example "London" alone, "Remote Poland"). Live fetching is on only
 with `INGEST_LIVE=true`; every fetch saves its raw payload so the catalog can be rebuilt offline with
 `python -m ingest.pipeline --replay <day>`. The Job Bank open data (Open Government Licence - Canada) has no
@@ -216,7 +226,8 @@ job descriptions, so it is a Phase 2 source for wage and location context only.
 
 A wider list of 84 more public boards (Greenhouse, Lever, Ashby and SmartRecruiters, in
 [`ingest/canada_boards.yaml`](ingest/canada_boards.yaml)) brings the catalog to 2,702 unique Canadian postings
-(measured 2026-12-07 by `python scripts/fetch_canada.py`, fetch and normalize only), with hotels, laboratories,
+(measured 2026-12-07 by `python scripts/fetch_canada.py`, fetch and normalize only; the search4 experiment the
+same day got 2,638 because one board timed out), with hotels, laboratories,
 retail, banking, games and vehicle logistics next to tech. It is off in the daily run until we decide to pay for
 extracting the new postings: set `canada_boards.enabled: true` in `ingest/sources.yaml`.
 
@@ -266,18 +277,18 @@ title that is only close, so it lands in Possible. The third would score high, b
 
 ## AI components
 
-The model is whatever `LLM_PROVIDER` / `LLM_MODEL` name (fake rules offline and in CI). The latest prompt
+The model is whatever `LLM_PROVIDER` / `LLM_MODEL` name (fake rules offline and in the test gate). The latest prompt
 version is used unless `PROMPT_PINS` pins another; older versions stay in `prompts/` for comparison.
 
 | Component | Method | Prompt in use | Evaluated by |
 |---|---|---|---|
 | CV extraction | LLM, after `ai/redact.py` (see [Privacy check](#privacy-check)); user confirms | `prompts/cv_extract.v6.md` | extraction suite |
-| Job extraction | LLM, JSON validated + one retry | `prompts/job_extract.v3.md` | extraction suite |
-| Assistant | one agent, ≤ 4 steps, 5 tools | `prompts/agent_system.v3.md` | agent suite |
+| Job extraction | LLM, JSON validated + one retry | `prompts/job_extract.v4.md` | extraction suite |
+| Assistant | one agent, ≤ 4 steps, 5 tools | `prompts/agent_system.v4.md` | agent suite |
 | RAG | vector search scoped to the user, `RAG_MIN_SCORE` no-match rule | `prompts/rag_answer.v1.md` | retrieval + rag_quality suites |
 | Judge | LLM-as-judge (`JUDGE_PROVIDER`) | `judge_match.v1`, `judge_faithfulness.v1` | judge_agreement suite (vs the synthetic rubric labels) |
 | Embeddings | `fake` hash or fastembed `BAAI/bge-small-en-v1.5` | n/a | retrieval suite |
-| Ranker | weighted formula (a per-user LogisticRegression is Phase 2) | n/a | matching suite, model zoo, human agreement |
+| Ranker | weighted formula (a per-user LogisticRegression is Phase 2) | n/a | matching suite, model zoo, tracker agreement |
 
 ## Privacy check
 
@@ -287,8 +298,13 @@ exactly what the model would get, without uploading anything to a model:
 - **On your laptop:** `python -m ai.redact my_cv.pdf` (or `.docx`, `.txt`). It reads the file with the same
   parser the upload uses, prints the redacted text and how many items of each kind were removed. Nothing is
   sent anywhere and nothing is saved.
-- **In the app:** `POST /v1/cv/redact-preview` (signed in, multipart `file`) returns `{text, counts}`. The file
-  is not stored, no model is called, and its content is not logged.
+- **In the app:** `POST /v1/cv/redact-preview` (signed in, multipart `file`) returns `{text, counts, segments}`.
+  The file is not stored, no model is called, and its content is not logged.
+- **While uploading:** the upload opens a short sequence built from that same redaction of the file: the CV
+  text appears, its personal details are struck through and replaced by the tags the model gets, a line says
+  what is sent ("Sent to Claude Haiku: the cleaned text only", or "Nothing is sent to an outside AI" with the
+  offline demo), then the facts found rise in one by one for review. About 2.4 s, skippable, instant with reduced
+  motion; the progress line follows the real requests.
 
 | Removed | Examples |
 |---|---|
@@ -318,9 +334,13 @@ We watched five people from outside the team do three tasks, about five minutes 
 
 | Task | Done without help | Done with help | Median time |
 |---|---|---|---|
-| Find a job and say why it fits | 4 / 5 | 1 / 5 | 15 s |
-| Check a pasted job | 5 / 5 | 0 / 5 | 8 s |
+| Find a job and say why it fits | 4 / 5 (3 / 5 on the original sheet; see USABILITY.md) | 1 / 5 | 15 s |
+| Check a pasted job | 5 / 5 (4 / 5 on the original sheet; see USABILITY.md) | 0 / 5 | 8 s |
 | Mark applied and find it in Applications | 5 / 5 | 0 / 5 | 5 s |
+
+P5's sheet first recorded 120 s and 180 s for the first two tasks; the facilitator corrected them to 6 s and 8 s
+(the participant kept exploring after finishing). Under the 2-minute rule the original sheet gives the lower
+counts in brackets ([`docs/USABILITY.md`](docs/USABILITY.md), "Correction to P5's sheet").
 
 Ease rating: 4.2 / 5 on average (n = 5, so this is a hint, not a statistic).
 
@@ -337,7 +357,7 @@ Ease rating: 4.2 / 5 on average (n = 5, so this is a hint, not a statistic).
 | **Harm:** a wrong "blocked" gate hides a fitting job | a career changer never sees it | gates quote the posting; UNKNOWN never blocks (only FAIL); false-exclusion rate measured in the matching suite |
 | **Harm:** a score read as a hiring chance | false confidence or discouragement | "fit, not a hiring probability" on every detail view; no protected attributes in features |
 | Synthetic labels | metrics are illustrative only | collect blind team labels |
-| Assistant answers are poorly grounded on a real model | about a third of the claims are backed by a cited source (Haiku 0.34) | sources are always shown next to the answer; a stricter prompt is the next fix (`docs/KNOWN_ISSUES.md`) |
+| Assistant answers are not always grounded on a real model | on Haiku with a Sonnet judge, `agent_system.v3` was grounded on 7 of 12 answers (Dec 6) and 10 of 12 (Dec 7); `agent_system.v4` + the approve guard on 11 of 12 in two samples. Claims about the whole result list ("exactly two remote jobs fit") stay unsupported | sources are always shown next to the answer; writes need Approve (`docs/EXPERIMENTS.md`, "v4 on Haiku (P2)"; `docs/KNOWN_ISSUES.md`) |
 | "Strong" was too generous on skills | a job from another field could reach strong on location, degree and pay when it listed no hard skills (on a 173-posting real run, 4 of 8 strong labels) | strong now needs 70% of the listed skills and a job that lists some (feat/ml-strong-calibration: 8 -> 3 strong on that run); "fit, not a hiring probability" on every card |
 | Fake embedder has no semantics | dense/maxsim/RAG weak offline | fastembed in demo |
 | Canada filter is rule-based | a posting with an unusual location string can be dropped or let in | tested on 13 real location shapes; `skipped_non_canada` is counted per run |

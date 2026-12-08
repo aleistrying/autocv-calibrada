@@ -11,7 +11,7 @@
  * - Preferences are a summary; "Edit preferences" opens the onboarding wizard (/welcome?edit=1).
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useRef, useState, type DragEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type DragEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../api/client";
 import type { Fact, FactCreate, FactPatch, Preferences } from "../api/types";
@@ -21,7 +21,8 @@ import { useToast } from "../components/toast";
 import { Button, Card, ErrorBox, Loading, PageTitle, Pill, SectionTitle, inputClass } from "../components/ui";
 import { DEGREE, FOCUS, MODES, money, relocateMode, relocateText } from "./onboarding/choices";
 import { KindPicker } from "./profile/KindPicker";
-import { RedactPreviewLink } from "./profile/RedactPreview";
+import { useAiInfo } from "../components/AiMode";
+import { RedactPreviewLink, UploadSheet, staggerStyle } from "./profile/RedactPreview";
 import { countLabel } from "./profile/redactLabels";
 import { KIND_META, KIND_ORDER, KindIcon, KindTile, LevelChip, isKind, type FactKind } from "./profile/kinds";
 import { durationLabel, formatFactDate, isPast, parseDateInput, rangeLabel, yearsLabel, type DateRole } from "./profile/dates";
@@ -104,16 +105,33 @@ function checkCv(file: File): string | null {
  * A real button that opens the file chooser, the chosen file's name next to it, and a drop target around both.
  * The native input stays (hidden) for the chooser and for keyboard-free tests, so the browser's own
  * "No file chosen" text never shows.
+ *
+ * Sending a file starts two real requests together: the redaction preview (fast, no model) and the upload (which
+ * redacts again on the server, then extracts with the model). The upload sheet (profile/RedactPreview.tsx) shows the
+ * cleaning from the first and the progress and facts from the second; the facts are the same rows as the page's
+ * "To confirm" list, so they can be confirmed or edited right there.
  */
 function CvUpload() {
   const invalidate = useInvalidateFacts();
+  const ai = useAiInfo();
   const [problem, setProblem] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [lastFile, setLastFile] = useState<File | null>(null); // what "See what the AI sees" previews
   const [dragging, setDragging] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const upload = useMutation({ mutationFn: api.uploadCv, onSuccess: invalidate });
+  const preview = useMutation({ mutationFn: api.redactPreview });
+  // The facts this upload added that still wait for an answer, live from the profile (a confirm drops one).
+  const profile = useQuery({ queryKey: ["profile"], queryFn: api.profile });
+  const hidden = useHiddenFacts();
+  const newIds = new Set((upload.data?.facts ?? []).map((f) => f.id));
+  // Until the profile is fetched again after the upload, the upload's own copy of the facts is the newest.
+  const fresh = profile.data && profile.dataUpdatedAt > upload.submittedAt;
+  const waiting = (fresh ? profile.data!.facts.filter((f) => newIds.has(f.id)) : (upload.data?.facts ?? [])).filter(
+    (f) => !f.confirmed && !hidden.has(f.id),
+  );
 
   // Show the real elapsed time while the server reads the CV (no fake percentages).
   useEffect(() => {
@@ -129,8 +147,14 @@ function CvUpload() {
     setProblem(reason);
     setChosen(file.name);
     setLastFile(reason ? null : file);
-    if (reason) upload.reset();
-    else upload.mutate(file);
+    if (reason) {
+      upload.reset();
+      return;
+    }
+    preview.reset();
+    preview.mutate(file);
+    upload.mutate(file);
+    setSheetOpen(true);
   };
 
   const onDrop = (e: DragEvent) => {
@@ -183,9 +207,12 @@ function CvUpload() {
         />
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <p className="flex items-start gap-2 text-sm text-ink-muted">
-          <Icon name="shield" size={16} className="mt-0.5" />
-          PDF or DOCX, up to 20 MB. Contact details are removed before AI.
+        <p className="flex items-start gap-2 text-sm text-ink-muted" data-testid="cv-ai-mode">
+          <Icon name="shield" size={16} className="mt-0.5 shrink-0 text-ok" />
+          <span>
+            <strong className="font-semibold text-ink">AI: {ai?.label ?? "…"}</strong> · your CV is cleaned first. PDF or
+            DOCX, up to 20 MB.
+          </span>
         </p>
         <RedactPreviewLink
           file={lastFile}
@@ -194,7 +221,7 @@ function CvUpload() {
           onUpload={lastFile && upload.variables !== lastFile && !upload.isPending ? () => send(lastFile) : undefined}
         />
       </div>
-      {upload.isPending && <Loading label={`Reading your CV… ${seconds} s`} />}
+      {upload.isPending && !sheetOpen && <Loading label={`Reading your CV… ${seconds} s`} />}
       {problem && (
         <p role="alert" className="mt-2 flex items-center gap-2 text-sm text-bad">
           <Icon name="alert" size={16} />
@@ -203,7 +230,8 @@ function CvUpload() {
       )}
       <ErrorBox error={upload.error} onRetry={upload.variables ? () => upload.mutate(upload.variables) : undefined} />
       {upload.data && (
-        <p role="status" className="mt-2 flex items-start gap-2 text-sm">
+        // Not a live region: the upload sheet announces the result once.
+        <p className="mt-2 flex items-start gap-2 text-sm">
           <Icon name="circleCheck" size={16} className="mt-0.5 text-ok" />
           <span>
             Read {upload.data.document.filename}: {upload.data.facts.length} facts to review. Removed before AI:{" "}
@@ -215,6 +243,31 @@ function CvUpload() {
           </span>
         </p>
       )}
+      <UploadSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        preview={preview}
+        upload={{ isSuccess: upload.isSuccess, error: upload.error, retry: upload.variables ? () => upload.mutate(upload.variables) : undefined }}
+        seconds={seconds}
+        found={upload.data?.facts.length ?? 0}
+        facts={
+          waiting.length > 0 ? (
+            <>
+              {waiting.length > 1 && <ConfirmAll facts={waiting} />}
+              <ul className="flex flex-col gap-2" aria-label="Facts to confirm">
+                {waiting.map((f, i) => (
+                  <FactRow key={f.id} fact={f} pending className="anim-stagger" style={staggerStyle(i)} />
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="flex items-center gap-2 text-[0.9375rem] text-ink-muted" data-testid="cv-facts-empty">
+              <Icon name="circleCheck" size={18} className="text-ok" />
+              {upload.data?.facts.length ? "All reviewed." : "Nothing new to review."}
+            </p>
+          )
+        }
+      />
     </Card>
   );
 }
@@ -348,7 +401,18 @@ function factMeta(fact: Fact): string[] {
 const needsDates = (f: Fact) =>
   isKind(f.kind) && KIND_META[f.kind].dates === "span" && !f.start_date && !f.end_date;
 
-function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
+function FactRow({
+  fact,
+  pending = false,
+  className = "",
+  style,
+}: {
+  fact: Fact;
+  pending?: boolean;
+  /** The upload sheet staggers its rows in (anim-stagger + --i). */
+  className?: string;
+  style?: CSSProperties;
+}) {
   const invalidate = useInvalidateFacts();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
@@ -381,7 +445,8 @@ function FactRow({ fact, pending = false }: { fact: Fact; pending?: boolean }) {
 
   return (
     <li
-      className={`flex flex-col gap-1 px-3 py-1.5 ${pending ? "rounded-lg border border-line bg-card" : ""}`}
+      className={`flex flex-col gap-1 px-3 py-1.5 ${pending ? "rounded-lg border border-line bg-card" : ""} ${className}`}
+      style={style}
       data-testid="fact-row"
       data-fact-id={fact.id}
     >

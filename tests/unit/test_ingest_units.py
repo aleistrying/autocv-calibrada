@@ -106,3 +106,24 @@ def test_slack_digest_payload_when_nothing_matched():
     payload = digest_payload("Ben", [], 12)
     assert "attachments" not in payload and "No strong matches today, Ben" in payload["blocks"][0]["text"]["text"]
     assert "We checked 12 jobs" in payload["text"]
+
+
+def test_every_ats_adapter_shares_the_base_health_and_canada_filter():
+    """ingest/sources/base.py: one health check (reports, never raises) and one Canada filter for all four boards."""
+    from ingest.sources.ashby import AshbySource
+    from ingest.sources.base import AtsSource
+    from ingest.sources.greenhouse import GreenhouseSource
+    from ingest.sources.lever import LeverSource
+    from ingest.sources.smartrecruiters import SmartRecruitersSource
+
+    def down(url, params):
+        raise ConnectionError("board is down")
+
+    for cls in (GreenhouseSource, LeverSource, AshbySource, SmartRecruitersSource):
+        src = cls("acme", get_json=down)
+        assert isinstance(src, AtsSource)
+        assert src.health() == {"source": src.name, "ok": False, "error": "board is down"}
+    ok = GreenhouseSource("acme", get_json=lambda url, params: {"jobs": [{}, {}]})
+    assert ok.health() == {"source": "greenhouse:acme", "ok": True, "jobs": 2}
+    assert LeverSource("acme", get_json=lambda url, params: [{}]).health()["jobs"] == 1
+    assert SmartRecruitersSource("acme", get_json=lambda url, params: {"totalFound": 7}).health()["jobs"] == 7

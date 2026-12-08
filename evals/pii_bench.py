@@ -40,6 +40,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 from ai.redact import SECOND_PASS_SYSTEM, maybe_name_word, parse_pii_json, whole_word_pattern
+from backend.app.shared import read_jsonl
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT / "evals" / "datasets" / "pii" / "cvs.jsonl"
@@ -146,7 +147,7 @@ def score(rows: list[dict], predictions: dict[str, list[Span]]) -> dict:
 
 # ---------------------------------------------------------------- data
 def load_rows(path: Path = DATASET) -> list[dict]:
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return read_jsonl(path)
 
 
 def load_fixture_cvs() -> list[dict]:

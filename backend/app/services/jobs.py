@@ -22,6 +22,7 @@ from backend.app.shared import as_utc
 from ingest.contracts import Requirements
 from ml.contracts import FactView, MatchResult, PostingView, ProfileView
 from ml.score import LABEL_RULES_VERSION, active_scorer_name, load_learned, score_many
+from ml.scorers import per_year
 
 SORTS = {"fit", "date", "salary"}
 
@@ -102,6 +103,12 @@ def get_visible_posting(session: Session, user: User, posting_id: int) -> Postin
     if posting is None:
         raise AppError(404, "not_found", "Job not found.")
     return posting
+
+
+def saved_posting_ids(session: Session, user: User) -> list[int]:
+    """Ids of the jobs the user tracks (saved or applied), in table order: the default set for skill gaps
+    (`GET /v1/skills/gaps` and the assistant's skill_gaps tool)."""
+    return [pid for (pid,) in session.execute(select(Application.posting_id).where(Application.user_id == user.id))]
 
 
 # ------------------------------------------------------------------ scoring cache
@@ -208,7 +215,7 @@ def _feed(session: Session, user: User, posted_within_days: int | None, city: st
     weak = len([x for x in candidates if x[1].fit_label == "weak"])
     key = {"fit": lambda x: (x[1].fit_label != "strong", -x[1].fit),
            "date": lambda x: -(as_utc(x[0].published_at).timestamp() if x[0].published_at else 0),
-           "salary": lambda x: -(x[0].salary_max or 0) * (2000 if x[0].salary_unit == "hour" else 1)}[sort]
+           "salary": lambda x: -per_year(x[0].salary_max or 0, x[0].salary_unit)}[sort]
     good.sort(key=key)
     # AI re-rank (beta, opt-in): only re-orders the shown jobs of the fit sort; the list itself does not change.
     # With RERANK_SCOPE="wide" (experimental) the judge also sees on-target weak jobs and may show some of them.

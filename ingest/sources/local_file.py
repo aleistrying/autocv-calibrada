@@ -9,9 +9,10 @@ No network: the file is read and fed to the normal normalize/dedupe/lifecycle pi
 
 import json
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
+from backend.app.shared import as_utc
 from ingest.contracts import RawPosting
 
 # Fields copied into RawPosting.raw only when present, so a null never overrides what the normalizer parses.
@@ -27,7 +28,7 @@ def _date(value) -> datetime | None:
         parsed = datetime.fromisoformat(value)
     except ValueError:
         return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+    return as_utc(parsed)
 
 
 class LocalFileSource:

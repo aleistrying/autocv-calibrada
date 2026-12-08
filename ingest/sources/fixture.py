@@ -1,11 +1,11 @@
 """Offline source: data/fixtures/postings.jsonl. Dates are rebased so the fixture's reference day is today."""
 
-import json
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from backend.app.config import REPO_ROOT
+from backend.app.shared import read_jsonl
 from ingest.contracts import RawPosting
 
 FIXTURE_FILE = REPO_ROOT / "data" / "fixtures" / "postings.jsonl"
@@ -30,20 +30,16 @@ class FixtureSource:
 
     def fetch(self) -> Iterable[RawPosting]:
         shift = self._shift()
-        with open(self.path, encoding="utf-8") as f:
-            for line in f:
-                if not line.strip():
-                    continue
-                p = json.loads(line)
-                published = datetime.fromisoformat(p["published_at"]) + shift
-                deadline = datetime.fromisoformat(p["deadline"]) + shift if p.get("deadline") else None
-                raw = {k: p[k] for k in ("description", "city", "province", "country", "work_mode", "salary_min",
-                                         "salary_max", "salary_currency", "salary_unit", "status", "requirements",
-                                         "profession")}
-                raw["deadline"] = deadline
-                yield RawPosting(source=self.name, source_id=p["source_id"], url=p.get("url"), title=p["title"],
-                                 company=p["company"], location_text=p["location_text"],
-                                 description_html=p.get("description_html"), published_at=published, raw=raw)
+        for p in read_jsonl(self.path):
+            published = datetime.fromisoformat(p["published_at"]) + shift
+            deadline = datetime.fromisoformat(p["deadline"]) + shift if p.get("deadline") else None
+            raw = {k: p[k] for k in ("description", "city", "province", "country", "work_mode", "salary_min",
+                                     "salary_max", "salary_currency", "salary_unit", "status", "requirements",
+                                     "profession")}
+            raw["deadline"] = deadline
+            yield RawPosting(source=self.name, source_id=p["source_id"], url=p.get("url"), title=p["title"],
+                             company=p["company"], location_text=p["location_text"],
+                             description_html=p.get("description_html"), published_at=published, raw=raw)
 
     def health(self) -> dict:
         return {"source": self.name, "ok": self.path.exists(), "path": str(self.path.name)}

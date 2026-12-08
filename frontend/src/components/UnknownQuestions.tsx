@@ -25,6 +25,7 @@ import { gateName } from "../design/tokens";
 import { Icon } from "./Icon";
 import { useToast } from "./toast";
 import { Button, ErrorBox, Loading, inputClass } from "./ui";
+import { useSingleFlight } from "../lib/useSingleFlight";
 
 type AskKind = "licence" | "language" | "authorization" | "experience" | "education" | "conflict" | "employer";
 
@@ -195,7 +196,8 @@ function UnknownQuestion({
       onSaved(saved);
     },
   });
-  const answer = (facts: FactCreate[], saved: string) => save.mutate({ facts, saved });
+  // One save at a time: a double click on "Yes, I hold it" sends one request, not two.
+  const answer = useSingleFlight((facts: FactCreate[], saved: string) => save.mutateAsync({ facts, saved }));
 
   useEffect(() => {
     if (!focused || !ref.current) return;

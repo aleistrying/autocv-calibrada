@@ -15,14 +15,17 @@ from ml.contracts import Explanation, Gate, MatchResult, PostingView, ProfileVie
 from ml.features import FEATURE_NAMES, PLAIN, feature_dict, to_row
 from ml.gates import eligibility, evaluate_gates, is_degree_stretch, is_soft_miss
 from ml.scorers import (
+    OR_SPLIT,
     WEIGHTS,
     WeightedScorer,
     build_scorers,
     must_coverage,
     must_weights,
     nice_coverage,
+    phrase_words,
     preference_breakdown,
 )
+from ml.taxonomy import canonical_set, canonicalize, with_implied
 
 DEFAULT_THRESHOLDS = {"strong": 0.70, "possible": 0.45}
 # A label also needs this much skill coverage. Strong was 0.50 until feat/ml-strong-calibration: with three
@@ -31,7 +34,7 @@ DEFAULT_THRESHOLDS = {"strong": 0.70, "possible": 0.45}
 SKILL_FLOOR = {"strong": 0.70, "possible": 0.25}
 LEARNED_FILE = "learned_v1.joblib"
 # Bumped whenever the label rules change, so stored matches are recomputed (it is part of the profile hash).
-LABEL_RULES_VERSION = "2026-12-07-reason-kind"
+LABEL_RULES_VERSION = "2026-12-08-reason-sources"
 
 
 # ------------------------------------------------------------------ learned artifact
@@ -138,6 +141,23 @@ def gate_reason_kind(gate: Gate) -> str:
     return "lower" if is_soft_miss(gate) else "ok"
 
 
+def cv_evidence(profile: ProfileView, skills: list[str]) -> str | None:
+    """The CV line that shows one of `skills` (matched must-haves, in the order the reason names them): the
+    evidence quote of a skill fact for it (an "X or Y" must-have counts either one), else of a skill, experience
+    or domain fact sharing a content word with it. None when no fact for them has a quote."""
+    quoted = [f for f in profile.facts if f.evidence_quote]
+    for skill in skills:
+        wanted = {skill} | {canonicalize(p) for p in OR_SPLIT.split(skill) if p.strip()}
+        for f in quoted:
+            if f.kind == "skill" and wanted & with_implied(canonical_set([f.value])):
+                return f.evidence_quote
+    for skill in skills:
+        for f in quoted:
+            if f.kind in ("skill", "experience", "domain") and phrase_words(skill) & phrase_words(f.value):
+                return f.evidence_quote
+    return None
+
+
 def build_reasons(profile: ProfileView, posting: PostingView, gates: list[Gate]) -> list[Reason]:
     """Exactly three plain-language reasons when available: skills, a gate, location/preferences.
     Each reason carries its `kind` (ok / lower / open / blocked) so the UI never guesses it from the words."""
@@ -148,8 +168,11 @@ def build_reasons(profile: ProfileView, posting: PostingView, gates: list[Gate])
         matched = [s for s in must if weights[s] > 0]
         text = (f"You have {len(matched)} of {len(must)} must-have skills" +
                 (f": {', '.join(matched[:3])}" if matched else ""))
-        reasons.append(Reason(text=_short(text), source="cv", kind="ok",
-                              quote=posting.requirements.evidence.get("must_skills")))
+        # The quote must come from the source it is labelled with: the CV's own line for a skill it shows, else
+        # the posting's must-have line labelled "posting" (final walk 2026-12-08: "Your CV" next to posting text).
+        cv_quote = cv_evidence(profile, matched)
+        reasons.append(Reason(text=_short(text), source="cv" if cv_quote else "posting", kind="ok",
+                              quote=cv_quote or posting.requirements.evidence.get("must_skills")))
     blocking = [g for g in gates if g.status != "PASS"]
     for g in blocking[:2]:
         reasons.append(Reason(text=_short(g.reason), source="posting", quote=g.posting_quote,

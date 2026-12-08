@@ -96,7 +96,7 @@ test("screens: the assistant, a proposed change, and the Lab", async ({ page }, 
   // A write is only proposed; the test never presses Approve, so nothing changes.
   await sheet.getByTestId("assistant-input").fill("Mark the Rideau Health Data Analyst job as interview");
   await sheet.getByTestId("assistant-send").click();
-  await expect(sheet.getByTestId("proposed-action")).toContainText("Nothing changes until you approve.");
+  await expect(sheet.getByTestId("proposed-action").getByTestId("approve-button")).toBeVisible();
   await shot(page, info, "assistant-approve");
   await page.keyboard.press("Escape");
 

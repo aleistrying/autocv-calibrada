@@ -84,6 +84,29 @@ Switch in your own `.env` only. Restart the API after changing `.env`.
 
 Optional: `JUDGE_PROVIDER` / `JUDGE_MODEL` use a different model for LLM-as-judge.
 
+### Real AI with one command (`--real-ai`)
+
+The key never goes in `.env` or the repo. Keep it in a small wrapper script outside the repo that exports
+`LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL` and `LLM_API_KEY` and then runs its arguments (`exec "$@"`), and
+start the API through it:
+
+```bash
+<your-wrapper> python scripts/dev.py api --real-ai      # or: dev --real-ai (API + web)
+```
+
+It prints the model in use (`real AI: claude-haiku-5-5 (openai_compat at api.anthropic.com) ...`), switches
+embeddings to fastembed, and for Anthropic's endpoint turns off `LLM_JSON_MODE` and `LLM_SEND_TEMPERATURE`
+(it takes neither). Rules, gates and redaction are unchanged: the CV reaches the model only after
+`ai/redact.py`, and prompts and CV text are never logged. Without the variables it refuses and says why;
+without `--real-ai` the API runs whatever `.env` says (the fake by default). The app shows the mode where the
+AI is used: "AI: Claude Haiku" on the CV upload and in the assistant, "AI: offline demo" with the fake.
+
+A database seeded with the fake embedder has vectors fastembed can't be compared with. Rebuild them once after
+switching (and again with plain `reembed` when going back): `<your-wrapper> python scripts/dev.py reembed --real-ai`.
+
+The deck's demo server takes the same flag: `<your-wrapper> python3 docs/slides/demo/serve.py --real-ai`. Its
+default stays the offline fake, so the live demo never needs the venue's network.
+
 ### What works on small models
 
 What `ai/llm.py` does for you (covered by `tests/unit/test_llm_providers.py`). No accuracy numbers here:
