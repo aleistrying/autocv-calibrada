@@ -413,6 +413,5 @@ row in `AI_USE.md` saying how it was verified.
 | Item | Slide | Waiting on | What produces it |
 |---|---|---|---|
 | Final contributions data | 12 | Alejandro | commands in `docs/slides/contributions.md`, run on Dec 9 |
-| Backup demo video (3 minutes, required), linked in the README | 4 | David | `docs/slides/demo/record.py` |
 | Google OAuth client | 4 | Alejandro | set `GOOGLE_CLIENT_ID` |
 | Person-made labels for matching (blind labelling set) | 6, 11 | the team | labels merged into `data/labels/`, then `python scripts/dev.py eval` |

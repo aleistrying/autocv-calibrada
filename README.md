@@ -11,7 +11,7 @@ changes anything without your approval.
 
 **Final report (course term project):** [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md).
 
-**Demo video (3 minutes, backup for the live demo):** link added here once recorded (Tue Dec 8).
+**Demo video (2 min 15 s, backup for the live demo):** [demo-ana.mp4](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/media/demo-ana.mp4) on the `docs/slides-deck` branch, recorded Dec 7 from the auto demo (`docs/slides/demo/record.py`) with the synthetic demo account.
 
 ## Team
 
