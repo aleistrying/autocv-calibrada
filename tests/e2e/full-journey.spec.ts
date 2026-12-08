@@ -32,8 +32,12 @@ async function applicationStatuses(api: Api): Promise<Record<number, string>> {
   return Object.fromEntries(apps.map((a: { id: number; status: string }) => [a.id, a.status]));
 }
 
-/** How to walk an application the journey marked applied back to the status it had (the API's allowed moves). */
-const BACK_FROM_APPLIED: Record<string, string[]> = { saved: ["withdrawn", "saved"], withdrawn: ["withdrawn"], rejected: ["rejected"] };
+/** How to walk an application back to the status it had, by its status now (the API's allowed moves). "saved" is
+ * an application reopenWithdrawn() moved from withdrawn that the journey did not pick. */
+const BACK: Record<string, Record<string, string[]>> = {
+  applied: { saved: ["withdrawn", "saved"], withdrawn: ["withdrawn"], rejected: ["rejected"] },
+  saved: { withdrawn: ["withdrawn"] },
+};
 /** Statuses the API lets move to "withdrawn" (TRANSITIONS in backend/app/services/applications.py). */
 const CAN_WITHDRAW = ["saved", "applied", "interview", "offer"];
 
@@ -66,7 +70,7 @@ async function restore(api: Api, before: Record<number, string>, factValues: str
       continue;
     }
     if (now === was) continue;
-    const steps = now === "applied" ? BACK_FROM_APPLIED[was] : undefined;
+    const steps = BACK[now]?.[was];
     expect(steps, `application ${id} is ${now}, was ${was}: no way back through the API`).toBeDefined();
     for (const status of steps!) {
       const res = await api.patch(`/v1/applications/${id}`, { headers, data: { status } });
@@ -90,6 +94,20 @@ async function restore(api: Api, before: Record<number, string>, factValues: str
   }
 }
 
+/**
+ * On the normal dev setup restore() can only withdraw an application the journey created, and the API cannot move
+ * withdrawn to applied, so a second run found Ben's strong matches all "Tracked as withdrawn" and failed. Move them
+ * back to saved first (an allowed move) so the journey can mark one applied; restore() withdraws them again.
+ */
+async function reopenWithdrawn(api: Api, before: Record<number, string>) {
+  const headers = await bearer(api);
+  for (const [id, status] of Object.entries(before)) {
+    if (status !== "withdrawn") continue;
+    const res = await api.patch(`/v1/applications/${id}`, { headers, data: { status: "saved" } });
+    expect(res.ok(), `PATCH application ${id} -> saved: ${res.status()}`).toBeTruthy();
+  }
+}
+
 /** Only when SHOTS=1: save a README screenshot named after the step and the screen size. */
 async function shot(page: Page, info: TestInfo, step: string) {
   if (!process.env.SHOTS) return;
@@ -103,6 +121,7 @@ test("journey: upload a CV, confirm facts, open a strong match, mark it applied"
   const before = await applicationStatuses(request);
   const added: string[] = [];
   try {
+    await reopenWithdrawn(request, before);
     await journey(page, info, added);
   } finally {
     await restore(request, before, added);
