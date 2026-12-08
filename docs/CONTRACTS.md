@@ -668,6 +668,20 @@ No iframe: job sites forbid framing and it would add risk.
   `64:ff9b:1::/48`). Discovery's robots.txt cache and state are keyed by the host in lower case without a
   trailing dot.
 
+### Reason sources and soft-miss labels (fix/match-reasons-labels, 2026-12-08, no shape change)
+
+- `ml.score.build_reasons`, the skills reason ("You have N of M must-have skills"): its `quote` is the CV's own
+  line (`ml.score.cv_evidence`: the `evidence_quote` of a fact for one of the matched skills) with
+  `source="cv"`; with no such line it keeps the posting's must-have line and says `source="posting"`. It used to
+  say "cv" next to the posting's line.
+- `ml.gates.gate_experience`, entry-level title with stated years: "Entry-level title; asks for 3+ years, you have
+  4." when the CV's years reach it, else "Entry-level title; asks for 3+ years; an entry-level title never
+  blocks." Still PASS. `LABEL_RULES_VERSION` = "2026-12-08-reason-sources", so stored matches are recomputed.
+- `ai.tools.explain_match`: the posting `Source` quotes the first reason quote that is not from the CV.
+- Frontend only: a PASS requirement whose reason is a soft miss (`ml.gates.is_soft_miss`: a city outside the
+  preferred ones, "open to moving", a work mode not preferred, a degree stretch) shows "Lower" with the amber down
+  mark instead of a green "Pass" (`frontend/src/format.ts` `isLowerReason`). The status the API sends is unchanged.
+
 ### Company discovery experiment (feat/ingest-company-discovery, 2026-12-07, additive, CLI only)
 
 No shared contract changed. `ingest/discovery/` produces ordinary `RawPosting`s that go through

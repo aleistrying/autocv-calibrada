@@ -100,7 +100,7 @@ def test_entry_title_with_stated_years_says_the_years():
     posting = _posting("Junior Data Analyst", Requirements(years_experience_min=2))
     gate = gate_experience(_profile(), posting)
     assert gate.status == "PASS"
-    assert gate.reason == "Entry-level title; the posting asks for 2+ years."
+    assert gate.reason == "Entry-level title; asks for 2+ years; an entry-level title never blocks."
     no_years = gate_experience(_profile(), _posting("Junior Data Analyst"))
     assert no_years.reason == "Entry-level role; no years of experience needed."
 

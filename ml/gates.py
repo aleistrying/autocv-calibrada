@@ -224,10 +224,16 @@ def gate_experience(profile: ProfileView, posting: PostingView) -> Gate:
     quote = _quote(posting, "years_experience_min")
     if seniority(posting.title) == "entry":
         # An entry-level title never blocks on years, but when the posting states years the reason says so
-        # instead of "no years needed" (QA review 2026-12-07: "Junior Data Analyst ... 2+ years of experience").
+        # instead of "no years needed" (QA review 2026-12-07: "Junior Data Analyst ... 2+ years of experience"),
+        # compared with the user's years, or saying why fewer years still pass (final walk 2026-12-08).
         stated = posting.requirements.years_experience_min
-        reason = (f"Entry-level title; the posting asks for {stated:g}+ years." if stated
-                  else "Entry-level role; no years of experience needed.")
+        have = user_years(profile) if stated else None
+        if not stated:
+            reason = "Entry-level role; no years of experience needed."
+        elif have is not None and have >= stated:
+            reason = f"Entry-level title; asks for {stated:g}+ years, you have {have:g}."
+        else:
+            reason = f"Entry-level title; asks for {stated:g}+ years; an entry-level title never blocks."
         return Gate(name="experience", status="PASS", reason=reason, posting_quote=quote)
     need, stated = required_years(posting)
     if need is None:

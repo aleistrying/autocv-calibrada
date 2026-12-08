@@ -104,7 +104,7 @@ test("drawer: requirement icons, no fit disclaimer, employer link; dev data only
   // Every requirement row has its own icon tile and a status word.
   for (const row of await drawer.getByTestId("gate-row").all()) {
     await expect(row.locator("svg").first()).toBeVisible();
-    await expect(row).toContainText(/Pass|Unknown|Fail/);
+    await expect(row).toContainText(/Pass|Ranked lower|Unknown|Fail/);
   }
   await expect(drawer.getByText("This is fit, not a hiring probability.")).toHaveCount(0);
   await expect(drawer.getByRole("link", { name: /Original posting/ })).toBeVisible();

@@ -82,8 +82,10 @@ export const eligibilityStyles: Record<"PASS" | "UNKNOWN" | "FAIL", { label: str
   FAIL: { label: "Blocked", icon: "ban", tone: "bad" },
 };
 
-export const gateStyles: Record<"PASS" | "UNKNOWN" | "FAIL", { label: string; icon: IconName; tone: Tone }> = {
+/** LOWER is not an API status: a PASS whose reason is a soft miss (format.ts gateLook), so it ranks the job lower. */
+export const gateStyles: Record<"PASS" | "LOWER" | "UNKNOWN" | "FAIL", { label: string; icon: IconName; tone: Tone }> = {
   PASS: { label: "Pass", icon: "check", tone: "ok" },
+  LOWER: { label: "Ranked lower", icon: "chevronDown", tone: "warn" },
   UNKNOWN: { label: "Unknown", icon: "help", tone: "warn" },
   FAIL: { label: "Fail", icon: "x", tone: "bad" },
 };

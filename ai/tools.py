@@ -99,7 +99,8 @@ def explain_match(session: Session, user: User, posting_query: str = "", posting
             "gates": [g.model_dump() for g in r.gates if g.status != "PASS"]}
     if top:
         data["top_of_feed"] = True
-    quote = next((x.quote for x in r.reasons if x.quote), None) or posting.title
+    # The source is the posting, so its quote is a posting line: a skills reason may quote the CV instead.
+    quote = next((x.quote for x in r.reasons if x.quote and x.source != "cv"), None) or posting.title
     return ToolResult(data, [Source(kind="posting", id=posting.id, title=f"{posting.title} - {posting.company}",
                                     quote=quote)])
 
