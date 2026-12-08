@@ -79,6 +79,12 @@ export function formatDateTime(iso: string | null | undefined): string {
   return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
+/** "Dec 8, 2:05 PM": no year, for a recent moment such as the Radar's last check. */
+export function formatShortDateTime(iso: string | null | undefined): string {
+  if (!iso) return "never";
+  return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
 /** Work modes as people write them (the API sends "onsite"); same labels as the Radar filters and onboarding. */
 const MODE_LABEL: Record<string, string> = { onsite: "On-site", hybrid: "Hybrid", remote: "Remote" };
 
@@ -91,4 +97,5 @@ export function placeLine(p: Pick<Posting, "city" | "province" | "location_text"
   return place + mode;
 }
 
-export const pct = (x: number) => `${Math.round(x * 100)}%`;
+/** 0.734 -> "73%"; with `digits`, 0.0734 -> "7.3%" (the Lab's rates). */
+export const pct = (x: number, digits = 0) => (digits ? `${(x * 100).toFixed(digits)}%` : `${Math.round(x * 100)}%`);

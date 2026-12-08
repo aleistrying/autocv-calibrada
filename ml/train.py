@@ -12,7 +12,6 @@ Positive class = label "strong" or "possible". XGBoost/SHAP are optional extras 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 from pathlib import Path
 
@@ -25,6 +24,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from backend.app.config import REPO_ROOT, get_settings
+from backend.app.shared import file_hash
 from ml.features import FEATURE_NAMES, feature_dict, to_row
 from ml.fixture_views import REFERENCE_NOW, posting_views, profile_view, source_id_to_view_id
 from ml.gates import evaluate_gates
@@ -70,7 +70,7 @@ def train(labels_path: Path = DEFAULT_LABELS, out_dir: Path | None = None, seed:
     f1s = [f1_score(y_val, (p_val >= t).astype(int), zero_division=0) for t in candidates]
     t_possible = float(candidates[int(np.argmax(f1s))]) if len(candidates) else 0.5
     t_strong = float(min(0.95, max(t_possible + 0.15, (t_possible + 1) / 2)))
-    data_hash = hashlib.sha256(Path(labels_path).read_bytes()).hexdigest()[:12]
+    data_hash = file_hash(labels_path, length=12)
     metrics = {"n_train": int(len(y_tr)), "n_val": int(len(y_val)),
                "val_pr_auc": float(average_precision_score(y_val, p_val)),
                "val_f1": float(max(f1s) if f1s else 0.0)}

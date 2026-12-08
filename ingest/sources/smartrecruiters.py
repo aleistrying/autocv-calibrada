@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable
 from datetime import datetime
 
 from ingest.contracts import RawPosting
-from ingest.normalize import is_canadian
+from ingest.sources.base import AtsSource
 from ingest.sources.http import polite_get_json
 
 API = "https://api.smartrecruiters.com/v1/companies/{company}/postings"
@@ -40,21 +40,18 @@ def sr_description(detail: dict) -> str:
     return "\n".join(parts)
 
 
-class SmartRecruitersSource:
+class SmartRecruitersSource(AtsSource):
     """One SmartRecruiters company. The list is asked for Canada only (country=ca); each posting is then checked
     with the usual Canada filter. `max_postings` caps the detail requests for a very large board."""
 
     def __init__(self, company: str, display_name: str | None = None, get_json: Callable = polite_get_json,
                  on_payload: Callable[[object], None] | None = None, canada_only: bool = True,
                  max_postings: int | None = None):
+        super().__init__(get_json, on_payload, canada_only)
         self.company = company
         self.display_name = display_name
         self.name = f"smartrecruiters:{company}"
-        self.get_json = get_json
-        self.on_payload = on_payload
-        self.canada_only = canada_only
         self.max_postings = max_postings
-        self.skipped_non_canada = 0
 
     def _collect(self) -> dict:
         """{"postings": [detail, ...]}: the list pages, then one detail request per posting.
@@ -79,15 +76,13 @@ class SmartRecruitersSource:
 
     def fetch(self) -> Iterable[RawPosting]:
         data = self._collect()
-        if self.on_payload:
-            self.on_payload(data)
+        self._keep_payload(data)
         out = []
         for job in data["postings"]:
             loc = job.get("location") or {}
             location = sr_location(loc)
             body = sr_description(job)
-            if self.canada_only and not is_canadian(location, body):
-                self.skipped_non_canada += 1
+            if self._outside_canada(location, body):
                 continue
             raw = {"company": self.company, "id": job["id"]}
             if loc.get("remote"):
@@ -104,9 +99,5 @@ class SmartRecruitersSource:
                 raw=raw))
         return out
 
-    def health(self) -> dict:
-        try:
-            data = self.get_json(API.format(company=self.company), {"limit": 1, "country": "ca"})
-            return {"source": self.name, "ok": True, "jobs": data.get("totalFound", 0)}
-        except Exception as e:  # noqa: BLE001 - health must report, not raise
-            return {"source": self.name, "ok": False, "error": str(e)[:200]}
+    def _health_jobs(self) -> int:
+        return self.get_json(API.format(company=self.company), {"limit": 1, "country": "ca"}).get("totalFound", 0)
