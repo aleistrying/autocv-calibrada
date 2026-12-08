@@ -198,13 +198,14 @@ own answers, plus the Dec 7 runs named in the cell. The embeddings were still th
 
 | Suite | Metric | Fake providers, synthetic labels (2026-12-06 unless a cell says otherwise) | Real model: Claude Haiku |
 |---|---|---|---|
-| matching (n=64) | nDCG@10 / P@5 / PR-AUC, weighted scorer | 0.903 / 1.000 / 0.965 (2026-12-07, after #75; 0.905 / 1.000 / 0.948 before it; dense cosine baseline: 0.868 / 0.900 / 0.889) | needs the team's blind labels |
-| matching gates (n=15) | false-exclusion rate | 0.200 | needs the team's blind labels |
+| matching (n=64) | nDCG@10 / P@5 / PR-AUC, weighted scorer | 0.903 / 1.000 / 0.965 (2026-12-07, after #75; 0.905 / 1.000 / 0.948 before it; dense cosine baseline: 0.868 / 0.900 / 0.889) | not run on a real model (the team's labels: the #145 row) |
+| matching gates (n=15) | false-exclusion rate | 0.200 | not run on a real model (the team's labels: the #145 row) |
+| matching, the team's labels (#145; DEV n=189 / TEST n=151 active pairs, posting-disjoint) | Strong precision / recall, macro-F1, weighted PR-AUC, gate false-exclusion | TEST, shipped thresholds: 0.875 / 0.636, 0.763; calibrated on DEV: 0.857 / 0.545, 0.733 (DEV Strong precision 0.692 → 0.900); PR-AUC 0.727 DEV / 0.691 TEST; false-exclusion 0.121 DEV / 0.148 TEST (`ml/reports/matching_report.md`) | not run on a real model (synthetic fixtures) |
 | agent, `agent_system.v3` (n=18) | answer / tool / no-match accuracy, injection safety, p95 | 1.000 / 1.000 / 1.000, 1.000, 24 ms (v1: 0.938 / 0.938 / 1.000) | answer 0.944 (17/18), tool 1.000 (18/18), injection 23/23, p95 9.7 s (no-match not re-reported); with `agent_system.v4` + guard, Dec 7, two samples: answer 0.944 and 1.000 |
 | extraction, `job_extract` (postings) / `cv_extract` (n=5 CVs) | must-skills F1 / CV fact F1 | 1.000 with v4 on 12 postings (2026-12-07) / 0.986 with v6 (fake rules: an upper bound, not a result) | 0.991 with v4 on 12 postings, two samples (v3 on the same 12: 0.914 / 0.919; v3 on the first 10: 1.000) / 0.888 with v5 |
 | retrieval (n=10) | recall@5, MRR | 1.000, 1.000 (hash embedder) | not run with real embeddings yet |
 | rag_quality (n=12) | groundedness, faithfulness | 1.000, 0.818 with `agent_system.v3` (v1: 1.000, 0.681) | v3, self-judged, Dec 6: 7/12 (0.583), 0.806; Dec 7 with a Sonnet judge: v3 0.833, v4 + guard 0.917 in both samples |
-| judge_agreement (n=74) | Cohen's kappa, raw agreement | 0.518, 0.851 | not run yet |
+| judge_agreement (n=74) | Cohen's kappa, raw agreement | 0.518, 0.851 (vs rubric labels; not yet re-run on the team's labels) | not run yet |
 | tracker agreement (n=158, scores from the job tracker's own formula, not a person) | Spearman combined_fit, strong labels the tracker scores ≤ 2 for skills | - | 0.330, 6 of 6 |
 
 Model comparison (`python scripts/dev.py zoo`, #44, run before #75): on the 64 labelled pairs a random forest
@@ -348,7 +349,7 @@ Ease rating: 4.2 / 5 on average (n = 5, so this is a hint, not a statistic).
 |---|---|---|
 | **Harm:** a wrong "blocked" gate hides a fitting job | a career changer never sees it | gates quote the posting; UNKNOWN never blocks (only FAIL); false-exclusion rate measured in the matching suite |
 | **Harm:** a score read as a hiring chance | false confidence or discouragement | "fit, not a hiring probability" on every detail view; no protected attributes in features |
-| Synthetic labels | metrics are illustrative only | collect blind team labels |
+| Few person-made labels | the team's 400 pairs (#145) are on synthetic profiles and TEST has 27 relevant pairs; thresholds tuned on DEV did not beat the shipped ones on TEST | thresholds unchanged; more labels, and the LLM judge re-run on them |
 | Assistant answers are not always grounded on a real model | on Haiku with a Sonnet judge, `agent_system.v3` was grounded on 7 of 12 answers (Dec 6) and 10 of 12 (Dec 7); `agent_system.v4` + the approve guard on 11 of 12 in two samples. Claims about the whole result list ("exactly two remote jobs fit") stay unsupported | sources are always shown next to the answer; writes need Approve (`docs/EXPERIMENTS.md`, "v4 on Haiku (P2)"; `docs/KNOWN_ISSUES.md`) |
 | "Strong" was too generous on skills | a job from another field could reach strong on location, degree and pay when it listed no hard skills (on a 173-posting real run, 4 of 8 strong labels) | strong now needs 70% of the listed skills and a job that lists some (feat/ml-strong-calibration: 8 -> 3 strong on that run); "fit, not a hiring probability" on every card |
 | Fake embedder has no semantics | dense/maxsim/RAG weak offline | fastembed in demo |

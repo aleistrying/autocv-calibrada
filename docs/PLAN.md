@@ -21,7 +21,7 @@ Status words used below: **Done (#PR)** = merged into `main`; **Open** = still P
 |---|---|---|---|
 | Sign-in | Google sign-in for each of us; "Continue as Ana/Ben (demo)" for testing and agents | two users can't see each other's data (tests) | Done in the Day-0 skeleton (demo login, Google ID-token check, isolation tests in `tests/integration/`). **Open:** the Google OAuth client ID is not created yet (Alejandro), so the Google button stays hidden |
 | Profile | upload CV → extracted facts with the quote they came from → confirm / edit / remove; preferences with "hard" vs "nice to have" | only confirmed, unexpired facts are used for matching | Done: UI #9; `cv_extract` v1 → v4 (#24, #34); facts grouped and sorted by importance with dates, and a prefilled preferences onboarding (feat/frontend-profile-onboarding) |
-| **Radar (core)** | a short, ranked feed of jobs that pass the hard gates; 3 plain reasons per card; "Needs your answer" for unknowns; filters (posted window, city, work mode, education, sort); "No strong matches today" instead of padding | cross-profession test suite passes; evaluation numbers in the Lab | Done: UI #7; taxonomy and gates #13; scoring realism #30, #34; education matrix #40; graded preferences #43. **Open:** matching numbers on the team's blind labels (they are not in `data/labels/` yet) |
+| **Radar (core)** | a short, ranked feed of jobs that pass the hard gates; 3 plain reasons per card; "Needs your answer" for unknowns; filters (posted window, city, work mode, education, sort); "No strong matches today" instead of padding | cross-profession test suite passes; evaluation numbers in the Lab | Done: UI #7; taxonomy and gates #13; scoring realism #30, #34; education matrix #40; graded preferences #43. Matching on the team's 400 labelled pairs (#145, `ml/reports/matching_report.md`): the DEV-calibrated thresholds did not beat the shipped ones on TEST, so they stay. **Open (Lili):** whether an unresolved mandatory licence should cap Strong (the 2 false Strong cases) |
 | **Check a job (core)** | paste any job description → same gates, score and reasons, marked "Private, source not verified" | private jobs never reach other users, the shared catalog or RAG for others | Done: skeleton + UI #8 |
 | Assistant | ask about your jobs; shows the tool it used, why, and the sources; says "I couldn't find that…" when it can't; write actions need Approve | 18-question suite reported per prompt version | Done: 18 questions #19, `agent_system` v2/v3 #21, #26, safety #23; real-model run (Claude Haiku and Sonnet, `docs/EXPERIMENTS.md` X12). **Open (Brayan):** RAG floor tuning, the LLM judge vs human labels, low groundedness on a real model |
 | Applications | saved → applied → interview → offer/rejected, deadlines list | full journey test passes: sign in → CV → match → applied → tracker | Done: #9, e2e `tests/e2e/journey.spec.ts` |
@@ -299,7 +299,7 @@ items first listed under him moved to Alejandro, who had already merged most of 
 #33), extraction prompts v1→v3 and v4 (#24, #34), redaction and embeddings. Assistant work already merged
 (#19, #21, #23, #26) stays in Brayan's area as the starting point. Details in `docs/briefs/brayan.md`.
 
-Everyone: labels 40 pairs (not done yet; the matching numbers on real labels wait for them), reviews PRs, writes their README section and their slide, adds their entry to `AI_USE.md`, and
+Everyone: labels pairs blind (done: 96 annotations each, 480 in all, #145), reviews PRs, writes their README section and their slide, adds their entry to `AI_USE.md`, and
 can answer questions about any part.
 
 **Review ring** (every person must have reviewed PRs and must review others): Alejandro → Carlos → Lili
@@ -332,7 +332,7 @@ several scorers side by side, and the evaluation picks the winner:
 | `weighted` | category scores: skills/duties 40, experience 15, location 15, education 10, domain 10, preferences 10 (graded title similarity and salary curve, #43), unknown ≠ 0 | transparent | hand-tuned weights |
 | `learned` (**Phase 2**) | logistic regression over all the signals above + gate flags, trained per user from 👍/👎 | personal weights | needs each user's clicks; on today's labels it doesn't beat `weighted` (#44) |
 | AI re-rank (**beta, opt-in**) | `rerank_judge` prompt orders the rules' top 50 shown jobs; score + reason + quote | reads a posting the way a person does | cost, latency on first load; never hides a job or changes a label |
-| LLM fit judge (top + borderline jobs only) | `judge_match` rubric prompt; checked against the rubric labels (synthetic until the team's blind labels exist) | nuance, a readable reason | cost, bias: never overrides a FAIL |
+| LLM fit judge (top + borderline jobs only) | `judge_match` rubric prompt; checked against the rubric labels (the team's labels exist since #145; the judge has not been re-run on them) | nuance, a readable reason | cost, bias: never overrides a FAIL |
 
 **Phase 1 decision: the ranker is the `weighted` formula.** It is deterministic (same input, same
 answer), explainable category by category, needs no training data, and is the weighting of factors we
@@ -354,7 +354,9 @@ including near misses and career changers). Each person labels 40 **blind** (no 
 1-page rubric in `data/labels/README.md`; 40 pairs are labelled twice for Cohen's kappa. They are the
 answer key for the matching suite and for checking the LLM fit judge. They do not train anything in
 Phase 1. Never generate labels with our own scorer or an LLM: we would only be measuring agreement with
-ourselves.
+ourselves. **As collected (#145):** 400 pairs on 50 synthetic profiles, 96 annotations per person (480 in all),
+80 pairs labelled twice (92.5% raw agreement, Cohen's kappa 0.654), 6 disagreements adjudicated (#88); the split
+is by posting (189 DEV / 151 TEST active pairs), and the TEST half was scored once with frozen thresholds.
 
 ---
 
@@ -371,7 +373,7 @@ row (suite, variant, dataset hash, git sha, metrics). Runs are appended to `eval
 | retrieval | precision@5, recall@5, context precision, MRR, nDCG@5 for RAG queries; no-match correctness | Brayan |
 | rag_quality | groundedness, claim-level faithfulness, unsupported claim rate, answer relevancy, citation rate (LLM-as-judge) | Brayan |
 | agent | answer accuracy, tool accuracy, no-match accuracy, injection resistance, p95 latency, per prompt version | Brayan |
-| judge_agreement | Cohen's kappa of the LLM judge vs the rubric labels (synthetic for now) | Brayan + Lili |
+| judge_agreement | Cohen's kappa of the LLM judge vs the rubric labels (not yet re-run on the team's labels from #145) | Brayan + Lili |
 | human agreement (`dev.py agree`, not a suite) | Spearman and false strong vs one person's own 1-5 ratings; private CSV passed on the command line | Alejandro |
 | model zoo (`dev.py zoo`) | weighted vs trained model families, out-of-fold, mean ± std over 5 seeds | Alejandro |
 | LLM ops (live) | calls, errors, latency, tokens, cache hits by purpose and prompt version | Alejandro |
@@ -444,7 +446,7 @@ clearly better and about 50% slower at p95; Sonnet's strong labels were fewer an
 | Web UI, ≥ 3 screens calling the API | 5 screens + assistant | David |
 | ≥ 5 API endpoints with validation and clear errors | ~20 endpoints, `{code, message, trace_id}` | Carlos |
 | Database with a schema we can explain | Postgres/SQLite, schema diagram | Carlos |
-| Model with baseline, train vs test, metric, threshold, error analysis | scorer comparison (X01) + model zoo with out-of-fold CV (#44); threshold and error analysis on blind labels still open | Lili (+ Alejandro for the zoo) |
+| Model with baseline, train vs test, metric, threshold, error analysis | scorer comparison (X01) + model zoo with out-of-fold CV (#44); threshold calibration on DEV, one TEST run and error analysis on the team's labels (#145) | Lili (+ Alejandro for the zoo) |
 | Prompts in files, ≥ 3 versions | `agent_system` v1-v3, `cv_extract` v1-v4, `job_extract` v1-v3 + `prompts/CHANGELOG.md` with fake and real-model scores | Brayan (agent), Alejandro (extraction) |
 | Agent choosing between ≥ 2 tools, showing which and why | 5 tools, tool chips in UI | Brayan + David |
 | RAG with visible sources and a no-match rule | `search_postings` + `rag_answer` | Brayan |

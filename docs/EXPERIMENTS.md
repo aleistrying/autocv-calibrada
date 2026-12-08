@@ -826,8 +826,9 @@ pairs of `data/labels/labels_sample.csv`, which are rubric-script labels, not th
 titles plus the fact values (`ml/scorers.py:profile_text`), and for Ana and Ben that text has 20 tokens and
 **zero** stop words. BM25 only sums over query terms, so it cannot change; TF-IDF changes only the posting
 vector's length, which moved one pair's order (+0.0005 PR-AUC, within noise). Removing them also has a cost:
-the English list contains `it`, so "IT support" would lose its only word. Re-run on the team's blind labels
-once they are in `data/labels/`; the expectation is the same, because the profile text is built the same way.
+the English list contains `it`, so "IT support" would lose its only word. The team's labels are in
+`data/labels/labels_human.csv` since #145, but X02 has not been re-run on them; the expectation is the same,
+because the profile text is built the same way.
 
 ## X23 result: which detector finds personal data in a CV best? (feat/ai-pii-bench, 2026-12-07)
 
