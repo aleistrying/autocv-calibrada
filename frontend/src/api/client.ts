@@ -104,10 +104,12 @@ export const api = {
   /** Read-only: redacts a CV file and returns the text, nothing is stored and no model is called. */
   redactPreview: (file: File) => upload<T.RedactPreview>("/v1/cv/redact-preview", file),
   /** True when the server has /v1/cv/redact-preview: an empty form gets a 4xx other than 404, and does nothing. */
+  // GET is the endpoint's capability flag ({available: true}): a probe that succeeds, so loading Profile leaves no
+  // failed request in the console. An older server without it answers 404/405 and the link stays hidden.
   hasRedactPreview: () =>
-    request<unknown>("POST", "/v1/cv/redact-preview", new FormData()).then(
-      () => true,
-      (e: ApiError) => e.status !== 404 && e.status !== 405 && e.status !== 0,
+    request<{ available: boolean }>("GET", "/v1/cv/redact-preview").then(
+      (r) => r.available === true,
+      () => false,
     ),
 
   feed: (params: T.FeedParams) => request<T.Feed>("GET", `/v1/jobs/feed${query(params)}`),

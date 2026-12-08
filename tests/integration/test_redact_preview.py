@@ -128,3 +128,11 @@ def test_preview_pdf_drops_the_photo(client, ana):
     assert r.status_code == 200, r.text
     text = r.json()["text"]
     assert "PNG" not in text and "IHDR" not in text and text.lstrip().startswith("[NAME]")
+
+
+def test_get_is_a_capability_flag_that_never_fails_for_a_signed_in_user(client, ana):
+    """The Profile page's availability probe: a GET that answers 200, so loading Profile logs no failed request
+    (the old probe, an empty POST, got a 422 on every load)."""
+    r = client.get("/v1/cv/redact-preview", headers=ana)
+    assert r.status_code == 200 and r.json() == {"available": True}
+    assert client.get("/v1/cv/redact-preview").status_code == 401
