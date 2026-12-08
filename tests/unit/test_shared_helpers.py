@@ -51,3 +51,10 @@ def test_fixture_source_reads_every_posting_through_read_jsonl():
 
     postings = list(FixtureSource(rebase_dates=False).fetch())
     assert [p.source_id for p in postings] == [r["source_id"] for r in shared.read_jsonl(FIXTURE_FILE)]
+
+
+def test_per_year_is_the_one_hourly_to_yearly_rule():
+    from ml.scorers import HOURS_PER_YEAR, per_year
+
+    assert per_year(30, "hour") == 30 * HOURS_PER_YEAR == 60000
+    assert per_year(80000, "year") == per_year(80000, None) == per_year(80000, "unknown") == 80000

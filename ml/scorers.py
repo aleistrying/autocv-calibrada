@@ -62,6 +62,14 @@ TITLE_COSINE_FLOOR = 0.75
 # linearly in between (0.8 -> 0.33, 0.9 -> 0.67).
 SALARY_FLOOR = 0.7
 HOURS_PER_YEAR = 2000
+
+
+def per_year(amount: float, unit: str | None) -> float:
+    """A pay amount per year: hourly x HOURS_PER_YEAR, anything else as stated. The one hourly->yearly rule for
+    scoring (salary_preference), the feed's salary sort and the suggested pay floor."""
+    return amount * (HOURS_PER_YEAR if unit == "hour" else 1)
+
+
 _TITLE_WORD = re.compile(r"[a-z0-9+#]+")
 
 
@@ -275,7 +283,7 @@ def salary_preference(profile: ProfileView, posting: PostingView) -> tuple[float
     None when either side is unknown."""
     if not (profile.min_salary_cad and posting.salary_max and posting.salary_unit != "unknown"):
         return None
-    yearly = posting.salary_max * (HOURS_PER_YEAR if posting.salary_unit == "hour" else 1)
+    yearly = per_year(posting.salary_max, posting.salary_unit)
     ratio = yearly / profile.min_salary_cad
     value = max(0.0, min(1.0, (ratio - SALARY_FLOOR) / (1.0 - SALARY_FLOOR)))
     if ratio >= 1.0:
