@@ -5,7 +5,7 @@ slide that is checked against the Git history, and a 3-minute backup video linke
 submission due Wed Dec 9, 11:59 pm.
 
 The deck is `docs/slides/deck.html` (with `anim/`, `demo/` and `NUMBERS.md` next to it; kept locally, not committed
-yet): 13 slides, 11:00 of speaking time, each animated slide built step by step
+yet): 12 slides, 10:30 of speaking time, each animated slide built step by step
 from a scene in `docs/slides/anim/<name>/scene.html`. The deck holds the final on-slide text and the speaker
 notes (one short cue per build step, plus an "If asked" line); this outline says what each slide is for, who
 presents it, and where its evidence lives. Every number on a slide is traced in `docs/slides/NUMBERS.md`, and
@@ -16,27 +16,38 @@ provider show that the code follows the prompts, not how a real model behaves; r
 Claude Haiku (kept) and Claude Sonnet (compared), `docs/EXPERIMENTS.md`. Labels written by an AI are marked
 "AI-judged" on the slide and are never presented as a person's.
 
-| # | Title on the slide | Deck name | Owner | Time |
+What the audience sees carries no meta text: no owner names, PR numbers or process notes on screen. The slide
+footer shows only the page number; the owner of each slide appears in the presenter view
+(`docs/slides/presenter.html`) and in this outline. PR numbers, sources and caveats live in the speaker notes
+and in `docs/slides/NUMBERS.md`. A data-honesty label stays on screen only where a number would otherwise
+mislead (for example "synthetic test set" on slide 8).
+
+| # | Title on the slide | Deck name | Owner (presenter view only) | Time |
 |---|---|---|---|---|
 | 1 | 173 → 44 worth applying to | Hook | Alejandro | 25 s |
 | 2 | Job boards show everything. You filter by hand. | Problem | Alejandro | 25 s |
 | 3 | The daily pipeline | How it works | Alejandro | 40 s |
 | 4 | Live demo | Live demo | David, Brayan for the assistant | 5 min 15 s |
 | 5 | Hard requirements are checked first | Matching | Lili | 30 s |
-| 6 | Which method finds the jobs he picked? | Agreement | Lili | 30 s |
+| 6 | Who finds the jobs a real job seeker picked? | Agreement | Lili | 25 s |
 | 7 | How the assistant answers | Assistant | Brayan | 30 s |
-| 8 | How the AI parts score | AI results | Brayan | 30 s |
+| 8 | How the AI parts score | AI results | Brayan | 25 s |
 | 9 | Under the hood | Under the hood | Carlos, Alejandro | 35 s |
-| 10 | Problems we hit | What broke | Alejandro, each teammate's card | 20 s |
-| 11 | What finds more jobs worth applying to? | vs LinkedIn | Alejandro | 25 s |
-| 12 | The hardest problem: a fit score a person would agree with | Hardest problem | Alejandro | 30 s |
-| 13 | Team contributions | Team | Alejandro | 25 s |
+| 10 | Problems we hit | What broke | Alejandro, one row per teammate | 25 s |
+| 11 | The hardest problem: a fit score a person would agree with | Hardest problem | Alejandro | 30 s |
+| 12 | Team contributions | Team | Alejandro | 25 s |
 
-How the old 12-slide outline maps onto this deck: old 1 (problem) is now 1-2; old 2 (architecture) and the
+**Cut on Dec 7: "What finds more jobs worth applying to?" (vs LinkedIn).** Its purpose was unclear on two
+watch-throughs, so the slide and its scene were removed. Its one takeaway, "where the jobs come from matters more
+than how they are ranked" (an AI re-rank of the same postings gave +5 worth applying in the top 15, AI-judged;
+LinkedIn's intern search found 9 clear yes against our best list's 5; 2.1% of 2,638 Canadian postings are entry
+level), is now in the speaker notes of slide 11 (the hardest problem), with the old slide's detail.
+
+How the first 12-slide outline maps onto this deck: old 1 (problem) is now 1-2; old 2 (architecture) and the
 removed "CV to facts" slide are now 3; old 3 (demo) is 4; old 4 (matching) is 5; old 6 (matching results) is
-split between 6 and 12; old 7 and 8 (Brayan) keep their numbers; old 9 (backend) and old 5 (deployment) are 9;
-old 10 (privacy and harm) is the risks step of 12; old 11 (UX) lives in the demo and in the Q&A notes below;
-old 12 (contributions) is 13. Slides 10 and 11 are new.
+split between 6 and 11; old 7 and 8 (Brayan) keep their numbers; old 9 (backend) and old 5 (deployment) are 9;
+old 10 (privacy and harm) is the risks step of 11; old 11 (UX) lives in the demo and in the Q&A notes below;
+old 12 (contributions) is 12. Slide 10 is new.
 
 Presenting: `python3 docs/slides/demo/serve.py`, then open `http://localhost:8765/slides/deck.html`; the
 presenter view is `docs/slides/presenter.html`. `docs/slides/DEMO.md` is the demo runbook and
@@ -116,6 +127,7 @@ must-haves (7.2 → 5.9 per posting on 460 real postings); CV facts come from `c
 
 **On the slide**
 - The app embedded in the slide, with an auto demo (A), the backup video (V) and a hand-driven mode
+- Four steps to watch, with no presenter names under them (who presents each part is in the presenter view)
 - Journey: sign in as Ana (email, Google, or the demo user) → upload the CV, confirm facts → Radar → Check a
   job (paste a posting, or a Greenhouse, Lever, Ashby or SmartRecruiters link) → answer the UNKNOWN gate
   ("Do you hold PMP?") → Assistant → save a job, which waits for Approve → Applications
@@ -162,26 +174,27 @@ Phase 2 because it needs each user's own thumbs up and down.
 
 ---
 
-## Slide 6: Which method finds the jobs he picked?
+## Slide 6: Who finds the jobs a real job seeker picked?
 
 **Owner:** Lili. **Scene:** `anim/agreement`.
 
 **On the slide**
-- 158 real postings from one job search; the person's own picks are the answer key: 4 applied + 8 saved
-- His tracker's formula: 6 of 12 (list size 38%); AutoCV's rules: 4 of 12 (26%, the pickiest); a Claude
-  judge (AI) reading each posting: 7 of 12 (31%)
-- 12 picks are too few to rank the methods
+- 158 real postings from one job search; the job seeker's own picks are the answer key: 4 applied + 8 saved
+- Their tracker's formula: 6 of 12 (list size 38%); our rules: 4 of 12 (26%, the pickiest); a Claude judge
+  (tagged AI) reading each posting: 7 of 12 (31%)
+- One sentence of takeaway: "The AI judge found the most, 7 of 12; our rules were the pickiest, 4 of 12."
 
 **Speaker notes**
 The Claude arm is our re-rank judge prompt (`rerank_judge` v1) on Claude Haiku, with the profile redacted by
 `ai/redact.py`, score ≥ 50 as the shortlist, 173 calls, about USD 0.08. Wilson 95%: 7 of 12 is 32-81%,
-4 of 12 is 14-61%, so the gap is not significant.
+4 of 12 is 14-61%, so the gap is not significant: 12 picks are too few to call a winner (said in the
+notes, not on screen).
 
 **Evidence / figure**
 - `docs/slides/NUMBERS.md`, slide 6. Only aggregate counts are in the repo: the person's postings and
   ratings are personal data and stay outside it
 - Background from the old "matching results" slide: X01 baseline (64 synthetic pairs) and the model zoo
-  (#44) are on slide 12; the first check against real ratings is #30 (Spearman combined_fit 0.308 → 0.367)
+  (#44) are on slide 11; the first check against real ratings is #30 (Spearman combined_fit 0.308 → 0.367)
 
 ---
 
@@ -242,12 +255,13 @@ proposal through), but nothing is written without Approve.
 
 **Owner:** Brayan. **Scene:** `anim/ai-results`.
 
-In the deck: a synthetic test set on top (right answer Haiku 94% / Sonnet 100%; injected orders blocked
-23/23 each; grounded answers Haiku 58%, Sonnet 83%, Haiku with prompt v4 92%) and real postings below
-(`job_extract` v3 → v4: 7.2 → 5.9 must-haves per posting on 460 postings; AI re-rank, top 15 worth applying,
-AI-judged, on 2,638 postings: rules 10, re-rank 10, wide re-rank 12, not significant). Takeaway: Haiku with
-v4, about 13× cheaper than Sonnet. The wording below is Brayan's (#92); the v4-on-Haiku run he lists as not
-yet measured has since been run (#102: grounded 0.917 on two samples).
+In the deck (cut on Dec 7 to the numbers a non-expert needs): three tiles for Claude Haiku, the model we run,
+under one "synthetic test set" label: right answer 94% (18 questions), injected orders blocked 23/23, and
+"cites its sources" 58% → 92% with prompt v4 (#102, two samples). Takeaway: "We run Claude Haiku with prompt
+v4: about 13× cheaper than Sonnet." Sonnet's scores (100% right, 23/23, 83% grounded), extraction on real
+postings (`job_extract` v3 → v4: 7.2 → 5.9 must-haves per posting on 460 postings) and the AI re-rank on 2,638
+postings (10 → 12 of 15 when widened, AI-judged, not significant) moved to the speaker notes. The wording below
+is Brayan's (#92); the v4-on-Haiku run he lists as not yet measured has since been run.
 
 **On the slide**
 - Prompts live in versioned files and every version is measured: `agent_system` v1 → v4, extraction v1 → v6
@@ -309,7 +323,7 @@ went from 0.972 to 0.986, small but in the right direction. I also tuned when th
 - One FastAPI process, 32 routes under `/v1`, JWT; Postgres with pgvector, or SQLite on a laptop
 - A scheduler at 08:00 UTC, then one Slack digest of new matches (the message is a mock until the webhook
   exists)
-- CI: 5 jobs on every PR, with fake LLM and embeddings, no key
+- CI: 5 jobs on every PR (the fake LLM and embeddings, no key needed, are said in the notes)
 - Demo day: a local run with a backup video; free public test on Render + Neon (sleeps after 15 idle minutes)
 - One Haiku run over 173 postings: about USD 0.21
 
@@ -328,45 +342,27 @@ there is no AWS launch before Dec 10.
 
 ## Slide 10: Problems we hit
 
-**Owner:** Alejandro; one card per teammate, from their PRs. **Scene:** `anim/what-broke`.
+**Owner:** Alejandro; one row per teammate. **Scene:** `anim/what-broke`.
 
-**On the slide**
-- Prompts cut at 4,096 tokens: Ollama's `/v1` ignored the context size; the native API with an 8k context
-  fixed it (#27)
-- A scoring fix made ranking worse (Spearman with the tracker 0.21 → 0.05), caught before shipping (#30)
-- Hidden reasoning timed out the local model at 240 s; turning thinking off: 8 s (#59)
-- Lili: gates hid good jobs (#13, #76). David: a CI break from an opentelemetry release, 1.46.1 pinned (#79).
-  Brayan: a false "done" reply, guard added (#81, #102). Carlos: a duplicate-paste error 500, now a UUID (#72)
+**On the slide** (one row per person, problem → fix in plain words; no PR numbers or metrics on screen)
+- Alejandro: long postings were cut off, with no error → the model now reads the whole posting
+- Lili: strict checks hid some good jobs → a bigger skill list; still tuning (shown as not fixed yet)
+- David: a library update broke the build → pinned the version that works
+- Brayan: the assistant said "done" when nothing was saved → it never claims a change it didn't make
+- Carlos: pasting a job twice gave an error → every paste gets its own ID
+
+**Speaker notes**
+One short cue per row. The detail is in the notes: Ollama's `/v1` ignored the context size, so prompts were
+cut at 4,096 tokens; the native API with an 8k context fixed it (#27). Also Alejandro's: a scoring fix that
+made ranking worse, caught before shipping (#30), and hidden reasoning that timed out the local model, fixed
+by turning thinking off (#59). Lili #13 and #76; David #6, pinned in #79; Brayan #81, guard in #102; Carlos #72.
 
 **Evidence / figure**
 - The PRs above; `docs/slides/NUMBERS.md`, slide 10
 
 ---
 
-## Slide 11: What finds more jobs worth applying to?
-
-**Owner:** Alejandro. **Scene:** `anim/vs-linkedin`.
-
-**On the slide** (labels are AI-judged)
-- Same postings, better ranker: AutoCV's rules put 10 jobs worth applying in their top 15; an AI re-rank of
-  the same postings, 15 (+5)
-- Better source: LinkedIn's intern search found 9 clear yes; AutoCV's best list, 5
-- 2.1% of 2,638 Canadian postings are entry level
-- Where the jobs come from matters more than how they are ranked; the AI re-rank ships as an opt-in beta
-  (#77, #90) and the rules still decide what is hidden
-
-**Speaker notes**
-On 2,638 postings, widening the re-rank went from 10 to 12 of 15, not significant (p = 0.63), so it ships
-off by default. The LinkedIn arm is a Playwright script with fixed intern queries, not an AI agent.
-Discovery (#87, #91): 84 Canadian boards found, and a headless reader took UHN from 0 to 141 postings.
-
-**Evidence / figure**
-- `docs/EXPERIMENTS.md` search3 and search4; `docs/slides/NUMBERS.md`, slide 11 (with the Wilson intervals
-  and the outside sources)
-
----
-
-## Slide 12: The hardest problem: a fit score a person would agree with
+## Slide 11: The hardest problem: a fit score a person would agree with
 
 **Owner:** Alejandro. **Scene:** `anim/hardest`.
 
@@ -382,21 +378,26 @@ Discovery (#87, #91): 84 Canadian boards found, and a headless reader took UHN f
 The tie is a random forest at nDCG@10 0.903 ± 0.003 (the model zoo, #44, on 64 rubric-generated pairs).
 Recall on AI-written reader labels: AutoCV hides 22 of the 37 postings the reader would apply to. Privacy
 and harm, from the old slide 10: private "Check a job" postings never reach other users or their RAG;
-`llm_calls` stores metadata only; a score is "fit, not hiring probability" (`docs/PLAN.md` §9).
+`llm_calls` stores metadata only; a score is "fit, not hiring probability" (`docs/PLAN.md` §9). If asked
+"what finds more jobs?": the takeaway of the cut vs LinkedIn slide (source matters more than ranking; see the
+note under the slide table above), from `docs/EXPERIMENTS.md` search3 and search4. Discovery (#87, #91): 84
+Canadian boards found, and a headless reader took UHN from 0 to 141 postings.
 
 **Evidence / figure**
 - `evals/reports/X01.md`, the model zoo (#44), `docs/PLAN.md` (phases and §9 risks)
 
 ---
 
-## Slide 13: Team contributions
+## Slide 12: Team contributions
 
 **Owner:** Alejandro.
 
 **On the slide**
-- One card per person: area, merged PRs as chips that link to GitHub (up to 3, then "+N more")
-- AI use disclosed: `AI_USE.md`, one row per change; when it was wrong: the false "done" (i13)
+- One card per person: name, role and 2-3 plain-language things they built; no PR numbers and no "+N more"
 - Close: "Every job checked. Only the ones worth your time." Questions? and the repo link
+
+The PR detail behind each card and the AI-use line (`AI_USE.md`, one row per change; when it was wrong: the
+false "done", i13) are in the speaker notes.
 
 **Speaker notes**
 The cards are built from merged PRs and the Git history, not from memory, so they match what the course
@@ -412,7 +413,7 @@ row in `AI_USE.md` saying how it was verified.
 
 | Item | Slide | Waiting on | What produces it |
 |---|---|---|---|
-| Final contributions data | 13 | Alejandro | commands in `docs/slides/contributions.md`, run on Dec 9 |
+| Final contributions data | 12 | Alejandro | commands in `docs/slides/contributions.md`, run on Dec 9 |
 | Slack webhook (the digest is a mock until then) and the Google OAuth client | 9, 4 | Alejandro | create the webhook and set `SLACK_WEBHOOK_URL`; set `GOOGLE_CLIENT_ID` |
 | Backup demo video (3 minutes, required), linked in the README | 4 | David | `docs/slides/demo/record.py` |
-| Person-made labels for matching (blind labelling set) | 6, 12 | the team | labels merged into `data/labels/`, then `python scripts/dev.py eval` |
+| Person-made labels for matching (blind labelling set) | 6, 11 | the team | labels merged into `data/labels/`, then `python scripts/dev.py eval` |

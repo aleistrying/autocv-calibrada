@@ -1,7 +1,8 @@
 # Contributions slide: data
 
-Pulled on **2026-12-07** (`main` at `ff62f6a`). This is the data behind slide 13 (Team) of the 13-slide deck
-(`docs/slides/deck.html`): each card shows a person's area and up to 3 merged PRs as chips, then "+N more".
+Pulled on **2026-12-07** (`main` at `b65633b`). This is the data behind slide 12 (Team) of the 12-slide deck
+(`docs/slides/deck.html`): on screen each card shows only a person's name, role and 2-3 plain-language things
+they built; the PR numbers below go into the speaker notes, not on the slide.
 Regenerate with the commands at the end before submission (Wed Dec 9): the course checks this slide against
 the Git history, so only merged PRs count.
 
@@ -13,10 +14,10 @@ same way (the commit author name is the person's own `git config user.name`).
 
 | Person | Merged PRs | Lines + / − (merged PRs) | Commits on `main` (no merges) | Main areas | `AI_USE.md` rows |
 |---|---|---|---|---|---|
-| Alejandro | 81 | +38,607 / −3,412 | 210 (+ 180 merge commits) | ingest, evals + CI + MLflow, LLM layer (providers, extraction, redaction), AI re-rank, agent work taken over, docs and plan, the deck | 76 (incl. 1 row labelled `_lead_`) |
+| Alejandro | 98 | +46,845 / −4,624 | 243 (+ 243 merge commits) | ingest, evals + CI + MLflow, LLM layer (providers, extraction, redaction), AI re-rank, agent work taken over, docs and plan, the deck | 92 (incl. 1 row labelled `_lead_`) |
 | Lili | 3 | +7,744 / −148 | 6 (+ 1 merge commit) | `ml/` (taxonomy, gates, scorer correctness), `data/labels/`, `data/taxonomy/` | 15 |
 | David | 7 | +1,402 / −263 | 8 (+ 7 merge commits) | `frontend/`, `tests/e2e/`, `docs/screenshots/`, CI dependency pin | 6 |
-| Carlos | 4 | +259 / −1 | 8 (+ 2 merge commits) | backend auth and tenant tests, feed filter tests, repeat-paste fix, `AI_USE.md` entry | 2 |
+| Carlos | 9 | +353 / −4 | 13 (+ 2 merge commits) | backend tests (auth and tenants, feed filters, application events), repeat-paste fix, schema diagram, `AI_USE.md` entries | 7 |
 | Brayan | 3 | +268 / −49 | 3 (+ 1 merge commit) | AI assistant: agent_system v4, no-match floor (X06), slides 7-8 | 2 |
 
 Notes on the numbers:
@@ -34,7 +35,7 @@ Notes on the numbers:
 
 ## Merged PRs per person
 
-**Alejandro** (`aleistrying`), 81 PRs
+**Alejandro** (`aleistrying`), 98 PRs
 - #1 feat(evals): groundedness, faithfulness, precision/recall and a baseline experiment registry (+909 / −27)
 - #2 docs: interactive pan/zoom architecture diagram (+708 / −0)
 - #4 plan: weighted formula is the Phase 1 ranker; learned ranker moves to Phase 2 (+74 / −38)
@@ -113,9 +114,26 @@ Notes on the numbers:
 - #101 docs: pending lists for Lili and Carlos (+169 / −1)
 - #102 feat(ai): never claim a proposed change is made (i13); v4 meets the Haiku groundedness targets (+180 / −3)
 - #103 feat(ai): a question about a status never proposes a change (i24) (+141 / −10)
+- #104 docs: David's pending list, with who built each brief item (+139 / −4)
+- #105 test(frontend): screens spec that regenerates the README screenshots; fix the tour spec (+128 / −4)
+- #106 docs: GitHub Actions paused; local tests are the gate (+8 / −2)
+- #107 feat(infra): duplication and layering checks, shared-code table, architecture reviewer agent (+1,772 / −131)
 - #109 feat(backend): central logging with trace ids and a redaction guard (+1,283 / −118)
+- #111 fix(backend): clean 4xx instead of 500 for huge ids, NUL bytes, null fields and bad tokens (+111 / −2)
+- #112 fix(ml): place names match across accents, dots and apostrophes (+91 / −7)
+- #113 fix(ai): redact names with de los/ibn-style particles and lettered street numbers (+45 / −2)
+- #114 fix(evals): read label CSVs saved by Excel or Sheets (+27 / −3)
 - #115 fix(frontend): expired suggestions, fact-date errors, focus ring and 7 review fixes (+311 / −43)
 - #116 fix(evals): pasted (private) jobs never reach a tuning or evaluation run (+73 / −5)
+- #117 feat(ai): PII bench (X23) and an opt-in tiny-LLM name pass after the rules (+1,487 / −0)
+- #118 feat(frontend): Field notes theme and Today's 3 on the Radar (+315 / −126)
+- #119 fix(frontend): answering "Needs your answer" updates the job and saves the right fact (+802 / −160)
+- #120 fix(ml): context for ambiguous skills, licence/language/education matching, hybrid_rrf edge cases (+581 / −62)
+- #121 fix(backend): public CV datasets: no 500 on odd PDF characters, better privacy recall, fewer job titles taken for names (+512 / −32)
+- #122 fix(backend): sturdier Approve guard, atomic approve, fair login lockout, input bounds (+612 / −89)
+- #123 fix(ai): rules for the X23 leaks: referees, sign-offs, ES/FR streets and birth dates, personal subdomains (+815 / −55)
+- #125 fix(frontend): Radar filters in the URL, undo fact removal, collapsed application cards (+447 / −186)
+- #126 docs(slides): outline and contributions for the 13-slide deck (+346 / −347)
 
 **Lili** (`liliperezc`), 3 PRs
 - #5 feat(ml): synthetic profiles and blind human annotation dataset (+4,306 / −4)
@@ -131,11 +149,16 @@ Notes on the numbers:
 - #58 test(e2e): full user journey and 360 px smoke test; fix Profile layout on phones (+172 / −3)
 - #60 docs: usability check guide and results template (PR 7) (+140 / −0)
 
-**Carlos** (`ingepsicomaster`), 4 PRs
+**Carlos** (`ingepsicomaster`), 9 PRs
 - #66 test(auth): cover auth failures and tenant isolation (PR 1) (+138 / −0)
 - #72 fix(analyze): repeated pastes of the same job no longer return 500 (+25 / −1)
 - #93 docs: add AI use entry for PR 2 (CV upload limits) (+1 / −0)
+- #108 docs: add AI use entry for PR 3 (profile and preferences) (+1 / −0)
 - #110 test(feed): check each feed filter, sort order and UNKNOWN jobs through real data (+95 / −0)
+- #127 test(applications): check the event log, invalid moves and deadlines through the API (+48 / −0)
+- #128 docs: add AI use entries for PR 4, PR 5 and PR 6 (+3 / −0)
+- #129 docs(schema): draw the operational tables and fix the missed-fetch rule (+41 / −3)
+- #130 docs: add AI use entry for PR 7 (schema diagram) (+1 / −0)
 
 **Brayan** (`brayanroncancio12`), 3 PRs
 - #81 feat(ai): agent_system v4 with a Citations section (+138 / −4)
