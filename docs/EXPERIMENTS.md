@@ -101,7 +101,7 @@ held-out labels before choosing anything.
 | X19 | LLM cache (tracing / cost) | Alejandro | no cache → cache | p95 latency, at equal quality |
 | X20 | Who decides the fit | Lili + Brayan | weighted formula → LLM decides everything | strong-match F1 (+ calls, time) |
 | X21 | Company discovery (ingest reach, experiment) | Alejandro | board catalog → + employers from a local model, search and careers pages | role+area postings not already in the catalog (see below) |
-| X22 | Discovery for JavaScript job sites (ingest reach, experiment) | Alejandro | X21 discovery → + headless Chromium fallback and the Workday / Oracle Recruiting job-list endpoints (`--headless`) | role+area matches in the fields X21 found 0, same queries with headless off vs on (**scheduled, results pending**) |
+| X22 | Discovery for JavaScript job sites (ingest reach, experiment) | Alejandro | X21 discovery → + headless Chromium fallback and the Workday / Oracle Recruiting job-list endpoints (`--headless`) | role+area matches in the fields X21 found 0, same queries with headless off vs on; **run: 0 → 3 matches (clinical psychology 2, electrician 1), nursing and policy still 0, see "Discovery for JavaScript job sites"** |
 | X23 | CV privacy filter: second pass after the rules (privacy) | Alejandro | rules → + Presidio/spaCy, GLiNER PII, tiny local LLM (≤ 1B); **run: add qwen2.5:0.5b as an opt-in name pass, see "X23 result"; follow-up rules: 84% → 98% overall** | name recall (leak rate), at no must-keep damage |
 | X24 | CV privacy filter: a smaller or faster second pass (privacy) | Alejandro | qwen2.5:0.5b Q4_K_M on the whole CV → Q8_0 / Q3_K_M, candidate lines only, spaCy PERSON, census gazetteer, BERT NER ONNX int8; **run: no change, Q4_K_M whole-CV stays; BERT int8 is the next candidate, see "X24 result"** | name recall, at no must-keep damage; s/CV, peak RAM |
 
@@ -604,9 +604,10 @@ What the numbers say:
 - Nurse group caveat: most public nursing postings found are nurse practitioner roles (an advanced licence the RN
   persona lacks), so 0 same-group hits for Grace is partly the data.
 
-Next (for the scoring work on `feat/ml-strong-calibration`, not done here): no Strong when the posting lists no
+Done since in #70 (`feat/ml-strong-calibration`; after numbers in `docs/KNOWN_ISSUES.md`: cross-group false
+Strong 13 → 1 of 3,458, same-group recall 2.8% → 12.0%). The original next step was: no Strong when the posting lists no
 must-have skill; and a softer skill match (embedding or token overlap) so non-tech must-haves can be covered at all.
-Re-run with `python scripts/dev.py crossdomain --data DIR` on that branch for the after numbers.
+The after numbers come from `python scripts/dev.py crossdomain --data DIR`.
 
 ## Direction fit: rank by where the user wants to go (feat/ml-direction-fit, 2026-12-07)
 
@@ -1233,7 +1234,7 @@ not a generic crawler; (4) the click path needs a search API whose terms allow a
 so it waits for a budget. If a nightly job is wanted later: catalog + a reviewed "discovered boards" list,
 weekly, never the model or search on the hot path.
 
-## Discovery for JavaScript job sites: headless fallback (feat/ingest-discovery-headless, 2026-12-07) - scheduled, results pending
+## Discovery for JavaScript job sites: headless fallback (feat/ingest-discovery-headless, 2026-12-07)
 
 **Question.** X21 found 0 matches in nursing, clinical psychology, public sector and trades, mostly because
 hospitals, school boards, governments, banks and the Big Four use Workday, Taleo, njoyn, SuccessFactors, Oracle
@@ -1264,14 +1265,32 @@ every X21 rule, change that?
   JobPosting JSON-LD / microdata in the rendered DOM; the local model only for a rendered job page without either.
 - `--llm-cache` keeps the model's answers, so the off/on runs get the same employer proposals.
 
-**Planned run (not done yet).** The same 5 zero-match queries (registered nurse Ottawa; clinical psychologist and
-psychometrist Toronto/Ottawa; policy analyst Ottawa; electrician Toronto) plus data analyst Toronto as the
-control, each with headless off and on, `--no-search` (X21 had search blocked), the same catalog as X21 (the 3
-board lists + 2,171 archived postings), qwen2.5:7b. It is scheduled for 23:00 (the local model is kept off during
-the day); this section gets the X21-style table (proposed, careers found, readable, ATS by type, robots-disallowed
-hosts, bot-check hosts, postings read, role+area matches read one by one, not in catalog, time, requests) when it
-has run. A daytime plain run was stopped after 2 queries; its partial numbers equalled X21's (data analyst 173
-postings / 3 matches; psychometrist 13 / 2), which says the baseline is reproducible, nothing more.
+**The run (2026-12-07, 20:06-20:28 local time).** The same 5 zero-match queries (registered nurse Ottawa;
+clinical psychologist and psychometrist Toronto/Ottawa; policy analyst Ottawa; electrician Toronto) plus data
+analyst Toronto as the control, each with headless off and on, `--no-search` (X21 had search blocked), the same
+catalog as X21, qwen2.5:7b, the model's employer proposals shared through `--llm-cache` so both arms read the
+same employers. It was moved from the planned 23:00 slot to the evening; the outputs stay outside the repo with
+the X21 runs. An earlier daytime plain run was stopped after 2 queries.
+
+| Query | Postings read, off → on | Role+area matches, off → on | Matches not in the catalog (on) | Seconds, off → on | Requests, off → on |
+|---|---:|---:|---:|---:|---:|
+| data analyst, Toronto (control) | 174 → 174 | 3 → 3 | 0 | 231 → 172 | 176 → 189 |
+| psychometrist, Toronto/Ottawa | 13 → 13 | 2 → 2 | 0 | 99 → 102 | 133 → 136 |
+| clinical psychologist, Toronto/Ottawa | 0 → 7 | 0 → **2** | 2 | 60 → 79 | 117 → 132 |
+| registered nurse, Ottawa | 0 → 0 | 0 → 0 | 0 | 182 → 50 | 100 → 103 |
+| policy analyst, Ottawa | 0 → 0 | 0 → 0 | 0 | 105 → 52 | 84 → 85 |
+| electrician, Toronto | 0 → 5 | 0 → **1** | 1 | 109 → 49 | 91 → 106 |
+
+**Result.** Headless turned 2 of the 5 zero-match queries into matches: 3 role+area postings X21 could not reach,
+none of them already in the catalog (CAMH "Psychologist - Work, Stress & Health" through the Oracle Recruiting
+endpoint, UHN "Registered Psychotherapist" and UHN "Electrician" from rendered pages with JobPosting data). The
+control and the psychometrist query did not change, so the fallback adds without disturbing what X21 already
+read. Nursing and policy stayed at 0: Workday tenants (uOttawa, TD, CIBC, Accenture) answered 429 to robots.txt
+and were blocked for the run, and the public-sector sites gave no readable list; school boards hit bot checks
+(TDSB, OCDSB). The whole headless arm made 751 requests against 701 for the plain arm (+7%) and rendered 8 pages.
+Seconds are wall time, mostly polite waits and network time, so they vary between runs more than the request
+counts do. Three postings from two hospitals is a small gain: it shows the fallback works within the X21 rules,
+not that JavaScript sites close the gap outside tech.
 
 **One-off live checks during development (not the experiment; AI observations, 2026-12-07).**
 
@@ -1282,9 +1301,8 @@ postings / 3 matches; psychometrist 13 / 2), which says the baseline is reproduc
 | CAMH careers (Oracle Recruiting) | 0 characters of text | the rendered page shows no job list in time; the Oracle endpoint (robots.txt: none, so allowed) returned "Psychologist - Work, Stress & Health, Toronto" and "Behaviour Analyst", in the role and city |
 | UHN careers page (www.uhn.ca) | readable | first flagged as a bot check because of Cloudflare's normal `challenge-platform` script: a false positive, removed from the markers |
 
-Both hospitals gave X21 nothing. What this does not show yet: how many of the model's employers have a reachable
-careers site at all (47 of 127 came without a domain in X21, and without search nothing finds them), and the
-cost in time and requests. The scheduled run answers those.
+Both hospitals gave X21 nothing. Still not shown: how many of the model's employers have a reachable careers
+site at all (47 of 127 came without a domain in X21, and without search nothing finds them).
 
 ## Assistant: approve guard (i13) and agent_system.v4 on Haiku (feat/ai-agent-approve-guard, 2026-12-07)
 
