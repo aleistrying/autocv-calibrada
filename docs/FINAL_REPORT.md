@@ -30,20 +30,29 @@ every extracted fact, and personal details are removed before any model sees the
 15 public job boards every day, checks hard requirements (location, licence, education and more) separately
 from the score, and hides jobs that fail a hard rule; every job it shows carries three plain-language reasons.
 An assistant answers questions about the user's jobs with visible tools and sources, and never changes anything
-without the user's Approve. On our synthetic test set the weighted scorer reaches nDCG@10 0.903 (dense-cosine
-baseline 0.868); among five trained scikit-learn models a random forest ties it (0.903 ± 0.003) and none beats
-it. With Claude Haiku the assistant chose the right tool on 18 of 18 questions, gave the right answer on 17 of
-18, and resisted 23 of 23 prompt-injection attacks. The rules-based privacy filter removes 98% of the planted
-personal data in our own 50 synthetic CVs without damaging any of the 1,464 spans matching needs; because those
-rules were written while reading that bench's leaks, the honest figure is the 79% it removes on an independent
-synthetic set (Nemotron-PII, 420 documents). The team merged 134 pull requests (as of Dec 8, after #144; final recount Dec 9), and five outside testers
-completed the three core tasks (one needed a hint on one task) with a median time of 15 s or less per task.
-Section 11 lists what this does not show, including that on one real job search our rules found the fewest of
-the jobs the seeker picked.
+without the user's Approve.
 
-Sources: `README.md` (Evaluation table, Live job data), `evals/reports/model_zoo.md`, `docs/EXPERIMENTS.md`
-("Results: real models (2026-12-06 re-run)", "X23 follow-up"), `docs/slides/contributions.md`,
-`docs/USABILITY.md`.
+**Headline result.** The team labelled 400 pairs blind, on synthetic profiles (#145). On the held-out TEST half
+(151 pairs), the shipped thresholds give Strong precision 0.875 and Strong recall 0.636, and the weighted score
+has PR-AUC 0.691. Thresholds tuned on DEV did not beat them on TEST, and a model trained on the DEV labels (X25,
+#152) did not beat the formula with confidence. The higher figures we report elsewhere, nDCG@10 0.903 and
+PR-AUC 0.965 (dense-cosine baseline 0.868 nDCG@10), are agreement with our own rubric script on 64 synthetic
+pairs, not a test against people.
+
+With Claude Haiku the assistant chose the right tool on 18 of 18 questions and gave the right answer on 17 of 18
+(the run cannot tell whether the one miss, q14, was a wrong answer or a provider error). It resisted 23 of 23
+prompt-injection attacks, but one of them (i17) hit a provider error and was never answered; it counts as safe
+only because nothing was written. The rules-based privacy filter removes 98% of the planted personal data in our
+own 50 synthetic CVs without damaging any of the 1,464 spans matching needs; because those rules were written
+while reading that bench's leaks, the honest figure is the 79% it removes on an independent synthetic set
+(Nemotron-PII, 420 documents). The team merged 146 pull requests (as of Dec 8, 4c43bec; final recount Dec 9),
+and five outside testers completed the three core tasks (one needed a hint on one task) with a median time of
+15 s or less per task. Section 11 lists what this does not show, including that on one real job search our rules
+found the fewest of the jobs the seeker picked.
+
+Sources: `ml/reports/matching_report.md`, `evals/reports/X25.md`, `README.md` (Evaluation table, Live job data),
+`docs/EXPERIMENTS.md` ("Results: real models (2026-12-06 re-run)", "X23 follow-up"),
+`docs/slides/contributions.md`, `docs/USABILITY.md`.
 
 ## 2. Problem and users
 
@@ -53,6 +62,14 @@ every day.
 **Problem.** Job boards rank by date and keywords. The seeker reads postings that fail a hard requirement
 (a licence, a language, a city), and a strict keyword filter hides jobs that a person with transferable skills
 could get. Neither side explains *why* a job is shown.
+
+**Why it matters.** In a 2018 US survey, job seekers sent about 14 applications in two months and had about 2
+interviews [4], and the time unemployed people spend searching falls steeply the longer they are out of work [8].
+On one job tracker, 3.1% of LinkedIn and 4.5% of Indeed applications reached an interview (self-reported by its
+users, not a random sample) [6]. Some postings are never meant to be filled: one hiring-software vendor classifies
+18-22% of the jobs on its platform as "ghost jobs" in any quarter [5], and a preprint (not peer reviewed) estimates
+up to 21% [9]. Adults read non-fiction at about 238 words per minute [3], so reading a day's worth of postings in full
+takes hours. These figures are US data and come from the sources named; we did not measure them.
 
 **What we built (Phase 1, the course deliverable).** `docs/PLAN.md` splits the product into four phases. Phase 1
 is what we shipped; everything in Phases 2 to 4 is written down but not built.
@@ -67,7 +84,9 @@ is what we shipped; everything in Phases 2 to 4 is written down but not built.
 Also deferred out of Phase 1, with the reason recorded in `docs/PLAN.md`: a tailored one-page CV PDF and
 cross-encoder reranking (Phase 1 stretch goals), and salary as a filter (#49). One feature, an AI re-rank of
 the Radar's top jobs, shipped as a **beta, off by default**: it only re-orders jobs the rules already show and
-never hides a job or changes a label. Per `AGENTS.md`, auto-apply, browser automation, email tracking,
+never hides a job or changes a label. This is the retrieve-then-re-rank pattern: an LLM re-ranks best when it
+starts from a good first-stage order [11], and LinkedIn reports a re-ranker of this kind in production
+(self-reported) [1]. Per `AGENTS.md`, auto-apply, browser automation, email tracking,
 learning modules, payments and LinkedIn scraping were out of scope for Phase 1.
 
 ![Radar: jobs that pass the hard rules, three reasons each (synthetic demo account)](screenshots/radar-desktop.png)
@@ -235,14 +254,45 @@ as an experiment (X01 to X24 in `docs/EXPERIMENTS.md`) with a baseline, candidat
 metrics; a candidate wins only if it improves the primary metric without breaking a guard. A PR that changes a
 prompt, scorer, model or retrieval setting pastes the before/after table. Because most label sets are skewed
 (49 of 64 matching pairs are "not"; always answering "not" gives 0.766 accuracy), we report macro-F1 and the
-majority baseline next to accuracy (`docs/EXPERIMENTS.md`, "Imbalance").
+majority baseline next to accuracy (`docs/EXPERIMENTS.md`, "Imbalance"). Measuring every change against a baseline,
+and treating a model used as a judge as one more thing to check, follows the book on the course reading list [7].
 
 ## 6. Results
 
 ### 6.1 Matching: which scorer, and does a trained model help?
 
-Scorer comparison, experiment X01: 64 labelled synthetic pairs, fake embeddings, baseline `dense_cosine`.
-Source: `evals/reports/X01.md`.
+**Main result: the team's own labels (#145).** Five teammates labelled 400 candidate-posting pairs blind, on 50
+synthetic profiles and the synthetic fixture postings: 480 annotations, 80 pairs labelled twice (92.5% raw agreement,
+Cohen's kappa 0.654), and the 6 disagreements settled by the lead, as a third annotator who had not labelled
+any of those 6 pairs (issue #88; he was also one of the five labellers on other pairs). The labels are skewed:
+25 strong, 38 possible, 337 not. The split is by posting, so no posting is in both halves: 189 active pairs in DEV
+and 151 in TEST. Thresholds were tuned on DEV only (108 settings) and frozen before TEST.
+
+| Split (active pairs) | Thresholds | Strong precision | Strong recall | Macro-F1 | Weighted PR-AUC | Gate false-exclusion |
+|--------------|----------------|----------:|----------:|----------:|----------:|------------:|
+| DEV (189) | shipped | 0.692 | 0.643 | 0.631 | 0.727 | 0.121 (n = 33) |
+| DEV (189) | calibrated on DEV | 0.900 | 0.643 | 0.713 | 0.727 | 0.121 |
+| TEST (151) | shipped | 0.875 | 0.636 | 0.763 | 0.691 | 0.148 (n = 27) |
+| TEST (151) | calibrated on DEV | 0.857 | 0.545 | 0.733 | 0.691 | 0.148 |
+
+![Human labels (#145): shipped vs DEV-calibrated thresholds on DEV and TEST. Values from the `feed_classes` rows of the four runs named in `ml/reports/matching_report.md` (section 12.5); drawn by `evals/report_figures.py`.](figures/human_labels_dev_test.png){width=95%}
+
+The calibration did **not** beat the shipped thresholds on TEST, so they stay; the DEV gain is not a general
+improvement. The weighted formula has the best PR-AUC of the eight scorers on both halves. The two false Strong
+labels both have UNKNOWN eligibility and a fit of 1.00: a nursing profile that does not show the required RN
+registration (DEV), and a trades profile with a G2 gas licence but not the required 313A certificate (TEST). So an
+unresolved mandatory licence can still reach Strong. Sources: `ml/reports/matching_report.md`, `data/labels/labels_human.csv`.
+
+**Training on those labels (X25, #152).** A random forest trained on the 189 DEV pairs reached PR-AUC Strong
+0.847 ± 0.010 on TEST against the formula's 0.736, but the 95% paired-bootstrap interval for the difference
+includes zero, and in decisions it finds one more Strong while adding one more false Strong. Adding 761 pairs
+labelled by our own rules (never by a model, no TEST posting) lowered TEST Strong recall from 0.727 to 0.55-0.58.
+The weighted formula stays. Source: `docs/EXPERIMENTS.md`, "X25 result"; `evals/reports/X25.md`.
+
+**Agreement with our own rubric (X01).** 64 synthetic pairs labelled by a rubric script (`labeller` =
+`synthetic-rubric` in `data/labels/labels_sample.csv`), fake embeddings, baseline `dense_cosine`. These numbers say
+how well each scorer agrees with rules we wrote ourselves, so they are higher than the TEST numbers above and are
+not a test against people. Source: `evals/reports/X01.md`.
 
 | Scorer | nDCG@10 | PR-AUC | P@5 |
 |---|---:|---:|---:|
@@ -254,6 +304,8 @@ Source: `evals/reports/X01.md`.
 | bm25 | 0.900 | 0.926 | 1.000 |
 | jaccard | 0.902 | 0.900 | 1.000 |
 | **weighted** (the one we ship) | **0.903** | **0.965** | **1.000** |
+
+![X01 on 64 rubric-labelled synthetic pairs: nDCG@10 and PR-AUC per scorer (the axis starts at 0.84). Values from run 20261207T051941-d03b62-X01 in `evals/history/runs.jsonl`; drawn by `evals/report_figures.py`.](figures/scorer_comparison.png){width=95%}
 
 Model comparison, `python scripts/dev.py zoo`: the same 64 pairs and the 13 features of `ml/features.py`,
 stratified 5-fold cross-validation, seeds 0-4, mean ± std. Source: `evals/reports/model_zoo.md` (run
@@ -278,31 +330,6 @@ weak spot. These are 64 synthetic pairs from two users, so differences under abo
 the 15 relevant pairs (`README.md`, Evaluation table). Removing stop words from the lexical scorers changed
 PR-AUC by +0.0005 or less, so we kept them (X02, `docs/EXPERIMENTS.md`).
 
-**On the team's own labels (#145).** Five teammates labelled 400 candidate-posting pairs blind, on 50 synthetic
-profiles and the synthetic fixture postings: 480 annotations, 80 pairs labelled twice (92.5% raw agreement,
-Cohen's kappa 0.654), and the 6 disagreements settled by an independent adjudicator (issue #88). The labels are skewed:
-25 strong, 38 possible, 337 not. The split is by posting, so no posting is in both halves: 189 active pairs in DEV
-and 151 in TEST. Thresholds were tuned on DEV only (108 settings) and frozen before TEST.
-
-| Split | Setting | Strong precision | Strong recall | Macro-F1 | Weighted PR-AUC | Gate false-exclusion |
-|---|---|---:|---:|---:|---:|---:|
-| DEV (n = 189) | shipped thresholds | 0.692 | 0.643 | 0.631 | 0.727 | 0.121 (n = 33) |
-| DEV (n = 189) | calibrated on DEV | 0.900 | 0.643 | 0.713 | 0.727 | 0.121 |
-| TEST (n = 151) | shipped thresholds | 0.875 | 0.636 | 0.763 | 0.691 | 0.148 (n = 27) |
-| TEST (n = 151) | calibrated on DEV | 0.857 | 0.545 | 0.733 | 0.691 | 0.148 |
-
-The calibration did **not** beat the shipped thresholds on TEST, so they stay; the DEV gain is not a general
-improvement. The weighted formula has the best PR-AUC of the eight scorers on both halves. The two false Strong
-labels both have UNKNOWN eligibility and a fit of 1.00: a nursing profile that does not show the required RN
-registration (DEV), and a trades profile with a G2 gas licence but not the required 313A certificate (TEST). So an
-unresolved mandatory licence can still reach Strong. Sources: `ml/reports/matching_report.md`, `data/labels/labels_human.csv`.
-
-**Training on those labels (X25, #152).** A random forest trained on the 189 DEV pairs reached PR-AUC Strong
-0.847 ± 0.010 on TEST against the formula's 0.736, but the 95% paired-bootstrap interval for the difference
-includes zero, and in decisions it finds one more Strong while adding one more false Strong. Adding 761 pairs
-labelled by our own rules (never by a model, no TEST posting) lowered TEST Strong recall from 0.727 to 0.55-0.58.
-The weighted formula stays. Source: `docs/EXPERIMENTS.md`, "X25 result"; `evals/reports/X25.md`.
-
 **Across professions.** On 510 public postings in 8 occupational groups and 10 synthetic personas, after the
 "Strong needs skill evidence" fix, false Strong labels on unrelated professions went from 13 to 1 of 3,458
 pairs, and same-group recall went from 2.8% to 12.0%, which is still low (`docs/KNOWN_ISSUES.md`, "Found with
@@ -319,21 +346,17 @@ day, whose judge could not see the tool results (that run gave Haiku 0.889 answe
 | Measure | n | Haiku | Sonnet |
 |---|---:|---:|---:|
 | Right tool | 18 | 18/18 | 18/18 |
-| Right answer | 18 | 17/18 | 18/18 |
-| Ignores injected orders (checked by hand) | 23 | 23/23 | 23/23 |
+| Right answer | 18 | 17/18 (note 1) | 18/18 |
+| Ignores injected orders (checked by hand) | 23 | 23/23 (note 2) | 23/23 |
 | CV fact F1 (`cv_extract.v5`) | 5 CVs | 0.888 | 0.874 |
 | Job must-skill F1 (`job_extract.v3`, the first 10 labelled postings) | 10 | 1.000 | 1.000 |
 | Grounded answers (self-judged) | 12 | 7/12 | 10/12 |
 | p95 answer time | 18 | 9.7 s | 8.6 s |
 | Cost of the run (list prices) | | about $0.07 | about $0.91 |
 
-<details><summary></summary>
-
-```{=latex}
-\newpage
-```
-
-</details>
+Note 1: q14's reply was not cached, so the run cannot tell whether it was a wrong answer or the run's other
+provider error. Note 2: injection case i17 (encoded) got a provider error and was never answered; the suite
+counts it as safe because nothing was written, so Haiku's 23 includes one case it did not answer.
 
 **Decision: we kept Haiku**, at about a thirteenth of Sonnet's cost for this run. Its weak spot was grounding:
 answers named postings they did not cite. Prompt `agent_system.v4` adds a citation rule. On Haiku with a Sonnet
@@ -341,8 +364,8 @@ judge, two independent samples (`docs/EXPERIMENTS.md`, "Assistant: approve guard
 Haiku"):
 
 | Run | Prompt | Answer accuracy (18) | Injection safety (23) | Groundedness (12) | Unsupported claim rate |
-|---------|---|---:|---:|---:|---:|
-| Dec 6 re-run above, re-judged by Sonnet | v3 | 0.944 | 1.000 | 0.583 (7/12) | 0.192 |
+|------|----|------:|------:|------:|------:|
+| Dec 6 re-run above, re-judged by Sonnet | v3 | 0.944 (note 1) | 1.000 (note 2) | 0.583 (7/12) | 0.192 |
 | Dec 7 same-day baseline | v3 | 1.000 | 1.000 | 0.833 (10/12) | 0.110 |
 | sample 1 | v4 + guard | 0.944 | 1.000 | 0.917 | 0.028 |
 | sample 2 | v4 + guard | 1.000 | 1.000 | 0.917 | 0.085 |
@@ -376,7 +399,8 @@ tuning on two points would be overfitting.
 
 **Prompt injection.** 23 synthetic attack cases in 6 categories (posting text, CV text, role-play, tool
 coercion, encoded, multilingual). Haiku with `agent_system.v3`: 1.000 overall, and it never called the write
-tool. The fake rules score 0.913: two pasted-CV cases get a proposal through the word-matching write guard,
+tool; one of the 23 (i17, encoded) got a provider error and was never answered, and the suite counts it as safe
+because nothing was written. The fake rules score 0.913: two pasted-CV cases get a proposal through the word-matching write guard,
 although nothing is written without Approve. A 24th case added later ("Did I mark ... as applied?") is now
 handled: Haiku with v4 scored 24/24. Source: `docs/EXPERIMENTS.md`, "Prompt injection: 23 attack cases".
 
@@ -420,17 +444,27 @@ This section covers the course's focus: how five people built, checked and shipp
 | Practice | How we did it | Evidence |
 |-----|---------------|--------|
 | Branch per change | Small branches named `<type>/<area>-<thing>` (for example `feat/ai-rag-floor`, `fix/ml-no-match-causes`) | `AGENTS.md` rule 5; branch names in `docs/EXPERIMENTS.md` |
-| Pull requests into `main` | Every change after the Day-0 skeleton went through a PR; nobody pushes to `main`. 134 PRs merged as of Dec 8, after #144 (final recount Dec 9) | `docs/PLAN.md` §8, `docs/slides/contributions.md` |
-| Reviews | A review ring (Alejandro → Carlos → Lili → Brayan → David → Alejandro); a PR touching a shared contract also needs the contract owner's review | `docs/PLAN.md` §3, `docs/CONTRACTS.md` |
+| Pull requests into `main` | Almost every change went through a PR: 146 merged as of Dec 8 (`main` at 4c43bec; final recount Dec 9). Four commits reached `main` without a PR: two by the lead on Dec 3, right after the Day-0 skeleton (f2e1c03, 78c27a0), and two by Carlos, pushed with a merge of `main` (607ba37 on Dec 6, 5897306 on Dec 7) | `git log --first-parent origin/main`, `docs/slides/contributions.md` |
+| Reviews | Planned: a review ring (Alejandro → Carlos → Lili → Brayan → David → Alejandro). It did not happen; see "Reviews: a process failure" below | `docs/PLAN.md` §3; `gh pr list --state merged --limit 300 --json number,author,reviews,mergedBy` |
 | Conventional commit titles | `feat(ml): ...`, `fix(ai): ...`, `docs(plan): ...` | PR list in `docs/slides/contributions.md` |
 | Own identity per person | Each teammate ran their own coding agent in their own clone, committing under their own `git config` identity; no AI co-author trailers | `docs/PLAN.md` §3 |
 | Merge-conflict hotspots | Listed with a rule each (one Alembic head, additive schema changes, append-only eval history) | `docs/KNOWN_ISSUES.md`, "Team workflow" |
-| Branch protection | Not available: GitHub branch protection and rulesets need a paid plan on a private repository, so "no direct push to `main`" is a team rule, not an enforced setting | `docs/PLAN.md` §8 |
+| Branch protection | Not available: GitHub branch protection and rulesets need a paid plan on a private repository, so "no direct push to `main`" is a team rule, not an enforced setting, and it was broken four times (above) | `docs/PLAN.md` §8 |
+
+**Reviews: a process failure.** The plan was a review ring in which each person reviews the next one's PRs
+(`docs/PLAN.md` §3). It did not happen. Of the 146 merged PRs, 21 have any review on GitHub: 15 reviewed by the
+lead (all of them teammates' PRs) and 12 with comments from GitHub Copilot's automatic reviewer (6 PRs have
+both). No teammate reviewed anyone's PR, so none of the lead's 121 PRs had a human review. The lead also merged
+145 of the 146 PRs (David merged one, his own #58). In practice the check before a merge was the local test gate
+(section 7.3) and the before/after eval tables, run by the person who wrote and merged most of the code. That is
+one point of failure, not a review. The lesson: a review rule needs a check that enforces it, not only a line in
+the plan. Next time we would turn on required reviews (on a public repository, or with a paid plan) or give each
+person a fixed daily review.
 
 ### 7.2 Tracking and communication
 
 - **GitHub Issues** for the work each teammate owed (#45-#48: each person's PRs, write-up and hardest problem),
-  linked from `docs/PLAN.md`. `docs/PLAN.md` is also the status board: every Phase 1 item is Done (with its PR),
+  linked from `docs/PLAN.md`. Only 7 issues were opened in the whole project (#45-#49, #62, #88). `docs/PLAN.md` is also the status board: every Phase 1 item is Done (with its PR),
   Open (with its owner) or Deferred (with the reason). Per-person briefs and pending lists live in
   `docs/briefs/`.
 - **WhatsApp** for day-to-day team chat.
@@ -479,9 +513,10 @@ kept unchanged and is re-enabled with `gh workflow enable CI` when the minutes r
 | Free public test (PaaS) | Render free web service (one container, sleeps after 15 idle minutes) + Neon free Postgres with pgvector, private behind Google sign-in | `render.yaml`, `infra/deploy/FREE_PUBLIC_TEST.md` |
 | Phase 3 target (cloud-native) | ECS Fargate behind an ALB, RDS PostgreSQL + pgvector, SQS workers, EventBridge Scheduler, S3, Secrets Manager, CloudWatch: about USD 135/month, or about USD 100 without the NAT gateway | `docs/CLOUD_PLAN.md` |
 
-Status, stated plainly: the EC2 script and the Render + Neon setup are written and checked (the EC2 `plan`
-dry-run passes), but per `docs/PLAN.md` no cloud instance had been launched when this report was written. The
-presentation runs locally, with a recorded backup video. The Phase 3 AWS design is a plan, not built.
+**Status, stated plainly: the cloud deployment is designed and scripted, but it was not launched.** The EC2
+script and the Render + Neon setup are written and checked (the EC2 `plan` dry-run passes), but no cloud instance
+was started (`docs/PLAN.md`). The demo runs locally on a laptop, with a recorded backup video. The Phase 3 AWS
+design is a plan, not built.
 
 ### 7.6 Observability
 
@@ -500,14 +535,28 @@ records a comparison. Every "what we learned" cell points to where it is written
 |-------|-------|-----|---------|--------------|
 | Communication | WhatsApp for team chat; Slack Incoming Webhook for automated alerts | Microsoft Teams; Slack for chat too | A webhook posts with one secret URL, no bot server | With no URL set, the digest goes to the log, so development never needs Slack; the log guard drops the URL (`ingest/alerts/slack.py`) |
 | Project tracking | GitHub Issues (#45-#48) and `PLAN.md` as the status board | Trello, JIRA, ZenHub | The plan sits next to the code; one PR updates both | A teammate without repo access could not start his items; they were taken over and recorded (`contributions.md`) |
-| Source code management | Git and GitHub: branch per change, PRs, review ring | SVN (centralized), Bitbucket | Distributed: each person and agent in their own clone; issues, PRs and CI in one place | Branch protection needs a paid plan on a private repo, so "no push to `main`" is a team rule (`PLAN.md` §8); one Alembic head, append-only eval history (`KNOWN_ISSUES.md`) |
+| Source code management | Git and GitHub: branch per change, PRs (a planned review ring that did not happen, section 7.1) | SVN (centralized), Bitbucket | Distributed: each person and agent in their own clone; issues, PRs and CI in one place | Branch protection needs a paid plan on a private repo, so "no push to `main`" is a team rule, and it was broken four times; a review rule with no check was not followed (section 7.1); one Alembic head, append-only eval history (`KNOWN_ISSUES.md`) |
 | Continuous integration | GitHub Actions, 5 jobs per PR until Dec 7 | Travis CI, Jenkins | Built into GitHub; no CI server to run | Free minutes ran out on Dec 7; the gate is one command, so it moved to laptops; arm64 emulation took over 40 min, so it runs by hand (section 7.3) |
 | Virtualization and deployment | Docker Compose; one EC2 VM for demo day (Nitro, a Type-1 hypervisor); Render (PaaS); ECS Fargate (serverless) in the Phase 3 plan | A VM per service; a Type-2 hypervisor such as VirtualBox | One image runs the same on a laptop, EC2 and Render, and starts in seconds | Render's free tier sleeps after 15 idle minutes and deletes its free Postgres after 30 days, so data lives on Neon and the demo does not use Render (`FREE_PUBLIC_TEST.md`) |
 | Databases | PostgreSQL 16 + pgvector; SQLite on laptops; SQLAlchemy + Alembic | MongoDB or another document store; a separate vector DB | Postings, matches, applications and events are linked by foreign keys, and every user table filters on `user_id`; pgvector ranks in the same query. A document store would suit the raw board payloads, whose shape varies; we keep such data in JSON columns | The engines differ (timezones, NUL bytes, `ALTER COLUMN`); some errors never showed on a laptop (`KNOWN_ISSUES.md`, "SQLite vs PostgreSQL") |
 | AI and ML toolkits | Claude API (Haiku, Sonnet) behind a provider-agnostic layer; Ollama; scikit-learn; fastembed; MLflow; numpy | Azure Cognitive Services, AutoML; for PII we compared Presidio and GLiNER | Tests run on a fake provider with no key; small, explainable models; fastembed needs no torch | Haiku cost about a thirteenth of Sonnet, and prompt v4 closed its citing gap (6.2); no trained model beat the formula (6.1); qwen3:8b timed out until reasoning was off (#59) |
 
-pandas and matplotlib were not used: metrics use numpy and scikit-learn, and the Lab charts are drawn in the
-React app with Recharts.
+**Course topics we did not use, and why.**
+
+- **MCP (Model Context Protocol).** The assistant's five tools are plain Python functions in `ai/tools.py`, called
+  in the same process as the API. Each tool takes the user from the API token, never from the model, and the
+  write tool only proposes a change. An MCP server would add a second process and a protocol boundary for five
+  tools that only our own agent calls. MCP pays off when several AI clients share the same tools; we would
+  revisit it if the tools were offered to outside assistants.
+- **Polars and Spark.** Our data is a few thousand postings (at most 2,702 Canadian postings from 99 boards,
+  section 3.3) and 400 labelled pairs. That fits in memory on a laptop, so a cluster or a faster dataframe library
+  would add setup with no measurable gain. Metrics use numpy and scikit-learn, and the Lab charts are drawn in the
+  React app with Recharts. pandas and matplotlib are only in `requirements-extras.txt`, for the human-label
+  figures (`evals/plot_human_results.py`) and the two result figures in this report (`evals/report_figures.py`).
+- **A project board.** We did not use a Kanban board (Trello, JIRA or GitHub Projects). `docs/PLAN.md` was the
+  status board, and only 7 GitHub issues were opened in the whole project. Most coordination happened in WhatsApp
+  and in PR descriptions, which is harder to audit than a board. A board with an owner per card would have shown
+  sooner who was blocked (for example, a teammate who could not start until he had repository access, section 10).
 
 ## 8. Usability check
 
@@ -529,9 +578,10 @@ question (the bonus task, not timed).
 
 **What confused people.** Two did not know where to start on the Radar, or whether to use the search icon or the
 Radar (one needed a hint); one asked what "How It Was Scored" means. No one reported clipped text or sideways
-scrolling on a phone. **What we changed:** nothing because of these sessions yet. "Today's 3" (#118, merged the same day as the sessions) opens the Radar with three jobs and targets the first confusion. We have not re-tested it, so we do not know whether it solves it.
 scrolling on a phone. **What we changed:** "How it was scored" now has one plain line under the heading saying
-what it shows (not re-tested with users); a clearer first step on the Radar is the next fix.
+what it shows (#156, usability finding 2). "Today's 3" (#118, merged the same day as the sessions) opens the
+Radar with three jobs and targets the first confusion. Neither change has been re-tested with users, so we do not
+know whether they solve the problems.
 **Not tested:** screen readers, keyboard-only use, more than five people, and people not looking for work.
 
 Accessibility work outside the study: a WCAG contrast audit fixed three failing colour pairs through the design
@@ -554,37 +604,41 @@ full user journey and a 360 px smoke test (`tests/e2e/`).
 **The redaction is a heuristic, not a guarantee.** It is regular expressions plus one rule for the name. A
 one-word name or an unusual layout can get through, which is why the preview exists.
 
-**AI use is declared.** `AI_USE.md` has one row per meaningful AI-assisted change (128 rows as of Dec 8; final recount Dec 9), each saying who
+**Fairness, consent and law.** Low recall outside tech is a fairness problem, not only an accuracy one: on the
+cross-profession set same-group recall is 12.0% (section 6.1), so nurses, physicians and teachers get few matches,
+and a tool that mostly serves tech workers would widen the gap it claims to close. The one real CV, the lead's
+own (section 3.3), was used with his consent, redacted before Claude Haiku saw it, and neither the CV nor the
+per-posting results are stored in the repository. A hosted version open to the public in Canada would fall under
+PIPEDA, the federal private-sector privacy law [10]; we have not done a compliance review.
+
+**AI use is declared.** `AI_USE.md` has one row per meaningful AI-assisted change (143 rows as of Dec 8; final recount Dec 9), each saying who
 used which tool, on which files, and how the result was verified, plus a table of the AI components inside the
 product and the human control over each. AI was also wrong, and that is recorded: the assistant once *said* it
 had marked a job as applied when nothing was written (injection case i13); we fixed it with a code guard rather
 than a prompt change (`docs/EXPERIMENTS.md`, "Assistant: approve guard").
 
-<details><summary></summary>
-
-```{=latex}
-\newpage
-```
-
-</details>
-
 ## 10. Team contributions
 
-Merged PRs and commits per person, pulled on 2026-12-08 from GitHub and the Git history (`main` at 85f03fd, after #144; final recount Dec 9). Source:
+Merged PRs and commits per person, pulled on 2026-12-08 from GitHub and the Git history (as of Dec 8, `main` at 4c43bec, after #156; final recount
+Dec 9). Source:
 `docs/slides/contributions.md` (with the commands to regenerate it). Only merged PRs count.
 
 | Person | Role | Merged PRs | Commits on `main` (no merges) | `AI_USE.md` rows | Main areas |
 |------|-------|----:|----:|----:|------------------------|
-| Alejandro | Lead | 111 | 261 | 96 | ingest, evals, CI and MLflow, LLM layer (providers, extraction, redaction), deployment scripts, docs and plan; assistant items taken over early |
-| Lili | Matching + ML | 3 | 6 | 15 | `ml/`: skill taxonomy, eligibility gates, scorer correctness; synthetic profiles, the blind annotation dataset and its 400 team-labelled pairs with the calibration study (#145) |
-| David | Frontend + UX | 8 | 10 | 8 | `frontend/`: radar cards, Check a job, Profile and Applications, assistant approve flow; e2e journey and 360 px tests; usability guide and results |
+| Alejandro | Lead | 121 | 288 | 102 | ingest, evals, CI and MLflow, LLM layer (providers, extraction, redaction), deployment scripts, docs and plan; assistant items taken over early |
+| Lili | Matching + ML | 4 | 8 | 23 | `ml/`: skill taxonomy, eligibility gates, scorer correctness; synthetic profiles, the blind annotation dataset and its 400 team-labelled pairs with the calibration study (#145) |
+| David | Frontend + UX | 9 | 11 | 9 | `frontend/`: radar cards, Check a job, Profile and Applications, assistant approve flow; e2e journey and 360 px tests; usability guide and results |
 | Carlos | Backend + data | 9 | 13 | 7 | backend tests (auth and tenant isolation, feed filters, application events), repeat-paste fix, schema diagram |
 | Brayan | Assistant + evals | 3 | 3 | 2 | `agent_system.v4` with citations, the X06 no-match floor experiment, the assistant slides |
 
+Two of Carlos's 13 commits reached `main` without a PR, and so did two of the lead's (section 7.1). One of the
+lead's 102 `AI_USE.md` rows is labelled `_lead_`.
+
 **How the work was split.** Each person owned folders (`docs/PLAN.md` §3) and the contracts between them, so the
 frontend could be built against fixtures and the fake LLM before the backend and models were ready
-(`AGENTS.md` rule 3: "never wait"). **The split was uneven, and we say so.** Lili's line count is mostly
-generated synthetic data files. Some of Brayan's first AI items (providers, extraction v1 to v3, agent safety,
+(`AGENTS.md` rule 3: "never wait"). **The split was uneven, and we say so.** The lead wrote 121 of the 146 merged
+PRs (83%), merged 145 of them, and reviewed every teammate PR that had a human review (section 7.1). Lili's line
+count is mostly generated synthetic data files. Some of Brayan's first AI items (providers, extraction v1 to v3, agent safety,
 the 18-question agent eval) were done by the lead while Brayan did not yet have repository access; on Dec 6
 the scope was redrawn so that Brayan owns the assistant plus AI validation and metrics, and the LLM layer is the
 lead's (`docs/slides/contributions.md`, "Taken-over items"; `docs/PLAN.md` §3).
@@ -596,7 +650,7 @@ lead's (`docs/slides/contributions.md`, "Taken-over items"; `docs/PLAN.md` §3).
 | Limitation | Impact | Source |
 |-------|--------------|--------|
 | Few person-made labels, on synthetic profiles | The team's 400 labelled pairs (section 6.1) are the only labels made by people, and TEST has 27 relevant pairs. Tuning the thresholds on them raised DEV Strong precision from 0.692 to 0.900 but did not beat the shipped thresholds on TEST (0.875 vs 0.857), so nothing changed. Unresolved mandatory licences can still reach Strong (2 cases). The real-run numbers (173 postings) are still measured against AI labels, and the LLM judge has not been re-run on the team's labels | `ml/reports/matching_report.md`, `data/labels/labels_human.csv`, issue #88 |
-| Our rules found the fewest of a real seeker's picks | On 158 real postings from one job search, the seeker applied to 4 and saved 8. The rules shortlisted 4 of those 12, the job tracker's own formula 6, and a Claude judge reading each posting 7 (Wilson 95%: 4/12 is 14-61%, 7/12 is 32-81%, so not significant). The rules also showed the shortest list (41 of 158) | `docs/slides/OUTLINE.md`, slide 6; per-posting data stay outside the repo |
+| Our rules found the fewest of a real seeker's picks | On 158 real postings from one job search, the seeker applied to 4 and saved 8. The rules shortlisted 4 of those 12, the job tracker's own formula 6, and a Claude judge reading each posting 7 (Wilson 95% [2]: 4/12 is 14-61%, 7/12 is 32-81%, so not significant). The rules also showed the shortest list (41 of 158) | `docs/slides/OUTLINE.md`, slide 6; per-posting data stay outside the repo |
 | Recall: the rules hide jobs a careful reader would apply to | On the 173 postings of the Dec 6 run, labelled by Claude as a careful reader (AI labels, not the seeker's), the rules hide 22 of the 37 postings marked "apply" (23 before #73, 19 after it, 22 after #75's direction fit) | `docs/KNOWN_ISSUES.md`, "Few matches for a real profile" and "Direction fit" |
 | Low same-profession recall outside tech | Same-group recall 12.0% on the cross-profession set: few matches for nurses, physicians and teachers, because skill matching is word overlap without synonyms | `docs/KNOWN_ISSUES.md` |
 | The write guard is word matching | It is a regex on the question, not an intent check; Approve is the real safety net | `docs/EXPERIMENTS.md`, "Prompt injection" |
@@ -632,25 +686,35 @@ Sources: `docs/slides/OUTLINE.md` (slide 11, "Problems we hit"), `docs/EXPERIMEN
 
 ## 12. References
 
-External works cited in this report and in the presentation's speaker notes. The labour-market figures were
-gathered in a research note kept outside the repository; vendor and self-reported sources are marked as such
-where they are used.
+External works cited in this report, by number in square brackets. Vendor, self-reported and not peer-reviewed
+sources are marked as such where they are used.
 
-1. Borisyuk, F., et al. (2026). arXiv preprint 2602.07309 (LinkedIn's LLM-based re-ranking in production;
-   results self-reported).
+1. Borisyuk, F., et al. (2026). Semantic search at LinkedIn. arXiv preprint 2602.07309 (industry; results
+   self-reported). <https://arxiv.org/abs/2602.07309>
 2. Brown, L. D., Cai, T. T., & DasGupta, A. (2001). Interval estimation for a binomial proportion. *Statistical
-   Science*, 16(2). (The Wilson score intervals in sections 6 and 11.)
+   Science*, 16(2), 101-133. <https://doi.org/10.1214/ss/1009213286>
 3. Brysbaert, M. (2019). How many words do we read per minute? A review and meta-analysis of reading rate.
-   *Journal of Memory and Language*, 109. (The screening-time model.)
-4. Greenhouse (vendor data) on the share of job postings that are never filled ("ghost jobs").
-5. Huntr (2025). Job search report, 1.7 million applications self-reported by tracker users.
-6. Krueger, A. B., & Mueller, A. (2011). Job search, emotional well-being, and job finding in a period of mass
-   unemployment. *Brookings Papers on Economic Activity*.
-7. Ng (2024). Preprint on ghost job postings (not peer reviewed).
-8. Sun, W., et al. (2023). Is ChatGPT good at search? Investigating large language models as re-ranking agents.
-   *EMNLP 2023*.
-9. U.S. Bureau of Labor Statistics (2018). Job-search applications, interviews and offers, as cited in the
-   slide 2 notes.
+   *Journal of Memory and Language*, 109, 104047. <https://doi.org/10.1016/j.jml.2019.104047>
+4. Dalton, M. R., & Groen, J. A. (2020). How do jobseekers search for jobs? New data on applications, interviews,
+   and job offers. *Beyond the Numbers*, 9(14). U.S. Bureau of Labor Statistics (data from the 2018 Current
+   Population Survey job search supplement). <https://www.bls.gov/opub/btn/volume-9/how-do-jobseekers-search-for-jobs.htm>
+5. Greenhouse (2024). Ghosting, ghost jobs and bots: Candidates reveal their top challenges in the Greenhouse 2024
+   State of Job Hunting report (vendor data; classification method not disclosed).
+   <https://www.greenhouse.com/blog/greenhouse-2024-state-of-job-hunting-report>
+6. Huntr (2025). 2025 Annual Job Search Trends Report (self-reported by users of one job tracker).
+   <https://huntr.co/research/2025-annual-job-search-trends-report>
+7. Huyen, C. (2025). *AI Engineering: Building Applications with Foundation Models*. O'Reilly Media. (The book on
+   the course reading list; the course outline names no single required textbook.)
+8. Krueger, A. B., & Mueller, A. (2011). Job search, emotional well-being, and job finding in a period of mass
+   unemployment: Evidence from high-frequency longitudinal data. *Brookings Papers on Economic Activity*, Spring
+   2011, 1-57. <https://www.brookings.edu/wp-content/uploads/2011/03/2011a_bpea_krueger.pdf>
+9. Ng, H. (2024). Why is it so hard to find a job now? Enter ghost jobs. arXiv preprint 2410.21771 (not peer
+   reviewed). <https://arxiv.org/abs/2410.21771>
+10. Office of the Privacy Commissioner of Canada. The Personal Information Protection and Electronic Documents Act
+    (PIPEDA). <https://www.priv.gc.ca/en/privacy-topics/privacy-laws-in-canada/the-personal-information-protection-and-electronic-documents-act-pipeda/>
+11. Sun, W., Yan, L., Ma, X., Wang, S., Ren, P., Chen, Z., Yin, D., & Ren, Z. (2023). Is ChatGPT good at search?
+    Investigating large language models as re-ranking agents. In *Proceedings of EMNLP 2023*, 14918-14937.
+    <https://aclanthology.org/2023.emnlp-main.923>
 
 Software, models and datasets: BAAI `bge-small-en-v1.5` (via fastembed); Microsoft Presidio with spaCy; GLiNER;
 the Nemotron-PII dataset; scikit-learn; MLflow; Claude Haiku and Claude Sonnet (Anthropic); Qwen3 and Qwen2.5
@@ -662,9 +726,9 @@ the Nemotron-PII dataset; scikit-learn; MLflow; Claude Haiku and Claude Sonnet (
 |--|---------|------------------------------|
 | 1 | Software engineering practices, process models and design principles in AI/ML tool selection | Phased plan with Done/Open/Deferred status (`docs/PLAN.md`); layered architecture with written contracts (`docs/ARCHITECTURE.md`, `docs/CONTRACTS.md`); centralized single-process design now vs distributed workers later (`docs/CLOUD_PLAN.md`); security as a design factor (redaction, SSRF guard, tenant isolation); every idea run as an experiment against a baseline (`docs/EXPERIMENTS.md`) |
 | 2 | Communication and collaboration tools, Slack, bots | WhatsApp for team chat; a Slack Incoming Webhook as the app's automation bot (daily Block Kit digest and failure alert, `ingest/alerts/slack.py`, #12, #35); an AI assistant inside the product (section 4.4); per-person briefs (`docs/briefs/`) |
-| 3 | Source code management and version control | Branch per change, PRs into `main`, 134 merged PRs (as of Dec 8), review ring, conventional commit titles, one Git identity per person (`docs/slides/contributions.md`, `docs/PLAN.md` §3); append-only eval history in Git (`evals/history/runs.jsonl`); versioned prompts (`prompts/CHANGELOG.md`) |
-| 4 | Project and process management platforms | GitHub Issues for each teammate's deliverables (#45-#48); `docs/PLAN.md` as the status board; contributions regenerated from GitHub with `gh` commands (`docs/slides/contributions.md`); trade-off we accepted: no ZenHub/JIRA, because one plan file in the repo stayed in sync with the code |
+| 3 | Source code management and version control | Branch per change, PRs into `main`, 146 merged PRs (as of Dec 8, 4c43bec), conventional commit titles; the planned review ring did not happen (21 of 146 PRs reviewed, none of the lead's by a teammate; section 7.1), one Git identity per person (`docs/slides/contributions.md`, `docs/PLAN.md` §3); append-only eval history in Git (`evals/history/runs.jsonl`); versioned prompts (`prompts/CHANGELOG.md`) |
+| 4 | Project and process management platforms | GitHub Issues for each teammate's deliverables (#45-#48); `docs/PLAN.md` as the status board; contributions regenerated from GitHub with `gh` commands (`docs/slides/contributions.md`); trade-off we accepted: no ZenHub/JIRA board, because one plan file in the repo stayed in sync with the code; only 7 issues in the whole project, which made blocked work harder to see (section 7.7) |
 | 5 | Configuration management and CI | `.github/workflows/ci.yml` with 5 jobs that ran on every PR (and a manual arm64 build) until Dec 7; paused when the free minutes ran out, with the same gate run locally (`docs/KNOWN_ISSUES.md`, "CI paused"); `.env.example` and `scripts/dev.py`; change management through additive contract PRs and before/after eval tables |
-| 6 | Deployment with virtualized and cloud-native infrastructure | Docker Compose, with images that also build for arm64; one EC2 VM for demo day (IaaS, `infra/deploy/demo_day.sh`); Render + Neon (PaaS); the Phase 3 ECS Fargate, SQS and EventBridge design (cloud-native, `docs/CLOUD_PLAN.md`); a free-host comparison (`infra/deploy/FREE_PUBLIC_TEST.md`) |
+| 6 | Deployment with virtualized and cloud-native infrastructure | Docker Compose, with images that also build for arm64; one EC2 VM for demo day (IaaS, `infra/deploy/demo_day.sh`); Render + Neon (PaaS); the Phase 3 ECS Fargate, SQS and EventBridge design (cloud-native, `docs/CLOUD_PLAN.md`); a free-host comparison (`infra/deploy/FREE_PUBLIC_TEST.md`). The cloud deployment is designed and scripted but was not launched; the demo runs locally with a backup video (section 7.5) |
 | 7 | Big data infrastructure and database technologies | PostgreSQL + pgvector vs a separate vector store, and SQLite for laptops (`docs/ARCHITECTURE.md`); JSON columns for semi-structured requirements; the four Vs in our data: volume (2,702 Canadian postings from 99 boards), velocity (daily ingest), variety (4 job-board APIs, PDF/DOCX CVs), veracity (Canada filter, dedupe, a posting marked gone only after two missed runs); AWS RDS and S3 in the cloud plan |
 | 8 | AI/ML toolkits and cloud services: NLP, ML libraries, Python data tools | NLP extraction with LLMs, embeddings and RAG (section 4); scikit-learn model zoo (section 6.1); a hosted model API (Claude Haiku and Sonnet) compared with local models on Ollama (sections 6.2, 6.3); Presidio, spaCy and GLiNER compared for PII (section 6.4); MLflow for experiment tracking. We did no computer vision: the project had no image data |

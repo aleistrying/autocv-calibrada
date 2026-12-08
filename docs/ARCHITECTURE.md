@@ -103,6 +103,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `schemas.py` | request/response models (CONTRACTS §5) |
 | | `auth.py` | JWT, `current_user`, Google ID-token check, email + password (scrypt), demo users |
 | | `errors.py` | `AppError` -> `{code, message, trace_id}`, `X-Trace-Id` header, one `http.request` log line per request |
+| | `ratelimit.py` | usage limits for the routes that call the LLM: per user per hour and global per day, in process memory, off when 0 |
 | | `shared.py`, `netsafe.py` | standard-library helpers several packages use (`read_jsonl`, `as_utc`); SSRF address rules for outbound links |
 | | `observability.py` | the one logging function `log_event` (+ `timed`, `log_exception`, `log_http`): JSON Lines to stdout and `var/logs/app.jsonl`, trace id and user id from the request context, `safe_fields` redaction guard, `add_sink` for future destinations (docs/OBSERVABILITY.md) |
 | | `routers/*.py` | thin HTTP layer: parse, call a service, return a schema |
@@ -113,11 +114,14 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `services/intake.py` | Check a job's smart input: text/Markdown/link/file -> posting text + guessed title and company; link fetch from allowlisted job boards only, with the SSRF guard and a pinned address |
 | | `services/applications.py` | tracker with transition rules + event log |
 | | `services/rerank.py` | AI re-rank (beta, opt-in): server switch, usage limit, `rerank_cache`, applies the AI order to the feed |
+| | `services/documents.py` | PDF and DOCX -> raw text, shared by the CV upload and Check a job's file intake |
 | | `services/demo_data.py` | Ana/Ben + fixture catalog seeding, sample CV rendering |
 | `ingest` | `contracts.py` | `RawPosting`, `SourceAdapter`, `Requirements`, `NormalizedPosting` |
 | | `sources/{fixture,greenhouse,lever,ashby,smartrecruiters}.py`, `sources/http.py` | adapters; polite HTTP (1 req/s, 10 s, UA) |
+| | `sources/base.py`, `sources/archive.py`, `sources/local_file.py` | what every board adapter shares (injectable `get_json`, raw-payload hook, Canada filter, health check); raw payload archive and `--replay`; your own postings from a JSONL file outside the repo (`LOCAL_POSTINGS_JSONL`) |
 | | `sources.yaml`, `canada_boards.yaml` | the daily catalog's boards; the wider Canadian board list (off until `canada_boards.enabled`) |
 | | `discovery/` (experiment, CLI only: `python -m ingest.discovery.run`) | company discovery: employers for a role + area (local Ollama model, DuckDuckGo HTML search, catalog) -> ATS probes and careers pages -> JSON-LD / adapter postings; search-and-click page classifier; `net.Web` = https, robots.txt, 1 req/s per host, SSRF check + pinned IP, stop on 429 and on bot checks. `--headless`: `headless.py` renders JavaScript-only careers pages in headless Chromium (Playwright extra) as a fallback, the browser offline behind a dead proxy and every request it makes fetched through `net.Web`; Workday / Oracle Recruiting read through their public job-list endpoints. Not imported by the app; raw data outside the repo |
+| | `diverse.py` (+ `scripts/fetch_diverse.py`), `diverse_boards.yaml` | cross-profession posting dataset for the crossdomain eval; output stays outside the repo |
 | | `canada.py` (+ `scripts/fetch_canada.py`) | catalog size by board, province, city, work mode and profession group; fetch and normalize only, no DB, no LLM |
 | | `normalize.py`, `dedupe.py`, `lifecycle.py` | HTML->text, location/mode/salary; content-hash dedupe + reposts; 2 misses -> gone |
 | | `pipeline.py`, `scheduler.py`, `alerts/slack.py` | orchestration + CLI; daily job; digest |
@@ -138,8 +142,11 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | `evals` | `contracts.py`, `history.py`, `run.py`, `report.py`, `suites/`, `sandbox.py`, `datasets/`, `metrics.py` | suites -> `EvalRun` -> `history/runs.jsonl` + `eval_runs` (+ MLflow) |
 | | `experiments.py`, `experiments.yaml`, `x19_cache.py` | baseline vs candidates (`dev.py exp`); the cache experiment |
 | | `agreement.py`, `model_zoo.py` | fit vs a person's own ratings (`dev.py agree`); weighted vs trained models (`dev.py zoo`) |
+| | `calibrate_human.py`, `analyze_human.py`, `plot_human_results.py`, `report_figures.py` | human-label evaluation (#145): DEV-only threshold calibration, TEST diagnostics, its figures; the final report's two result figures |
+| | `train_human.py`, `rules_labels.py` | experiment X25 (`dev.py x25`): a learned scorer on the human DEV labels, plus rule-made training pairs (never a model, never a TEST posting) |
 | | `tracking.py`, `mlflow_backfill.py` | MLflow logging for every eval command; import old `runs.jsonl` (`dev.py backfill`) |
 | `frontend/src` | `api/`, `design/tokens.ts`, `components/`, `pages/`, `lib/` | typed client, tokens, UI, small browser helpers |
+| | `lib/useSingleFlight.ts` | runs an async action once at a time, so a fast double click sends one request |
 | | `pages/onboarding/` | first-run preferences wizard (/welcome) and the gate that opens it once for real users |
 | | `pages/profile/` | fact kinds and icons, date parsing/formatting, the custom kind picker |
 | `infra` | `docker-compose.yml`, `Dockerfile.*`, `Caddyfile*`, `deploy/` | containers, proxy, runbook |

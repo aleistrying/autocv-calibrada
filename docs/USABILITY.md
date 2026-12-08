@@ -89,7 +89,7 @@ Anything that looked broken (clipped text, side scroll, nothing happened):
 
 ## Summary table
 
-Fill this in from the sheets after the last session. Count only what you saw.
+Filled in from the sheets after the last session; only what the facilitators saw is counted.
 
 All five sessions were with a person from outside the team, brought in by a teammate: P1 Carlos, P2 Alejandro, P3 Lili, P4 Brayan, P5 David's roommate. P1 and P5 were on a phone (360 × 800 and 365 × 667); P2–P4 were on a desktop.
 
@@ -113,37 +113,16 @@ Rank by how many people hit it and how badly it blocked them. Fix at most the to
 | # | What happened (who, which task) | Severity (blocker / slows them / minor) | Fix made (PR or commit) or "not fixed, because…" |
 |---|---|---|---|
 | 1 | Two people did not know where to start or whether to use the search icon or Radar (P1, P2; P2 needed a hint on Task 1) | slows them | Not re-tested. "Today's 3" (#118, merged the same day as the sessions) targets this; we do not know yet whether it solves it |
-| 2 | "How It Was Scored" purpose was unclear (P5) | minor | Not fixed. Candidate for a one-line explanation in the drawer |
-| 1 | Two people did not know where to start or whether to use the search icon or Radar (P1, P2; P2 needed a hint on Task 1) | slows them | Not fixed yet. Check whether the first-run tour already covers this before adding anything |
-| 2 | "How It Was Scored" purpose was unclear (P5) | minor | Fixed in feat/frontend-scored-explainer: one plain line under the heading, visible before the panel is opened ("The fit number behind the label, what moved it most, and other scorers for comparison."). Not re-tested with users |
+| 2 | "How It Was Scored" purpose was unclear (P5) | minor | Fixed in #156: one plain line under the heading, visible before the panel is opened ("The fit number behind the label, what moved it most, and other scorers for comparison."). Not re-tested with users |
 | 3 | No broken layout, clipped text or side scroll reported on phone or desktop (P1, P5) | — | Nothing to fix. This is what the phone check was for |
 
 Severity guide: **blocker** = they could not finish; **slows them** = finished but hesitated or needed a hint; **minor** = noticed it, kept going.
 
-## README section (paste after the sessions, fill every blank from real data)
+## README section
 
-Copy this under the frontend/UX part of `README.md`. Delete any sentence you cannot back with your sheets.
-
-```markdown
-### Usability check
-
-We watched N people (P1–PN; N on a phone-sized window) do three tasks in about 5 minutes each: find a good job, check a pasted job, and mark a job applied. They used the demo account and a synthetic job text. No one was told where to click.
-
-| Task | Done without help | Done with help | Not done | Median time |
-|---|---|---|---|---|
-| Find a job and say why it fits | _ / N | _ / N | _ / N | _ s |
-| Check a pasted job | _ / N | _ / N | _ / N | _ s |
-| Mark applied and find it in Applications | _ / N | _ / N | _ / N | _ s |
-
-Average ease rating: _ / 5 (N people, so this is a hint, not a statistic).
-
-**What confused people:** <one or two sentences, with a short quote if we have one>.
-
-**What we changed because of it:** <the fix and where it is, for example "PR #__: …">, or "Nothing yet. We did not have time to fix <issue>".
-
-**What we did not test:** <for example: screen readers, more than N people, people who are not students>.
-```
+The filled-in section is in `README.md`, "Usability check"; it was written from the summary table and the issues
+log above.
 
 ## For the slide and Q&A
 
-One sentence for the Q&A of the live demo (slide 4; the old "UX choices" slide was folded into it), only after the sessions: "N of M people finished <task> without help; the biggest stumble was <what>, and we <fixed it / listed it in Known limits>." If someone asks "how do you know the design works?", answer with the table and say plainly that N is small.
+One sentence for the Q&A of the live demo (slide 4; the old "UX choices" slide was folded into it): "4 of 5 people found a job and said why it fits without help; the biggest stumble was where to start on the Radar, and 'Today's 3' (#118) targets it, but we have not re-tested it." If someone asks "how do you know the design works?", answer with the table and say plainly that 5 people is a small number.

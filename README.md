@@ -13,7 +13,7 @@ changes anything without your approval.
 
 **Slides and demo video:** the deck, its numbers file, the demo runbook and the videos live on the
 `docs/slides-deck` branch, not on `main`: [docs/slides on that branch](https://github.com/aleistrying/autocv-calibrada/tree/docs/slides-deck/docs/slides). The backup demo video
-(2 min 22 s) is [demo-ana.mp4](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/media/demo-ana.mp4), recorded Dec 8 from the auto demo
+(2 min 21 s) is [demo-ana.mp4](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/media/demo-ana.mp4), re-recorded Dec 8 afternoon from the auto demo
 (`docs/slides/demo/record.py` on that branch) with the synthetic demo account. The video is also in the final
 submission zip.
 
@@ -347,8 +347,7 @@ Ease rating: 4.2 / 5 on average (n = 5, so this is a hint, not a statistic).
 
 **What confused people:** two did not know where to start on the Radar, or whether to use the search icon or the Radar (one needed a hint). One asked what "How It Was Scored" means.
 
-**What we changed:** nothing because of these sessions yet. "Today's 3" (#118, merged the same day as the sessions) opens the Radar with three jobs and targets the first confusion. We have not re-tested it, so we do not know whether it solves it.
-**What we changed:** "How it was scored" in the job drawer now has one plain line under the heading saying what it shows (not re-tested with users). The next fix to consider is a clearer first step on the Radar.
+**What we changed:** "How it was scored" in the job drawer now has one plain line under the heading saying what it shows (#156). "Today's 3" (#118, merged the same day as the sessions) opens the Radar with three jobs and targets the first confusion. Neither change has been re-tested with users, so we do not know whether they solve the problems.
 
 **What we did not test:** screen readers, keyboard-only use, more than five people, and people who were not looking for jobs. Three of the five said they were familiar with job apps.
 

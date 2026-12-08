@@ -56,7 +56,7 @@ Course deliverables (all due before the Thu Dec 10 presentation):
 - Each teammate's merged PRs, write-up and hardest problem, due **Tue Dec 8**: Lili #45 (open), David #46 (open),
   Brayan #47 (closed), Carlos #48 (closed). The contributions slide is checked against the Git history.
 - Done: the 13-slide deck (on the `docs/slides-deck` branch), the backup video linked in the README (re-recorded
-  Dec 8 from the auto demo, 2 min 22 s) and the final report (`docs/FINAL_REPORT.md`). Open: the D2L submission.
+  Dec 8 afternoon from the auto demo, 2 min 21 s) and the final report (`docs/FINAL_REPORT.md`). Open: the D2L submission.
 
 **How we run it:** Docker Compose is the primary way (db + api + web + Caddy, one command, same
 images locally and in the cloud). Laptops without Docker use the SQLite fallback for development.
@@ -305,7 +305,8 @@ can answer questions about any part.
 
 **Review ring** (every person must have reviewed PRs and must review others): Alejandro → Carlos → Lili
 → Brayan → David → Alejandro. A PR that touches a shared contract also needs the contract owner's
-review (see `CONTRACTS.md`).
+review (see `CONTRACTS.md`). What happened instead (21 of 146 merged PRs reviewed, none by a teammate other than
+Alejandro) is in `docs/FINAL_REPORT.md` §7.1.
 
 **One agent per person.** Each of us runs our own coding agent, on our own laptop, in our own clone, with our own
 `git config user.name` / `user.email`. That's what makes everyone's commits and PRs real, and the course grades
@@ -454,7 +455,7 @@ Haiku's 9.7 s) and cost about 13 times more; Sonnet's strong labels were fewer a
 | RAG with visible sources and a no-match rule | `search_postings` + `rag_answer` | Brayan |
 | Alerts or automation | daily scheduler + Slack digest | Alejandro |
 | Runs locally from README in a few commands | `scripts/dev.py setup / db / dev` | Alejandro |
-| Branches, PRs, ≥ 8 tests in CI, no secrets | every change after the Day-0 skeleton through a PR into `main` (by convention: GitHub branch protection needs a paid plan on a private repo); 1892 tests pass in the local gate (`python scripts/dev.py test`, Dec 8), and every eval suite ran in CI until it was paused on Dec 7; `.env` ignored | everyone |
+| Branches, PRs, ≥ 8 tests in CI, no secrets | almost every change through a PR into `main` (by convention: GitHub branch protection needs a paid plan on a private repo; four commits reached `main` without a PR, see `docs/slides/contributions.md`); 1892 tests pass in the local gate (`python scripts/dev.py test`, Dec 8), and every eval suite ran in CI until it was paused on Dec 7; `.env` ignored | everyone |
 | `/health`, error logging | `routers/health.py`, trace ids | Carlos |
 | Show where an AI answer came from / how sure | sources, confidence, "fit, not hiring probability" | Brayan + David |
 | Explain one way it could harm a user + what we built | README "Known limits" (done) | Carlos |
@@ -463,7 +464,7 @@ Haiku's 9.7 s) and cost about 13 times more; Sonnet's strong labels were fewer a
 | README sections, workflow diagram | README, `docs/ARCHITECTURE.md` (done, #38) | Alejandro |
 | 12-minute presentation + 5 minutes Q&A, 12-13 slides | `docs/slides/OUTLINE.md` | Alejandro + all |
 | Team contributions slide, checked against the Git history | `docs/slides/contributions.md`, issues #45-#48 | Alejandro + all |
-| Backup video linked in the README | README "Slides and demo video": done, re-recorded Dec 8 from the auto demo (2 min 22 s) | Alejandro |
+| Backup video linked in the README | README "Slides and demo video": done, re-recorded Dec 8 afternoon from the auto demo (2 min 21 s) | Alejandro |
 | D2L submission, Wed Dec 9 11:59 pm | repo link + slides | Alejandro |
 | Bonus: cloud URL, Docker, monitoring view, AI failure write-up | Docker, the Lab + MLflow and `AI_USE.md` are done; the cloud URL is open (EC2 not launched) | Alejandro |
 

@@ -1,6 +1,6 @@
 # Contributions slide: data
 
-Pulled on **2026-12-08** (`main` at `85f03fd`, after #144), as of Dec 8; final recount Dec 9. This is the data behind slide 13 (Team) of the
+Pulled on **2026-12-08** (`main` at `4c43bec`, after #156), as of Dec 8; final recount Dec 9. This is the data behind slide 13 (Team) of the
 13-slide deck ([`docs/slides/deck.html`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/deck.html), on the `docs/slides-deck` branch): on screen each card shows only a person's name, role and 2-3 plain-language things
 they built; the PR numbers below go into the speaker notes, not on the slide.
 Regenerate with the commands at the end before submission (Wed Dec 9): the course checks this slide against
@@ -14,9 +14,9 @@ same way (the commit author name is the person's own `git config user.name`).
 
 | Person | Merged PRs | Lines + / − (merged PRs) | Commits on `main` (no merges) | Main areas | `AI_USE.md` rows |
 |---|---|---|---|---|---|
-| Alejandro | 111 | +49,284 / −4,956 | 261 (+ 266 merge commits) | ingest, evals + CI + MLflow, LLM layer (providers, extraction, redaction), AI re-rank, agent work taken over, docs and plan, the deck | 96 (incl. 1 row labelled `_lead_`) |
-| Lili | 3 | +7,744 / −148 | 6 (+ 1 merge commit) | `ml/` (taxonomy, gates, scorer correctness), `data/labels/`, `data/taxonomy/` | 15 |
-| David | 8 | +1,436 / −270 | 10 (+ 8 merge commits) | `frontend/`, `tests/e2e/`, `docs/screenshots/`, CI dependency pin, usability results | 8 |
+| Alejandro | 121 | +51,839 / −5,487 | 288 (+ 290 merge commits) | ingest, evals + CI + MLflow, LLM layer (providers, extraction, redaction), AI re-rank, agent work taken over, docs and plan, the deck | 102 (incl. 1 row labelled `_lead_`) |
+| Lili | 4 | +10,892 / −161 | 8 (+ 1 merge commit) | `ml/` (taxonomy, gates, scorer correctness), `data/labels/`, `data/taxonomy/`, the human-labelled evaluation and calibration (#145) | 23 |
+| David | 9 | +1,440 / −273 | 11 (+ 8 merge commits) | `frontend/`, `tests/e2e/`, `docs/screenshots/`, CI dependency pin, usability results | 9 |
 | Carlos | 9 | +353 / −4 | 13 (+ 2 merge commits) | backend tests (auth and tenants, feed filters, application events), repeat-paste fix, schema diagram, `AI_USE.md` entries | 7 |
 | Brayan | 3 | +268 / −49 | 3 (+ 1 merge commit) | AI assistant: agent_system v4, no-match floor (X06), slides 7-8 | 2 |
 
@@ -25,8 +25,10 @@ Notes on the numbers:
   files (synthetic profiles, CVs, pairs and the taxonomy CSV), not hand-written code.
 - Merge commits are counted apart: they record who clicked Merge (or merged `main` into a branch), not who
   wrote the change.
-- Carlos also has a direct commit on `main` (607ba37, long CVs refused with 422), so his commit count is
-  higher than his PR count.
+- Four commits reached `main` without a PR (`git log --first-parent --no-merges origin/main`): two by Carlos,
+  each pushed with a merge of `main` (607ba37, long CVs refused with 422, Dec 6; 5897306, fact dates that end
+  before they start, Dec 7), and two by Alejandro on Dec 3 right after the Day-0 skeleton (f2e1c03, 78c27a0).
+  So Carlos's commit count is higher than his PR count.
 - **Taken-over items.** Some of Brayan's first AI items (`docs/briefs/brayan.md`) were done by the lead while
   Brayan did not have access to the repo yet: providers (#20), extraction v1 to v3 (#24), agent safety (#23,
   #26), the 18-question agent eval (#19) and the agent routing fix (#21). Each PR body says which item it
@@ -35,7 +37,7 @@ Notes on the numbers:
 
 ## Merged PRs per person
 
-**Alejandro** (`aleistrying`), 111 PRs
+**Alejandro** (`aleistrying`), 121 PRs
 - #1 feat(evals): groundedness, faithfulness, precision/recall and a baseline experiment registry (+909 / −27)
 - #2 docs: interactive pan/zoom architecture diagram (+708 / −0)
 - #4 plan: weighted formula is the Phase 1 ranker; learned ranker moves to Phase 2 (+74 / −38)
@@ -147,13 +149,24 @@ Notes on the numbers:
 - #142 test(applications): check event order against the write order (+9 / −1)
 - #143 test(e2e): the journey test leaves the demo data as it found it (+56 / −11)
 - #144 fix: match reasons name their real source; soft misses show as Ranked lower (+216 / −26)
+- #146 Docs: make every number agree before submission (+113 / −83)
+- #147 Refactor: one home for shared helpers, and the copy-paste guard in dev.py test (+428 / −209)
+- #148 Docs: outline speakers after the rebalance (+8 / −6)
+- #149 Real AI with one command, and the CV cleaning shown as it happens (+1,043 / −120)
+- #151 Fix: human-label history rows, outputs and docs after #145 (+71 / −58)
+- #152 Experiment X25: train the scorer on human labels plus rule-made examples (+721 / −6)
+- #153 Docs: the team's human labels and X25 in every doc that said none exist (+80 / −33)
+- #154 Docs: outline shows Lili's chosen What-broke card (+1 / −1)
+- #155 Test: e2e suite passes in any order and twice in a row (+64 / −8)
+- #156 Explain 'How it was scored' in one line (usability finding #2) (+26 / −7)
 
-**Lili** (`liliperezc`), 3 PRs
+**Lili** (`liliperezc`), 4 PRs
 - #5 feat(ml): synthetic profiles and blind human annotation dataset (+4,306 / −4)
 - #13 feat(ml): expand skill taxonomy and improve eligibility gates (+2,327 / −109)
 - #76 fix(ml): improve scorer correctness and ranking consistency (+1,111 / −35)
+- #145 feat(ml): human-labelled matching evaluation and threshold calibration (+3,148 / −13)
 
-**David** (`ddavidestebann`), 8 PRs
+**David** (`ddavidestebann`), 9 PRs
 - #6 feat(frontend): toasts, retry states and mobile nav for login and shell (+118 / −31)
 - #7  feat(frontend): richer radar cards, retry and empty states, drawer feedback (+189 / −56)
 - #8 feat(frontend): private result card, character counter and retry on Check a job (+67 / −23)
@@ -162,6 +175,7 @@ Notes on the numbers:
 - #58 test(e2e): full user journey and 360 px smoke test; fix Profile layout on phones (+172 / −3)
 - #60 docs: usability check guide and results template (PR 7) (+140 / −0)
 - #131 docs: usability check results (5 sessions with people outside the team) (+34 / −7)
+- #150 docs: note that Today's 3 was not re-tested (follow-up to #131) (+4 / −3)
 
 **Carlos** (`ingepsicomaster`), 9 PRs
 - #66 test(auth): cover auth failures and tenant isolation (PR 1) (+138 / −0)
@@ -179,6 +193,21 @@ Notes on the numbers:
 - #89 feat(evals): X06 RAG floor sweep, keep 0.60 (+68 / −1)
 - #92 docs(slides): slides 7 and 8 with v4, X06 and the re-run numbers; spe… (+62 / −44)
 
+## Reviews and merges
+
+Measured on Dec 8 with `gh pr list --state merged --limit 300 --json number,author,reviews,mergedBy`. The
+planned review ring (`docs/PLAN.md` §3) did not happen:
+
+| Measure | Count |
+|---|---:|
+| Merged PRs | 146 |
+| PRs with any GitHub review | 21 |
+| ... reviewed by Alejandro (all of them teammates' PRs) | 15 |
+| ... with a GitHub Copilot review comment | 12 (6 also reviewed by Alejandro) |
+| ... reviewed by any other teammate | 0 |
+| Alejandro's 121 PRs with a human review | 0 |
+| Merged by Alejandro | 145 (David merged his own #58) |
+
 ## Regenerate
 
 Run from the repo root after `git fetch origin`. Use `--limit 300`: the repo has more than 100 merged PRs, so
@@ -191,6 +220,12 @@ gh pr list --state merged --limit 300 --json number,author,additions,deletions \
 
 # one person's PRs (the brief's command)
 gh pr list --state merged --author <login> --limit 300 --json number,title,additions,deletions
+
+# reviews and who merged (see "Reviews and merges")
+gh pr list --state merged --limit 300 --json number,author,reviews,mergedBy
+
+# commits that reached main without a PR
+git log origin/main --first-parent --no-merges --format='%h %an %ad %s' --date=short
 
 # areas a PR touched (top-level folders)
 gh pr view <number> --json files -q '[.files[].path | split("/")[0]] | unique | join(",")'

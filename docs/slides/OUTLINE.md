@@ -1,7 +1,7 @@
 # Slide outline: final demo, Thu Dec 10
 
 Course format: a 12-minute presentation plus 5 minutes of Q&A, at most 12-13 slides, a team contributions
-slide that is checked against the Git history, and a backup video linked in the README (ours: 2 min 22 s,
+slide that is checked against the Git history, and a backup video linked in the README (ours: 2 min 21 s,
 recorded Dec 8 from the auto demo). D2L submission due Wed Dec 9, 11:59 pm.
 
 The deck (`docs/slides/deck.html`), its numbers file (`NUMBERS.md`), the demo runbook (`DEMO.md`), the
@@ -133,7 +133,7 @@ must-haves (7.2 → 5.9 per posting on 460 real postings); CV facts come from `c
 **Owner:** David drives; Brayan narrates the assistant part.
 
 **On the slide**
-- The app embedded in the slide, with an auto demo (A), the backup video (V, 2 min 22 s, recorded Dec 8) and a
+- The app embedded in the slide, with an auto demo (A), the backup video (V, 2 min 21 s, re-recorded Dec 8 afternoon) and a
   hand-driven mode
 - Four steps to watch, with no presenter names under them (who presents each part is in the presenter view)
 - Journey: sign in as Ana (email, Google, or the demo user) → upload the CV, confirm facts → Radar → Check a
