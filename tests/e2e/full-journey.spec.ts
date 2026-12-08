@@ -4,7 +4,9 @@
  *
  * Setup is the same as journey.spec.ts (API on :8000, seeded DB, fake providers). The CV is the synthetic
  * tests/e2e/fixtures/cv_ben_synthetic.docx (made from data/fixtures/cv_ben.txt, no real person).
- * The demo DB keeps state between runs, so the test undoes what it changed.
+ * The demo DB keeps state between runs, so the test undoes what it changed (see restore()). When the journey
+ * has to create an application, only the demo server's POST /demo/reset can undo it, so run it against
+ * docs/slides/demo/serve.py (E2E_BASE_URL=http://localhost:<port>) unless Ben already tracks a strong match.
  *
  * To refresh the README screenshots: SHOTS=1 npx playwright test full-journey
  */
@@ -24,25 +26,57 @@ const bearer = async (api: Api) => ({ Authorization: `Bearer ${(await (await api
 
 /** Statuses of Ben's applications by id, to put them back after the test. */
 async function applicationStatuses(api: Api): Promise<Record<number, string>> {
-  const apps = await (await api.get("/v1/applications", { headers: await bearer(api) })).json();
+  const res = await api.get("/v1/applications", { headers: await bearer(api) });
+  expect(res.ok(), `GET /v1/applications: ${res.status()}`).toBeTruthy();
+  const apps = await res.json();
   return Object.fromEntries(apps.map((a: { id: number; status: string }) => [a.id, a.status]));
 }
 
-/** Undo what the journey changed, even when it failed half way: remove the CV facts, put applications back (applied → withdrawn → saved). */
+/** How to walk an application the journey marked applied back to the status it had (the API's allowed moves). */
+const BACK_FROM_APPLIED: Record<string, string[]> = { saved: ["withdrawn", "saved"], withdrawn: ["withdrawn"], rejected: ["rejected"] };
+
+/**
+ * Undo what the journey changed, even when it failed half way, and check every call worked.
+ * - The CV facts it confirmed are deleted.
+ * - An application Ben already had goes back to its old status. Its event log keeps the extra moves: the API
+ *   never deletes events, and the list only shows the status.
+ * - An application the journey created cannot be removed through the app's API (there is no
+ *   DELETE /v1/applications/{id}). The demo server (docs/slides/demo/serve.py) has POST /demo/reset, which
+ *   puts the whole demo database back to its template, so that is used. Without it the test fails and says
+ *   which application is left, instead of quietly leaving Ben a new saved job on every run.
+ */
 async function restore(api: Api, before: Record<number, string>, factValues: string[]) {
   const headers = await bearer(api);
-  const profile = await (await api.get("/v1/profile", { headers })).json();
-  for (const f of profile.facts as { id: number; value: string }[]) {
-    if (factValues.includes(f.value)) await api.delete(`/v1/profile/facts/${f.id}`, { headers });
+  const profileRes = await api.get("/v1/profile", { headers });
+  expect(profileRes.ok(), `GET /v1/profile: ${profileRes.status()}`).toBeTruthy();
+  for (const f of (await profileRes.json()).facts as { id: number; value: string }[]) {
+    if (!factValues.includes(f.value)) continue;
+    const res = await api.delete(`/v1/profile/facts/${f.id}`, { headers });
+    expect(res.ok(), `DELETE fact ${f.id}: ${res.status()}`).toBeTruthy();
   }
-  for (const [id, now] of Object.entries(await applicationStatuses(api))) {
-    const was = before[Number(id)] ?? "saved";
+  const created: number[] = [];
+  for (const [key, now] of Object.entries(await applicationStatuses(api))) {
+    const id = Number(key);
+    const was = before[id];
+    if (was === undefined) {
+      created.push(id);
+      continue;
+    }
     if (now === was) continue;
-    if (now === "applied" && was === "saved") {
-      await api.patch(`/v1/applications/${id}`, { headers, data: { status: "withdrawn" } });
-      await api.patch(`/v1/applications/${id}`, { headers, data: { status: "saved" } });
+    const steps = now === "applied" ? BACK_FROM_APPLIED[was] : undefined;
+    expect(steps, `application ${id} is ${now}, was ${was}: no way back through the API`).toBeDefined();
+    for (const status of steps!) {
+      const res = await api.patch(`/v1/applications/${id}`, { headers, data: { status } });
+      expect(res.ok(), `PATCH application ${id} -> ${status}: ${res.status()}`).toBeTruthy();
     }
   }
+  if (created.length === 0) return;
+  const reset = await api.post("/demo/reset");
+  expect(
+    reset.ok(),
+    `the journey created application(s) ${created.join(", ")} and the API cannot delete one; POST /demo/reset ` +
+      `answered ${reset.status()}. Run this spec against docs/slides/demo/serve.py, or re-seed the demo database.`,
+  ).toBeTruthy();
 }
 
 /** Only when SHOTS=1: save a README screenshot named after the step and the screen size. */
