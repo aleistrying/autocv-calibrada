@@ -7,7 +7,7 @@
  */
 import type { Gate, MatchResult } from "../api/types";
 import { gateStyles } from "../design/tokens";
-import { pct, rankedReasons, type ReasonKind } from "../format";
+import { gateLook, pct, rankedReasons, type ReasonKind } from "../format";
 import { Icon, type IconName } from "./Icon";
 import { GateRow } from "./StatusBadges";
 import { DevPanel } from "./DevMode";
@@ -76,16 +76,17 @@ export function MatchDetails({ match }: { match: MatchResult }) {
   );
 }
 
-/** Problems first: a failed requirement, then the ones we could not check, then the ones that pass. */
-const STATUS_ORDER = { FAIL: 0, UNKNOWN: 1, PASS: 2 } as const;
-const countWords = { PASS: "met", UNKNOWN: "unknown", FAIL: "failed" } as const;
-const countTone = { PASS: "text-ok", UNKNOWN: "text-warn", FAIL: "text-bad" } as const;
+/** Problems first: a failed requirement, then the ones we could not check, then the soft misses that pass but rank
+ * the job lower (gateLook), then the ones that pass. */
+const STATUS_ORDER = { FAIL: 0, UNKNOWN: 1, LOWER: 2, PASS: 3 } as const;
+const countWords = { PASS: "met", LOWER: "lower", UNKNOWN: "unknown", FAIL: "failed" } as const;
+const countTone = { PASS: "text-ok", LOWER: "text-warn", UNKNOWN: "text-warn", FAIL: "text-bad" } as const;
 
 /** The hard requirements as one scannable list, with a count per status in the heading. */
 function Requirements({ gates }: { gates: Gate[] }) {
-  const sorted = [...gates].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
-  const counts = (["FAIL", "UNKNOWN", "PASS"] as const)
-    .map((st) => ({ st, n: gates.filter((g) => g.status === st).length }))
+  const sorted = [...gates].sort((a, b) => STATUS_ORDER[gateLook(a)] - STATUS_ORDER[gateLook(b)]);
+  const counts = (["FAIL", "UNKNOWN", "LOWER", "PASS"] as const)
+    .map((st) => ({ st, n: gates.filter((g) => gateLook(g) === st).length }))
     .filter((c) => c.n > 0);
   return (
     <section aria-labelledby="gates-heading">
@@ -93,9 +94,9 @@ function Requirements({ gates }: { gates: Gate[] }) {
         <h3 id="gates-heading" className="text-base font-semibold">
           Requirements
         </h3>
-        <p className="flex items-center gap-3 text-sm text-ink-muted" data-testid="gate-counts">
+        <p className="flex flex-wrap items-center gap-x-3 text-sm text-ink-muted" data-testid="gate-counts">
           {counts.map(({ st, n }) => (
-            <span key={st} className="inline-flex items-center gap-1">
+            <span key={st} className="inline-flex items-center gap-1 whitespace-nowrap">
               <Icon name={gateStyles[st].icon} size={14} className={countTone[st]} />
               {n} {countWords[st]}
             </span>
