@@ -93,7 +93,7 @@ test("assistant: a failing call shows an error with retry; changes need Approve,
   // Nothing changes until Approve.
   const action = sheet.getByRole("region", { name: "Proposed action" });
   await expect(action).toContainText("Move “Data Analyst” to Applied");
-  await expect(action).toContainText("Nothing changes until you approve.");
+  await expect(action.getByTestId("approve-button")).toBeVisible();
   await action.getByRole("button", { name: "Cancel" }).click();
   await expect(sheet.getByTestId("action-result")).toHaveText("Cancelled. Nothing was changed.");
   await expect(sheet.getByTestId("action-result")).toHaveAttribute("data-cancelled", "true");

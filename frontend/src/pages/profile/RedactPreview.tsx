@@ -2,8 +2,8 @@
  * "See what the AI sees": the CV text exactly as a model would receive it, after ai/redact.py removed the
  * contact details. It calls POST /v1/cv/redact-preview, which stores nothing and calls no model.
  *
- * The link only shows when the server has that endpoint (one cheap probe per session: an empty form, which
- * the endpoint refuses without doing anything; a 404 means an older server, and the link stays hidden).
+ * The link only shows when the server has that endpoint (one cheap probe per session: GET on the same path, its
+ * capability flag; a 404 or 405 means an older server, and the link stays hidden).
  * It previews the CV the user just chose; with none chosen yet it opens the file chooser first. The server sends
  * every count key (zeros too); only the non-zero ones become chips.
  */

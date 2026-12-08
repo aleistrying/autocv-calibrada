@@ -291,6 +291,7 @@ A value the database can't store (an id or number past its integer columns, a NU
 | GET | /v1/me | Carlos | |
 | GET / PUT | /v1/profile | Carlos | preferences + facts (facts in the "fact order" below, each with `match_uses`). PUT `new_facts`: a fact the user already has (same kind, same value ignoring case) is updated and confirmed instead of added twice (422 `invalid_dates` as PATCH); the PUT then rescores the user's jobs before answering, so the next GET /v1/jobs/{id} and feed read cached matches (fix/frontend-unknowns-answer-flow) |
 | POST | /v1/profile/cv | Carlos → Alejandro `extract_facts` | multipart PDF/DOCX ≤ 20 MiB (`MAX_CV_UPLOAD_BYTES`), a PDF ≤ 20 pages (413 `too_many_pages`), any CV ≤ `MAX_CV_CHARS` (30,000) characters of text (422 `cv_too_long`; a DOCX has no pages, so length is its only limit) → unconfirmed facts; `redactions` = `ai.redact` counts |
+| GET | /v1/cv/redact-preview | fix/frontend-demo-polish (2026-12-07) | auth required; capability flag `{"available": true}`. The Profile page's probe for the link below (it used to POST an empty form and get a 422 on every Profile load) |
 | POST | /v1/cv/redact-preview | Alejandro (feat/ai-redact-preview, 2026-12-07) | auth required; multipart `file` (PDF/DOCX, the same checks and parser as `/v1/profile/cv`) → `RedactPreviewOut {text: str, counts: {email, url, phone, address, postal_code, name, dob, id_number, handle: int}}`: the CV text exactly as the model would get it. Stores nothing, calls no model, not rate-limited, logs nothing about the content. Errors as the upload: `unsupported_type`, `empty_file`, `file_too_large`, `unreadable_file`, `too_many_pages`, `no_text`, `cv_too_long` |
 | PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit (value, dates, years), remove; a blank `value` or an `evidence_quote` over 2,000 characters is 422 |
 | GET | /v1/preferences/suggest | Alejandro | prefilled onboarding answers, each `{value, why[, options]}` (read-only) |
@@ -636,7 +637,7 @@ No iframe: job sites forbid framing and it would add risk.
 - Frontend: the CV input is a button (`cv-choose`) + file name (`cv-filename`) + drop target (`cv-drop`); the
   hidden native input keeps the "CV file" label. "See what the AI sees" (`redact-preview-open`) calls
   `POST /v1/cv/redact-preview` with the chosen file and shows `text` and the non-zero `counts` in a sheet
-  (`redact-preview`, `redact-count`, `redact-text`); it is hidden when the server answers 404 to an empty probe (a server without that endpoint).
+  (`redact-preview`, `redact-count`, `redact-text`); it is hidden when `GET /v1/cv/redact-preview` does not answer `{"available": true}` (a server without that endpoint).
   Radar cards: `data-fit` (strong / possible / weak / blocked) on `job-card`, a 4 px left edge in that colour and
   the fit as "Strong fit" (`fit-label`, `data-fit`). Profile: `kind-tile`, `level-chip` (`data-level`).
 
