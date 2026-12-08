@@ -95,13 +95,18 @@ def add_or_update_facts(session: Session, user: User, facts: list[FactCreate]) -
     """Hand-typed facts (Profile > Add a fact, or an answer from a job's "Needs your answer"). A fact the user
     already has (same kind and value, any case) is updated and confirmed instead of added twice, so answering
     the same question on two jobs, or giving a language a level, never leaves duplicates."""
-    existing = {(f.kind, f.value.strip().lower()): f
+    # PostgreSQL: a second request for the same user waits here until the first commits, then sees its facts.
+    session.execute(select(User.id).where(User.id == user.id).with_for_update())
+    existing = {_fact_key(f.kind, f.value): f
                 for f in session.scalars(select(Fact).where(Fact.user_id == user.id))}
-    new = []
+    new, keys = [], set()
     for f in facts:
-        old = existing.get((f.kind, f.value.strip().lower()))
+        key = _fact_key(f.kind, f.value)
+        old = existing.get(key)
         if old is None:
-            new.append(f)
+            if key not in keys:  # the same fact twice in one request is added once
+                new.append(f)
+            keys.add(key)
             continue
         changes = {k: v for k, v in f.model_dump(exclude_unset=True).items() if v is not None and k != "value"}
         _check_fact_dates(changes.get("start_date", old.start_date), changes.get("end_date", old.end_date),
@@ -112,6 +117,34 @@ def add_or_update_facts(session: Session, user: User, facts: list[FactCreate]) -
         session.flush()
         embed_fact(session, old)
     create_facts(session, user, new, source="user", confirmed=True)
+    drop_duplicate_facts(session, user, keys)
+
+
+def _fact_key(kind: str, value: str) -> tuple[str, str]:
+    return kind, value.strip().lower()
+
+
+def drop_duplicate_facts(session: Session, user: User, keys: set[tuple[str, str]]) -> int:
+    """Keep the oldest fact for each (kind, value) in `keys` and delete the copies; returns how many were deleted.
+
+    Two requests that add the same fact at once (a double click on "Yes, I hold it") both read "not there yet" and
+    both insert. On SQLite the second insert waits for the first commit, so this check, run in the second
+    request's transaction after its insert, sees both rows and deletes its own copy; on PostgreSQL the row lock
+    in add_or_update_facts makes the second request update instead. Either way a repeat is a no-op."""
+    if not keys:
+        return 0
+    seen: set[tuple[str, str]] = set()
+    copies = []
+    for fact in session.scalars(select(Fact).where(Fact.user_id == user.id).order_by(Fact.id)):
+        key = _fact_key(fact.kind, fact.value)
+        if key in keys and key in seen:
+            copies.append(fact)
+        seen.add(key)
+    for fact in copies:
+        session.execute(delete(FactEmbedding).where(FactEmbedding.fact_id == fact.id))
+        session.delete(fact)
+    session.flush()
+    return len(copies)
 
 
 def embed_fact(session: Session, fact: Fact) -> None:

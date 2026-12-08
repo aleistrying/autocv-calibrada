@@ -415,6 +415,15 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `role` in the result. Taught by `agent_system.v2`; v1 never passes it. Each item also carries
   `titles` (the jobs that ask for the skill), and each source's `quote` is the posting line(s) naming
   that job's gap skills, or `""` when no line names them.
+- **Demo answers** (fix/ai-fake-demo-answers, 2026-12-07, additive): `search_jobs` without `limit` returns the
+  Radar's own list (the user's feed cap, at most 10; before: 5) and echoes `city` when one is given (a city filter
+  keeps remote jobs, as the Radar does). `explain_match` with a `posting_query` naming "top/best/first job" and no
+  job named explains the first job of the feed and sets `top_of_feed: true`. `skill_gaps` returns `scope`
+  (`"saved"` | `"top"` | `"given"`: where its jobs came from) and, when it checked jobs and found no gap, cites those
+  jobs (up to 5, quote = title), so "no missing skills" is an answer, not a no-match. Answering the same fact twice
+  at once (PUT /v1/profile `new_facts`, a double click) keeps one fact:
+  `backend.app.services.profile.drop_duplicate_facts(session, user, keys) -> int` keeps the oldest
+  `(kind, value)` copy; on PostgreSQL the user row is locked first so the second request updates instead.
 - **Feed response** (§5) also returns `hidden_blocked`, `hidden_weak`, `active_scorer`. Private
   analyses (`scope=private`) never appear in the feed, not even the owner's; they appear in the owner's
   job detail, RAG and applications. They never reach a tuning or evaluation run either: every
