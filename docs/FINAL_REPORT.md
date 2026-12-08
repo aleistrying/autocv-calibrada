@@ -459,9 +459,9 @@ Merged PRs and commits per person, pulled on 2026-12-07 from GitHub and the Git 
 
 | Person | Role | Merged PRs | Commits on `main` (no merges) | `AI_USE.md` rows | Main areas |
 |------|-------|----:|----:|----:|------------------------|
-| Alejandro | Lead | 98 | 243 | 92 | ingest, evals, CI and MLflow, LLM layer (providers, extraction, redaction), deployment scripts, docs and plan; assistant items taken over early |
+| Alejandro | Lead | 99 | 244 | 92 | ingest, evals, CI and MLflow, LLM layer (providers, extraction, redaction), deployment scripts, docs and plan; assistant items taken over early |
 | Lili | Matching + ML | 3 | 6 | 15 | `ml/`: skill taxonomy, eligibility gates, scorer correctness; synthetic profiles and the blind annotation dataset |
-| David | Frontend + UX | 7 | 8 | 6 | `frontend/`: radar cards, Check a job, Profile and Applications, assistant approve flow; e2e journey and 360 px tests; usability guide |
+| David | Frontend + UX | 8 | 10 | 8 | `frontend/`: radar cards, Check a job, Profile and Applications, assistant approve flow; e2e journey and 360 px tests; usability guide and results |
 | Carlos | Backend + data | 9 | 13 | 7 | backend tests (auth and tenant isolation, feed filters, application events), repeat-paste fix, schema diagram |
 | Brayan | Assistant + evals | 3 | 3 | 2 | `agent_system.v4` with citations, the X06 no-match floor experiment, the assistant slides |
 
@@ -518,7 +518,7 @@ Sources: `docs/slides/OUTLINE.md` (slide 10), `docs/EXPERIMENTS.md`, `docs/KNOWN
 |--|---------|------------------------------|
 | 1 | Software engineering practices, process models and design principles in AI/ML tool selection | Phased plan with Done/Open/Deferred status (`docs/PLAN.md`); layered architecture with written contracts (`docs/ARCHITECTURE.md`, `docs/CONTRACTS.md`); centralized single-process design now vs distributed workers later (`docs/CLOUD_PLAN.md`); security as a design factor (redaction, SSRF guard, tenant isolation); every idea run as an experiment against a baseline (`docs/EXPERIMENTS.md`) |
 | 2 | Communication and collaboration tools, Slack, bots | WhatsApp for team chat; a Slack Incoming Webhook as the app's automation bot (daily Block Kit digest and failure alert, `ingest/alerts/slack.py`, #12, #35); an AI assistant inside the product (section 4.4); per-person briefs (`docs/briefs/`) |
-| 3 | Source code management and version control | Branch per change, PRs into `main`, 120 merged PRs, review ring, conventional commit titles, one Git identity per person (`docs/slides/contributions.md`, `docs/PLAN.md` §3); append-only eval history in Git (`evals/history/runs.jsonl`); versioned prompts (`prompts/CHANGELOG.md`) |
+| 3 | Source code management and version control | Branch per change, PRs into `main`, 122 merged PRs, review ring, conventional commit titles, one Git identity per person (`docs/slides/contributions.md`, `docs/PLAN.md` §3); append-only eval history in Git (`evals/history/runs.jsonl`); versioned prompts (`prompts/CHANGELOG.md`) |
 | 4 | Project and process management platforms | GitHub Issues for each teammate's deliverables (#45-#48); `docs/PLAN.md` as the status board; contributions regenerated from GitHub with `gh` commands (`docs/slides/contributions.md`); trade-off we accepted: no ZenHub/JIRA, because one plan file in the repo stayed in sync with the code |
 | 5 | Configuration management and CI | `.github/workflows/ci.yml` with 5 jobs on every PR (and a manual arm64 build); paused when the free minutes ran out, with the same gate run locally (`docs/KNOWN_ISSUES.md`, "CI paused"); `.env.example` and `scripts/dev.py`; change management through additive contract PRs and before/after eval tables |
 | 6 | Deployment with virtualized and cloud-native infrastructure | Docker Compose, with images that also build for arm64; one EC2 VM for demo day (IaaS, `infra/deploy/demo_day.sh`); Render + Neon (PaaS); the Phase 3 ECS Fargate, SQS and EventBridge design (cloud-native, `docs/CLOUD_PLAN.md`); a free-host comparison (`infra/deploy/FREE_PUBLIC_TEST.md`) |
