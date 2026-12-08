@@ -13,7 +13,7 @@ changes anything without your approval.
 
 **Slides and demo video:** the deck, its numbers file, the demo runbook and the videos live on the
 `docs/slides-deck` branch, not on `main`: [docs/slides on that branch](https://github.com/aleistrying/autocv-calibrada/tree/docs/slides-deck/docs/slides). The backup demo video
-(2 min 15 s) is [demo-ana.mp4](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/media/demo-ana.mp4), recorded Dec 7 from the auto demo
+(2 min 22 s) is [demo-ana.mp4](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/media/demo-ana.mp4), recorded Dec 8 from the auto demo
 (`docs/slides/demo/record.py` on that branch) with the synthetic demo account. The video is also in the final
 submission zip.
 
@@ -102,6 +102,9 @@ python scripts/dev.py setup       # .venv, pip, npm ci, .env
 python scripts/dev.py db          # migrations + demo users + fixture catalog
 python scripts/dev.py dev         # API :8000 + web :5173 -> open http://localhost:5173
 ```
+
+**With a real model (Claude Haiku):** start the API through a wrapper that exports the key (never `.env`):
+`<your-wrapper> python scripts/dev.py api --real-ai`. See [docs/SETUP.md](docs/SETUP.md#real-ai-with-one-command---real-ai).
 
 ### Run the production stack locally
 
@@ -296,8 +299,13 @@ exactly what the model would get, without uploading anything to a model:
 - **On your laptop:** `python -m ai.redact my_cv.pdf` (or `.docx`, `.txt`). It reads the file with the same
   parser the upload uses, prints the redacted text and how many items of each kind were removed. Nothing is
   sent anywhere and nothing is saved.
-- **In the app:** `POST /v1/cv/redact-preview` (signed in, multipart `file`) returns `{text, counts}`. The file
-  is not stored, no model is called, and its content is not logged.
+- **In the app:** `POST /v1/cv/redact-preview` (signed in, multipart `file`) returns `{text, counts, segments}`.
+  The file is not stored, no model is called, and its content is not logged.
+- **While uploading:** the upload opens a short sequence built from that same redaction of the file: the CV
+  text appears, its personal details are struck through and replaced by the tags the model gets, a line says
+  what is sent ("Sent to Claude Haiku: the cleaned text only", or "Nothing is sent to an outside AI" with the
+  offline demo), then the facts found rise in one by one for review. About 2.4 s, skippable, instant with reduced
+  motion; the progress line follows the real requests.
 
 | Removed | Examples |
 |---|---|

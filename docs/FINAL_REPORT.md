@@ -36,7 +36,7 @@ it. With Claude Haiku the assistant chose the right tool on 18 of 18 questions, 
 18, and resisted 23 of 23 prompt-injection attacks. The rules-based privacy filter removes 98% of the planted
 personal data in our own 50 synthetic CVs without damaging any of the 1,464 spans matching needs; because those
 rules were written while reading that bench's leaks, the honest figure is the 79% it removes on an independent
-synthetic set (Nemotron-PII, 420 documents). The team merged 129 pull requests (as of Dec 8; final recount Dec 9), and five outside testers
+synthetic set (Nemotron-PII, 420 documents). The team merged 134 pull requests (as of Dec 8, after #144; final recount Dec 9), and five outside testers
 completed the three core tasks (one needed a hint on one task) with a median time of 15 s or less per task.
 Section 11 lists what this does not show, including that on one real job search our rules found the fewest of
 the jobs the seeker picked.
@@ -231,7 +231,7 @@ section 6.4.
 
 `python scripts/dev.py eval` runs every suite and records each run in `evals/history/runs.jsonl`, the
 `eval_runs` table (the Lab page charts) and, when installed, MLflow. `evals/experiments.yaml` registers each idea
-as an experiment (X01 to X23 in `docs/EXPERIMENTS.md`) with a baseline, candidates, a primary metric and guard
+as an experiment (X01 to X24 in `docs/EXPERIMENTS.md`) with a baseline, candidates, a primary metric and guard
 metrics; a candidate wins only if it improves the primary metric without breaking a guard. A PR that changes a
 prompt, scorer, model or retrieval setting pastes the before/after table. Because most label sets are skewed
 (49 of 64 matching pairs are "not"; always answering "not" gives 0.766 accuracy), we report macro-F1 and the
@@ -296,6 +296,12 @@ improvement. The weighted formula has the best PR-AUC of the eight scorers on bo
 labels both have UNKNOWN eligibility and a fit of 1.00: a nursing profile that does not show the required RN
 registration (DEV), and a trades profile with a G2 gas licence but not the required 313A certificate (TEST). So an
 unresolved mandatory licence can still reach Strong. Sources: `ml/reports/matching_report.md`, `data/labels/labels_human.csv`.
+
+**Training on those labels (X25, #152).** A random forest trained on the 189 DEV pairs reached PR-AUC Strong
+0.847 ± 0.010 on TEST against the formula's 0.736, but the 95% paired-bootstrap interval for the difference
+includes zero, and in decisions it finds one more Strong while adding one more false Strong. Adding 761 pairs
+labelled by our own rules (never by a model, no TEST posting) lowered TEST Strong recall from 0.727 to 0.55-0.58.
+The weighted formula stays. Source: `docs/EXPERIMENTS.md`, "X25 result"; `evals/reports/X25.md`.
 
 **Across professions.** On 510 public postings in 8 occupational groups and 10 synthetic personas, after the
 "Strong needs skill evidence" fix, false Strong labels on unrelated professions went from 13 to 1 of 3,458
@@ -414,7 +420,7 @@ This section covers the course's focus: how five people built, checked and shipp
 | Practice | How we did it | Evidence |
 |-----|---------------|--------|
 | Branch per change | Small branches named `<type>/<area>-<thing>` (for example `feat/ai-rag-floor`, `fix/ml-no-match-causes`) | `AGENTS.md` rule 5; branch names in `docs/EXPERIMENTS.md` |
-| Pull requests into `main` | Every change after the Day-0 skeleton went through a PR; nobody pushes to `main`. 129 PRs merged as of Dec 8 (final recount Dec 9) | `docs/PLAN.md` §8, `docs/slides/contributions.md` |
+| Pull requests into `main` | Every change after the Day-0 skeleton went through a PR; nobody pushes to `main`. 134 PRs merged as of Dec 8, after #144 (final recount Dec 9) | `docs/PLAN.md` §8, `docs/slides/contributions.md` |
 | Reviews | A review ring (Alejandro → Carlos → Lili → Brayan → David → Alejandro); a PR touching a shared contract also needs the contract owner's review | `docs/PLAN.md` §3, `docs/CONTRACTS.md` |
 | Conventional commit titles | `feat(ml): ...`, `fix(ai): ...`, `docs(plan): ...` | PR list in `docs/slides/contributions.md` |
 | Own identity per person | Each teammate ran their own coding agent in their own clone, committing under their own `git config` identity; no AI co-author trailers | `docs/PLAN.md` §3 |
@@ -430,7 +436,8 @@ This section covers the course's focus: how five people built, checked and shipp
 - **WhatsApp** for day-to-day team chat.
 - **Slack Incoming Webhook** as the automation channel: after each daily ingest the app posts a digest of new
   matches only (a Block Kit message with job cards, a fit bar and an Open button, #35) and posts an alert when
-  a source fails (#12). The webhook is configured and has posted to the channel. Without `SLACK_WEBHOOK_URL`
+  a source fails (#12). The webhook is live: a real scheduled run on Dec 8 posted 3 digests to the channel
+  (HTTP 200). Without `SLACK_WEBHOOK_URL`
   the digest goes to the API log instead, so development never needs the webhook
   (`ingest/alerts/slack.py`, `README.md` Configuration).
 
@@ -561,12 +568,12 @@ than a prompt change (`docs/EXPERIMENTS.md`, "Assistant: approve guard").
 
 ## 10. Team contributions
 
-Merged PRs and commits per person, pulled on 2026-12-08 from GitHub and the Git history (as of Dec 8; final recount Dec 9). Source:
+Merged PRs and commits per person, pulled on 2026-12-08 from GitHub and the Git history (`main` at 85f03fd, after #144; final recount Dec 9). Source:
 `docs/slides/contributions.md` (with the commands to regenerate it). Only merged PRs count.
 
 | Person | Role | Merged PRs | Commits on `main` (no merges) | `AI_USE.md` rows | Main areas |
 |------|-------|----:|----:|----:|------------------------|
-| Alejandro | Lead | 106 | 255 | 96 | ingest, evals, CI and MLflow, LLM layer (providers, extraction, redaction), deployment scripts, docs and plan; assistant items taken over early |
+| Alejandro | Lead | 111 | 261 | 96 | ingest, evals, CI and MLflow, LLM layer (providers, extraction, redaction), deployment scripts, docs and plan; assistant items taken over early |
 | Lili | Matching + ML | 3 | 6 | 15 | `ml/`: skill taxonomy, eligibility gates, scorer correctness; synthetic profiles, the blind annotation dataset and its 400 team-labelled pairs with the calibration study (#145) |
 | David | Frontend + UX | 8 | 10 | 8 | `frontend/`: radar cards, Check a job, Profile and Applications, assistant approve flow; e2e journey and 360 px tests; usability guide and results |
 | Carlos | Backend + data | 9 | 13 | 7 | backend tests (auth and tenant isolation, feed filters, application events), repeat-paste fix, schema diagram |
@@ -653,7 +660,7 @@ the Nemotron-PII dataset; scikit-learn; MLflow; Claude Haiku and Claude Sonnet (
 |--|---------|------------------------------|
 | 1 | Software engineering practices, process models and design principles in AI/ML tool selection | Phased plan with Done/Open/Deferred status (`docs/PLAN.md`); layered architecture with written contracts (`docs/ARCHITECTURE.md`, `docs/CONTRACTS.md`); centralized single-process design now vs distributed workers later (`docs/CLOUD_PLAN.md`); security as a design factor (redaction, SSRF guard, tenant isolation); every idea run as an experiment against a baseline (`docs/EXPERIMENTS.md`) |
 | 2 | Communication and collaboration tools, Slack, bots | WhatsApp for team chat; a Slack Incoming Webhook as the app's automation bot (daily Block Kit digest and failure alert, `ingest/alerts/slack.py`, #12, #35); an AI assistant inside the product (section 4.4); per-person briefs (`docs/briefs/`) |
-| 3 | Source code management and version control | Branch per change, PRs into `main`, 129 merged PRs (as of Dec 8), review ring, conventional commit titles, one Git identity per person (`docs/slides/contributions.md`, `docs/PLAN.md` §3); append-only eval history in Git (`evals/history/runs.jsonl`); versioned prompts (`prompts/CHANGELOG.md`) |
+| 3 | Source code management and version control | Branch per change, PRs into `main`, 134 merged PRs (as of Dec 8), review ring, conventional commit titles, one Git identity per person (`docs/slides/contributions.md`, `docs/PLAN.md` §3); append-only eval history in Git (`evals/history/runs.jsonl`); versioned prompts (`prompts/CHANGELOG.md`) |
 | 4 | Project and process management platforms | GitHub Issues for each teammate's deliverables (#45-#48); `docs/PLAN.md` as the status board; contributions regenerated from GitHub with `gh` commands (`docs/slides/contributions.md`); trade-off we accepted: no ZenHub/JIRA, because one plan file in the repo stayed in sync with the code |
 | 5 | Configuration management and CI | `.github/workflows/ci.yml` with 5 jobs that ran on every PR (and a manual arm64 build) until Dec 7; paused when the free minutes ran out, with the same gate run locally (`docs/KNOWN_ISSUES.md`, "CI paused"); `.env.example` and `scripts/dev.py`; change management through additive contract PRs and before/after eval tables |
 | 6 | Deployment with virtualized and cloud-native infrastructure | Docker Compose, with images that also build for arm64; one EC2 VM for demo day (IaaS, `infra/deploy/demo_day.sh`); Render + Neon (PaaS); the Phase 3 ECS Fargate, SQS and EventBridge design (cloud-native, `docs/CLOUD_PLAN.md`); a free-host comparison (`infra/deploy/FREE_PUBLIC_TEST.md`) |

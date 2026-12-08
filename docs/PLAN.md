@@ -10,7 +10,7 @@ locally. Every phase keeps the previous one working. The core (finding jobs that
 care in every phase.
 
 Status words used below: **Done (#PR)** = merged into `main`; **Open** = still Phase 1 work, with its owner;
-**Deferred** = moved to a later phase, with the reason. Status as of 2026-12-06 (`main` after #44).
+**Deferred** = moved to a later phase, with the reason. Status as of 2026-12-08 (`main` after #144).
 
 ---
 
@@ -19,13 +19,13 @@ Status words used below: **Done (#PR)** = merged into `main`; **Open** = still P
 ### Phase 1 — Career Radar (course deliverable)
 | Feature | What the user sees | Done when | Status |
 |---|---|---|---|
-| Sign-in | Google sign-in for each of us; "Continue as Ana/Ben (demo)" for testing and agents | two users can't see each other's data (tests) | Done in the Day-0 skeleton (demo login, Google ID-token check, isolation tests in `tests/integration/`). **Open:** the Google OAuth client ID is not created yet (Alejandro), so the Google button stays hidden |
-| Profile | upload CV → extracted facts with the quote they came from → confirm / edit / remove; preferences with "hard" vs "nice to have" | only confirmed, unexpired facts are used for matching | Done: UI #9; `cv_extract` v1 → v4 (#24, #34); facts grouped and sorted by importance with dates, and a prefilled preferences onboarding (feat/frontend-profile-onboarding) |
-| **Radar (core)** | a short, ranked feed of jobs that pass the hard gates; 3 plain reasons per card; "Needs your answer" for unknowns; filters (posted window, city, work mode, education, sort); "No strong matches today" instead of padding | cross-profession test suite passes; evaluation numbers in the Lab | Done: UI #7; taxonomy and gates #13; scoring realism #30, #34; education matrix #40; graded preferences #43. Matching on the team's 400 labelled pairs (#145, `ml/reports/matching_report.md`): the DEV-calibrated thresholds did not beat the shipped ones on TEST, so they stay. **Open (Lili):** whether an unresolved mandatory licence should cap Strong (the 2 false Strong cases) |
-| **Check a job (core)** | paste any job description → same gates, score and reasons, marked "Private, source not verified" | private jobs never reach other users, the shared catalog or RAG for others | Done: skeleton + UI #8 |
-| Assistant | ask about your jobs; shows the tool it used, why, and the sources; says "I couldn't find that…" when it can't; write actions need Approve | 18-question suite reported per prompt version | Done: 18 questions #19, `agent_system` v2/v3 #21, #26, safety #23; real-model run (Claude Haiku and Sonnet, `docs/EXPERIMENTS.md` X12). **Open (Brayan):** RAG floor tuning, the LLM judge vs human labels, low groundedness on a real model |
+| Sign-in | Google sign-in for each of us; "Continue as Ana/Ben (demo)" for testing and agents | two users can't see each other's data (tests) | Done in the Day-0 skeleton (demo login, Google ID-token check, isolation tests in `tests/integration/`); email sign-in and "New user (demo)" #82. The Google OAuth Web client exists; the button shows wherever `GOOGLE_CLIENT_ID` is set (the deck's demo server runs without it) |
+| Profile | upload CV → extracted facts with the quote they came from → confirm / edit / remove; preferences with "hard" vs "nice to have" | only confirmed, unexpired facts are used for matching | Done: UI #9; `cv_extract` v1 → v6 (#24, #34, #57, #73); redaction before the model and a privacy preview #80; facts grouped and sorted by importance with dates, and a prefilled preferences onboarding #67 |
+| **Radar (core)** | a short, ranked feed of jobs that pass the hard gates; 3 plain reasons per card; "Needs your answer" for unknowns; filters (posted window, city, work mode, education, sort); "No strong matches today" instead of padding | cross-profession test suite passes; evaluation numbers in the Lab | Done: UI #7; taxonomy and gates #13; scoring realism #30, #34; education matrix #40; graded preferences #43. Matching on the team's 400 labelled pairs (#145, `ml/reports/matching_report.md`): the DEV-calibrated thresholds did not beat the shipped ones on TEST, so they stay. X25 (#152): a model trained on these labels, with or without rule-made examples, does not beat the formula on TEST. **Open (Lili):** whether an unresolved mandatory licence should cap Strong (the 2 false Strong cases) |
+| **Check a job (core)** | paste any job description → same gates, score and reasons, marked "Private, source not verified" | private jobs never reach other users, the shared catalog or RAG for others | Done: skeleton + UI #8; a link, a file or any text, no title or company to type #65 |
+| Assistant | ask about your jobs; shows the tool it used, why, and the sources; says "I couldn't find that…" when it can't; write actions need Approve | 18-question suite reported per prompt version | Done: 18 questions #19, `agent_system` v2/v3 #21, #26, safety #23; real-model run (Claude Haiku and Sonnet, `docs/EXPERIMENTS.md` X12); `agent_system` v4 with citations #81; RAG floor kept at 0.60 (X06, #89); approve guard, and v4 meets the groundedness targets on Haiku #102. **Open (Brayan):** the LLM judge vs human labels |
 | Applications | saved → applied → interview → offer/rejected, deadlines list | full journey test passes: sign in → CV → match → applied → tracker | Done: #9, e2e `tests/e2e/journey.spec.ts` |
-| Daily automation | scheduled ingest + rescore + Slack digest of new strong matches; "Run now" button | idempotent: running twice adds no duplicates | Done: 15 live boards #10, normalization #11, daily job + alert #12, Block Kit digest #35; a wider Canadian board list (84 more boards on Greenhouse, Lever, Ashby and SmartRecruiters, new Ashby and SmartRecruiters adapters) measured at 2,702 unique Canadian postings with the current 15, against 463 today (feat/ingest-canada-boards). **Open:** turning that list on (`canada_boards.enabled` in `ingest/sources.yaml`) is a cost decision, since every new posting is extracted by the LLM; the Slack Incoming Webhook is configured and has posted the digest; the scheduler is off by default (Run now, or `SCHEDULER_ENABLED=true`) |
+| Daily automation | scheduled ingest + rescore + Slack digest of new strong matches; "Run now" button | idempotent: running twice adds no duplicates | Done: 15 live boards #10, normalization #11, daily job + alert #12, Block Kit digest #35; a wider Canadian board list (84 more boards on Greenhouse, Lever, Ashby and SmartRecruiters, new Ashby and SmartRecruiters adapters) measured at 2,702 unique Canadian postings with the current 15, against 463 today (#74). **Open:** turning that list on (`canada_boards.enabled` in `ingest/sources.yaml`) is a cost decision, since every new posting is extracted by the LLM. The Slack Incoming Webhook is live (a real scheduled run on Dec 8 posted 3 digests, HTTP 200); the scheduler is off by default (Run now, or `SCHEDULER_ENABLED=true`) |
 | Lab (internal) | charts of evaluation metrics over time per scorer / prompt / model; LLM call stats; ingest runs | every eval run is recorded and visible | Done: CI eval job #14, #15; X19 cache tracing #37; MLflow logging for every eval command #44. rag_quality and retrieval metrics drawn per suite with plain titles and help lines (#51). **Open (stretch, Phase 2):** per-answer trace timeline (`docs/briefs/david-pending.md`) |
 | Skill gaps (lite) | "skills missing across the jobs you saved" with checkboxes to pick the ones you care about | gaps cite which jobs they came from | Done: skeleton + UI #9 |
 | **Cloud deployment** | a public HTTPS link the professor and classmates can open on demo day, running the same Docker images we run locally | `docker compose up -d` on one EC2 instance; stays up through Dec 10 | **Open (Alejandro):** runbook, images and `infra/deploy/demo_day.sh` ready (its `plan` dry-run passes); no instance launched yet. Free public test (Render + Neon) and the Phase 3 AWS plan (`docs/CLOUD_PLAN.md`) written, not deployed |
@@ -52,10 +52,11 @@ Built in Phase 1 beyond the table above (all Done):
   (#33), the `LLM_CACHE` switch and safe errors (#20).
 - Real-model comparison, Claude Haiku vs Sonnet: Haiku kept (`docs/EXPERIMENTS.md`, X12).
 
-Course deliverables (Open, all due before the Thu Dec 10 presentation):
-- Each teammate's merged PRs, write-up and hardest problem, due **Tue Dec 8**: Lili #45, David #46,
-  Brayan #47, Carlos #48. The contributions slide is checked against the Git history.
-- Slides (12-13), backup video linked in the README (done Dec 7: the auto demo, 2 min 15 s), D2L submission.
+Course deliverables (all due before the Thu Dec 10 presentation):
+- Each teammate's merged PRs, write-up and hardest problem, due **Tue Dec 8**: Lili #45 (open), David #46 (open),
+  Brayan #47 (closed), Carlos #48 (closed). The contributions slide is checked against the Git history.
+- Done: the 13-slide deck (on the `docs/slides-deck` branch), the backup video linked in the README (re-recorded
+  Dec 8 from the auto demo, 2 min 22 s) and the final report (`docs/FINAL_REPORT.md`). Open: the D2L submission.
 
 **How we run it:** Docker Compose is the primary way (db + api + web + Caddy, one command, same
 images locally and in the cloud). Laptops without Docker use the SQLite fallback for development.
@@ -272,7 +273,7 @@ ranges. Every claim is linked to its source and has a trust label.
 
 The skeleton went up on Dec 2-3 and the build ran Dec 3-6; the original day-by-day plan for those days is
 retired. Course format: a 12-minute presentation plus 5 minutes of Q&A, at most 12-13 slides, a team
-contributions slide checked against the Git history, and a 3-minute backup video linked in the README.
+contributions slide checked against the Git history, and a backup video linked in the README.
 
 | Day | Plan | Owner | Proof |
 |---|---|---|---|
@@ -280,7 +281,7 @@ contributions slide checked against the Git history, and a 3-minute backup video
 | **Mon Dec 7** | Cloud deploy (needs the lead's AWS account), Google OAuth client (Slack webhook done); final eval tables | Alejandro | public URL answers `/health` |
 | **Tue Dec 8** | Teammates' PRs, write-ups and hardest-problem answers (#45-#48); slides; David records the 3-minute video; fresh-laptop test by someone who didn't build the setup; rehearsal | everyone | video linked in README |
 | **Wed Dec 9** | Fixes only; contributions table regenerated (`docs/slides/contributions.md`); rehearsal #2; **D2L submission due 11:59 pm** (repo link + slides; team target 18:00) | Alejandro submits | submitted |
-| **Thu Dec 10** | Presentation: public URL, local run and the video as backups | everyone | — |
+| **Thu Dec 10** | Presentation from a local run, with the recorded video as the backup (no cloud launch) | everyone | — |
 
 ---
 
@@ -338,11 +339,11 @@ several scorers side by side, and the evaluation picks the winner:
 answer), explainable category by category, needs no training data, and is the weighting of factors we
 proposed to the professor. Every other scorer is reported next to it in the Lab, and experiment X20
 compares it with letting an LLM decide everything. The model zoo (#44, `docs/EXPERIMENTS.md`) checked other
-model families on the same 13 features: none ranks better (random forest ties, nDCG@10 0.903 vs 0.905); trained
+model families on the same 13 features: none ranks better (random forest ties, nDCG@10 0.903 vs 0.905 before #75, 0.903 after it); trained
 3-class models label strong / possible / not better (macro-F1 0.85-0.91 vs 0.70) because they learn the
 cut-offs, which says the hand-set thresholds are the weak spot. Real-model check (Claude Haiku extraction, 158
-postings one person rated): all 6 strong labels were rated 2 or lower for skills, so the strong threshold
-and the skills category are under review with Lili (#45).
+postings scored by a job tracker's own formula, not by a person): all 6 strong labels were scored 2 or lower for
+skills; #70 then made Strong need skill evidence (70% of the listed skills).
 
 **How we compare them** (matching suite in the Lab): precision@5 and @10, nDCG@10, MRR, PR-AUC, and the
 **false-exclusion rate per profession**, which is the share of truly fitting jobs we hid. That last one is how we
@@ -413,7 +414,8 @@ Synthetic data only in every option. Requirements extraction runs once per posti
 weak laptop can reuse a database seeded on a stronger machine.
 
 **Model choice (2026-12-06): Claude Haiku.** Compared with Claude Sonnet on every eval suite, Sonnet was not
-clearly better and about 50% slower at p95; Sonnet's strong labels were fewer and truer. Numbers and caveats:
+clearly better (in the first run it was also about 50% slower at p95; in the re-run after #57 it was 8.6 s vs
+Haiku's 9.7 s) and cost about 13 times more; Sonnet's strong labels were fewer and truer. Numbers and caveats:
 `docs/EXPERIMENTS.md`, X12.
 
 ---
@@ -444,15 +446,15 @@ clearly better and about 50% slower at p95; Sonnet's strong labels were fewer an
 | Requirement | Where | Owner |
 |---|---|---|
 | Web UI, ≥ 3 screens calling the API | 5 screens + assistant | David |
-| ≥ 5 API endpoints with validation and clear errors | ~20 endpoints, `{code, message, trace_id}` | Carlos |
+| ≥ 5 API endpoints with validation and clear errors | 32 routes under `/v1`, `{code, message, trace_id}` | Carlos |
 | Database with a schema we can explain | Postgres/SQLite, schema diagram | Carlos |
-| Model with baseline, train vs test, metric, threshold, error analysis | scorer comparison (X01) + model zoo with out-of-fold CV (#44); threshold calibration on DEV, one TEST run and error analysis on the team's labels (#145) | Lili (+ Alejandro for the zoo) |
-| Prompts in files, ≥ 3 versions | `agent_system` v1-v3, `cv_extract` v1-v4, `job_extract` v1-v3 + `prompts/CHANGELOG.md` with fake and real-model scores | Brayan (agent), Alejandro (extraction) |
+| Model with baseline, train vs test, metric, threshold, error analysis | scorer comparison (X01) + model zoo with out-of-fold CV (#44); threshold calibration on DEV, one TEST run and error analysis on the team's labels (#145); trained scorer on those labels, no gain (X25, #152) | Lili (+ Alejandro for the zoo) |
+| Prompts in files, ≥ 3 versions | `agent_system` v1-v4, `cv_extract` v1-v6, `job_extract` v1-v4 + `prompts/CHANGELOG.md` with fake and real-model scores | Brayan (agent), Alejandro (extraction) |
 | Agent choosing between ≥ 2 tools, showing which and why | 5 tools, tool chips in UI | Brayan + David |
 | RAG with visible sources and a no-match rule | `search_postings` + `rag_answer` | Brayan |
 | Alerts or automation | daily scheduler + Slack digest | Alejandro |
 | Runs locally from README in a few commands | `scripts/dev.py setup / db / dev` | Alejandro |
-| Branches, PRs, ≥ 8 tests in CI, no secrets | every change after the Day-0 skeleton through a PR into `main` (by convention: GitHub branch protection needs a paid plan on a private repo), 760+ tests and every eval suite in CI, `.env` ignored | everyone |
+| Branches, PRs, ≥ 8 tests in CI, no secrets | every change after the Day-0 skeleton through a PR into `main` (by convention: GitHub branch protection needs a paid plan on a private repo); 1892 tests pass in the local gate (`python scripts/dev.py test`, Dec 8), and every eval suite ran in CI until it was paused on Dec 7; `.env` ignored | everyone |
 | `/health`, error logging | `routers/health.py`, trace ids | Carlos |
 | Show where an AI answer came from / how sure | sources, confidence, "fit, not hiring probability" | Brayan + David |
 | Explain one way it could harm a user + what we built | README "Known limits" (done) | Carlos |
@@ -461,7 +463,7 @@ clearly better and about 50% slower at p95; Sonnet's strong labels were fewer an
 | README sections, workflow diagram | README, `docs/ARCHITECTURE.md` (done, #38) | Alejandro |
 | 12-minute presentation + 5 minutes Q&A, 12-13 slides | `docs/slides/OUTLINE.md` | Alejandro + all |
 | Team contributions slide, checked against the Git history | `docs/slides/contributions.md`, issues #45-#48 | Alejandro + all |
-| 3-minute backup video linked in the README | README "Demo video": done Dec 7, recorded from the auto demo | Alejandro (David may re-record) |
+| Backup video linked in the README | README "Slides and demo video": done, re-recorded Dec 8 from the auto demo (2 min 22 s) | Alejandro |
 | D2L submission, Wed Dec 9 11:59 pm | repo link + slides | Alejandro |
 | Bonus: cloud URL, Docker, monitoring view, AI failure write-up | Docker, the Lab + MLflow and `AI_USE.md` are done; the cloud URL is open (EC2 not launched) | Alejandro |
 
@@ -478,7 +480,7 @@ clearly better and about 50% slower at p95; Sonnet's strong labels were fewer an
 | A wrong "Blocked" hides a job from a career changer (harm) | gates quote the posting; UNKNOWN ≠ FAIL; "I meet this" override; false exclusions measured |
 | A score is read as a hiring chance (harm) | "fit, not hiring probability" on every detail view; no protected attributes in features |
 | Prompt injection inside a posting | posting text wrapped as data; injection cases in the agent suite; writes need approval |
-| Demo failure | public URL + local + recorded video |
+| Demo failure | local run + recorded video (no cloud launch before Dec 10) |
 
 ## 10. Decisions taken (don't reopen without a reason)
 Name *AutoCV Calibrada* · React+Vite+TS / FastAPI / Postgres+pgvector (SQLite fallback) ·

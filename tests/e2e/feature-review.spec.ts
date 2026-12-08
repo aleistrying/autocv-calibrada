@@ -62,6 +62,7 @@ test("profile: a CV previewed first can be uploaded from the preview, and the re
   await expect(page.getByText(/Removed before AI: .*1 postal code/)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/postal_code/)).toHaveCount(0);
   await expect(page.getByTestId("pending-facts")).toBeVisible();
+  await page.getByTestId("cv-done").click(); // the upload sheet that followed
 
   // The same file, already uploaded, is not offered again.
   await page.getByTestId("redact-preview-open").click();

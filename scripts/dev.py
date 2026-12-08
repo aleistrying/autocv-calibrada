@@ -9,14 +9,18 @@
     python scripts/dev.py up-pg     Docker: Postgres + pgvector only, wait for health, migrate + seed it (any .env)
     python scripts/dev.py seed      seed demo users + fixture catalog only
     python scripts/dev.py api       FastAPI on http://localhost:8000 (reload)
+                                    --real-ai: Claude (or any real model) + fastembed; run it through the
+                                    wrapper that exports the key, e.g.  <wrapper> python scripts/dev.py api --real-ai
     python scripts/dev.py web       Vite on http://localhost:5173
-    python scripts/dev.py dev       api + web together (Ctrl+C stops both)
+    python scripts/dev.py dev       api + web together (Ctrl+C stops both); --real-ai as for api
+    python scripts/dev.py reembed   rebuild stored vectors with the current embedder (--real-ai: fastembed)
     python scripts/dev.py test      ruff + Python layer rules (import-linter) + pytest
     python scripts/dev.py arch      architecture guard: Python layer rules + copy-paste detector (jscpd, Python + TS)
     python scripts/dev.py eval      run every eval suite with fake providers, then print the report
     python scripts/dev.py train     train the learned scorer from data/labels
     python scripts/dev.py agree     AutoCV fit vs one person's own ratings: agree --email E --ratings PATH
     python scripts/dev.py zoo       compare ML models on the learned scorer's features (evals/model_zoo.py)
+    python scripts/dev.py x25       learned scorer on human labels vs rule-made examples (evals/train_human.py)
     python scripts/dev.py sweep     strong threshold x skill floor: macro-F1 / false strong (evals/threshold_sweep.py)
     python scripts/dev.py crossdomain  personas x other professions' postings: false strong rate (evals/crossdomain.py)
     python scripts/dev.py grid      every label setting x weights, cross-validated; CSV outside the repo
@@ -131,6 +135,11 @@ def seed() -> None:
     run([py(), "scripts/seed.py"])
 
 
+def reembed() -> None:
+    env = real_ai_env() if "--real-ai" in sys.argv[2:] else {}
+    run([py(), "scripts/reembed.py"], env=env)
+
+
 def pg_url() -> str:
     """The compose database as seen from this machine (POSTGRES_* from .env, else the compose defaults)."""
     user, pw, name = (env_value(k, "calibrada") for k in ("POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB"))
@@ -164,9 +173,49 @@ DEV_ENV = {"DEV_MODE": os.environ.get("DEV_MODE", "true"),
            "DEMO_LOGIN": env_value("DEMO_LOGIN", "true")}
 
 
+def real_ai_env() -> dict[str, str]:
+    """`--real-ai`: a real model for CV extraction and the assistant, fastembed for embeddings. Rules, gates and the
+    redaction step stay exactly as they are (CV text reaches the model only after ai/redact.py).
+
+    The model and its key come from the environment, never from .env or the repo (AGENTS.md rule 4): start the
+    command through a wrapper that exports LLM_PROVIDER, LLM_MODEL, LLM_BASE_URL and LLM_API_KEY and then runs
+    it. Without them this refuses, instead of quietly running the fake. The key is checked for presence only."""
+    provider, model = os.environ.get("LLM_PROVIDER", ""), os.environ.get("LLM_MODEL", "")
+    base_url = os.environ.get("LLM_BASE_URL", "")
+    keyless = provider in ("ollama", "cli")  # local or self-authenticating providers need no key
+    if provider in ("", "fake") or not model or not (keyless or os.environ.get("LLM_API_KEY")):
+        sys.exit("--real-ai: no real model in the environment (LLM_PROVIDER, LLM_MODEL and LLM_API_KEY must be set,\n"
+                 "and LLM_PROVIDER not 'fake'). Start the command through your key wrapper, which exports them:\n"
+                 "    <wrapper> python scripts/dev.py api --real-ai\n"
+                 "Never put the key in .env or the repo. Without --real-ai the API runs the offline fake.")
+    probe = subprocess.run([py(), "-c", "import fastembed"], capture_output=True)
+    if probe.returncode != 0:
+        sys.exit("--real-ai: fastembed is not installed. Run: .venv/bin/pip install -r requirements-extras.txt")
+    env = {"EMBED_PROVIDER": "fastembed", "LLM_FAKE_WITHOUT_KEY": "false"}
+    if "anthropic.com" in base_url:  # Anthropic's OpenAI-compatible endpoint takes neither (backend/app/config.py)
+        env.setdefault("LLM_JSON_MODE", os.environ.get("LLM_JSON_MODE", "false"))
+        env.setdefault("LLM_SEND_TEMPERATURE", os.environ.get("LLM_SEND_TEMPERATURE", "false"))
+    host = base_url.split("//", 1)[-1].split("/", 1)[0] or "-"
+    print(f"real AI: {model} ({provider} at {host}) reads CVs and answers the assistant; embeddings: fastembed.\n"
+          "         CV text is redacted before every call; prompts and CV text are never logged.\n"
+          "         Vectors stored earlier with another embedder: run `python scripts/dev.py reembed --real-ai` once.",
+          flush=True)
+    return env
+
+
+def mode_env() -> dict[str, str]:
+    """DEV_ENV plus, with --real-ai on the command line, the real-model settings; prints the active mode."""
+    if "--real-ai" in sys.argv[2:]:
+        sys.argv.remove("--real-ai")
+        return {**DEV_ENV, **real_ai_env()}
+    print("AI: offline fake (LLM_PROVIDER and EMBED_PROVIDER from .env). Real AI: add --real-ai.", flush=True)
+    return DEV_ENV
+
+
 def api() -> None:
     run([py(), "-m", "uvicorn", "backend.app.main:app", "--reload", "--port", "8000",
-         "--reload-dir", "backend", "--reload-dir", "ai", "--reload-dir", "ml", "--reload-dir", "ingest"], env=DEV_ENV)
+         "--reload-dir", "backend", "--reload-dir", "ai", "--reload-dir", "ml", "--reload-dir", "ingest"],
+        env=mode_env())
 
 
 def web() -> None:
@@ -175,7 +224,7 @@ def web() -> None:
 
 def dev() -> None:
     procs = [subprocess.Popen([py(), "-m", "uvicorn", "backend.app.main:app", "--reload", "--port", "8000"], cwd=ROOT,
-                              env={**os.environ, **DEV_ENV}),
+                              env={**os.environ, **mode_env()}),
              subprocess.Popen([npm(), "run", "dev"], cwd=FRONTEND)]
     print("API http://localhost:8000/docs   Web http://localhost:5173   (Ctrl+C to stop)")
     try:
@@ -232,6 +281,10 @@ def zoo() -> None:
     run([py(), "-m", "evals.model_zoo", *sys.argv[2:]])
 
 
+def x25() -> None:
+    run([py(), "-m", "evals.train_human", *sys.argv[2:]])
+
+
 def sweep() -> None:
     run([py(), "-m", "evals.threshold_sweep", *sys.argv[2:]])
 
@@ -259,8 +312,8 @@ def doctor() -> None:
 COMMANDS = {
     "up": up, "down": down, "logs": logs, "setup": setup, "doctor": doctor, "db": db, "seed": seed,
     "up-pg": up_pg, "api": api, "web": web, "dev": dev, "test": test, "arch": arch, "eval": eval_, "exp": exp,
-    "train": train,
-    "agree": agree, "zoo": zoo, "sweep": sweep, "grid": grid, "backfill": backfill,
+    "train": train, "reembed": reembed,
+    "agree": agree, "zoo": zoo, "x25": x25, "sweep": sweep, "grid": grid, "backfill": backfill,
     "crossdomain": crossdomain,
 }
 

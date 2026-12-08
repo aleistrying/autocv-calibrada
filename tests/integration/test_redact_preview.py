@@ -52,7 +52,7 @@ def test_preview_pdf_returns_redacted_text_and_counts(client, ana):
     r = _preview(client, ana, "cv.pdf", render_pdf(CV), "application/pdf")
     assert r.status_code == 200, r.text
     body = r.json()
-    assert set(body) == {"text", "counts"}
+    assert set(body) == {"text", "counts", "segments"}
     for secret in SECRETS:
         assert secret not in body["text"], secret
     for kept in ["Data Analyst | Toronto, ON", "Jordan River Foundation", "2019 to present", "SQL, Python, Power BI"]:
@@ -136,3 +136,26 @@ def test_get_is_a_capability_flag_that_never_fails_for_a_signed_in_user(client, 
     r = client.get("/v1/cv/redact-preview", headers=ana)
     assert r.status_code == 200 and r.json() == {"available": True}
     assert client.get("/v1/cv/redact-preview").status_code == 401
+
+
+def test_preview_segments_line_up_with_the_real_redaction(client, ana):
+    """segments = the original text in pieces, each removed piece tagged with its kind: joined they give the parsed
+    CV back, and with every removed piece swapped for its tag they give exactly `text`, the redacted text."""
+    r = _preview(client, ana, "cv.docx", render_docx(CV), DOCX)
+    body = r.json()
+    segs = body["segments"]
+    assert segs, "segments missing"
+    rebuilt = "".join(f"[{s['tag'].upper()}]" if s["tag"] else s["text"] for s in segs)
+    assert rebuilt == body["text"]
+    removed = {s["tag"]: s["text"] for s in segs if s["tag"]}
+    assert removed["email"] == "jordan.blake@example.com"
+    assert removed["phone"] == "+44 20 7946 0958"
+    assert removed["url"] == "github.com/jblake-demo"
+    assert "Blake" in removed["name"]
+    assert sum(1 for s in segs if s["tag"]) == sum(body["counts"].values())
+
+
+def test_auth_config_names_the_model_in_use(client):
+    """The app's "AI: ..." line. Tests run the fake: nothing leaves the server."""
+    ai = client.get("/v1/auth/config").json()["ai"]
+    assert ai == {"provider": "fake", "model": "fake-rules-v1", "label": "offline demo", "sends_out": False}

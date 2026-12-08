@@ -24,7 +24,7 @@ Results are printed as a markdown table, written to evals/reports/model_zoo.md a
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -68,19 +68,30 @@ class Pairs:
     fail: np.ndarray  # True when a FAIL gate hides the posting in the feed
     weighted_fit: np.ndarray  # the live scorer's fit
     weighted_label: list[str]  # the live scorer's label, weak mapped to not
+    posting: list[str] = field(default_factory=list)  # posting source id (fx-001, ...)
 
 
 def build_pairs(labels_path: Path = LABELS) -> Pairs:
     """Score every labelled pair once with the weighted scorer and keep its features (as ml/train.py does)."""
-    rows = read_label_rows(labels_path)
+    return featurize(read_label_rows(labels_path))
+
+
+def featurize(rows: list[dict], catalog: bool = False) -> Pairs:
+    """Features of the active (user, posting_source_id, label) rows, in user order. The corpus scorers (TF-IDF,
+    BM25, RRF) are fitted on the user's labelled postings, as the matching suite does, or with `catalog` on every
+    active fixture posting, so pairs from different label sets get comparable features."""
     id_map = source_id_to_view_id()
     views = {v.id: v for v in posting_views() if v.status == "active"}  # same pairs as the matching suite
-    X, label, user, fail, fit, wlabel = [], [], [], [], [], []
+    source = {i: sid for sid, i in id_map.items()}
+    X, label, user, fail, fit, wlabel, posting = [], [], [], [], [], [], []
     for u in sorted({r["user"] for r in rows}):
         profile = profile_view(u)
         wanted = {id_map[r["posting_source_id"]]: r["label"] for r in rows
                   if r["user"] == u and id_map.get(r["posting_source_id"]) in views}
-        for m in score_many(profile, [views[i] for i in wanted], REFERENCE_NOW, "weighted"):
+        pool = list(views.values()) if catalog else [views[i] for i in wanted]
+        for m in score_many(profile, pool, REFERENCE_NOW, "weighted"):
+            if m.posting_id not in wanted:
+                continue
             gates = evaluate_gates(profile, views[m.posting_id], REFERENCE_NOW)
             scorer_values = {s.name: s.value for s in m.scorers}
             X.append(to_row(feature_dict(scorer_values, gates, m.coverage, views[m.posting_id])))
@@ -89,7 +100,8 @@ def build_pairs(labels_path: Path = LABELS) -> Pairs:
             fail.append(m.eligibility == "FAIL")
             fit.append(scorer_values["weighted"])
             wlabel.append("not" if m.fit_label == "weak" else m.fit_label)
-    return Pairs(np.array(X), label, user, np.array(fail), np.array(fit), wlabel)
+            posting.append(source[m.posting_id])
+    return Pairs(np.array(X), label, user, np.array(fail), np.array(fit), wlabel, posting)
 
 
 def make_models(seed: int) -> dict:

@@ -144,4 +144,4 @@ Average ease rating: _ / 5 (N people, so this is a hint, not a statistic).
 
 ## For the slide and Q&A
 
-One sentence for slide 11 ("UX choices"), only after the sessions: "N of M people finished <task> without help; the biggest stumble was <what>, and we <fixed it / listed it in Known limits>." If someone asks "how do you know the design works?", answer with the table and say plainly that N is small.
+One sentence for the Q&A of the live demo (slide 4; the old "UX choices" slide was folded into it), only after the sessions: "N of M people finished <task> without help; the biggest stumble was <what>, and we <fixed it / listed it in Known limits>." If someone asks "how do you know the design works?", answer with the table and say plainly that N is small.

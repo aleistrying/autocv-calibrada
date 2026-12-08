@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import io
 import unicodedata
 from pathlib import Path
 
@@ -27,8 +26,10 @@ from backend.app.schemas import (
     ProfileOut,
     ProfilePut,
     RedactPreviewOut,
+    RedactSegment,
     UserOut,
 )
+from backend.app.services.documents import read_docx_lines, read_pdf
 from backend.app.services.fact_dates import fill_missing
 from backend.app.services.fact_order import count_match_uses, sort_facts
 from backend.app.services.jobs import get_preferences, rescore_user
@@ -241,27 +242,10 @@ def clean_text(text: str) -> str:
 def extract_text(data: bytes, ext: str) -> tuple[str, int]:
     """(text, pages), with the text passed through clean_text. Raises AppError for unreadable or oversized
     documents."""
-    s = get_settings()
     if ext == ".pdf":
-        from pypdf import PdfReader
-        from pypdf.errors import PdfReadError
-
-        try:
-            reader = PdfReader(io.BytesIO(data))
-            pages = len(reader.pages)
-            if pages > s.MAX_UPLOAD_PAGES:
-                raise AppError(413, "too_many_pages", f"The CV has {pages} pages; the limit is {s.MAX_UPLOAD_PAGES}.")
-            text = "\n".join((page.extract_text() or "") for page in reader.pages)
-        except PdfReadError as e:
-            raise AppError(422, "unreadable_file", "We couldn't read that PDF.") from e
+        text, pages = read_pdf(data, "The CV", "We couldn't read that PDF.")
         return clean_text(text), pages
-    from docx import Document
-
-    try:
-        doc = Document(io.BytesIO(data))
-    except Exception as e:  # noqa: BLE001 - python-docx raises several types for corrupt files
-        raise AppError(422, "unreadable_file", "We couldn't read that DOCX file.") from e
-    text = clean_text("\n".join(p.text for p in doc.paragraphs))
+    text = clean_text("\n".join(read_docx_lines(data, "We couldn't read that DOCX file.")))
     # A DOCX has no pages, only an estimate (3,000 characters a page). Its length is judged by characters alone:
     # read_cv_file refuses more than MAX_CV_CHARS with cv_too_long, the same answer as a long PDF gets
     # (QA review 2026-12-07: a 60,000-character DOCX got "longer than 20 pages" instead).
@@ -309,11 +293,14 @@ async def _read_cv_file(file: UploadFile, ext: str, log: dict) -> tuple[bytes, s
 
 def redact_preview(text: str) -> RedactPreviewOut:
     """The CV text exactly as the model would get it. Stores nothing, calls no model, logs only the counts."""
-    from ai.redact import redact
+    from ai.redact import redact, redaction_segments
 
     redacted, counts = redact(text)
-    log_event("cv.redact_preview", redaction_counts=counts)  # counts per category only
-    return RedactPreviewOut(text=redacted, counts=counts)
+    segments = redaction_segments(text, redacted)
+    # counts per category and whether the pieces lined up, never the text
+    log_event("cv.redact_preview", redaction_counts=counts, segments_ok=segments is not None)
+    return RedactPreviewOut(text=redacted, counts=counts,
+                            segments=[RedactSegment(text=t, tag=g) for t, g in segments] if segments else None)
 
 
 async def upload_cv(session: Session, user: User, file: UploadFile) -> CVUploadOut:

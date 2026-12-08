@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import logging
 import subprocess
 import uuid
@@ -11,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from backend.app.config import REPO_ROOT, get_settings
+from backend.app.shared import file_hash, read_jsonl
 from evals.contracts import EvalRun
 from evals.tracking import log_run
 
@@ -35,10 +34,8 @@ def git_sha() -> str | None:
 
 
 def dataset_hash(*paths: Path) -> str:
-    h = hashlib.sha256()
-    for p in paths:
-        h.update(Path(p).read_bytes())
-    return h.hexdigest()[:16]
+    """16 hex characters naming the dataset files' version (backend.app.shared.file_hash)."""
+    return file_hash(*paths)
 
 
 def make_run(suite: str, variant: str, dataset: str, data_hash: str, n: int, metrics: dict[str, float],
@@ -110,6 +107,5 @@ def load_runs(suite: str | None = None) -> list[EvalRun]:
     path = history_path()
     if not path.exists():
         return []
-    with open(path, encoding="utf-8") as f:
-        runs = [EvalRun(**json.loads(line)) for line in f if line.strip()]
+    runs = [EvalRun(**row) for row in read_jsonl(path)]
     return [r for r in runs if suite is None or r.suite == suite]
