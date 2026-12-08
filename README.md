@@ -250,6 +250,24 @@ synthetic CVs. A name it cannot find (a one-word name, a name that is not on the
 or an unusual format can get through: check your own CV with the command above before uploading it. Known gaps:
 [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md), section "Privacy check: redaction".
 
+## Usability check
+
+We watched five people from outside the team do three tasks, about five minutes each: find a good job, check a pasted job, and mark a job applied. Two used a phone (about 360 px wide), three used a desktop. They used the demo account and a synthetic job text, and nobody was told where to click. Full guide and sheets: [`docs/USABILITY.md`](docs/USABILITY.md).
+
+| Task | Done without help | Done with help | Median time |
+|---|---|---|---|
+| Find a job and say why it fits | 4 / 5 | 1 / 5 | 15 s |
+| Check a pasted job | 5 / 5 | 0 / 5 | 8 s |
+| Mark applied and find it in Applications | 5 / 5 | 0 / 5 | 5 s |
+
+Ease rating: 4.2 / 5 on average (n = 5, so this is a hint, not a statistic).
+
+**What confused people:** two did not know where to start on the Radar, or whether to use the search icon or the Radar (one needed a hint). One asked what "How It Was Scored" means.
+
+**What we changed:** nothing yet. The next fix to consider is a clearer first step on the Radar.
+
+**What we did not test:** screen readers, keyboard-only use, more than five people, and people who were not looking for jobs. Three of the five said they were familiar with job apps.
+
 ## Known limits
 
 | Limit | Impact | Mitigation |
