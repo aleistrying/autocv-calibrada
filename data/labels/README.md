@@ -124,7 +124,7 @@ python data/labels/consolidate_annotations.py --source compact --output labels_h
 
 Dataset SHA256 (UTF-8, LF line endings):
 
-`2DF783A4656211DB4C32940F9E563C6E4952CA50C7828F315196CAE0F07CBCC`
+`2DF783A4656211DB4C32940F9E563C6E4952CA50C7828F315196CAE0F07CBCC5`
 
 CSV generation explicitly uses LF line endings to ensure consistent output across operating systems.
 
