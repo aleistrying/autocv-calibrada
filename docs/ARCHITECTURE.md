@@ -181,7 +181,7 @@ row's module (or add a row in the same PR). One implementation per concern.
 | Frontend: colours, label/tone maps | `frontend/src/design/tokens.ts` + `index.css` variables | no hex colours in components |
 | Frontend: icons | `frontend/src/components/Icon.tsx` | no inline `<svg>` elsewhere |
 | Frontend: buttons, cards, `ErrorBox`, chips | `frontend/src/components/ui.tsx` | |
-| Frontend: localStorage flags | `frontend/src/lib/storage.ts` (`readFlag`, `writeFlag`) | |
+| Frontend: localStorage flags and JSON values | `frontend/src/lib/storage.ts` (`readFlag`, `writeFlag`, `readJson`, `writeJson`) | never call `localStorage` in a page: blocked storage throws |
 
 **Layers** (checked by `python scripts/dev.py arch`, `pyproject.toml [tool.importlinter]` and
 `frontend/eslint.config.js`): routers are imported only by `main.py`; app code never imports `evals`; `ml` has no

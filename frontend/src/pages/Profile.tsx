@@ -22,6 +22,7 @@ import { Button, Card, ErrorBox, Loading, PageTitle, Pill, SectionTitle, inputCl
 import { DEGREE, FOCUS, MODES, money, relocateMode, relocateText } from "./onboarding/choices";
 import { KindPicker } from "./profile/KindPicker";
 import { useAiInfo } from "../components/AiMode";
+import { readJson, writeJson } from "../lib/storage";
 import { RedactPreviewLink, UploadSheet, staggerStyle } from "./profile/RedactPreview";
 import { countLabel } from "./profile/redactLabels";
 import { KIND_META, KIND_ORDER, KindIcon, KindTile, LevelChip, isKind, type FactKind } from "./profile/kinds";
@@ -804,12 +805,8 @@ function PreferencesSummary({ prefs }: { prefs: Preferences }) {
 }
 
 function loadPicks(): string[] {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(PICKS_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
+  const raw = readJson(PICKS_KEY);
+  return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
 }
 
 function SkillGaps() {
@@ -817,7 +814,7 @@ function SkillGaps() {
   // Job titles let each gap cite the saved jobs it came from.
   const apps = useQuery({ queryKey: ["applications"], queryFn: api.applications });
   const [picks, setPicks] = useState<string[]>(loadPicks);
-  useEffect(() => localStorage.setItem(PICKS_KEY, JSON.stringify(picks)), [picks]);
+  useEffect(() => writeJson(PICKS_KEY, picks), [picks]);
 
   const titleOf = (id: number) => apps.data?.find((a) => a.posting_id === id)?.posting.title ?? `Job #${id}`;
   const items = gaps.data?.items ?? [];
