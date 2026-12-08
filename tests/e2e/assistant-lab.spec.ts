@@ -45,7 +45,7 @@ test("assistant: tools with why, sources open the job, feedback, and a no-match 
   await expect(sheet.getByTestId("assistant-question")).toHaveText("Which jobs match me in Ottawa?");
   const chip = sheet.getByTestId("tool-chip").first();
   await expect(chip).toContainText("Search your matches");
-  await expect(chip).toContainText("The user asked");
+  await expect(chip).toContainText("You asked");
   await noSideScroll(page);
 
   // Thumbs on the answer (the feedback call is mocked).
