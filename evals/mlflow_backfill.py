@@ -12,17 +12,16 @@ The store is the one evals/tracking.py picks (MLFLOW_TRACKING_URI, else the loca
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
+from backend.app.shared import read_jsonl
 from evals.contracts import EvalRun
 from evals.history import history_key, history_path
 from evals.tracking import clean_key, load_mlflow, tracking_uri, use_experiment
 
 
 def read_history(path: Path) -> list[EvalRun]:
-    with open(path, encoding="utf-8") as f:
-        return [EvalRun(**json.loads(line)) for line in f if line.strip()]
+    return [EvalRun(**row) for row in read_jsonl(path)]
 
 
 def existing_keys(client, experiment_id: str) -> set[str]:

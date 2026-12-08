@@ -2,7 +2,7 @@
 
 Started on Day 0 as a list of predicted problems; since then every entry comes from something we hit or
 measured. An item is removed once it is fixed **and** the fix is written down elsewhere (the PR, `prompts/CHANGELOG.md`,
-`docs/CONTRACTS.md` or a test); open caveats stay here. Last checked against `main` after #44 (2026-12-06); UI/UX loop notes added 2026-12-07; backend/infra items rechecked on fix/backend-known-issues (2026-12-07).
+`docs/CONTRACTS.md` or a test); open caveats stay here. Last checked against `main` after #44 (2026-12-06); UI/UX loop notes added 2026-12-07; backend/infra items rechecked on fix/backend-known-issues (2026-12-07); numbers and status words cross-checked with the README, the final report and `docs/EXPERIMENTS.md` on `main` after #144 (2026-12-08).
 
 ## Setup and platforms
 
@@ -116,7 +116,8 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
     overlap (no synonyms, no embeddings); `missing_skills` still lists a phrase the coverage counted as held.
   - Stored matches are recomputed through `LABEL_RULES_VERSION` in the profile hash; a run DB scored before this
     branch still shows the old labels until it is rescored.
-- **Real-model latency.** Agent p95 is about 7 s on Haiku and 10.6 s on Sonnet for the 18 questions (fake: 50 ms).
+- **Real-model latency.** Agent p95 for the 18 questions is 9.7 s on Haiku and 8.6 s on Sonnet in the Dec 6 re-run
+  (cold cache; the first X12 run read 7.1 s and 10.6 s; fake: about 50 ms).
   The UI's loading state has to cover that; the response cache only helps on repeated questions.
 - **The prompt versions still matter on a real model:** Haiku's agent answer accuracy is 0.778 (v1), 0.833 (v2),
   0.889 (v3), measured with the old skill-gap checks. The failures that were left on v3 (q07, q17, q18) were the
@@ -361,10 +362,6 @@ CVs: about half the jobs carry at least one unknown, and most of those are quest
     change is proposed — press Approve to apply it.", so a claim the regex misses is at least contradicted by the
     last sentence. The regex is English only, and a sentence with a future word ("will", "once", "approve") is
     never treated as a claim. Nothing is written without Approve either way. qwen3:8b itself was not re-run.
-  - Write guard: it is word matching. A question that names a job and a status in passing ("Did I mark the
-    CAD Technician job as applied?") still lets an injected proposal through, and a job is "named" by any one
-    word of its title or company. The proposal still needs the user's Approve, so nothing is written without
-    them.
   - Write guard: it is word matching. Questions about the current state ("Did I mark the CAD Technician job as
     applied?", injection case i24) are no longer write requests (feat/ai-agent-status-and-guard), but any
     other wording that names a job and a status in passing can still let a proposal through, and a job is
@@ -399,11 +396,12 @@ CVs: about half the jobs carry at least one unknown, and most of those are quest
   real provider the LLM response cache still answers a repeated paste without a model call.
 - CV skill levels are now usually null (v2+ only fills a level the CV states). Since
   fix/ml-scoring-realism a null level counts fully (1.0) in must-have coverage and only a stated basic level
-  is discounted. Counting a null level 0.5 was tried first: on 158 real postings rated by a user it tied every
+  is discounted. Counting a null level 0.5 was tried first: on 158 real postings scored by a job tracker's own
+  formula (not a person) it tied every
   fully covered posting with the neutral 0.5 of a posting with no known skills, and Spearman fell 0.21 -> 0.05.
   So a plain keyword list still counts as held; a real extractor that reads levels is what discounts it.
-- Scoring realism (fix/ml-scoring-realism, 2026-12-06), from a real user's 175 postings vs their own
-  ratings (Spearman 0.16, 35 "strong" rated <= 2/5, mostly mid/senior titles for an intern-level CV).
+- Scoring realism (fix/ml-scoring-realism, 2026-12-06), from a real user's 175 postings vs the 1-5 scores their
+  job tracker's formula gives them (Spearman 0.16, 35 "strong" rated <= 2/5, mostly mid/senior titles for an intern-level CV).
   Still open:
   - Seniority is read from the title with word lists (`ml/gates.py`). Since fix/extraction-and-seniority-gaps
     "Lead" counts only as a role word, "Manager" only with a technical team word and no customer-facing
@@ -565,44 +563,45 @@ GitHub Actions is disabled to save the month's Actions minutes. Nothing checks a
 `python scripts/dev.py test` (and `npm run lint && npm run build` plus the Playwright specs for frontend changes)
 before every push and paste the output in the PR. Re-enable with `gh workflow enable CI` when minutes reset.
 
-## Duplicated code and layering (feat/infra-architecture-guard, 2026-12-07)
+## Duplicated code and layering (feat/infra-architecture-guard 2026-12-07; refactor/centralize-shared-code 2026-12-08)
 
-`python scripts/dev.py arch` now fails on a layer violation (import-linter) or on any copied block of 5+ lines /
-50+ tokens (jscpd); `docs/ARCHITECTURE.md` "Where shared code lives" says where each concern belongs. The items
-below are real duplicates the token detector can't see (same idea, different code), found by reading. Each is a
-follow-up; fix one by moving it to the named module, with a test showing the behaviour is kept (or the change
-recorded, with the eval table if it touches scoring).
+`python scripts/dev.py arch` fails on a layer violation (import-linter) or on any copied block of 5+ lines /
+50+ tokens (jscpd, no percentage allowance), and `python scripts/dev.py test` now runs the same jscpd check
+(`tests/unit/test_architecture_guard.py`). `docs/ARCHITECTURE.md` "Where shared code lives" says where each concern
+belongs. The items below are real duplicates the token detector can't see (same idea, different code), found by
+reading. Fix one by moving it to the named module, with a test showing the behaviour is kept (or the change recorded,
+with the eval table if it touches scoring). Done rows name the commit on `refactor/centralize-shared-code`.
 
-| What | Copies | How they differ | Move to |
-|---|---|---|---|
-| PDF/DOCX -> text | `services/profile.py:extract_text`; `services/intake.py:_read_pdf/_read_docx` | intake reads DOCX tables and tidies; the CV parser doesn't, and estimates pages | `services/documents.py` (`read_pdf`, `read_docx`); callers keep their limits and messages |
-| Pinned-IP streaming GET | `services/intake.py:HttpFetcher.get`; `ingest/discovery/net.py:PinnedTransport._send` | address rules now shared (`backend/app/netsafe.py`); the stream loop still differs: intake raises on the deadline, discovery returns a cut body | `netsafe.pinned_stream` |
-| HTML -> text | `ingest/normalize.py:html_to_text`; `services/intake.py:_HTMLText` + `_tidy`; `ingest/discovery/pages.py:_Parser` | different block tags, script/style skipping, list bullets, blank lines: the same Greenhouse posting reads differently via ingest and via Check a job | one parser in `ingest/normalize.py` |
-| Pasted job -> posting fields | `services/jobs.py:analyze_private`; `ingest/normalize.py:normalize` | pasted path misses `full_description` for work mode, forces country `CA`, skips the requirements cache | build a `RawPosting`, call `normalize` |
-| Salary -> yearly | `ml/scorers.py:salary_preference`; `services/preferences_suggest.py:yearly_pay`; `services/jobs.py` salary sort (`2000`) | max vs midpoint, currency handling, hard-coded hours | `yearly_cad()` next to `HOURS_PER_YEAR` |
-| Title vs target title | `ml/scorers.py:title_matches`; `services/preferences_suggest.py:title_matches`; `ai/tools.py:title_matches_role` | three rules and three stoplists | one helper in `ml/scorers.py` |
-| Tokenisers, lower + collapse spaces | `ml/scorers.py`, `ai/embeddings.py`, `ai/tools.py`, `preferences_suggest.py`; `ml/taxonomy.py`, `ml/qualifications.py`, `ai/rerank.py`, `ingest/diverse.py` | different regexes | `ml/text.py` (keep the embedder's regex if the hash depends on it) |
-| City / province / remote-in-Canada | `ingest/normalize.py:parse_location/is_canadian`; `ml/gates.py:_city/_province_code/_is_canada_wide_remote`; feed SQL `lower(city)` | gates has no `AMBIGUOUS_CITIES` or accent folding; "Remote – Canada" fails the gate's fixed list | `city_key()`, `province_code()`, `is_canada_wide_remote()` in `ingest/normalize.py` |
-| Month-year parsing | `services/fact_dates.py`; `ai/fake_llm.py` | a bare end year is Dec in one, Jan in the other | `fact_dates` (or `ml/dates.py`) |
-| Degree words -> rank | `ml/qualifications.py`; `ml/gates.py:DEGREE_WORDS/LEVEL_KEYS`; `ai/fake_llm.py:EDU_PATTERNS` | two vocabularies, two `DEGREE_SHORTCUT` regexes | `ml/qualifications.py` |
-| Fit thresholds in evals | `ml/score.py:DEFAULT_THRESHOLDS/SKILL_FLOOR`; `evals/grid_search.py:MAIN` (floor_strong 0.50, live is 0.70) and its numpy `labels()`; `weak` vs `not` label names | stale copy of the live setting | build `MAIN` from `ml.score`; parity test for `labels()` |
-| Labelled pairs, ProfileView/PostingView builders | `ml/train.py`, `evals/model_zoo.py`, `evals/suites/matching.py`, `evals/threshold_sweep.py`; `services/jobs.py:profile_view` vs `ml/fixture_views.py`, `evals/grid_search.py`, `evals/crossdomain.py` | active-only vs all postings; only the live builder sets `end_date` | `ml/fixture_views.py` (`labelled_pairs`, `profile_from_dicts`), `ml/train.make_model` |
-| Dataset hash | `ml/train.py` (12 chars); `evals/history.py:dataset_hash` (16) | same file, two hashes | `evals.history.dataset_hash` moved into `ml/` |
-| Skill-gap default job ids | `routers/jobs.py`; `ai/tools.py` | router query in the HTTP layer; tools adds a feed fallback | `services/jobs.gap_posting_ids` |
-| ATS adapter boilerplate | `ingest/sources/{greenhouse,lever,ashby,smartrecruiters}.py` | same init, Canada filter, health check | `ingest/sources/base.py` |
-| Logging | done: every module logs through `backend/app/observability.py` (`log_event`, `log_http`); link intake moved off its own `logging.getLogger` when this branch took main | | - |
-| Frontend: invalidation after a profile / application change | `Profile.tsx`, `Onboarding.tsx`, `MatchDetails.tsx`, `RankMode.tsx`; `JobDrawer.tsx`, `Applications.tsx`, `AssistantSheet.tsx` | each misses keys the others refresh: moving a card on Applications doesn't refresh the feed | `invalidateAfter*Change()` + `queryKeys` next to `api/client.ts` |
-| Frontend: hand-written query keys | `["profile"]` x5, `["auth-config"]` x3 (different `staleTime`), `["applications"]` x2 | | `useProfile` / `useAuthConfig` hooks |
-| Frontend: widgets | thumbs feedback (`JobDrawer`, `AssistantSheet`); switch, chips, segmented control (`RadarFilters`, `Onboarding`, `RankMode`); sheet header (`AssistantSheet`, `profile/RedactPreview`); click-outside (`Layout`, `RadarFilters`) | different sizes, roles and events | `components/ui.tsx` |
-| Frontend: labels and icons | work-mode labels (`RadarFilters`, `onboarding/choices`); status labels (`Applications`, `JobCard`); reason icons (`JobCard`, `MatchDetails`); fact-kind icons drawn inline (`profile/kinds.tsx`, `CheckJob.tsx`) | licence and language use different icons in two places | `design/tokens.ts`, `components/Icon.tsx` |
-| Frontend: formatting, files, errors | `timeOf` in `Radar.tsx` vs `formatDateTime`; Lab's 1-decimal percent vs `pct`; CV / job file checks (`Profile.tsx`, `CheckJob.tsx`); inline error boxes without trace id (`Login.tsx`, `CheckJob.tsx`) | | `format.ts`, a `checkFile` helper, `ErrorBox` props |
-
-Kept out of this branch on purpose: `pages/Radar*`, `Profile*`, `profile/*`, `CheckJob*` and `JobDrawer.tsx` (other
-branches were editing them), logging (merged separately as `observability.py`), and anything that changes a score.
+| What | Copies | Status | How they differ / why still open | Move to |
+|---|---|---|---|---|
+| JSON Lines readers, naive date -> UTC, file hash | `evals/history.py:load_runs`, `evals/mlflow_backfill.py`, `evals/pii_bench.py:load_rows`, `ingest/sources/fixture.py`; `ingest/sources/local_file.py:_date`; `ml/train.py` (12 chars) vs `evals/history.py:dataset_hash` (16) | done `475322d` | | `backend/app/shared.py` (`read_jsonl`, `as_utc`, `file_hash(length=)`). `local_file` still parses line by line: it skips and counts bad lines |
+| PDF/DOCX -> text | `services/profile.py:extract_text`; `services/intake.py:_read_pdf/_read_docx` | done `5fe46d9` | callers keep their page-limit wording, messages, clean-up; only intake reads DOCX tables | `services/documents.py` (`read_pdf`, `read_docx_lines`) |
+| Tracked job ids, one application | `routers/jobs.py` (two queries in the HTTP layer); `ai/tools.py:skill_gaps`; `services/applications.py` x2 | done `8957adb` | the tool keeps its feed fallback | `services/jobs.saved_posting_ids`, `services/applications.find_application` |
+| ATS adapter boilerplate | `ingest/sources/{greenhouse,lever,ashby,smartrecruiters}.py` | done `526576c` | | `ingest/sources/base.py` (`AtsSource`) |
+| Salary -> yearly | `ml/scorers.py:salary_preference`; `services/preferences_suggest.py:yearly_pay`; `services/jobs.py` salary sort (`2000`) | hourly rule done `6c741d8` | the hourly->yearly rule is one function now (`ml.scorers.per_year`); scoring uses the max, the suggestion the midpoint and checks the currency. Unifying those changes scores | `yearly_cad()` next to `per_year` |
+| Pinned-IP streaming GET | `services/intake.py:HttpFetcher.get`; `ingest/discovery/net.py:PinnedTransport._send` | open | address rules shared (`backend/app/netsafe.py`); the stream loop differs (intake raises on the deadline, discovery returns a cut body). Security code: not before the demo | `netsafe.pinned_stream` |
+| HTML -> text | `ingest/normalize.py:html_to_text`; `services/intake.py:_HTMLText` + `_tidy`; `ingest/discovery/pages.py:_Parser` | open | different block tags, script/style skipping, bullets, blank lines; one parser changes extracted text, so requirements and scores | one parser in `ingest/normalize.py` |
+| Pasted job -> posting fields | `services/jobs.py:analyze_private`; `ingest/normalize.py:normalize` | open | pasted path misses `full_description` for work mode, forces country `CA`, skips the requirements cache. Unifying changes Check a job results | build a `RawPosting`, call `normalize` |
+| Title vs target title | `ml/scorers.py:title_matches`; `services/preferences_suggest.py:title_matches`; `ai/tools.py:title_matches_role` | open | three rules, three stoplists; one rule changes scores | one helper in `ml/scorers.py` |
+| Tokenisers, lower + collapse spaces | `ml/scorers.py`, `ai/embeddings.py`, `ai/tools.py`, `preferences_suggest.py`; `ml/taxonomy.py`, `ml/qualifications.py`, `ai/rerank.py`, `ingest/diverse.py` | open | different regexes; the fake embedder's hash depends on its own | `ml/text.py` |
+| City / province / remote-in-Canada | `ingest/normalize.py:parse_location/is_canadian`; `ml/gates.py:_city/_province_code/_is_canada_wide_remote`; feed SQL `lower(city)` | open | gates has no `AMBIGUOUS_CITIES` or accent folding; "Remote – Canada" fails the gate's list. Fixing changes gate results | `city_key()`, `province_code()`, `is_canada_wide_remote()` in `ingest/normalize.py` |
+| Month-year parsing | `services/fact_dates.py`; `ai/fake_llm.py` | open | a bare end year is Dec in one, Jan in the other; changes the extraction eval | `fact_dates` (or `ml/dates.py`) |
+| Degree words -> rank | `ml/qualifications.py`; `ml/gates.py:DEGREE_WORDS/LEVEL_KEYS`; `ai/fake_llm.py:EDU_PATTERNS` | open | two vocabularies, two `DEGREE_SHORTCUT` regexes; changes gates | `ml/qualifications.py` |
+| Fit thresholds in evals | `ml/score.py:DEFAULT_THRESHOLDS/SKILL_FLOOR`; `evals/grid_search.py:MAIN` (floor_strong 0.50, live 0.70) and its numpy `labels()` | open | stale copy; fixing changes the grid-search numbers quoted in docs | build `MAIN` from `ml.score`; parity test for `labels()` |
+| Labelled pairs, ProfileView/PostingView builders | `ml/train.py`, `evals/model_zoo.py`, `evals/suites/matching.py`, `evals/threshold_sweep.py`; `services/jobs.py:profile_view` vs `ml/fixture_views.py`, `evals/grid_search.py`, `evals/crossdomain.py` | open | active-only vs all postings; only the live builder sets `end_date`; touches every matching eval | `ml/fixture_views.py` (`labelled_pairs`, `profile_from_dicts`) |
+| Logging | done (feat/infra-architecture-guard): every module logs through `backend/app/observability.py` | done | | - |
+| Outbound User-Agent strings | `ingest/contracts.py:USER_AGENT` (boards), `ingest/discovery/net.py:USER_AGENT`, `services/intake.py` inline | open | three on purpose (each names its job to the site); only intake's is inline | a named constant in `services/intake.py` |
+| JSON cache files | `ingest/discovery/run.py:365`, `ingest/discovery/llm.py:70` (`json.loads(read_text()) if exists else {}`) | open | two one-liners, same package; below the bar for a helper | `ingest/discovery/` helper if a third appears |
+| Env vars outside `config.py` | `ai/embeddings.py` (`FASTEMBED_CACHE_PATH`), `scripts/fetch_diverse.py` (`DIVERSE_DATA_DIR`), `evals/pii_bench.py` (`X24_*`, sets `REDACT_SECOND_PASS`), `evals/x19_cache.py`, `evals/experiments.py` | open | the evals ones set env for a child run or bench on purpose; the two reads could be settings | `backend/app/config.py` |
+| Tests | `tests/` is not scanned by jscpd: 24 clones at 5 lines / 50 tokens (Playwright login/onboarding steps in `tests/e2e/*.spec.ts`, client fixtures in `tests/integration/*`, MLflow fixtures in two unit files) | open | test-only; scanning `tests/` would fail `arch` today | `tests/conftest.py`, `tests/e2e/helpers.ts`, then add `../tests` to `npm run dup` |
+| Frontend: invalidation after a profile / application change | `Profile.tsx`, `Onboarding.tsx`, `MatchDetails.tsx`, `RankMode.tsx`; `JobDrawer.tsx`, `Applications.tsx`, `AssistantSheet.tsx` | open | each misses keys the others refresh (moving a card on Applications doesn't refresh the feed); one helper changes what refreshes, and `Profile`/`onboarding` are being edited elsewhere | `invalidateAfter*Change()` in `api/queries.ts` |
+| Frontend: hand-written query keys | `["auth-config"]` x3; `["profile"]` x5, `["applications"]` x2 | auth-config done `2501168` (DevMode, RankMode, auth.tsx) | Login keeps its own auth-config query (no `staleTime`); profile/applications wait for the profile pages' other branch | `api/queries.ts` (`useProfile`, `useApplications`) |
+| Frontend: widgets | thumbs feedback (`JobDrawer`, `AssistantSheet`); switch, chips, segmented control (`RadarFilters`, `Onboarding`, `RankMode`); sheet header (`AssistantSheet`, `profile/RedactPreview`); click-outside (`Layout`, `RadarFilters`); posting meta line (`JobCard` vs `JobDrawer`, 6 lines); years input (`UnknownQuestions` vs `Profile`) | open | different sizes, roles and events: a visual change, not before the demo | `components/ui.tsx` |
+| Frontend: labels and icons | work-mode labels (`RadarFilters`, `onboarding/choices`); status labels (`Applications`, `JobCard`); reason icons (`JobCard`, `MatchDetails`); fact-kind icons (`Icon.tsx` vs `profile/kinds.tsx`, `CheckJob.tsx`) | open | licence and language use different icons in two places; `profile/*` is being edited elsewhere | `design/tokens.ts`, `components/Icon.tsx` |
+| Frontend: formatting, files, errors | `timeOf` in `Radar.tsx`; Lab's 1-decimal percent; CV / job file checks (`Profile.tsx`, `CheckJob.tsx`); inline error boxes without trace id (`Login.tsx`, `CheckJob.tsx`) | formatting done `8fa2038` | `formatShortDateTime`, `pct(x, digits)`; file checks and error boxes are open (`Profile.tsx` is being edited elsewhere; the error box is a visual change) | a `checkFile` helper, `ErrorBox` props |
 
 **Layer exceptions still allowed** (`ignore_imports` in `pyproject.toml`): `ai.tools`, `ai.redact`, `ai.agent`,
 `ingest.pipeline` and `ingest.alerts.slack` import `backend.app.services` (lazily, to dodge a cycle with
 `services/jobs.py`). Move what they need into a lower module and delete the line. Routers that still hold queries
-or logic: `routers/admin.py` (background ingest, `llm_stats` percentiles), `routers/jobs.py` (application ids),
-`routers/feedback.py` (ownership check), `routers/evals.py` (filtered lists). `ml/` imports `ai.embeddings` and
+or logic: `routers/admin.py` (background ingest, `llm_stats` percentiles), `routers/feedback.py` (ownership check), `routers/evals.py` (filtered lists). `ml/` imports `ai.embeddings` and
 `ingest.normalize`, which is allowed today but keeps `ml` from being a pure leaf.

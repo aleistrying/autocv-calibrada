@@ -6,13 +6,12 @@
  * - DevBadge: the small "Dev" tag on anything only developers see.
  * - DevPanel: a dashed, tinted, collapsed box for developer data, so it never reads as product content.
  */
-import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { api } from "../api/client";
+import { useAuthConfig } from "../api/queries";
 import { Icon } from "./Icon";
 
 export function useDevMode(): { devMode: boolean; known: boolean } {
-  const config = useQuery({ queryKey: ["auth-config"], queryFn: api.authConfig, staleTime: Infinity });
+  const config = useAuthConfig();
   return { devMode: config.data?.dev_mode === true, known: config.isSuccess || config.isError };
 }
 

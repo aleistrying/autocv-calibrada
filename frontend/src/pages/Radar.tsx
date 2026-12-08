@@ -19,6 +19,7 @@ import { Icon } from "../components/Icon";
 import { JobCard } from "../components/JobCard";
 import { ActiveFilters, FiltersButton, SortControl } from "../components/RadarFilters";
 import { Button, Card, ErrorBox, Loading, PageTitle } from "../components/ui";
+import { formatShortDateTime } from "../format";
 
 const defaults: FeedParams = { sort: "fit", include_blocked: false };
 
@@ -70,9 +71,6 @@ function splitTodays3(items: FeedItem[]): { top: FeedItem[]; rest: FeedItem[] } 
   return { top, rest: items.filter((it) => !top.includes(it)) };
 }
 
-const timeOf = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "never";
-
 export function Radar() {
   const [search, setSearch] = useSearchParams();
   const params = useMemo(() => readParams(search), [search]);
@@ -118,7 +116,7 @@ export function Radar() {
             <span data-testid="feed-summary">
               <strong className="font-semibold text-ink">{data.items.length} {data.items.length === 1 ? "match" : "matches"}</strong> ·{" "}
               {data.checked_count} {data.checked_count === 1 ? "job" : "jobs"}
-              {narrowed ? " in these filters" : " checked"} · {timeOf(data.last_checked_at)}
+              {narrowed ? " in these filters" : " checked"} · {formatShortDateTime(data.last_checked_at)}
             </span>
           )
         }

@@ -13,7 +13,7 @@ changes anything without your approval.
 
 **Slides and demo video:** the deck, its numbers file, the demo runbook and the videos live on the
 `docs/slides-deck` branch, not on `main`: [docs/slides on that branch](https://github.com/aleistrying/autocv-calibrada/tree/docs/slides-deck/docs/slides). The backup demo video
-(2 min 15 s) is [demo-ana.mp4](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/media/demo-ana.mp4), recorded Dec 7 from the auto demo
+(2 min 22 s) is [demo-ana.mp4](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/media/demo-ana.mp4), recorded Dec 8 from the auto demo
 (`docs/slides/demo/record.py` on that branch) with the synthetic demo account. The video is also in the final
 submission zip.
 
