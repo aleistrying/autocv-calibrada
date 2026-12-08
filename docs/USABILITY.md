@@ -91,13 +91,20 @@ Anything that looked broken (clipped text, side scroll, nothing happened):
 
 Fill this in from the sheets after the last session. Count only what you saw.
 
+All five sessions were with a person from outside the team, brought in by a teammate: P1 Carlos, P2 Alejandro, P3 Lili, P4 Brayan, P5 David's roommate. P1 and P5 were on a phone (360 × 800 and 365 × 667); P2–P4 were on a desktop.
+
 | Participant | Device | Task 1 | Task 2 | Task 3 | Ease (1–5) | Main confusion |
 |---|---|---|---|---|---|---|
-| P1 | | | | | | |
-| P2 | | | | | | |
-| P3 | | | | | | |
+| P1 | phone 360 × 800 | Yes, 15 s | Yes, 6 s | Yes, 5 s | 4 | Did not know where to start |
+| P2 | desktop | With help, 20 s | Yes, 12 s | Yes, 8 s | 3 | Search icon or Radar? Had to explore the options first |
+| P3 | desktop | Yes, 7 s | Yes, 5 s | Yes, 5 s | 5 | None reported |
+| P4 | desktop | Yes, 30 s | Yes, 10 s | Yes, 4 s | 4 | None reported (praised the layout) |
+| P5 | phone 365 × 667 | Yes, 6 s | Yes, 8 s | Yes, 5 s | 5 | Unclear what "How It Was Scored" is for |
 
-Totals: Task 1 ___ / ___ without help. Task 2 ___ / ___. Task 3 ___ / ___. Median time: ___ s / ___ s / ___ s.
+Totals: Task 1: 4 / 5 without help (P2 with help). Task 2: 5 / 5. Task 3: 5 / 5. Bonus (Ask a question): 5 / 5, not timed.
+Median time: 15 s (Task 1), 8 s (Task 2), 5 s (Task 3). Ease: mean 4.2, median 4 (n = 5; a hint, not a statistic).
+
+**Correction to P5's sheet.** The sheet first recorded Task 1 at 120 s and Task 2 at 180 s. The facilitator reported that the real times were 6 s and 8 s: the participant kept going after finishing, to explore the app. The table uses the corrected times. Under the 2-minute rule the original values would have counted as "No", so this correction is what the facilitator observed, not what the sheet said at the time.
 
 ## Issues and fixes
 
@@ -105,9 +112,9 @@ Rank by how many people hit it and how badly it blocked them. Fix at most the to
 
 | # | What happened (who, which task) | Severity (blocker / slows them / minor) | Fix made (PR or commit) or "not fixed, because…" |
 |---|---|---|---|
-| 1 | | | |
-| 2 | | | |
-| 3 | | | |
+| 1 | Two people did not know where to start or whether to use the search icon or Radar (P1, P2; P2 needed a hint on Task 1) | slows them | Not fixed yet. Check whether the first-run tour already covers this before adding anything |
+| 2 | "How It Was Scored" purpose was unclear (P5) | minor | Not fixed. Candidate for a one-line explanation in the drawer |
+| 3 | No broken layout, clipped text or side scroll reported on phone or desktop (P1, P5) | — | Nothing to fix. This is what the phone check was for |
 
 Severity guide: **blocker** = they could not finish; **slows them** = finished but hesitated or needed a hint; **minor** = noticed it, kept going.
 
