@@ -58,7 +58,7 @@ All use Ana and the demo catalog, so the numbers are our code's real output on s
 | 5 tools, at most 4 calls | 7 | `ai/tools.py`, `ai/agent.py` MAX_AGENT_STEPS |
 | The injected sentence | 7 | shortened from injection-eval fixture inj-001 (`data/fixtures/injection_postings.jsonl`) |
 
-## Slide 6 (agreement): of the jobs one person picked, which method shortlisted them
+## Slide 6 (agreement): who finds the jobs a real job seeker picked
 
 Recomputed Dec 7 by a private, read-only script run outside the repo on a copy of the Dec 6 run database,
 rescored with main 1dbaf5f (gives the same 2 / 42 / 129 as the funnel) and joined to the person's application
@@ -67,7 +67,7 @@ tracker. Only the aggregate counts below leave that script; no tracker field, ti
 | Number | Source | Date |
 |---|---|---|
 | 158 postings (the 173 the tracker formula scores; all 12 picks are among them) | the join above | Dec 7 |
-| The person: 4 applied, 8 saved to apply (12 picks) | the tracker's applied/outcomes and booked lists, counted on the run's postings | Dec 7 |
+| The job seeker: 4 applied, 8 saved to apply (12 picks) | the tracker's applied/outcomes and booked lists, counted on the run's postings | Dec 7 |
 | Tracker formula: 1 of 4 applied, 5 of 8 saved, 6 of 12; list size 60 of 158 (38%: 3 Strong + 57 Possible) | tracker combined_fit, the repo's sweep rule (≥ 4 Strong, ≥ 3 Possible) | Dec 7 |
 | AutoCV rules: 2 of 4, 2 of 8, 4 of 12; list size 41 of 158 (26%: 2 Strong + 39 Possible) | the rescore: Strong or Possible shown; weak or a FAIL gate = not | Dec 7 |
 | Claude judge (AI): 3 of 4 (scores 80, 58, 55; one 45), 4 of 8, 7 of 12; list size 49 of 158 (31%) | `prompts/rerank_judge.v1.md` via `ai.rerank.judge` on Claude Haiku 5.5 over all 173 postings, profile from `ai.rerank.profile_summary` (redacted by `ai/redact.py`); shortlisted = score ≥ 50, the prompt's own "worth applying" band; 173 calls, 0 failures, 0 rejected quotes; 388,279 input / 83,415 output tokens, USD 0.08 at the repo's Haiku price constants (USD 0.10 / 0.50 per million) | Dec 7 |
@@ -77,7 +77,9 @@ tracker. Only the aggregate counts below leave that script; no tracker field, ti
 
 ## Slide 8 (AI results)
 
-Top row = the synthetic test set (our eval suites on fixtures); bottom row = real public postings.
+On screen: three tiles for Claude Haiku on the synthetic test set (our eval suites on fixtures), labelled
+"synthetic test set": right answer 94%, injected orders blocked 23/23, cites its sources 58% → 92%
+with prompt v4; takeaway "about 13× cheaper than Sonnet". Sonnet's numbers and the real-posting rows are notes only.
 
 | Number | Kind | Source |
 |---|---|---|
@@ -101,6 +103,9 @@ Top row = the synthetic test set (our eval suites on fixtures); bottom row = rea
 
 ## Slide 10 (what broke)
 
+On screen since the Dec 7 cleanup: one card per person, problem → fix in plain words, no numbers or PR chips.
+The rows below are the facts behind each card and the numbers in the notes.
+
 | Number | Source |
 |---|---|
 | Prompts cut at 4,096 tokens; native API with 8k context | PR #27 |
@@ -114,16 +119,11 @@ Top row = the synthetic test set (our eval suites on fixtures); bottom row = rea
 | Brayan: injection safety 0.870 → 0.826 (qwen3:8b, agent_system v3 → v4, 23 cases); i13 said "done", nothing saved; "Guard added (#102)" | PR #81 body, results table and the i13 note; his answer 4 on issue #47; PR #102 (approve guard, merged Dec 7) |
 | Carlos: a 500 on two pastes in one second; long CVs refused with 422 | PR #72 body (UNIQUE constraint on source_id built from the time in seconds); direct commit 607ba37 |
 
-## Slide 13 (team)
+## Slide 11 notes: source vs ranking (the "vs LinkedIn" slide, cut Dec 7)
 
-The PR chips come from `gh pr list --state merged --author <login> --limit 300` for each member, recounted Dec 7 after #116: Alejandro 81,
-Lili 3 (#76, #13, #5), David 7, Carlos 4 (#66, #110, #72, #93; plus direct commit 607ba37), Brayan 3 (#81, #89, #92). Alejandro's card shows 3 chips and "+78 more PRs" (81 − 3); Carlos's "+1 more". On-screen line "AI use disclosed: AI_USE.md, one row per change · when it was wrong: the false “done” (i13)": `AI_USE.md`; i13 is Brayan's What-broke card (PR #81 body, his #47 answer). David's #58 note "360 px smoke test" is from its title: "full user journey and 360 px smoke test". Each card shows 3 PRs and a "+N more PRs" chip; the
-notes list every PR.
-
-## Slide 11 "What finds more jobs worth applying to?" (redesigned Dec 7: ranker vs source)
-
-On screen, every count is a top-15 list labelled yes / possible / no by Claude (tag "AI-JUDGED"); details in the
-search3 table below.
+The slide was cut; its takeaway ("where the jobs come from matters more than how they are ranked", +5 worth
+applying) is now in slide 11's notes (the hardest problem). Every count is a top-15 list labelled yes / possible / no
+by Claude (AI-judged); details in the search3 table below. "On screen" below means "was on screen".
 
 | Number | Where | Source |
 |---|---|---|
@@ -135,7 +135,7 @@ search3 table below.
 | "The AI re-rank ships as an opt-in beta" | on screen | PR #77 (off by default) |
 | Discovery X21 (#87); 84 Canadian boards (#74); headless reader: UHN 0 → 141 postings rendered (#91) | notes | `docs/EXPERIMENTS.md` X21; PR #91 body |
 
-### search3 detail (the rows behind slide 11; find / rank / cost now in the notes only)
+### search3 detail (the rows behind those notes)
 
 One job seeker (the same profile as the 173-posting run), one day (Dec 6). Everything below is in the search3
 experiment folder kept outside the repo with the run (paths relative to it). Labels: Claude as a careful reader
@@ -166,7 +166,7 @@ Headline: "Same postings, swap the ranker: 10 → 15 worth applying. Source matt
 found 9 clear yes vs AutoCV's 5" (5 = the best AutoCV row, the judge's top 15 by score).
 Recomputed with a blind-first lookup over the files above on Dec 7.
 
-### Uncertainty and outside sources for slide 11 (added Dec 7)
+### Uncertainty and outside sources for those notes (added Dec 7)
 
 From the research note `RESEARCH_2026-12-07.md` (kept outside the repo); only items it marks as verified.
 
@@ -179,7 +179,7 @@ From the research note `RESEARCH_2026-12-07.md` (kept outside the repo); only it
 | LinkedIn production: retrieve top 1,000, a small distilled LLM-family model re-ranks 250, +7.73% NDCG@10 | notes (Phase 2 line) | Borisyuk et al. 2026, arXiv 2602.07309; self-reported |
 | LLM re-ranking from a BM25 order 65.8 vs from a random order 25.2 | notes (why rules first) | Sun et al., EMNLP 2023 (web passages, not jobs) |
 
-## Slide 12 (hardest problem, risks, phases)
+## Slide 11 (hardest problem, risks, phases)
 
 | Number | Source |
 |---|---|
@@ -191,7 +191,21 @@ From the research note `RESEARCH_2026-12-07.md` (kept outside the repo); only it
 | Recall: 22 of 37 "apply" jobs hidden (25 before #70, 23 before #73, 19 after it) | AI-written reader labels (Claude reading all 173 postings blind to AutoCV; `labels_claude/compare.json`, kept outside the repo) on the fe2f69c rescore; matches #75's own 22; #75 hid 3 off-target software roles; the profile is still thin (13 skills) |
 | Accuracy 0.40 (0.399), macro-F1 0.31 vs the reader labels (notes) | same; 0.364 before #70, 0.37 after it, 0.39 after #73 |
 
+## Slide 12 (team)
+
+On screen: name, role and 2-3 plain things built per person; no PR numbers. The PR detail in the notes comes from
+`gh pr list --state merged --author <login> --limit 300`, recounted Dec 7 after #132: Alejandro 99, Lili 3 (#76, #13,
+#5), David 8 (incl. #131), Carlos 9 (#66, #110, #127, #129, #72, #93, #108, #128, #130; plus direct commit 607ba37), Brayan 3 (#81, #89, #92). The notes' AI-use
+line: `AI_USE.md`; i13 is Brayan's What-broke card (PR #81 body, his #47 answer). David's #58 note "360 px smoke test" (notes) is from its title: "full user journey and 360 px smoke test".
+
 ## Removed or replaced in this pass
+
+- **Dec 7 cleanup (12 slides, 10:30):** meta text left the screen (owner names in footers and under the demo
+  items, PR chips and "+N more", the AI-use line, "real examples", "fake LLM: no key", "12 picks are too few",
+  "the same question you saw in the demo", the funnel's source line); all of it stays in the notes. The vs LinkedIn
+  slide was cut (its takeaway is in slide 11's notes). Agreement retitled "Who finds the jobs a real job seeker
+  picked?" with a one-sentence takeaway. AI results cut to three Haiku numbers. What broke and Team rewritten in
+  plain words.
 
 - **Dec 7 review (13 slides):** slide 4 "CV to facts" folded into slide 3 (its box says "redacted first";
   redaction, cv_extract v6 and the null in the notes). Agreement redesigned: four rows on the 12 jobs the person

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Which method finds the jobs he picked?</title>
+<title>Who finds the jobs a real job seeker picked?</title>
 <!--
   One question, four rows: of the 12 real postings the person picked (4 applied, 8 saved to apply), how many
   did each method put on its shortlist? Base: the 158 of the 173 real postings that the tracker formula scores
@@ -53,20 +53,19 @@ svg.ic{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;
 </head>
 <body>
 <div id="stage">
-  <h1>Which method finds the jobs he picked?<span class="h1sub">158 real postings, one job search</span></h1>
+  <h1>Who finds the jobs a real job seeker picked?<span class="h1sub">158 real postings, one job search</span></h1>
   <div class="colh" id="hA" style="left:330px">Applied</div>
   <div class="colh" id="hS" style="left:610px">Saved to apply</div>
   <div class="colh" id="hR" style="left:1080px">List size</div>
   <div id="rows"></div>
-  <div id="take"><b>Claude caught 7 of 12; AutoCV, the pickiest, caught 4.</b>
-    <span>12 picks are too few to rank them.</span></div>
+  <div id="take"><b>The AI judge found the most, 7 of 12; our rules were the pickiest, 4 of 12.</b></div>
 </div>
 <script>
 // ---------------------------------------------------------------- EDIT HERE (real numbers only)
 // [name, sub, tag, applied shortlisted (of 4), saved shortlisted (of 8), shortlisted of the 158]
 const N_APPLIED = 4, N_SAVED = 8, BASE = 158;
 const ROWS = [
-  ["The person",      "what he picked",           "",   4, 8, null],
+  ["The job seeker",  "the answer key",           "",   4, 8, null],
   ["Tracker formula", "0.6 skill + 0.4 interest", "",   1, 5, 60],
   ["AutoCV rules",    "gates, then a fit score",  "",   2, 2, 41],
   ["Claude judge",    "Haiku reads each posting", "AI", 3, 4, 49],
