@@ -12,6 +12,7 @@ import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "re
 import { ApiError, api } from "../api/client";
 import type { AgentAnswer } from "../api/types";
 import type { Tone } from "../design/tokens";
+import { useAiInfo } from "./AiMode";
 import { Icon, type IconName } from "./Icon";
 import { useJobDrawer } from "./JobDrawer";
 import { Button, ErrorBox, Pill, inputClass } from "./ui";
@@ -42,6 +43,7 @@ const CONFIDENCE: Record<AgentAnswer["confidence"], { tone: Tone; icon: IconName
 };
 
 export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const ai = useAiInfo();
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<AgentAnswer | null>(null);
   const [actionResult, setActionResult] = useState<string | null>(null);
@@ -115,8 +117,8 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
             </span>
             <div className="min-w-0 flex-1">
               <Dialog.Title className="text-lg font-bold leading-tight">Assistant</Dialog.Title>
-              <p id="assistant-desc" className="text-sm text-ink-muted">
-                Answers from your jobs, with sources.
+              <p id="assistant-desc" className="text-sm text-ink-muted" data-testid="assistant-ai-mode">
+                Answers from your jobs, with sources · AI: {ai?.label ?? "…"}
               </p>
             </div>
             <Dialog.Close asChild>

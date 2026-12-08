@@ -27,6 +27,7 @@ from backend.app.schemas import (
     ProfileOut,
     ProfilePut,
     RedactPreviewOut,
+    RedactSegment,
     UserOut,
 )
 from backend.app.services.fact_dates import fill_missing
@@ -309,11 +310,14 @@ async def _read_cv_file(file: UploadFile, ext: str, log: dict) -> tuple[bytes, s
 
 def redact_preview(text: str) -> RedactPreviewOut:
     """The CV text exactly as the model would get it. Stores nothing, calls no model, logs only the counts."""
-    from ai.redact import redact
+    from ai.redact import redact, redaction_segments
 
     redacted, counts = redact(text)
-    log_event("cv.redact_preview", redaction_counts=counts)  # counts per category only
-    return RedactPreviewOut(text=redacted, counts=counts)
+    segments = redaction_segments(text, redacted)
+    # counts per category and whether the pieces lined up, never the text
+    log_event("cv.redact_preview", redaction_counts=counts, segments_ok=segments is not None)
+    return RedactPreviewOut(text=redacted, counts=counts,
+                            segments=[RedactSegment(text=t, tag=g) for t, g in segments] if segments else None)
 
 
 async def upload_cv(session: Session, user: User, file: UploadFile) -> CVUploadOut:

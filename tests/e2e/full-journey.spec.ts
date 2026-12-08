@@ -124,6 +124,9 @@ async function journey(page: Page, info: TestInfo, added: string[]) {
   // The removed items read as words ("1 postal code"), never as API keys ("1 postal_code").
   await expect(page.getByText(/Removed before AI: .*1 postal code/)).toBeVisible();
   await expect(page.getByText(/postal_code/)).toHaveCount(0);
+  // The upload sheet (cleaning, then the facts found) closes onto the page's own review list.
+  await page.getByTestId("cv-done").click();
+  await expect(page.getByTestId("cv-sequence")).toHaveCount(0);
   const pending = page.getByTestId("pending-facts");
   await expect(pending).toBeVisible();
   await shot(page, info, "1-profile-review");
