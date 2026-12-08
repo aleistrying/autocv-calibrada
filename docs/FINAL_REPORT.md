@@ -29,7 +29,7 @@ Approve. On our synthetic test set the weighted scorer reaches nDCG@10 0.905 (de
 no trained scikit-learn model ranks better. With Claude Haiku the assistant chose the right tool on 18 of 18
 questions and resisted 23 of 23 prompt-injection attacks, and the rules-based privacy filter now removes 98% of
 the planted personal data in 50 synthetic CVs without damaging any of the 1,464 spans matching needs. The team
-merged 120 pull requests, and five outside testers completed the three core tasks (one needed a hint on one
+merged 122 pull requests, and five outside testers completed the three core tasks (one needed a hint on one
 task) with a median time of 15 s or less per task.
 
 Sources: `README.md` (Evaluation table, Live job data), `evals/reports/model_zoo.md`, `docs/EXPERIMENTS.md`
@@ -336,7 +336,7 @@ This section covers the course's focus: how five people built, checked and shipp
 | Practice | How we did it | Evidence |
 |-----|---------------|--------|
 | Branch per change | Small branches named `<type>/<area>-<thing>` (for example `feat/ai-rag-floor`, `fix/ml-no-match-causes`) | `AGENTS.md` rule 5; branch names in `docs/EXPERIMENTS.md` |
-| Pull requests into `main` | Every change after the Day-0 skeleton went through a PR; nobody pushes to `main`. 120 PRs merged by the time of the contributions pull (Dec 7) | `docs/PLAN.md` §8, `docs/slides/contributions.md` |
+| Pull requests into `main` | Every change after the Day-0 skeleton went through a PR; nobody pushes to `main`. 122 PRs merged by the time of the contributions pull (Dec 7) | `docs/PLAN.md` §8, `docs/slides/contributions.md` |
 | Reviews | A review ring (Alejandro → Carlos → Lili → Brayan → David → Alejandro); a PR touching a shared contract also needs the contract owner's review | `docs/PLAN.md` §3, `docs/CONTRACTS.md` |
 | Conventional commit titles | `feat(ml): ...`, `fix(ai): ...`, `docs(plan): ...` | PR list in `docs/slides/contributions.md` |
 | Own identity per person | Each teammate ran their own coding agent in their own clone, committing under their own `git config` identity; no AI co-author trailers | `docs/PLAN.md` §3 |
