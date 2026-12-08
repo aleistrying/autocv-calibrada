@@ -17,7 +17,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-EXPECTED_SLIDES = 12   # the Dec 7 cut: vs LinkedIn removed (12 slides, 10:30)
+EXPECTED_SLIDES = 13   # Dec 7 grader fixes: "Tools we used, and what we learned" added after Under the hood (13 slides, 10:55)
 
 HERE = Path(__file__).resolve().parent
 SHOTS = HERE / "shots"
@@ -93,7 +93,7 @@ def main() -> None:
                     demo = slide()
             if len(seen) == total:
                 break
-        check("the deck has 12 slides", total == EXPECTED_SLIDES, f"{total}")
+        check(f"the deck has {EXPECTED_SLIDES} slides", total == EXPECTED_SLIDES, f"{total}")
         check("→ reaches every slide", len(seen) == total, f"{len(seen)}/{total}")
         back_seen = {slide()}
         for _ in range(300):

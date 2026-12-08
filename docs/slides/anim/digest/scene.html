@@ -11,14 +11,15 @@
        PostgreSQL + pgvector on a server or SQLite on a laptop
     2. the scheduler inside that process (APScheduler, INGEST_CRON "0 8 * * *", off unless SCHEDULER_ENABLED):
        refresh, rescore, alert on failure, then one Slack digest of the new matches (with the chime)
-    3. CI on every pull request: 5 jobs (.github/workflows/ci.yml), fake LLM and embeddings
+    3. CI: 5 jobs (.github/workflows/ci.yml), fake LLM and embeddings; they ran on every pull request until the free
+       Actions minutes ran out on Dec 7; since then the same gate (python scripts/dev.py test) runs locally before every merge
     4. deploy: demo day is a local run with the backup video (no AWS launch before Dec 10; the EC2 script of #64
        stays ready); a free public test on Render + Neon (infra/deploy/FREE_PUBLIC_TEST.md)
     5. cost: the figures in infra/deploy/README.md and README.md (checked 2026-12-06); the LLM row is the measured
      tokens of the Dec 6 Haiku run over 173 postings (742,840 in, 262,964 out) at list price, about 0.12 cents a
      posting
-  The Slack message is a mock of the message ingest/alerts/slack.py sends, until the webhook exists; its jobs are
-  invented. A sixth CI job (arm64 images) runs only when started by hand, so it is not counted.
+  The Slack message is an example of the digest ingest/alerts/slack.py posts through the team's Incoming Webhook
+  (configured; it has posted the digest); its two cards are real postings from the Dec 6 rescore. A sixth CI job (arm64 images) runs only when started by hand, so it is not counted.
 
   Sound: a two-note chime synthesized with WebAudio when the message lands, only while playing forward. Inside
   the deck the scene asks the deck to play it ({type:"sound"}), because browsers allow audio only after a
@@ -145,12 +146,12 @@ h1 svg{color:var(--acc)}
     </div>
   </div>
 
-  <div id="slack" aria-label="Slack message mock">
+  <div id="slack" aria-label="Example Slack digest message">
     <div class="skbar">
       <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
         <!-- The Slack mark, drawn in its brand colours: four pills and four nubs around the centre. -->
         <g id="sk"></g>
-      </svg>Slack<span class="mock">mock</span></div>
+      </svg>Slack<span class="mock">example</span></div>
     <div class="from"><span class="logo"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></span>
       <span class="nm">AutoCV</span><span class="app">APP</span><span class="tm">08:00 UTC</span></div>
     <div class="msg">Daily run: 2 Strong · 42 Possible</div>
@@ -161,7 +162,7 @@ h1 svg{color:var(--acc)}
 
 
   <div class="box card" id="ci">
-    <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>CI<small>every pull request</small></div>
+    <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>CI<small>every PR until Dec 7 · now local</small></div>
     <ul class="rows">
       <li id="c0"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7"/></svg>backend tests <small>SQLite</small></li>
       <li id="c1"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7"/></svg>backend tests <small>Postgres + pgvector</small></li>

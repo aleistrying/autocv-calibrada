@@ -12,16 +12,17 @@ const TILES = [
     rows: [["Haiku", 0.94, "haiku"]] },
   { h: "Blocks injected orders", s: "23 attacks", max: 23, fmt: "of23", beat: 2,
     rows: [["Haiku", 23, "haiku"]] },
-  { h: "Cites its sources", s: "12 answers", max: 1, fmt: "pct", beat: 3,
-    rows: [["Before", 0.58, "before"], ["Prompt v4", 0.92, "haiku", 3]] },
+  { h: "Cites its sources", s: "12 answers, same day", max: 1, fmt: "pct", beat: 3,
+    rows: [["Prompt v3", 0.83, "before"], ["Prompt v4", 0.92, "haiku", 3]] },
 ];
 const TAKE = ["We run Claude Haiku with prompt v4: about 13× cheaper than Sonnet."];
 </script>
 <!--
   The "AI results" slide (Brayan), cut to the three numbers a non-expert needs. Our synthetic eval suites
   (python -m evals.run) on Claude Haiku, Sonnet as judge, 2026-12-06; the v4 bar is agent_system v4 + the approve
-  guard on Haiku (PR #102, two samples, both 11 of 12 grounded). Sonnet, the real-posting extraction and the
-  re-rank are in the speaker notes. Steps: 1 right answer, 2 injected orders, 3 citing sources (58% -> 92%),
+  guard on Haiku (PR #102, two samples, both 11 of 12 grounded); the v3 bar is the same-day v3 baseline on the same
+  code and judge (10 of 12 grounded), per docs/EXPERIMENTS.md "Assistant: approve guard". Sonnet, the real-posting extraction and the
+  re-rank are in the speaker notes. Steps: 1 right answer, 2 injected orders, 3 citing sources (v3 83% -> v4 92%, same day; one answer in 12, so within noise),
   4 the takeaway. Pure function of time: window.renderAt(ms); ../player.js plays one step per press.
 -->
 <style>

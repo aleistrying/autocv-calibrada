@@ -200,6 +200,14 @@ svg.ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:rou
 .mate .coming{display:inline-flex;align-items:center;gap:5px;font-size:16px;font-weight:800;padding:2px 10px}
 .close2{margin-top:20px;font-size:34px;font-weight:800;letter-spacing:-.015em;text-align:center}
 
+/* 10. Tools we used, and what we learned: one row per build step */
+.tools{display:flex;flex-direction:column;gap:12px;margin-top:26px}
+.tools .row{display:grid;grid-template-columns:330px 1fr;gap:24px;align-items:center;background:var(--card);
+  border:1px solid var(--line);border-radius:16px;padding:14px 22px}
+.tools .tl small{display:block;font-size:14px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.tools .tl b{display:block;font-size:24px;font-weight:800;line-height:1.2}
+.tools .lr{font-size:22px;line-height:1.3}
+
 /* Chrome (outside the stage) */
 #bar{position:fixed;left:0;bottom:0;height:5px;background:var(--acc);transition:width var(--dur-3) var(--ease-out)}
 #count{position:fixed;right:18px;bottom:7px;font-size:14px;color:var(--mute)}
@@ -267,7 +275,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="2">AutoCV checks hard rules first: about <b>9 min</b> to read its <b>2</b> Strong.</li>
       <li data-beat="3">When nothing passes, it says so.</li>
     </ol>
-    <p class="ask">If asked: hard requirements are licence, education, location, work mode. Every job on this slide is a real posting from the Dec 6 run with its real reason; two titles are shortened. The empty state in the last step is the product’s behaviour, not a real day. Screening time is modelled on the same 173 postings: skim (~550 wpm) to where the dealbreaker sits, plus ~15 s of page overhead; jobs worth keeping are read fully at 238 wpm (Brysbaert 2019, 190 studies). About 1.4 min per rejection, 4.3 min per keeper; all 173 about 5.8 h (4.1–7.8 h). AutoCV reads overnight (462 postings: 49 min wall time, about 6.3 s a posting with Claude Haiku, USD 0.54), so nobody waits; the person reads the 2 Strong at 4.3 min each, about 9 min. Why it matters: search effort drops by about a third within 12 weeks (Krueger &amp; Mueller 2011, Brookings, 6,025 people). Unemployed seekers send about 14 applications in two months and get about 2 interviews (US BLS 2018); people who sent 81 or more got an offer 20% of the time, against 31% for 21–80. Ghost jobs may be about 1 in 5 postings (Greenhouse 18–22%, vendor data; a 2024 preprint by Ng says “up to 21%”, not peer reviewed). Only 3.1% of LinkedIn and 4.5% of Indeed applications reached an interview (Huntr 2025, 1.7M applications, self-reported tracker users).</p>
+    <p class="ask">If asked: hard requirements are licence, education, location, work mode. Every job on this slide is a real posting from the Dec 6 run with its real reason; two titles are shortened. The empty state in the last step is the product’s behaviour, not a real day. Screening time is modelled on the same 173 postings: skim (~550 wpm) to where the dealbreaker sits, plus ~15 s of page overhead; jobs worth keeping are read fully at 238 wpm (Brysbaert 2019, 190 studies). About 1.4 min per rejection, 4.3 min per keeper; all 173 about 5.8 h (4.1–7.8 h). AutoCV reads overnight (the search3 run’s 462 postings: 49 min wall time, about 6.3 s a posting with Claude Haiku, USD 0.54), so nobody waits; the person reads the 2 Strong at 4.3 min each, about 9 min. Why it matters: search effort drops by about a third within 12 weeks (Krueger &amp; Mueller 2011, Brookings, 6,025 people). Unemployed seekers send about 14 applications in two months and get about 2 interviews (US BLS 2018); people who sent 81 or more got an offer 20% of the time, against 31% for 21–80. Ghost jobs may be about 1 in 5 postings (Greenhouse 18–22%, vendor data; a 2024 preprint by Ng says “up to 21%”, not peer reviewed). Only 3.1% of LinkedIn and 4.5% of Indeed applications reached an interview (Huntr 2025, 1.7M applications, self-reported tracker users).</p>
   </aside>
 </section>
 
@@ -410,12 +418,12 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   <aside class="n">
     <ol>
       <li data-beat="0">How the AI parts score, on our test set.</li>
-      <li data-beat="1">It picks the right answer <b>94%</b> of the time.</li>
+      <li data-beat="1">It picks the right answer <b>94%</b> of the time (17 of 18).</li>
       <li data-beat="2">It blocked all <b>23</b> injected orders.</li>
-      <li data-beat="3">It cited its sources in <b>58%</b> of answers; prompt v4 lifted that to <b>92%</b>.</li>
+      <li data-beat="3">Cites its sources: <b>83%</b> with prompt v3, <b>92%</b> with v4, same day. One answer in 12: v4 meets our targets, not a proven gain.</li>
       <li data-beat="4">So we run Haiku with v4: about <b>13×</b> cheaper than Sonnet.</li>
     </ol>
-    <p class="ask">If asked: Sonnet scored 100% right, 23 of 23 blocked, 83% grounded. Real postings: job_extract v4 lists fewer must-haves, 7.2 → 5.9 per posting on 460 postings; the AI re-rank on 2,638 real postings went 10 → 12 of 15 worth applying when widened (AI-judged), not significant. Test-set numbers are our eval suites (18 agent questions, 23 injection cases, 12 judged answers), Sonnet as judge. v4 + approve guard on Haiku (PR #102): two samples, grounded 0.917 both, unsupported claims 0.028 and 0.085, answer accuracy 0.944 and 1.000. Extraction on Haiku, 12 labelled postings: must-skill F1 0.91 → 0.99; on the 460 real postings, basics listed as must-haves 36 → 4. Re-rank labels are AI-written (Claude, same family as the judge); McNemar p = 0.63. CV facts F1 0.89 vs 0.87 and p95 9.7 vs 8.6 s were equal within noise. Cost: USD 0.07 vs 0.91 for the same suites. Prompts are versioned files (agent v1–v4, CV v1–v6, job v1–v4), each change with its eval in prompts/CHANGELOG.md; every eval run is in the Lab page and MLflow. Every number: docs/slides/NUMBERS.md.</p>
+    <p class="ask">If asked: 94% is the Dec 6 re-run with agent_system v3 (17 of 18). The 83% → 92% bars are the Dec 7 same-day runs on the same code with a Sonnet judge: v3 10 of 12 grounded, v4 + guard 11 of 12 in both samples (docs/EXPERIMENTS.md, “Assistant: approve guard”). An older Dec 6 v3 run read 7 of 12 (58%); the gap between two v3 runs is why we do not claim v4 is better, only that it met the targets (grounded ≥ 75%, unsupported claims ≤ 10%) twice. Sonnet on Dec 6: 100% right, 23 of 23 blocked, 83% grounded. Real postings: job_extract v4 lists fewer must-haves, 7.2 → 5.9 per posting on 460 postings; the AI re-rank on the search4 run’s 2,638 postings (98 of 99 boards answered) went 10 → 12 of 15 worth applying when widened (AI-judged), not significant. Test-set numbers are our eval suites (18 agent questions, 23 injection cases, 12 judged answers), Sonnet as judge. v4 + approve guard on Haiku (PR #102): two samples, grounded 0.917 both, unsupported claims 0.028 and 0.085, answer accuracy 0.944 and 1.000. Extraction on Haiku, 12 labelled postings: must-skill F1 0.91 → 0.99 from job_extract v3 to v4 (v3 scored 1.000 on the first 10; the 2 added postings are the ones v3 gets wrong); on the 460 real postings, basics listed as must-haves 36 → 4. Re-rank labels are AI-written (Claude, same family as the judge); McNemar p = 0.63. CV facts F1 0.89 vs 0.87 (cv_extract v5) and p95 9.7 vs 8.6 s were equal within noise. Cost: USD 0.07 vs 0.91 for the same suites. Prompts are versioned files (agent v1–v4, CV v1–v6, job v1–v4), each change with its eval in prompts/CHANGELOG.md; every eval run is in the Lab page and MLflow. Every number: docs/slides/NUMBERS.md.</p>
   </aside>
 </section>
 
@@ -427,15 +435,45 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="0">What runs it.</li>
       <li data-beat="1">Carlos: one FastAPI process, <b>32</b> routes under /v1. Postgres with pgvector, or SQLite on a laptop.</li>
       <li data-beat="2">A scheduler at <b>08:00</b> UTC, then one Slack digest (<b>M</b> mutes).</li>
-      <li data-beat="3">CI: <b>5</b> jobs on every PR, fake LLM, no key.</li>
+      <li data-beat="3">CI: <b>5</b> jobs ran on every PR until the free minutes ran out; the same gate now runs locally before every merge.</li>
       <li data-beat="4">Demo day runs locally, with a backup video. Free test: Render + Neon.</li>
       <li data-beat="5">One Haiku run over 173 postings: about <b>USD 0.21</b>.</li>
     </ol>
-    <p class="ask">If asked: the daily job is safe to run twice (upserts by source and id; the digest lists only postings first seen in that run) and alerts on failed sources. The scheduler is off unless SCHEDULER_ENABLED=true. The two Slack cards are real postings from the Dec 6 run (the top Strong and a Possible with an open work-permit question); the message is a mock until the webhook exists. CI jobs: backend on SQLite, backend on Postgres + pgvector (migrations from scratch), every eval suite, frontend lint/types/build, Docker images; an arm64 build runs by hand. No AWS launch before Dec 10: the EC2 demo-day script (#64, about USD 0.92 for 30 h) stays ready; the Phase 3 cloud plan (ECS Fargate, RDS, SQS, S3) is about USD 100–135/month and is not built. The free test sleeps after 15 idle minutes. LLM run cost: 742,840 input and 262,964 output tokens at list price USD 0.10 / 0.50 per million, roughly 0.12 cents a posting. qwen3:4b runs free on a local GPU through Ollama, about 8 s a posting (#59). Errors come back as {code, message, trace_id}; llm_calls stores metadata only.</p>
+    <p class="ask">If asked: the daily job is safe to run twice (upserts by source and id; the digest lists only postings first seen in that run) and alerts on failed sources. The scheduler is off unless SCHEDULER_ENABLED=true. The two Slack cards are real postings from the Dec 6 run (the top Strong and a Possible with an open work-permit question); the Incoming Webhook is configured and has posted the digest; the slide shows an example message. GitHub Actions ran the 5 jobs on every PR until the free Actions minutes ran out on Dec 7; the workflow is paused and python scripts/dev.py test runs locally before every merge. CI jobs: backend on SQLite, backend on Postgres + pgvector (migrations from scratch), every eval suite, frontend lint/types/build, Docker images; an arm64 build runs by hand. No AWS launch before Dec 10: the EC2 demo-day script (#64, about USD 0.92 for 30 h) stays ready; the Phase 3 cloud plan (ECS Fargate, RDS, SQS, S3) is about USD 100–135/month and is not built. The free test sleeps after 15 idle minutes. LLM run cost: 742,840 input and 262,964 output tokens at list price USD 0.10 / 0.50 per million, roughly 0.12 cents a posting. qwen3:4b runs free on a local GPU through Ollama, about 8 s a posting (#59). Errors come back as {code, message, trace_id}; llm_calls stores metadata only.</p>
   </aside>
 </section>
 
-<!-- 10. What broke -->
+<!-- 10. Tools we used, and what we learned (course topics; the full table is FINAL_REPORT.md section 7.7) -->
+<section class="slide" data-title="Tools" data-time="25" data-owner="Alejandro">
+  <div class="kicker">Course tools</div>
+  <h2>Tools we used, and what we learned</h2>
+  <div class="tools">
+    <div class="row" data-step="1"><div class="tl"><small>Continuous integration</small><b>GitHub Actions</b></div>
+      <div class="lr">Ran on every PR until the free minutes ran out. The same one-command gate now runs locally.</div></div>
+    <div class="row" data-step="2"><div class="tl"><small>Deployment</small><b>Docker containers</b></div>
+      <div class="lr">One image on a laptop, a cloud VM and Render. Render’s free tier sleeps, so the demo runs locally.</div></div>
+    <div class="row" data-step="3"><div class="tl"><small>Database</small><b>PostgreSQL + pgvector</b></div>
+      <div class="lr">Foreign keys fit postings and matches. SQLite on laptops hid errors only Postgres raises.</div></div>
+    <div class="row" data-step="4"><div class="tl"><small>AI toolkit</small><b>Claude Haiku</b></div>
+      <div class="lr">About 13× cheaper than Sonnet on the same tests; prompt v4 fixed its citing. Tests use a fake model: no key.</div></div>
+    <div class="row" data-step="5"><div class="tl"><small>Communication</small><b>Slack webhook, WhatsApp</b></div>
+      <div class="lr">Slack for the app’s alerts, WhatsApp for team chat. No webhook set? The digest goes to the log.</div></div>
+  </div>
+  <aside class="n">
+    <p class="say">“Each course topic, the tool we picked, and what it taught us.”</p>
+    <ol>
+      <li data-beat="0">Tools we used, and what we learned.</li>
+      <li data-beat="1">CI: GitHub Actions until the free minutes ran out; the gate is one command, so it moved to our laptops.</li>
+      <li data-beat="2">Docker: one image everywhere; the free host sleeps, so the demo runs locally.</li>
+      <li data-beat="3">Postgres with pgvector: relational fits our data; SQLite on laptops hid some errors.</li>
+      <li data-beat="4">Claude Haiku: about <b>13×</b> cheaper than Sonnet; tests never need a key.</li>
+      <li data-beat="5">Slack for alerts, WhatsApp for chat.</li>
+    </ol>
+    <p class="ask">If asked: the alternatives and the reasons are in the report’s tools table (FINAL_REPORT.md section 7.7). CI: GitHub Actions over Travis or Jenkins (no CI server to run); 5 jobs ran on every PR until the free Actions minutes ran out on Dec 7; python scripts/dev.py test runs before every merge. Deployment: containers over a VM per service; demo-day EC2 runs on the Nitro hypervisor (Type-1), VirtualBox on a laptop would be Type-2; Render is PaaS (sleeps after 15 idle minutes, about a minute to wake), ECS Fargate is the Phase 3 plan. Database: relational over MongoDB because postings, matches, applications and events are linked by foreign keys and every user table filters on user_id; pgvector keeps vectors in the same query; a document store would suit the raw job-board payloads. AI: Claude API behind a provider-agnostic layer, scikit-learn model zoo, fastembed, MLflow, compared with Azure Cognitive Services or AutoML only on paper; for PII we really compared Presidio and GLiNER. Project tracking: GitHub Issues and PLAN.md over Trello, JIRA or ZenHub. SCM: Git and GitHub over SVN or Bitbucket. The Slack Incoming Webhook is configured and has posted the digest. Every number: docs/slides/NUMBERS.md.</p>
+  </aside>
+</section>
+
+<!-- 11. What broke -->
 <section class="slide scene" data-title="What broke" data-time="25" data-owner="Alejandro">
   <iframe class="frame" src="anim/what-broke/scene.html" title="Problems we hit and how we fixed them" tabindex="-1"></iframe>
   <aside class="n">
@@ -451,20 +489,20 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   </aside>
 </section>
 
-<!-- 11. Hardest problem -->
+<!-- 12. Hardest problem -->
 <section class="slide scene" data-title="Hardest problem" data-time="30" data-owner="Alejandro"><iframe class="frame" src="anim/hardest/scene.html" title="The hardest problem: a fit score a person would agree with, then the product phases" tabindex="-1"></iframe><aside class="n">
     <ol>
       <li data-beat="0">The hardest problem: a fit score a person would agree with.</li>
       <li data-beat="1">Six inputs into one fit score.</li>
       <li data-beat="2">Trained models didn’t beat our weighted formula: nDCG <b>0.903</b> each, a tie.</li>
-      <li data-beat="3">Still hard: no person-made labels, and recall: good jobs get hidden.</li>
+      <li data-beat="3">Still hard: no person-made labels; recall: good jobs get hidden; and our rules found the fewest of a real seeker’s picks, <b>4</b> of 12.</li>
       <li data-beat="4">Each risk, and what we built: redaction with a preview, a quote on every hidden job, Unknown asks first.</li>
       <li data-beat="5">Phase 1 is built, with the AI re-rank as a beta. Next: apply faster, then the cloud.</li>
     </ol>
-    <p class="ask">The trained model that ties is a random forest (nDCG@10 0.903 ± 0.003; the weighted formula is 0.903 since #75’s direction fit, 0.905 before). Labels: only 64 rubric-generated pairs, unbalanced (5 strong, 10 possible, 49 not). Recall, on AI-written reader labels (Claude reading all 173 postings blind to AutoCV): AutoCV hides 22 of the 37 postings the reader would apply to; accuracy against those labels 0.40, macro-F1 0.31. The profile is still thin (13 skills). Source vs ranking (the cut “vs LinkedIn” slide): where the jobs come from matters more than how they are ranked. An AI re-rank of the same postings gave +5 worth applying in the top 15 (10 → 15, AI-judged), but LinkedIn’s intern search found 9 clear yes against our best list’s 5, and only 2.1% of our 2,638 Canadian postings are entry level. Detail: one job seeker, one day, labels by Claude as a careful reader (the team’s rubric), same model family as the judge, blind to the score but not to the source; n = 15 a list, Wilson 95%: 15/15 80–100%, 10/15 42–85%. search3: AutoCV read 462 postings from 15 big-tech boards (16 intern, co-op or student titles); the LinkedIn arm is a Playwright script (not an AI agent): 3 fixed intern queries, top 30 of 84 read, a Claude Haiku judge kept 15. Cost and time (were on the slide): LinkedIn crawl 8.5 min with anti-bot pauses, judging 79 s, USD 0.02; AutoCV 18 s fetching, 48.6 min of serial Haiku extraction, USD 0.54; the judge over the same 462: 107 s, USD 0.25. The judge’s own verdict kept only 1 of 462, so the +5 is its 15 highest scores; exact McNemar p = 0.0625 (5 discordant, all one way). After #75 the rules still give 10 of 15, with the two ML internships at #1 and #2. search4 (#90): on 2,638 postings, widening the re-rank: 10 → 12 of 15; not significant (p = 0.63), so it ships off; 56 of 2,638 (2.1%) are entry level by title. The AI re-rank itself is built (#77): opt-in, off by default; rules still block. Finding more sources: discovery X21 maps a role and area to employers and their careers pages (#87); 84 Canadian boards are listed (#74); a headless reader renders JavaScript career sites (#91: UHN 0 → 141 postings). LinkedIn re-ranks in production too (top 1,000 retrieved, 250 re-ranked, +7.73% NDCG@10, Borisyuk et al. 2026, self-reported). Every number: docs/slides/NUMBERS.md. Back to the risks: The Slack webhook is a mock. Redaction and the privacy preview: #80. The proposal opened with a course and a skill tree; we focused on jobs, so Phase 1 is fully built; auto-apply, saved credentials and learning moved later.</p>
+    <p class="ask">The trained model that ties is a random forest (nDCG@10 0.903 ± 0.003; the weighted formula is 0.903 since #75’s direction fit, 0.905 before). Labels: only 64 rubric-generated pairs, unbalanced (5 strong, 10 possible, 49 not). Recall, on AI-written reader labels (Claude reading all 173 postings blind to AutoCV): AutoCV hides 22 of the 37 postings the reader would apply to; accuracy against those labels 0.40, macro-F1 0.31. The profile is still thin (13 skills). Source vs ranking (the cut “vs LinkedIn” slide): where the jobs come from matters more than how they are ranked. An AI re-rank of the same postings gave +5 worth applying in the top 15 (10 → 15, AI-judged), but LinkedIn’s intern search found 9 clear yes against our best list’s 5, and only 2.1% of the 2,638 Canadian postings in the search4 run (98 of 99 boards answered) are entry level. Detail: one job seeker, one day, labels by Claude as a careful reader (the team’s rubric), same model family as the judge, blind to the score but not to the source; n = 15 a list, Wilson 95%: 15/15 80–100%, 10/15 42–85%. search3: AutoCV read 462 postings from 15 big-tech boards (16 intern, co-op or student titles); the LinkedIn arm is a Playwright script (not an AI agent): 3 fixed intern queries, top 30 of 84 read, a Claude Haiku judge kept 15. Cost and time (were on the slide): LinkedIn crawl 8.5 min with anti-bot pauses, judging 79 s, USD 0.02; AutoCV 18 s fetching, 48.6 min of serial Haiku extraction, USD 0.54; the judge over the same 462: 107 s, USD 0.25. The judge’s own verdict kept only 1 of 462, so the +5 is its 15 highest scores; exact McNemar p = 0.0625 (5 discordant, all one way). After #75 the rules still give 10 of 15, with the two ML internships at #1 and #2. search4 (#90): on 2,638 postings, widening the re-rank: 10 → 12 of 15; not significant (p = 0.63), so it ships off; 56 of 2,638 (2.1%) are entry level by title. The AI re-rank itself is built (#77): opt-in, off by default; rules still block. Finding more sources: discovery X21 maps a role and area to employers and their careers pages (#87); 84 Canadian boards are listed (#74); a headless reader renders JavaScript career sites (#91: UHN 0 → 141 postings). LinkedIn re-ranks in production too (top 1,000 retrieved, 250 re-ranked, +7.73% NDCG@10, Borisyuk et al. 2026, self-reported). Every number: docs/slides/NUMBERS.md. Back to the risks: redaction and the privacy preview: #80. The proposal opened with a course and a skill tree; we focused on jobs, so Phase 1 is fully built; auto-apply, saved credentials and learning moved later.</p>
   </aside></section>
 
-<!-- 12. Team -->
+<!-- 13. Team -->
 <section class="slide" data-title="Team" data-time="25" data-owner="Alejandro">
   <h2>Team contributions</h2>
   <div class="crew" id="crew" aria-label="Team contributions"></div>

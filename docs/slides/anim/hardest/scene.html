@@ -23,7 +23,7 @@ const WEIGHTS = [[40, "wrench"], [15, "case"], [15, "pin"], [10, "cap"], [10, "b
 const HARD = { h: "Still hard", rows: [
   ["person", "No person-made labels yet", "only 64 rubric-generated pairs, unbalanced"],
   ["gauge", "Recall: good jobs get hidden", "AI reader labels: 22 of 37 “apply” jobs hidden"],
-  ["bell", "Slack webhook is a mock", "the digest is built; the webhook is not set up yet"]] };
+  ["search", "Our rules found the fewest picks", "4 of the 12 jobs a real job seeker picked"]] };
 /* Each risk with what we built against it: redaction with a preview (#80), a quoted reason on every hidden job,
    UNKNOWN asks instead of rejecting. */
 const RISKS = [["Data leaks|CV redacted, preview shown", "lock"], ["Good jobs hidden|every hide has a quote", "search"],
@@ -31,7 +31,7 @@ const RISKS = [["Data leaks|CV redacted, preview shown", "lock"], ["Good jobs hi
 /* Roadmap: phase names and order exactly as docs/PLAN.md section 1. No dates (the plan gives none after Dec 10). */
 const PHASES = [
   { n: 1, name: "Career Radar", status: "Built", done: true, chips: [["Job feed", "list"], ["Hard gates", "filter"],
-    ["Explainable score", "gauge"], ["Assistant", "chat"], ["AI re-rank|opt-in beta", "trend"], ["Daily digest|Slack webhook pending", "bell"]] },
+    ["Explainable score", "gauge"], ["Assistant", "chat"], ["AI re-rank|opt-in beta", "trend"], ["Daily digest|Slack webhook", "bell"]] },
   { n: 2, name: "Apply faster", status: "Not built", chips: [["Tailored CV", "doc"], ["Auto-apply, you approve", "send"],
     ["Learned ranker", "trend"]] },
   { n: 3, name: "Always on (cloud)", status: "Not built", chips: [["Cloud workers", "cloud"], ["Per-user schedules", "clock"],
@@ -47,7 +47,7 @@ const TITLE_B = ["What's next:", "the phases"];
     0  title only, static (arrival animates nothing else)
     1  six inputs flow along wires and merge into one number (the problem, shown)
     2  what didn't work (real models) vs what did (the plain weighted formula, with its weights)
-    3  still hard, every known limit in one card: no person-made labels, recall, Slack webhook a mock
+    3  still hard, every known limit in one card: no person-made labels, recall, the rules found the fewest of a real seeker's picks
     4  top 3 risks land
     5  everything clears, the fit disc shrinks into the Phase 1 node, and the phase timeline draws left to right
   renderAt(ms) is a pure function of time: no CSS transitions, timers or animation frames.
