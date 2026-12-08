@@ -17,6 +17,7 @@
     python scripts/dev.py test      ruff + Python layer rules (import-linter) + pytest
     python scripts/dev.py arch      architecture guard: Python layer rules + copy-paste detector (jscpd, Python + TS)
     python scripts/dev.py eval      run every eval suite with fake providers, then print the report
+    python scripts/dev.py exp       experiments vs their baseline: --list, --id X01 or --ready (evals/experiments.py)
     python scripts/dev.py train     train the learned scorer from data/labels
     python scripts/dev.py agree     AutoCV fit vs one person's own ratings: agree --email E --ratings PATH
     python scripts/dev.py zoo       compare ML models on the learned scorer's features (evals/model_zoo.py)
