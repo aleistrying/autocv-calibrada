@@ -152,15 +152,19 @@ row's module (or add a row in the same PR). One implementation per concern.
 | Concern | Module (import from here) | Notes |
 |---|---|---|
 | Settings, env vars, `REPO_ROOT` | `backend/app/config.py` | never read `os.environ` elsewhere (`scripts/dev.py` is the exception: it runs before the venv) |
-| JSON Lines files, naive datetime -> UTC | `backend/app/shared.py` (`read_jsonl`, `as_utc`) | standard library only; no settings, DB or network |
+| JSON Lines files, naive datetime -> UTC, dataset/file hash | `backend/app/shared.py` (`read_jsonl`, `as_utc`, `file_hash`) | standard library only; no settings, DB or network. `evals.history.dataset_hash` = `file_hash` (16 chars) |
 | Outbound fetch of a user/model link: public-IP check, IPv4 pick, pinned URL, DNS | `backend/app/netsafe.py` | used by Check a job's link intake and company discovery |
 | Polite job-board HTTP (1 req/s, timeout, UA) | `ingest/sources/http.py` | ingest adapters only |
+| Job-board adapter boilerplate: injectable `get_json`, payload hook, Canada filter + skip count, health | `ingest/sources/base.py` (`AtsSource`) | a new ATS adapter extends it and writes only its URL and mapping |
+| PDF / DOCX -> raw text | `backend/app/services/documents.py` (`read_pdf`, `read_docx_lines`) | callers (CV upload, Check a job) keep their own limits wording and clean-up |
+| A user's tracked jobs, one application | `services/jobs.py` (`saved_posting_ids`), `services/applications.py` (`find_application`) | routers never write these queries |
 | API errors `{code, message, trace_id}` | `backend/app/errors.py` (`AppError`) | |
 | Logging / observability | `backend/app/observability.py` (`log_event`, `log_http`, `timed`, `log_exception`) | never log CV text or prompts |
 | Database session, `Vector384`, `UTCDateTime` | `backend/app/db.py` | |
 | HTML -> text, location / province / work mode, salary, content hash | `ingest/normalize.py` | intake and discovery still have their own HTML parsers (KNOWN_ISSUES) |
 | Skill aliases -> canonical skill | `ml/taxonomy.py` | |
 | Degree ranks, licences | `ml/qualifications.py` | |
+| Hourly pay -> yearly | `ml/scorers.py` (`per_year`, `HOURS_PER_YEAR`) | max vs midpoint is still per caller (KNOWN_ISSUES) |
 | Fit labels, thresholds, skill floor | `ml/score.py` (`DEFAULT_THRESHOLDS`, `SKILL_FLOOR`) | evals import them, never copy the numbers |
 | Fact dates from an evidence quote | `backend/app/services/fact_dates.py` | |
 | PII redaction before any LLM call | `ai/redact.py` | |
@@ -168,7 +172,8 @@ row's module (or add a row in the same PR). One implementation per concern.
 | Embeddings, cosine | `ai/embeddings.py` | |
 | Eval metrics | `evals/metrics.py` | app code never imports `evals` |
 | Frontend: every API call | `frontend/src/api/client.ts` | ESLint blocks `fetch` anywhere else |
-| Frontend: dates, money, salary, percent, place line | `frontend/src/format.ts` | |
+| Frontend: queries several screens share (key + cache policy) | `frontend/src/api/queries.ts` (`useAuthConfig`) | add `useProfile` etc. here, not a new `useQuery` per page |
+| Frontend: dates, money, salary, percent, place line | `frontend/src/format.ts` (`formatDate`, `formatDateTime`, `formatShortDateTime`, `pct(x, digits)`, ...) | no `toLocaleString` / `toFixed` for display in a page |
 | Frontend: colours, label/tone maps | `frontend/src/design/tokens.ts` + `index.css` variables | no hex colours in components |
 | Frontend: icons | `frontend/src/components/Icon.tsx` | no inline `<svg>` elsewhere |
 | Frontend: buttons, cards, `ErrorBox`, chips | `frontend/src/components/ui.tsx` | |
@@ -185,7 +190,10 @@ calls `fetch`, and components, the client, tokens and `lib/` never import a page
 packages goes as low as it can: `backend/app/shared.py` (standard library only) or the lowest package that
 owns the concern, never in a router or a page. (4) Give it a docstring and a unit test. (5) Run
 `python scripts/dev.py arch`: it fails on a layer violation or on any copied block of 5+ lines / 50+ tokens in
-Python or TypeScript (jscpd, `.jscpd.json`). Fix a clone by moving the code, not by raising the threshold.
+Python or TypeScript (jscpd, `.jscpd.json`: any clone fails, there is no percentage allowance). `python scripts/dev.py
+test` runs both halves too (import-linter, and `tests/unit/test_architecture_guard.py` for jscpd, which skips when
+`frontend/node_modules` is missing). `tests/` itself is not scanned yet (KNOWN_ISSUES). Fix a clone by moving the
+code, not by raising the threshold.
 The `architecture-reviewer` agent (`.claude/agents/architecture-reviewer.md`) checks a diff against this table.
 
 ## Request flows

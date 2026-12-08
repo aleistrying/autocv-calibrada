@@ -2,9 +2,10 @@
  * AI re-rank (beta, opt-in), kept in one file: the Profile's "Order my matches" choice and the Radar card's
  * AI line. The rules still decide which jobs are shown and their labels; the AI only changes the order.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { KeyboardEvent } from "react";
 import { api } from "../api/client";
+import { useAuthConfig } from "../api/queries";
 import type { FeedItem, Preferences, RankMode } from "../api/types";
 import { Icon } from "./Icon";
 import { ErrorBox } from "./ui";
@@ -17,7 +18,7 @@ const MODES: { value: RankMode; label: string }[] = [
 /** "Order my matches": Rules or AI re-rank. Saved at once; the AI choice is disabled when the server has it off. */
 export function RankModeToggle({ prefs }: { prefs: Preferences }) {
   const qc = useQueryClient();
-  const config = useQuery({ queryKey: ["auth-config"], queryFn: api.authConfig, staleTime: Infinity });
+  const config = useAuthConfig();
   const enabled = config.data?.rerank_enabled === true;
   const current: RankMode = prefs.rank_mode ?? "rules";
   const save = useMutation({

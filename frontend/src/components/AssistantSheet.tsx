@@ -12,9 +12,11 @@ import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "re
 import { ApiError, api } from "../api/client";
 import type { AgentAnswer } from "../api/types";
 import type { Tone } from "../design/tokens";
+import { useAiInfo } from "./AiMode";
 import { Icon, type IconName } from "./Icon";
 import { useJobDrawer } from "./JobDrawer";
 import { Button, ErrorBox, Pill, inputClass } from "./ui";
+import { useSingleFlight } from "../lib/useSingleFlight";
 
 /** Short chip label -> the full question it asks. */
 const EXAMPLES = [
@@ -26,6 +28,7 @@ const EXAMPLES = [
 /** Plain-words names for the tools the assistant can call. Unknown tools show their own name. */
 const TOOL_NAMES: Record<string, string> = {
   search_jobs: "Search your matches",
+  explain_match: "Explain a match",
   search_postings: "Search job text",
   skill_gaps: "Check skill gaps",
   update_application: "Change an application",
@@ -40,6 +43,7 @@ const CONFIDENCE: Record<AgentAnswer["confidence"], { tone: Tone; icon: IconName
 };
 
 export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const ai = useAiInfo();
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<AgentAnswer | null>(null);
   const [actionResult, setActionResult] = useState<string | null>(null);
@@ -67,6 +71,9 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
       qc.invalidateQueries({ queryKey: ["feed"] });
     },
   });
+
+  // One approve at a time: a double click sends one request (the second used to get a 409 "already approved").
+  const runApprove = useSingleFlight((runId: number) => approve.mutateAsync(runId));
 
   const send = () => {
     if (question.trim().length >= 2) ask.mutate(question.trim());
@@ -110,8 +117,8 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
             </span>
             <div className="min-w-0 flex-1">
               <Dialog.Title className="text-lg font-bold leading-tight">Assistant</Dialog.Title>
-              <p id="assistant-desc" className="text-sm text-ink-muted">
-                Answers from your jobs, with sources.
+              <p id="assistant-desc" className="text-sm text-ink-muted" data-testid="assistant-ai-mode">
+                Answers from your jobs, with sources · AI: {ai?.label ?? "…"}
               </p>
             </div>
             <Dialog.Close asChild>
@@ -178,12 +185,11 @@ export function AssistantSheet({ open, onOpenChange }: { open: boolean; onOpenCh
                         Needs your OK
                       </p>
                       <p className="text-[1.0625rem] font-semibold">{pendingAction.summary}</p>
-                      <p className="text-sm text-ink-muted">Nothing changes until you approve.</p>
                       <div className="mt-1 flex gap-2">
                         <Button
                           variant="primary"
                           size="lg"
-                          onClick={() => approve.mutate(pendingAction.run_id)}
+                          onClick={() => runApprove(pendingAction.run_id)}
                           disabled={approve.isPending || expired}
                           data-testid="approve-button"
                         >

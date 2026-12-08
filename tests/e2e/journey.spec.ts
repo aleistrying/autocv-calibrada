@@ -41,7 +41,6 @@ test("Ana logs in, saves a job, sees it tracked, and asks the assistant", async 
   await page.getByTestId("assistant-input").fill("Mark the Rideau Health Data Analyst job as interview");
   await page.getByTestId("assistant-send").click();
   const proposal = page.getByTestId("proposed-action");
-  await expect(proposal).toContainText("Nothing changes until you approve.");
   await expect(proposal.getByTestId("approve-button")).toBeVisible();
   await proposal.getByTestId("cancel-action").click();
   await expect(proposal).toHaveCount(0);

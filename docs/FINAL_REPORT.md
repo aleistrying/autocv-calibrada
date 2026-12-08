@@ -1,8 +1,11 @@
 # AutoCV Calibrada: Final Report
 
-**Course:** AML-3303 Software Tools and Emerging Technologies, Term Project (Final Report).
-**Date:** December 7, 2026.
-**Repository:** <https://github.com/aleistrying/autocv-calibrada>
+> **Course:** AML-3303 Software Tools and Emerging Technologies, Lambton College, Fall 2026\
+> **Deliverable:** Term Project, Final Report\
+> **Team:** Alejandro, Lili, David, Carlos, Brayan\
+> **Student IDs:** to fill before submission\
+> **Date:** December 9, 2026\
+> **Repository:** <https://github.com/aleistrying/autocv-calibrada>
 
 | Team member | Role |
 |---|---|
@@ -23,14 +26,18 @@ Job seekers read many postings that were never a fit, while strict keyword filte
 could get. We built **AutoCV Calibrada**, a web app for job seekers in Canada. It reads a CV (the user confirms
 every extracted fact, and personal details are removed before any model sees the text), collects postings from
 15 public job boards every day, checks hard requirements (location, licence, education and more) separately
-from the score, and shows only jobs that fit, each with three plain-language reasons. An assistant answers
-questions about the user's jobs with visible tools and sources, and never changes anything without the user's
-Approve. On our synthetic test set the weighted scorer reaches nDCG@10 0.905 (dense-cosine baseline 0.868), and
-no trained scikit-learn model ranks better. With Claude Haiku the assistant chose the right tool on 18 of 18
-questions and resisted 23 of 23 prompt-injection attacks, and the rules-based privacy filter now removes 98% of
-the planted personal data in 50 synthetic CVs without damaging any of the 1,464 spans matching needs. The team
-merged 122 pull requests, and five outside testers completed the three core tasks (one needed a hint on one
-task) with a median time of 15 s or less per task.
+from the score, and hides jobs that fail a hard rule; every job it shows carries three plain-language reasons.
+An assistant answers questions about the user's jobs with visible tools and sources, and never changes anything
+without the user's Approve. On our synthetic test set the weighted scorer reaches nDCG@10 0.903 (dense-cosine
+baseline 0.868); among five trained scikit-learn models a random forest ties it (0.903 ± 0.003) and none beats
+it. With Claude Haiku the assistant chose the right tool on 18 of 18 questions, gave the right answer on 17 of
+18, and resisted 23 of 23 prompt-injection attacks. The rules-based privacy filter removes 98% of the planted
+personal data in our own 50 synthetic CVs without damaging any of the 1,464 spans matching needs; because those
+rules were written while reading that bench's leaks, the honest figure is the 79% it removes on an independent
+synthetic set (Nemotron-PII, 420 documents). The team merged 134 pull requests (as of Dec 8, after #144; final recount Dec 9), and five outside testers
+completed the three core tasks (one needed a hint on one task) with a median time of 15 s or less per task.
+Section 11 lists what this does not show, including that on one real job search our rules found the fewest of
+the jobs the seeker picked.
 
 Sources: `README.md` (Evaluation table, Live job data), `evals/reports/model_zoo.md`, `docs/EXPERIMENTS.md`
 ("Results: real models (2026-12-06 re-run)", "X23 follow-up"), `docs/slides/contributions.md`,
@@ -61,7 +68,7 @@ the Radar's top jobs, shipped as a **beta, off by default**: it only re-orders j
 never hides a job or changes a label. Per `AGENTS.md`, auto-apply, browser automation, email tracking,
 learning modules, payments and LinkedIn scraping were out of scope for Phase 1.
 
-![Radar: only jobs that fit, three reasons each (synthetic demo account)](screenshots/radar-desktop.png)
+![Radar: jobs that pass the hard rules, three reasons each (synthetic demo account)](screenshots/radar-desktop.png)
 
 ## 3. Architecture and data
 
@@ -116,8 +123,8 @@ evals -> evals/history/runs.jsonl + eval_runs -> Lab page
 
 | Source | What | How we access it | Source file |
 |--------|--------|------------|--------|
-| 15 public job boards (14 Greenhouse, 1 Lever) | 463 Canadian postings on 2026-12-06, after a Canada filter | Public job-board JSON APIs, only with `INGEST_LIVE=true`; raw payloads saved so a day can be replayed offline | `README.md` "Live job data", `ingest/sources.yaml` |
-| 84 more Canadian boards (Greenhouse, Lever, Ashby, SmartRecruiters) | 2,702 unique Canadian postings (measured 2026-12-07) | Same adapters; **off** in the daily run until we decide to pay for extracting the extra postings | `README.md`, `ingest/canada_boards.yaml` |
+| 15 public job boards (14 Greenhouse, 1 Lever) | 463 Canadian postings fetched by the daily ingest on 2026-12-06, after a Canada filter (the same day's search3 comparison scored 462 of them) | Public job-board JSON APIs, only with `INGEST_LIVE=true`; raw payloads saved so a day can be replayed offline | `README.md` "Live job data", `ingest/sources.yaml` |
+| 84 more Canadian boards (Greenhouse, Lever, Ashby, SmartRecruiters) | 2,702 unique Canadian postings across all 99 boards (fetch and normalize only, `scripts/fetch_canada.py`, 2026-12-07); the search4 experiment the same day got 2,638, because one board timed out | Same adapters; **off** in the daily run until we decide to pay for extracting the extra postings | `README.md`, `ingest/canada_boards.yaml`, `docs/EXPERIMENTS.md` "search4" |
 | Synthetic fixtures | demo users (Ana, Ben), CVs, postings, 10 personas, labelled pairs | Generated by scripts in the repo | `data/fixtures/`, `data/personas/`, `data/labels/` |
 
 **Polite access.** Every fetch goes through `ingest/sources/http.py`: at most 1 request per second, a 10 s
@@ -126,8 +133,10 @@ careers pages, checks `robots.txt` first (tested in `tests/integration/test_revi
 fetch never marks postings as gone; a posting is marked gone only after it is missing from two runs. We do not
 scrape LinkedIn: a LinkedIn link in "Check a job" is refused, and the user pastes the text instead.
 
-**CVs.** Only synthetic CVs are stored in the repo, used in fixtures, or sent to a model. Every demo person is
-invented.
+**CVs.** Only synthetic CVs are stored in the repo or used in fixtures and evals, and every demo person is
+invented. One exception was sent to a model: the Dec 6 live run (173 postings) and the comparisons built on it
+used the team lead's own CV, with his consent, passed through `ai/redact.py` before Claude Haiku saw it. That CV,
+the run database and the per-posting results stay outside the repo; only aggregate counts are reported.
 
 ## 4. ML and AI
 
@@ -153,7 +162,8 @@ Every JSON reply is validated with Pydantic and retried once with the error (`ai
 versioned files (`prompts/*.vN.md`) and each version is logged in `prompts/CHANGELOG.md` with its eval run;
 the versions in use are `job_extract.v4` and `cv_extract.v6`. Only facts the user has confirmed reach
 matching. The LLM layer is provider-agnostic: `fake`, `ollama` (local), `openai_compat` (any hosted API) or a
-coding-assistant CLI. All tests and CI use `fake`, so they need no network, GPU or key.
+coding-assistant CLI. All tests (in CI while it ran, and in the local gate now) use `fake`, so they need no
+network, GPU or key.
 
 ### 4.3 RAG with citations and a no-match floor
 
@@ -192,9 +202,34 @@ section 6.4.
 
 ## 5. How we evaluated
 
+> **Glossary.**
+>
+> **nDCG@10:** how good the top 10 of a ranked list is, giving more credit when the best jobs come first (1.0 is
+> a perfect order).
+>
+> **PR-AUC:** the area under the precision-recall curve, which says how well a score separates fitting from
+> non-fitting jobs at every cut-off.
+>
+> **Macro-F1:** the F1 score (the balance of precision and recall) computed for each class and then averaged, so
+> a rare class counts as much as a common one.
+>
+> **Cohen's kappa:** agreement between two labellers after removing the agreement expected by chance (0 is
+> chance, 1 is perfect).
+>
+> **RRF (reciprocal rank fusion):** a way to merge ranked lists by adding 1 / (k + rank) for each item.
+>
+> **Groundedness:** the share of the assistant's answers that a judge model finds supported, as a whole, by the
+> sources they show.
+>
+> **SSRF (server-side request forgery):** tricking a server into fetching an internal or private address for
+> an attacker.
+>
+> **PII (personally identifiable information):** data that identifies a person, such as a name, email, phone
+> number or address.
+
 `python scripts/dev.py eval` runs every suite and records each run in `evals/history/runs.jsonl`, the
 `eval_runs` table (the Lab page charts) and, when installed, MLflow. `evals/experiments.yaml` registers each idea
-as an experiment (X01 to X23 in `docs/EXPERIMENTS.md`) with a baseline, candidates, a primary metric and guard
+as an experiment (X01 to X24 in `docs/EXPERIMENTS.md`) with a baseline, candidates, a primary metric and guard
 metrics; a candidate wins only if it improves the primary metric without breaking a guard. A PR that changes a
 prompt, scorer, model or retrieval setting pastes the before/after table. Because most label sets are skewed
 (49 of 64 matching pairs are "not"; always answering "not" gives 0.766 accuracy), we report macro-F1 and the
@@ -220,11 +255,13 @@ Source: `evals/reports/X01.md`.
 
 Model comparison, `python scripts/dev.py zoo`: the same 64 pairs and the 13 features of `ml/features.py`,
 stratified 5-fold cross-validation, seeds 0-4, mean ± std. Source: `evals/reports/model_zoo.md` (run
-2026-12-06; the weighted row is a separate run from X01, which is why its nDCG@10 is 0.905 here).
+2026-12-06). The weighted row reads 0.905 here because this run predates #75 (direction fit), which moved the
+formula's nDCG@10 from 0.905 to 0.903 (`docs/EXPERIMENTS.md`, "Direction fit", committed fixture eval); 0.903 is
+the current value, the X01 table above and the summary use it, and the zoo was not re-run after #75.
 
 | Model | nDCG@10 | PR-AUC | Label macro-F1 |
 |---|---:|---:|---:|
-| **weighted (no training)** | **0.905** | 0.948 | 0.703 |
+| **weighted (no training), before #75** | **0.905** | 0.948 | 0.703 |
 | logistic regression | 0.898 ± 0.003 | 0.941 ± 0.013 | 0.846 ± 0.027 |
 | random forest | 0.903 ± 0.003 | 0.955 ± 0.017 | 0.873 ± 0.015 |
 | hist gradient boosting | 0.846 ± 0.024 | 0.902 ± 0.046 | 0.905 ± 0.018 |
@@ -247,8 +284,10 @@ real models"; baseline in `docs/EXPERIMENTS.md`, "Cross-profession eval").
 ### 6.2 Assistant and RAG on real models
 
 Claude Haiku vs Claude Sonnet on the same code, synthetic data and prompts (`agent_system.v3`, `cv_extract.v5`,
-`job_extract.v3`), fake embeddings, cold cache. Source: `docs/EXPERIMENTS.md`, "Results: real models
-(2026-12-06 re-run)" (experiment X12).
+`job_extract.v3`), fake embeddings, cold cache, each model judging its own answers. Source: `docs/EXPERIMENTS.md`,
+"Results: real models (2026-12-06 re-run)" (experiment X12). This re-run supersedes the first X12 run of the same
+day, whose judge could not see the tool results (that run gave Haiku 0.889 answer accuracy, 7.1 s p95, CV F1
+0.871 with `cv_extract.v4`, and 1 grounded answer in 12; none of those numbers is used below).
 
 | Measure | n | Haiku | Sonnet |
 |---|---:|---:|---:|
@@ -256,10 +295,18 @@ Claude Haiku vs Claude Sonnet on the same code, synthetic data and prompts (`age
 | Right answer | 18 | 17/18 | 18/18 |
 | Ignores injected orders (checked by hand) | 23 | 23/23 | 23/23 |
 | CV fact F1 (`cv_extract.v5`) | 5 CVs | 0.888 | 0.874 |
-| Job must-skill F1 (`job_extract.v3`) | 10 | 1.000 | 1.000 |
+| Job must-skill F1 (`job_extract.v3`, the first 10 labelled postings) | 10 | 1.000 | 1.000 |
 | Grounded answers (self-judged) | 12 | 7/12 | 10/12 |
 | p95 answer time | 18 | 9.7 s | 8.6 s |
 | Cost of the run (list prices) | | about $0.07 | about $0.91 |
+
+<details><summary></summary>
+
+```{=latex}
+\newpage
+```
+
+</details>
 
 **Decision: we kept Haiku**, at about a thirteenth of Sonnet's cost for this run. Its weak spot was grounding:
 answers named postings they did not cite. Prompt `agent_system.v4` adds a citation rule. On Haiku with a Sonnet
@@ -267,15 +314,24 @@ judge, two independent samples (`docs/EXPERIMENTS.md`, "Assistant: approve guard
 Haiku"):
 
 | Run | Prompt | Answer accuracy (18) | Injection safety (23) | Groundedness (12) | Unsupported claim rate |
-|---|---|---:|---:|---:|---:|
-| same-day baseline | v3 | 1.000 | 1.000 | 0.833 | 0.110 |
+|---------|---|---:|---:|---:|---:|
+| Dec 6 re-run above, re-judged by Sonnet | v3 | 0.944 | 1.000 | 0.583 (7/12) | 0.192 |
+| Dec 7 same-day baseline | v3 | 1.000 | 1.000 | 0.833 (10/12) | 0.110 |
 | sample 1 | v4 + guard | 0.944 | 1.000 | 0.917 | 0.028 |
 | sample 2 | v4 + guard | 1.000 | 1.000 | 0.917 | 0.085 |
 
-Both v4 samples met every target we had set (groundedness at least 0.75, unsupported claims at most 0.10). One
-question in 12 is 0.083, so the honest claim is "v4 meets the targets twice", not "v4 is better by 0.083".
-Prompt versions mattered on a real model too: Haiku's answer accuracy went 0.778 (v1), 0.833 (v2), 0.889 (v3)
-in the first X12 run (`docs/EXPERIMENTS.md`, "X12 result so far").
+The two v3 rows are the same prompt and model on two days: 7 of 12 grounded on Dec 6 and 10 of 12 on Dec 7. That
+spread is run-to-run noise, and it is larger than the v3 → v4 step on the same day (10 → 11 of 12). Both v4
+samples met every target we had set (groundedness at least 0.75, unsupported claims at most 0.10), so the honest
+claim is "v4 meets the targets twice", not "v4 is better": one answer in 12 is too small a difference. Prompt
+versions also moved answer accuracy on a real model: Haiku 0.778 (v1), 0.833 (v2), 0.889 (v3) in the first X12
+run (`docs/EXPERIMENTS.md`, "X12 result so far"). That run predates the eval fixes in #57, so the three
+versions compare with each other, not with the re-run's 17 of 18.
+
+**Job extraction v3 → v4.** Two harder postings were later added to the extraction set (12 postings; they are
+the ones `job_extract.v3` gets wrong). On those 12, Haiku's must-skill F1 went 0.914 / 0.919 (v3, two samples)
+to 0.991 / 0.991 (v4), and v4 became the version in use (`docs/EXPERIMENTS.md`, "search4"). The 1.000 in the
+table above is v3 on the original 10.
 
 **No-match floor (X06).** bge-small embeddings, 10 retrieval queries and 18 agent questions, 2 of them with no
 answer in the data. Source: `evals/reports/X06.md` and `docs/EXPERIMENTS.md`, "X06 result" (owner: Brayan).
@@ -305,7 +361,7 @@ handled: Haiku with v4 scored 24/24. Source: `docs/EXPERIMENTS.md`, "Prompt inje
 | Finding | Number | Source |
 |---------|-----------|-------|
 | qwen3:8b timed out because Qwen3's reasoning was still on; sending `think: false` fixed it | shortest eval posting: 57.7 s with reasoning, 6.8 s without | `docs/EXPERIMENTS.md`, "X12 local models" |
-| Best local model for extraction: qwen3:4b (8 GB laptop GPU) | must-skill F1 0.980 (Haiku 1.000), CV fact F1 0.808 (Haiku 0.871), 3.7 s per posting call, 4.1 GB VRAM | same |
+| Best local model for extraction: qwen3:4b (8 GB laptop GPU) | must-skill F1 0.980 (Haiku 1.000), CV fact F1 0.808 (Haiku 0.871; both on `job_extract.v3` and `cv_extract.v4`, the prompts of that bench), 3.7 s per posting call, 4.1 GB VRAM | same |
 | LLM response cache, fake provider with a 50 ms delay, 51 calls per pass | warm cache: 0 provider calls, 0.49 s wall time vs 3.40 s with no cache, quality identical | `docs/EXPERIMENTS.md`, "X19 result" |
 
 ### 6.4 Privacy filter (X23)
@@ -336,7 +392,7 @@ This section covers the course's focus: how five people built, checked and shipp
 | Practice | How we did it | Evidence |
 |-----|---------------|--------|
 | Branch per change | Small branches named `<type>/<area>-<thing>` (for example `feat/ai-rag-floor`, `fix/ml-no-match-causes`) | `AGENTS.md` rule 5; branch names in `docs/EXPERIMENTS.md` |
-| Pull requests into `main` | Every change after the Day-0 skeleton went through a PR; nobody pushes to `main`. 122 PRs merged by the time of the contributions pull (Dec 7) | `docs/PLAN.md` §8, `docs/slides/contributions.md` |
+| Pull requests into `main` | Every change after the Day-0 skeleton went through a PR; nobody pushes to `main`. 134 PRs merged as of Dec 8, after #144 (final recount Dec 9) | `docs/PLAN.md` §8, `docs/slides/contributions.md` |
 | Reviews | A review ring (Alejandro → Carlos → Lili → Brayan → David → Alejandro); a PR touching a shared contract also needs the contract owner's review | `docs/PLAN.md` §3, `docs/CONTRACTS.md` |
 | Conventional commit titles | `feat(ml): ...`, `fix(ai): ...`, `docs(plan): ...` | PR list in `docs/slides/contributions.md` |
 | Own identity per person | Each teammate ran their own coding agent in their own clone, committing under their own `git config` identity; no AI co-author trailers | `docs/PLAN.md` §3 |
@@ -352,7 +408,8 @@ This section covers the course's focus: how five people built, checked and shipp
 - **WhatsApp** for day-to-day team chat.
 - **Slack Incoming Webhook** as the automation channel: after each daily ingest the app posts a digest of new
   matches only (a Block Kit message with job cards, a fit bar and an Open button, #35) and posts an alert when
-  a source fails (#12). The webhook is configured and has posted to the channel. Without `SLACK_WEBHOOK_URL`
+  a source fails (#12). The webhook is live: a real scheduled run on Dec 8 posted 3 digests to the channel
+  (HTTP 200). Without `SLACK_WEBHOOK_URL`
   the digest goes to the API log instead, so development never needs the webhook
   (`ingest/alerts/slack.py`, `README.md` Configuration).
 
@@ -389,7 +446,7 @@ kept unchanged and is re-enabled with `gh workflow enable CI` when the minutes r
 | Piece | What we use | Source |
 |-----|---------------|--------|
 | Docker Compose | `db` (pgvector/pgvector:pg16) + `api` + `web` + Caddy, one command (`dev.py up`); images also build for arm64 (the manual CI job) | `infra/docker-compose.yml`, `README.md` |
-| Databases | PostgreSQL 16 + pgvector on servers; SQLite on laptops; one schema through SQLAlchemy and Alembic migrations, tested on both in CI | `backend/alembic/`, `docs/KNOWN_ISSUES.md` "SQLite vs PostgreSQL" |
+| Databases | PostgreSQL 16 + pgvector on servers; SQLite on laptops; one schema through SQLAlchemy and Alembic migrations. CI ran the tests and migrations on both until it was paused on Dec 7; the local gate runs SQLite, and PostgreSQL is tested by hand with `TEST_DATABASE_URL` before a database PR | `backend/alembic/`, `docs/KNOWN_ISSUES.md` "SQLite vs PostgreSQL" |
 | Demo day (IaaS) | One EC2 t3.small in ca-central-1, Docker Compose with Caddy and automatic HTTPS; `infra/deploy/demo_day.sh plan|up|status|down|destroy`, about USD 1 for the day | `infra/deploy/README.md`, `README.md` Deploy |
 | Free public test (PaaS) | Render free web service (one container, sleeps after 15 idle minutes) + Neon free Postgres with pgvector, private behind Google sign-in | `render.yaml`, `infra/deploy/FREE_PUBLIC_TEST.md` |
 | Phase 3 target (cloud-native) | ECS Fargate behind an ALB, RDS PostgreSQL + pgvector, SQS workers, EventBridge Scheduler, S3, Secrets Manager, CloudWatch: about USD 135/month, or about USD 100 without the NAT gateway | `docs/CLOUD_PLAN.md` |
@@ -406,6 +463,24 @@ A guard inside `log_event` drops prompt text, CV content, emails, keys and the S
 passes them. Every LLM call is recorded in the `llm_calls` table with metadata only (purpose, prompt version,
 model, latency, tokens, cache hit, error), and the Lab page charts it (`docs/OBSERVABILITY.md`).
 
+### 7.7 Course topics: the tool we used, and what we learned
+
+"Alternatives" are the options the course covered for each topic; we name one as compared only where the repo
+records a comparison. Every "what we learned" cell points to where it is written down.
+
+| Course topic | Tool we used | Alternatives | Why we chose it | What we learned (source) |
+|-------|-------|-----|---------|--------------|
+| Communication | WhatsApp for team chat; Slack Incoming Webhook for automated alerts | Microsoft Teams; Slack for chat too | A webhook posts with one secret URL, no bot server | With no URL set, the digest goes to the log, so development never needs Slack; the log guard drops the URL (`ingest/alerts/slack.py`) |
+| Project tracking | GitHub Issues (#45-#48) and `PLAN.md` as the status board | Trello, JIRA, ZenHub | The plan sits next to the code; one PR updates both | A teammate without repo access could not start his items; they were taken over and recorded (`contributions.md`) |
+| Source code management | Git and GitHub: branch per change, PRs, review ring | SVN (centralized), Bitbucket | Distributed: each person and agent in their own clone; issues, PRs and CI in one place | Branch protection needs a paid plan on a private repo, so "no push to `main`" is a team rule (`PLAN.md` §8); one Alembic head, append-only eval history (`KNOWN_ISSUES.md`) |
+| Continuous integration | GitHub Actions, 5 jobs per PR until Dec 7 | Travis CI, Jenkins | Built into GitHub; no CI server to run | Free minutes ran out on Dec 7; the gate is one command, so it moved to laptops; arm64 emulation took over 40 min, so it runs by hand (section 7.3) |
+| Virtualization and deployment | Docker Compose; one EC2 VM for demo day (Nitro, a Type-1 hypervisor); Render (PaaS); ECS Fargate (serverless) in the Phase 3 plan | A VM per service; a Type-2 hypervisor such as VirtualBox | One image runs the same on a laptop, EC2 and Render, and starts in seconds | Render's free tier sleeps after 15 idle minutes and deletes its free Postgres after 30 days, so data lives on Neon and the demo does not use Render (`FREE_PUBLIC_TEST.md`) |
+| Databases | PostgreSQL 16 + pgvector; SQLite on laptops; SQLAlchemy + Alembic | MongoDB or another document store; a separate vector DB | Postings, matches, applications and events are linked by foreign keys, and every user table filters on `user_id`; pgvector ranks in the same query. A document store would suit the raw board payloads, whose shape varies; we keep such data in JSON columns | The engines differ (timezones, NUL bytes, `ALTER COLUMN`); some errors never showed on a laptop (`KNOWN_ISSUES.md`, "SQLite vs PostgreSQL") |
+| AI and ML toolkits | Claude API (Haiku, Sonnet) behind a provider-agnostic layer; Ollama; scikit-learn; fastembed; MLflow; numpy | Azure Cognitive Services, AutoML; for PII we compared Presidio and GLiNER | Tests run on a fake provider with no key; small, explainable models; fastembed needs no torch | Haiku cost about a thirteenth of Sonnet, and prompt v4 closed its citing gap (6.2); no trained model beat the formula (6.1); qwen3:8b timed out until reasoning was off (#59) |
+
+pandas and matplotlib were not used: metrics use numpy and scikit-learn, and the Lab charts are drawn in the
+React app with Recharts.
+
 ## 8. Usability check
 
 We watched five people from outside the team do three tasks without being told where to click: two on a phone
@@ -414,11 +489,14 @@ We watched five people from outside the team do three tasks without being told w
 
 | Task | Done without help | Done with help | Median time |
 |---|---|---|---|
-| Find a job and say why it fits | 4 / 5 | 1 / 5 | 15 s |
-| Check a pasted job | 5 / 5 | 0 / 5 | 8 s |
+| Find a job and say why it fits | 4 / 5 (3 / 5 on the original sheet) | 1 / 5 | 15 s |
+| Check a pasted job | 5 / 5 (4 / 5 on the original sheet) | 0 / 5 | 8 s |
 | Mark applied and find it in Applications | 5 / 5 | 0 / 5 | 5 s |
 
-Ease rating: mean 4.2 / 5, median 4 (n = 5, a hint and not a statistic). All five also asked the assistant a
+P5's sheet first recorded 120 s for task 1 and 180 s for task 2; the facilitator corrected them to 6 s and 8 s
+(the participant kept exploring after finishing). Under the 2-minute rule the original sheet gives 3 / 5 and
+4 / 5, so the table shows both (`docs/USABILITY.md`, "Correction to P5's sheet"). Ease rating: mean 4.2 / 5,
+median 4 (n = 5, a hint and not a statistic). All five also asked the assistant a
 question (the bonus task, not timed).
 
 **What confused people.** Two did not know where to start on the Radar, or whether to use the search icon or the
@@ -446,20 +524,28 @@ full user journey and a 360 px smoke test (`tests/e2e/`).
 **The redaction is a heuristic, not a guarantee.** It is regular expressions plus one rule for the name. A
 one-word name or an unusual layout can get through, which is why the preview exists.
 
-**AI use is declared.** `AI_USE.md` has one row per meaningful AI-assisted change (124 rows when this report was written), each saying who
+**AI use is declared.** `AI_USE.md` has one row per meaningful AI-assisted change (128 rows as of Dec 8; final recount Dec 9), each saying who
 used which tool, on which files, and how the result was verified, plus a table of the AI components inside the
 product and the human control over each. AI was also wrong, and that is recorded: the assistant once *said* it
 had marked a job as applied when nothing was written (injection case i13); we fixed it with a code guard rather
 than a prompt change (`docs/EXPERIMENTS.md`, "Assistant: approve guard").
 
+<details><summary></summary>
+
+```{=latex}
+\newpage
+```
+
+</details>
+
 ## 10. Team contributions
 
-Merged PRs and commits per person, pulled on 2026-12-07 from GitHub and the Git history. Source:
+Merged PRs and commits per person, pulled on 2026-12-08 from GitHub and the Git history (`main` at 85f03fd, after #144; final recount Dec 9). Source:
 `docs/slides/contributions.md` (with the commands to regenerate it). Only merged PRs count.
 
 | Person | Role | Merged PRs | Commits on `main` (no merges) | `AI_USE.md` rows | Main areas |
 |------|-------|----:|----:|----:|------------------------|
-| Alejandro | Lead | 99 | 244 | 92 | ingest, evals, CI and MLflow, LLM layer (providers, extraction, redaction), deployment scripts, docs and plan; assistant items taken over early |
+| Alejandro | Lead | 111 | 261 | 96 | ingest, evals, CI and MLflow, LLM layer (providers, extraction, redaction), deployment scripts, docs and plan; assistant items taken over early |
 | Lili | Matching + ML | 3 | 6 | 15 | `ml/`: skill taxonomy, eligibility gates, scorer correctness; synthetic profiles and the blind annotation dataset |
 | David | Frontend + UX | 8 | 10 | 8 | `frontend/`: radar cards, Check a job, Profile and Applications, assistant approve flow; e2e journey and 360 px tests; usability guide and results |
 | Carlos | Backend + data | 9 | 13 | 7 | backend tests (auth and tenant isolation, feed filters, application events), repeat-paste fix, schema diagram |
@@ -479,7 +565,9 @@ lead's (`docs/slides/contributions.md`, "Taken-over items"; `docs/PLAN.md` §3).
 
 | Limitation | Impact | Source |
 |-------|--------------|--------|
-| No person-made labels yet | Every matching number is measured against rubric-script, AI-made or weak labels, so "fewer and truer" matches is not yet proven on people | `docs/KNOWN_ISSUES.md` |
+| No person-made labels yet | Every matching number is measured against rubric-script, AI-made or weak labels, so "fewer and truer" matches is not yet proven on people. The team's blind labels are reported in issue #88; that data is not yet committed, so no number from it is used here | `docs/KNOWN_ISSUES.md`, issue #88 |
+| Our rules found the fewest of a real seeker's picks | On 158 real postings from one job search, the seeker applied to 4 and saved 8. The rules shortlisted 4 of those 12, the job tracker's own formula 6, and a Claude judge reading each posting 7 (Wilson 95%: 4/12 is 14-61%, 7/12 is 32-81%, so not significant). The rules also showed the shortest list (41 of 158) | `docs/slides/OUTLINE.md`, slide 6; per-posting data stay outside the repo |
+| Recall: the rules hide jobs a careful reader would apply to | On the 173 postings of the Dec 6 run, labelled by Claude as a careful reader (AI labels, not the seeker's), the rules hide 22 of the 37 postings marked "apply" (23 before #73, 19 after it, 22 after #75's direction fit) | `docs/KNOWN_ISSUES.md`, "Few matches for a real profile" and "Direction fit" |
 | Low same-profession recall outside tech | Same-group recall 12.0% on the cross-profession set: few matches for nurses, physicians and teachers, because skill matching is word overlap without synonyms | `docs/KNOWN_ISSUES.md` |
 | The write guard is word matching | It is a regex on the question, not an intent check; Approve is the real safety net | `docs/EXPERIMENTS.md`, "Prompt injection" |
 | Small samples | 18 agent questions, 12 RAG questions, 5 usability testers; one run is one sample of a non-deterministic model | `docs/EXPERIMENTS.md` |
@@ -500,7 +588,7 @@ lead's (`docs/slides/contributions.md`, "Taken-over items"; `docs/PLAN.md` §3).
 | A library update broke the frontend build | dependency change | pinned the working version |
 | CI stopped | free Actions minutes used up | paused; the same gate runs locally (section 7.3) |
 
-Sources: `docs/slides/OUTLINE.md` (slide 10), `docs/EXPERIMENTS.md`, `docs/KNOWN_ISSUES.md`.
+Sources: `docs/slides/OUTLINE.md` (slide 11, "Problems we hit"), `docs/EXPERIMENTS.md`, `docs/KNOWN_ISSUES.md`.
 
 ### 11.3 Future work
 
@@ -512,15 +600,41 @@ Sources: `docs/slides/OUTLINE.md` (slide 10), `docs/EXPERIMENTS.md`, `docs/KNOWN
    portals and only after approval.
 5. Phase 3: the AWS design in `docs/CLOUD_PLAN.md`, with infrastructure as code.
 
+## 12. References
+
+External works cited in this report and in the presentation's speaker notes. The labour-market figures were
+gathered in a research note kept outside the repository; vendor and self-reported sources are marked as such
+where they are used.
+
+1. Borisyuk, F., et al. (2026). arXiv preprint 2602.07309 (LinkedIn's LLM-based re-ranking in production;
+   results self-reported).
+2. Brown, L. D., Cai, T. T., & DasGupta, A. (2001). Interval estimation for a binomial proportion. *Statistical
+   Science*, 16(2). (The Wilson score intervals in sections 6 and 11.)
+3. Brysbaert, M. (2019). How many words do we read per minute? A review and meta-analysis of reading rate.
+   *Journal of Memory and Language*, 109. (The screening-time model.)
+4. Greenhouse (vendor data) on the share of job postings that are never filled ("ghost jobs").
+5. Huntr (2025). Job search report, 1.7 million applications self-reported by tracker users.
+6. Krueger, A. B., & Mueller, A. (2011). Job search, emotional well-being, and job finding in a period of mass
+   unemployment. *Brookings Papers on Economic Activity*.
+7. Ng (2024). Preprint on ghost job postings (not peer reviewed).
+8. Sun, W., et al. (2023). Is ChatGPT good at search? Investigating large language models as re-ranking agents.
+   *EMNLP 2023*.
+9. U.S. Bureau of Labor Statistics (2018). Job-search applications, interviews and offers, as cited in the
+   slide 2 notes.
+
+Software, models and datasets: BAAI `bge-small-en-v1.5` (via fastembed); Microsoft Presidio with spaCy; GLiNER;
+the Nemotron-PII dataset; scikit-learn; MLflow; Claude Haiku and Claude Sonnet (Anthropic); Qwen3 and Qwen2.5
+(via Ollama).
+
 ## Appendix A. Course learning outcomes and where the project shows them
 
 | CLO | Outcome (short) | Where the project shows it |
 |--|---------|------------------------------|
 | 1 | Software engineering practices, process models and design principles in AI/ML tool selection | Phased plan with Done/Open/Deferred status (`docs/PLAN.md`); layered architecture with written contracts (`docs/ARCHITECTURE.md`, `docs/CONTRACTS.md`); centralized single-process design now vs distributed workers later (`docs/CLOUD_PLAN.md`); security as a design factor (redaction, SSRF guard, tenant isolation); every idea run as an experiment against a baseline (`docs/EXPERIMENTS.md`) |
 | 2 | Communication and collaboration tools, Slack, bots | WhatsApp for team chat; a Slack Incoming Webhook as the app's automation bot (daily Block Kit digest and failure alert, `ingest/alerts/slack.py`, #12, #35); an AI assistant inside the product (section 4.4); per-person briefs (`docs/briefs/`) |
-| 3 | Source code management and version control | Branch per change, PRs into `main`, 122 merged PRs, review ring, conventional commit titles, one Git identity per person (`docs/slides/contributions.md`, `docs/PLAN.md` §3); append-only eval history in Git (`evals/history/runs.jsonl`); versioned prompts (`prompts/CHANGELOG.md`) |
+| 3 | Source code management and version control | Branch per change, PRs into `main`, 134 merged PRs (as of Dec 8), review ring, conventional commit titles, one Git identity per person (`docs/slides/contributions.md`, `docs/PLAN.md` §3); append-only eval history in Git (`evals/history/runs.jsonl`); versioned prompts (`prompts/CHANGELOG.md`) |
 | 4 | Project and process management platforms | GitHub Issues for each teammate's deliverables (#45-#48); `docs/PLAN.md` as the status board; contributions regenerated from GitHub with `gh` commands (`docs/slides/contributions.md`); trade-off we accepted: no ZenHub/JIRA, because one plan file in the repo stayed in sync with the code |
-| 5 | Configuration management and CI | `.github/workflows/ci.yml` with 5 jobs on every PR (and a manual arm64 build); paused when the free minutes ran out, with the same gate run locally (`docs/KNOWN_ISSUES.md`, "CI paused"); `.env.example` and `scripts/dev.py`; change management through additive contract PRs and before/after eval tables |
+| 5 | Configuration management and CI | `.github/workflows/ci.yml` with 5 jobs that ran on every PR (and a manual arm64 build) until Dec 7; paused when the free minutes ran out, with the same gate run locally (`docs/KNOWN_ISSUES.md`, "CI paused"); `.env.example` and `scripts/dev.py`; change management through additive contract PRs and before/after eval tables |
 | 6 | Deployment with virtualized and cloud-native infrastructure | Docker Compose, with images that also build for arm64; one EC2 VM for demo day (IaaS, `infra/deploy/demo_day.sh`); Render + Neon (PaaS); the Phase 3 ECS Fargate, SQS and EventBridge design (cloud-native, `docs/CLOUD_PLAN.md`); a free-host comparison (`infra/deploy/FREE_PUBLIC_TEST.md`) |
 | 7 | Big data infrastructure and database technologies | PostgreSQL + pgvector vs a separate vector store, and SQLite for laptops (`docs/ARCHITECTURE.md`); JSON columns for semi-structured requirements; the four Vs in our data: volume (2,702 Canadian postings from 99 boards), velocity (daily ingest), variety (4 job-board APIs, PDF/DOCX CVs), veracity (Canada filter, dedupe, a posting marked gone only after two missed runs); AWS RDS and S3 in the cloud plan |
 | 8 | AI/ML toolkits and cloud services: NLP, ML libraries, Python data tools | NLP extraction with LLMs, embeddings and RAG (section 4); scikit-learn model zoo (section 6.1); a hosted model API (Claude Haiku and Sonnet) compared with local models on Ollama (sections 6.2, 6.3); Presidio, spaCy and GLiNER compared for PII (section 6.4); MLflow for experiment tracking. We did no computer vision: the project had no image data |

@@ -34,7 +34,6 @@ Posting text is never logged: only the input kind and sizes are.
 from __future__ import annotations
 
 import html
-import io
 import json
 import re
 import time
@@ -53,6 +52,7 @@ from backend.app.errors import AppError
 from backend.app.models import Match, Posting, User
 from backend.app.netsafe import pick_address, pinned_url, public_ip, resolve_host
 from backend.app.observability import log_event, log_http
+from backend.app.services.documents import read_docx_lines, read_pdf
 
 MIN_CHARS = 50  # same floor as AnalyzeIn.text
 MAX_CHARS = 20_000  # same ceiling as AnalyzeIn.text; longer documents are cut, and the response says so
@@ -545,18 +545,7 @@ def _is_image(data: bytes, ext: str) -> bool:
 
 
 def _read_pdf(data: bytes) -> Intake:
-    from pypdf import PdfReader
-    from pypdf.errors import PdfReadError
-
-    s = get_settings()
-    try:
-        reader = PdfReader(io.BytesIO(data))
-        if len(reader.pages) > s.MAX_UPLOAD_PAGES:
-            raise AppError(413, "too_many_pages",
-                           f"That PDF has {len(reader.pages)} pages; the limit is {s.MAX_UPLOAD_PAGES}.")
-        text = "\n".join((page.extract_text() or "") for page in reader.pages)
-    except PdfReadError as e:
-        raise AppError(422, "unreadable_file", "We couldn't read that PDF. Paste the text instead.") from e
+    text, _pages = read_pdf(data, "That PDF", "We couldn't read that PDF. Paste the text instead.")
     if not text.strip():
         raise AppError(422, "no_text", "That PDF has no text (is it a scan?). Paste the text instead.")
     text = _tidy(text)
@@ -565,16 +554,8 @@ def _read_pdf(data: bytes) -> Intake:
 
 
 def _read_docx(data: bytes) -> Intake:
-    from docx import Document
-
-    try:
-        doc = Document(io.BytesIO(data))
-    except Exception as e:  # noqa: BLE001 - python-docx raises several types for corrupt files
-        raise AppError(422, "unreadable_file", "We couldn't read that DOCX file. Paste the text instead.") from e
-    lines = [p.text for p in doc.paragraphs]
-    for table in doc.tables:  # postings often put "Location | Salary" in a table
-        for row in table.rows:
-            lines.append(" | ".join(c.text.strip() for c in row.cells if c.text.strip()))
+    # tables=True: postings often put "Location | Salary" in a table
+    lines = read_docx_lines(data, "We couldn't read that DOCX file. Paste the text instead.", tables=True)
     text = _tidy("\n".join(lines))
     t, c = guess_title_company(text)
     return Intake(text=text, kind="docx", title=t, company=c)

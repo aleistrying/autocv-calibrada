@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
+from ai.llm import describe_ai
 from backend.app import auth, ratelimit
 from backend.app.config import get_settings
 from backend.app.db import get_session
@@ -10,6 +11,7 @@ from backend.app.errors import AppError
 from backend.app.models import User
 from backend.app.observability import bind, log_event
 from backend.app.schemas import (
+    AIInfoOut,
     AuthConfigOut,
     DemoLoginIn,
     GoogleLoginIn,
@@ -27,7 +29,8 @@ router = APIRouter(prefix="/v1", tags=["auth"])
 def auth_config() -> AuthConfigOut:
     s = get_settings()
     return AuthConfigOut(google_client_id=s.GOOGLE_CLIENT_ID, demo_login=s.DEMO_LOGIN, dev_mode=s.DEV_MODE,
-                         rerank_enabled=s.LLM_RERANK_ENABLED, password_login=s.PASSWORD_LOGIN)
+                         rerank_enabled=s.LLM_RERANK_ENABLED, password_login=s.PASSWORD_LOGIN,
+                         ai=AIInfoOut(**describe_ai()))
 
 
 def _token(user: User) -> TokenOut:

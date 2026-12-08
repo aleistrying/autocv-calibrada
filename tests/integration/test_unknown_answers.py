@@ -64,3 +64,68 @@ def test_an_answer_with_dates_that_contradict_the_saved_ones_is_refused(client, 
     body = {"new_facts": [{"kind": "licence", "value": "PMP", "valid_until": "2020-01-01"}]}
     r = client.put("/v1/profile", headers=ana, json=body)
     assert r.status_code == 422 and r.json()["code"] == "invalid_dates"
+
+
+def _pmp_facts(user_id: int) -> list[Fact]:
+    from backend.app.db import SessionLocal
+
+    check = SessionLocal()
+    try:
+        return check.scalars(select(Fact).where(Fact.user_id == user_id, Fact.kind == "licence",
+                                                Fact.value == "PMP")).all()
+    finally:
+        check.close()
+
+
+def test_a_double_click_on_yes_saves_the_fact_once(seeded, monkeypatch):
+    """QA review 2026-12-07: a double click on "Yes, I hold it" sent two PUTs at once and saved "PMP, PMP". Both
+    requests read "no PMP yet" before either wrote; the duplicate is now removed in the request that adds it."""
+    import threading
+    import time
+
+    from backend.app.db import SessionLocal
+    from backend.app.schemas import ProfilePut
+    from backend.app.services import profile as profile_service
+
+    user_id = _ana(seeded).id
+    real = profile_service.create_facts
+
+    def slow_create_facts(*args, **kwargs):
+        time.sleep(0.2)  # both requests have read "no PMP yet" before either writes
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(profile_service, "create_facts", slow_create_facts)
+    barrier = threading.Barrier(2)
+    errors: list[str] = []
+
+    def answer_yes():
+        session = SessionLocal()
+        try:
+            owner = session.get(User, user_id)
+            barrier.wait()
+            profile_service.update_profile(session, owner, ProfilePut(new_facts=[{"kind": "licence", "value": "PMP"}]))
+        except Exception as e:  # noqa: BLE001 - shown by the assert below
+            errors.append(type(e).__name__)
+        finally:
+            session.close()
+
+    threads = [threading.Thread(target=answer_yes) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert errors == []
+    assert len(_pmp_facts(user_id)) == 1
+
+
+def test_drop_duplicate_facts_keeps_the_oldest(seeded):
+    from backend.app.schemas import FactCreate
+    from backend.app.services.profile import create_facts, drop_duplicate_facts
+
+    ana = _ana(seeded)
+    first = create_facts(seeded, ana, [FactCreate(kind="licence", value="PMP")])[0]
+    create_facts(seeded, ana, [FactCreate(kind="licence", value="pmp ")])  # what a racing request inserts
+    assert drop_duplicate_facts(seeded, ana, {("licence", "pmp")}) == 1
+    seeded.commit()
+    assert [f.id for f in _pmp_facts(ana.id)] == [first.id]
+    assert drop_duplicate_facts(seeded, ana, {("licence", "pmp")}) == 0  # a repeat is a no-op

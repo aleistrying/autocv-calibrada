@@ -256,6 +256,35 @@ FUNDAMENTALS = {"data structures": r"data structures?", "algorithms": r"\balgori
                 "software development lifecycle": r"software development life ?cycle|\bsdlc\b"}
 
 
+# Reading the posting text (every version): a heading may share its line with the first requirements
+# ("Requirements: SQL, Excel and Tableau."), and one line may hold several sentences ("French required. Valid G
+# driver's licence."). Each sentence is read on its own, so a language line no longer hides the licence after it.
+# A sentence ends at ". " before a capital or digit, after a lowercase letter, digit, ")" or "%", so "B.A. Economics"
+# and "e.g. SQL" stay whole.
+SENTENCE_END = re.compile(r"(?<=[a-z0-9)%])(?<!e\.g)(?<!i\.e)\.\s+(?=[A-Z0-9])")
+# A licence, registration or certification the posting asks for; "no licence required" is not one.
+LICENCE_LINE = re.compile(r"licen[cs]e|registration|certificate of|certification|\bcertified\b|designation", re.I)
+NO_LICENCE = re.compile(r"\bno\b[^.]*licen[cs]e|not required|not necessary", re.I)
+# job_extract.v2 filter (no requirements heading): degree, licence and certification lines also state a requirement.
+STATES_CREDENTIAL = re.compile(r"\b(bachelor|master|ph\.?d|degree|diploma)\b|licen[cs]e|certif\w*", re.I)
+
+
+def _heading(line: str) -> tuple[str | None, str]:
+    """(zone, rest of the line) when the line starts with a section heading, else (None, line).
+
+    "Requirements:" alone gives ("must", ""); "Requirements: SQL and Excel." gives ("must", "SQL and Excel.")."""
+    for zone, pattern in (("must", MUST_HEAD), ("nice", NICE_HEAD), ("other", OTHER_HEAD)):
+        if pattern.match(line):
+            head, colon, rest = line.partition(":")
+            return zone, rest.strip() if colon and len(head) <= 40 else ""
+    return None, line
+
+
+def sentences(line: str) -> list[str]:
+    """The sentences of one posting line, each copied verbatim (so it stays a valid evidence quote)."""
+    return [part.strip() for part in SENTENCE_END.split(line) if part.strip()]
+
+
 def skill_groups(line: str) -> list[str]:
     """job_extract.v4: the must-have items of one line, alternatives joined by " or " (see ALT_LIST)."""
     m = ALT_LIST.search(line)
@@ -278,19 +307,14 @@ def job_extract(user: str, version: str | int = 1) -> dict:
         line = raw.strip(" -•\t")
         if not line:
             continue
-        all_lines.append(line)
-        if MUST_HEAD.match(line):
-            zone = "must"
-            continue
-        if NICE_HEAD.match(line):
-            zone = "nice"
-            continue
-        if OTHER_HEAD.match(line):
-            zone = "other"
-            continue
-        (must_lines if zone == "must" else nice_lines if zone == "nice" else []).append(line)
+        head_zone, rest = _heading(line)
+        zone = head_zone or zone
+        for sentence in sentences(rest):
+            all_lines.append(sentence)
+            (must_lines if zone == "must" else nice_lines if zone == "nice" else []).append(sentence)
     if not must_lines and not nice_lines:
         must_lines = all_lines if v < 2 else [ln for ln in all_lines if STATES_REQUIREMENT.search(ln)
+                                               or STATES_CREDENTIAL.search(ln)
                                                or (v >= 3 and ASSET_LINE.search(ln))]
     if v >= 3:
         nice_lines = [ln for ln in must_lines if ASSET_LINE.search(ln)] + nice_lines
@@ -312,7 +336,9 @@ def job_extract(user: str, version: str | int = 1) -> dict:
             out["work_authorization_text"] = line
             ev.setdefault("work_authorization_text", line)
             continue
-        if line.lower().startswith("must hold") or re.search(r"licen[cs]e|registration|certificate of", low):
+        if NO_LICENCE.search(line) and LICENCE_LINE.search(line):
+            continue
+        if line.lower().startswith("must hold") or LICENCE_LINE.search(line):
             out["licences_required"].append(re.sub(r"^must hold\s+", "", line, flags=re.I))
             ev.setdefault("licences_required", line)
             continue
@@ -412,7 +438,7 @@ def route_question(question: str, version: int = 1) -> tuple[str, dict, str]:
         target = re.sub(r"\b(please|mark|set|move|change|update|save|the|job|as|to|my|application|for|"
                         + "|".join(STATUS_WORDS) + r")\b", " ", q)
         return ("update_application", {"posting_query": " ".join(target.split()), "status": status},
-                "The user asked to change an application status, which needs their approval.")
+                "You asked to change an application status.")
     if version >= 2 and PAY_WORDS.search(q):
         return ("search_postings", {"query": f"{question} {PAY_QUERY_TERMS}"},
                 "Pay is stated in the posting text, so search the postings.")
@@ -420,13 +446,13 @@ def route_question(question: str, version: int = 1) -> tuple[str, dict, str]:
     if version >= 2 and (gap_intent or LEARN_WORDS.search(q)):
         role = role_from(question)
         return ("skill_gaps", {"role": role} if role else {},
-                f"The user asked what to learn for {role} roles." if role
-                else "The user asked which skills they lack across their saved jobs.")
+                f"You asked what to learn for {role} roles." if role
+                else "You asked which skills you lack for your jobs.")
     if gap_intent:
-        return ("skill_gaps", {}, "The user asked which skills they lack across their saved jobs.")
+        return ("skill_gaps", {}, "You asked which skills you lack for your jobs.")
     if re.search(r"\bwhy\b|explain|how good|how well|fit for|match for|am i a fit", q):
         return ("explain_match", {"posting_query": question},
-                "The user asked about the fit for a specific job.")
+                "You asked about the fit for one job.")
     if re.search(r"\b(jobs?|roles?|positions?|openings?)\b", q) and re.search(
             r"\b(find|show|list|which|what|any|top|best|match|in|remote|hybrid)\b", q) and not re.search(
             r"mention|require|say about|offer[s]?\b", q):
@@ -437,7 +463,7 @@ def route_question(question: str, version: int = 1) -> tuple[str, dict, str]:
         mode = next((m for m in ("remote", "hybrid", "onsite") if m in q), None)
         if mode:
             args["work_mode"] = mode
-        return ("search_jobs", args, "The user asked for jobs that fit their profile and filters.")
+        return ("search_jobs", args, "You asked for jobs that fit your profile and filters.")
     return ("search_postings", {"query": question},
             "The question is about what postings say, so search their text.")
 
@@ -456,6 +482,17 @@ def agent_step(user: str, version: str | int = 1) -> dict:
     return {"action": "final", **_final_from(tool, data)}
 
 
+FIT_WORD = {"strong": "Strong", "possible": "Possible", "weak": "Weak"}
+ELIGIBILITY_WORDS = {"PASS": "eligible", "UNKNOWN": "needs your answer on a requirement", "FAIL": "blocked"}
+SCOPE_WORDS = {"saved": "your saved jobs", "top": "your top jobs", "given": "these jobs"}
+
+
+def _job_line(item: dict) -> str:
+    """One job of a list: "title · company · Strong" (plus "Remote" for a remote job). No raw fit scores."""
+    parts = [item["title"], item["company"]] + (["Remote"] if item.get("work_mode") == "remote" else [])
+    return "• " + " · ".join(parts + [FIT_WORD.get(item.get("fit_label", ""), item.get("fit_label", ""))])
+
+
 def _final_from(tool: str, data: dict) -> dict:
     if data.get("error"):
         return {"answer": data["error"], "confidence": "low", "source_ids": []}
@@ -463,17 +500,23 @@ def _final_from(tool: str, data: dict) -> dict:
         items = data.get("items", [])
         if not items:
             return {"answer": "", "confidence": "low", "source_ids": []}
-        parts = [f"{i['title']} at {i['company']} ({i['fit_label']}, fit {i['fit']:.2f})" for i in items[:5]]
-        return {"answer": f"I found {len(items)} matching jobs: " + "; ".join(parts) + ".",
-                "confidence": "high", "source_ids": [i["posting_id"] for i in items[:5]]}
+        where = f" in {data['city']}" if data.get("city") else ""
+        remote = " (remote jobs included)" if where and any(i.get("work_mode") == "remote" for i in items) else ""
+        n = len(items)
+        head = f"{n} job{'s' if n != 1 else ''} match{'es' if n == 1 else ''} you{where}{remote}:"
+        return {"answer": "\n".join([head] + [_job_line(i) for i in items]),
+                "confidence": "high", "source_ids": [i["posting_id"] for i in items]}
     if tool == "explain_match":
         if not data.get("posting_id"):
             return {"answer": "", "confidence": "low", "source_ids": []}
-        reasons = "; ".join(r["text"] for r in data.get("reasons", [])[:3])
+        which = "Your top job, " if data.get("top_of_feed") else ""
+        fit = FIT_WORD.get(data["fit_label"], data["fit_label"])
+        eligible = ELIGIBILITY_WORDS.get(data["eligibility"], data["eligibility"])
+        reasons = [f"• {r['text'].rstrip('.')}." for r in data.get("reasons", [])[:3]]
         missing = ", ".join(data.get("missing_skills", [])[:5]) or "none"
-        return {"answer": f"{data['title']}: {data['fit_label']} fit ({data['eligibility']}). {reasons}. "
-                          f"Missing skills: {missing}. This is fit, not a hiring probability.",
-                "confidence": "medium", "source_ids": [data["posting_id"]]}
+        lines = [f"{which}{data['title']} at {data['company']}: {fit} fit, {eligible}.", *reasons,
+                 f"Missing skills: {missing}.", "This is fit, not a hiring probability."]
+        return {"answer": "\n".join(lines), "confidence": "medium", "source_ids": [data["posting_id"]]}
     if tool == "search_postings":
         hits = data.get("hits", [])
         if not hits:
@@ -483,6 +526,12 @@ def _final_from(tool: str, data: dict) -> dict:
                 "source_ids": [h["posting_id"] for h in hits[:3]]}
     if tool == "skill_gaps":
         items = data.get("items", [])
+        scope = f" for {data['role']} roles" if data.get("role") else ""  # role is only set by v2 routing
+        if not items and data.get("posting_ids") and not data.get("role"):
+            # The tool checked jobs and found nothing missing: that is an answer, not a "couldn't find".
+            checked = data["posting_ids"][:5]
+            return {"answer": f"No missing skills for {SCOPE_WORDS.get(data.get('scope'), 'your jobs')}: you have "
+                              "every skill they ask for.", "confidence": "high", "source_ids": checked}
         if not items:
             return {"answer": "", "confidence": "low", "source_ids": []}
         # Built only from the tool result: each skill is named next to the jobs (cited sources) that ask for it.
@@ -490,7 +539,6 @@ def _final_from(tool: str, data: dict) -> dict:
         source_ids = sorted({pid for i in top for pid in i["posting_ids"]})
         parts = [f"{i['skill']} ({', '.join(i.get('titles') or [])})" if i.get("titles")
                  else f"{i['skill']} ({i['job_count']} jobs)" for i in top]
-        scope = f" for {data['role']} roles" if data.get("role") else ""  # role is only set by v2 routing
         n = len(source_ids)
         return {"answer": f"Skill gaps{scope} in {n} job{'s' if n != 1 else ''}: " + "; ".join(parts) + ".",
                 "confidence": "high", "source_ids": source_ids}
@@ -502,8 +550,8 @@ def _final_from(tool: str, data: dict) -> dict:
             return {"answer": data["not_proposed"], "confidence": "high", "source_ids": [data["posting_id"]]}
         if not action:
             return {"answer": "", "confidence": "low", "source_ids": []}
-        return {"answer": action["summary"] + " Click Approve to confirm.", "confidence": "high",
-                "source_ids": [action["args"]["posting_id"]]}
+        # The summary only: ai.agent.guard_claims adds the one "press Approve" sentence.
+        return {"answer": action["summary"], "confidence": "high", "source_ids": [action["args"]["posting_id"]]}
     return {"answer": "", "confidence": "low", "source_ids": []}
 
 

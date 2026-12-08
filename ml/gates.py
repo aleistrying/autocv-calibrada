@@ -136,6 +136,11 @@ def posted_days(posting: PostingView, now: datetime) -> int | None:
     return None if posting.published_at is None else (now - as_utc(posting.published_at)).days
 
 
+def _ago(days: int) -> str:
+    """"today", "1 day ago", "5 days ago" (a date in the future reads as today)."""
+    return "today" if days <= 0 else "1 day ago" if days == 1 else f"{days} days ago"
+
+
 def gate_posted_window(profile: ProfileView, posting: PostingView, now: datetime) -> Gate:
     """Age of the posting. Old but still open is a PASS (the weighted fit takes a small freshness penalty,
     see ml/scorers.py FRESHNESS_PENALTY); only a posting that is no longer active fails here. Closed or
@@ -144,7 +149,7 @@ def gate_posted_window(profile: ProfileView, posting: PostingView, now: datetime
     if days is None:
         return Gate(name="posted_window", status="UNKNOWN", reason="We don't know when this was posted.")
     if days <= profile.posted_within_days:
-        return Gate(name="posted_window", status="PASS", reason=f"Posted {max(days, 0)} days ago.")
+        return Gate(name="posted_window", status="PASS", reason=f"Posted {_ago(days)}.")
     if posting.status == "active":
         return Gate(name="posted_window", status="PASS", reason=f"Posted {days} days ago; still open.")
     return Gate(name="posted_window", status="FAIL",
@@ -218,8 +223,18 @@ def gate_experience(profile: ProfileView, posting: PostingView) -> Gate:
     """
     quote = _quote(posting, "years_experience_min")
     if seniority(posting.title) == "entry":
-        return Gate(name="experience", status="PASS", reason="Entry-level role; no years of experience needed.",
-                    posting_quote=quote)
+        # An entry-level title never blocks on years, but when the posting states years the reason says so
+        # instead of "no years needed" (QA review 2026-12-07: "Junior Data Analyst ... 2+ years of experience"),
+        # compared with the user's years, or saying why fewer years still pass (final walk 2026-12-08).
+        stated = posting.requirements.years_experience_min
+        have = user_years(profile) if stated else None
+        if not stated:
+            reason = "Entry-level role; no years of experience needed."
+        elif have is not None and have >= stated:
+            reason = f"Entry-level title; asks for {stated:g}+ years, you have {have:g}."
+        else:
+            reason = f"Entry-level title; asks for {stated:g}+ years; an entry-level title never blocks."
+        return Gate(name="experience", status="PASS", reason=reason, posting_quote=quote)
     need, stated = required_years(posting)
     if need is None:
         return Gate(name="experience", status="PASS", reason="No years of experience are required.",

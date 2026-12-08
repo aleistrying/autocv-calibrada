@@ -36,11 +36,19 @@ export type { ReasonKind };
  * Fallback only (rows without `kind`). True for a reason that explains why a job is ranked lower than its
  * skills alone would put it: a degree above the user's that they chose to see ("... Shown lower, as you chose."), the direction cap (ml/direction.py:
  * "Senior role; your targets are ..." / "Not like your target titles."), or a soft preference it misses
- * (ml/gates.py: "In Windsor, outside your preferred cities.", "Onsite; you prefer remote."). It passes, but it
- * is not a reason the job fits, so it gets an amber down mark instead of the green check.
+ * (ml/gates.py: "In Windsor, outside your preferred cities.", "Outside your cities; you're open to moving.",
+ * "Onsite; you prefer remote."). It passes, but it is not a reason the job fits, so it gets an amber down mark
+ * instead of the green check. tests/unit/test_reason_sources.py checks it matches every ml.gates soft miss.
  */
-const LOWER = /shown lower|^senior role; your targets are|^not like your target titles|outside your preferred cities|; you prefer /i;
+const LOWER = /shown lower|^senior role; your targets are|^not like your target titles|outside your preferred cities|you're open to moving|; you prefer /i;
 export const isLowerReason = (text: string) => LOWER.test(text);
+
+/** A requirement as the Requirements list shows it: a PASS that is a soft miss (a city or work mode the user
+ * doesn't prefer, a degree stretch) is "LOWER", so the row says "Ranked lower" in amber, not a green Pass.
+ * The gate itself has no such status; ml/gates.py is_soft_miss reads the same reason words. */
+export type GateLook = Gate["status"] | "LOWER";
+export const gateLook = (gate: Gate): GateLook =>
+  gate.status === "PASS" && isLowerReason(gate.reason) ? "LOWER" : gate.status;
 
 /** Fallback for a reason without `kind`: "blocked" when its text is a FAIL gate's reason (the matcher may cut long
  * reasons to 90 characters with "…"), "open" for an open question, else the "lower" words, else "ok". */
@@ -71,6 +79,12 @@ export function formatDateTime(iso: string | null | undefined): string {
   return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
+/** "Dec 8, 2:05 PM": no year, for a recent moment such as the Radar's last check. */
+export function formatShortDateTime(iso: string | null | undefined): string {
+  if (!iso) return "never";
+  return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
 /** Work modes as people write them (the API sends "onsite"); same labels as the Radar filters and onboarding. */
 const MODE_LABEL: Record<string, string> = { onsite: "On-site", hybrid: "Hybrid", remote: "Remote" };
 
@@ -83,4 +97,5 @@ export function placeLine(p: Pick<Posting, "city" | "province" | "location_text"
   return place + mode;
 }
 
-export const pct = (x: number) => `${Math.round(x * 100)}%`;
+/** 0.734 -> "73%"; with `digits`, 0.0734 -> "7.3%" (the Lab's rates). */
+export const pct = (x: number, digits = 0) => (digits ? `${(x * 100).toFixed(digits)}%` : `${Math.round(x * 100)}%`);

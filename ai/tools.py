@@ -50,6 +50,10 @@ def resolve_posting(session: Session, user: User, query: str) -> Posting | None:
     return best if best_score >= 1 else None
 
 
+# "my top job", "my best match", "the first job": the job at the top of the user's feed.
+TOP_JOB = re.compile(r"\b(top|best|first|highest[- ]ranked)\s+(job|match|role|result)\b", re.I)
+
+
 def names_posting(text: str, posting: Posting) -> bool:
     """True when the text names this job: its id ("#12", "job 12") or a word of its title or company."""
     m = re.search(r"(?:#|\bjob\s+|\bid\s+)(\d+)\b", text.lower())
@@ -59,22 +63,33 @@ def names_posting(text: str, posting: Posting) -> bool:
 
 
 def search_jobs(session: Session, user: User, query: str = "", city: str | None = None,
-                work_mode: str | None = None, limit: int = 5) -> ToolResult:
-    """The user's matched jobs (same rules as the feed), optionally filtered by city and work mode."""
+                work_mode: str | None = None, limit: int | None = None) -> ToolResult:
+    """The user's matched jobs: the Radar's list with the same city / work mode filter (a city filter keeps remote
+    jobs, as the Radar does), at most 10. Without `limit` it is the Radar's own length (the user's feed cap)."""
     mode = work_mode if work_mode in ("onsite", "hybrid", "remote") else None
-    feed = job_service.get_feed(session, user, city=city or None, work_mode=mode, limit=min(int(limit or 5), 10))
+    feed = job_service.get_feed(session, user, city=city or None, work_mode=mode,
+                                limit=min(int(limit), 10) if limit else None)
+    feed.items = feed.items[:10]
     items = [{"posting_id": it.posting.id, "title": it.posting.title, "company": it.posting.company,
               "city": it.posting.city, "work_mode": it.posting.work_mode, "fit": it.match.fit,
               "fit_label": it.match.fit_label, "eligibility": it.match.eligibility} for it in feed.items]
     sources = [Source(kind="posting", id=it.posting.id, title=f"{it.posting.title} - {it.posting.company}",
                       quote=it.match.reasons[0].text if it.match.reasons else it.posting.title) for it in feed.items]
-    return ToolResult({"items": items, "checked_count": feed.checked_count}, sources)
+    data = {"items": items, "checked_count": feed.checked_count}
+    if city:
+        data["city"] = city
+    return ToolResult(data, sources)
 
 
 def explain_match(session: Session, user: User, posting_query: str = "", posting_id: int | None = None) -> ToolResult:
-    """Gates, reasons and missing skills for one job."""
+    """Gates, reasons and missing skills for one job. "my top job" (TOP_JOB) is the first job of the feed."""
     posting = (job_service.get_visible_posting(session, user, int(posting_id)) if posting_id
                else resolve_posting(session, user, posting_query))
+    top = False
+    if posting is None and TOP_JOB.search(posting_query or ""):
+        feed = job_service.get_feed(session, user, limit=1).items
+        if feed:
+            posting, top = job_service.get_visible_posting(session, user, feed[0].posting.id), True
     if posting is None:
         return ToolResult({"posting_id": None})
     r = job_service.match_for(session, user, posting)
@@ -82,7 +97,10 @@ def explain_match(session: Session, user: User, posting_query: str = "", posting
             "fit_label": r.fit_label, "eligibility": r.eligibility,
             "reasons": [x.model_dump() for x in r.reasons], "missing_skills": r.missing_skills,
             "gates": [g.model_dump() for g in r.gates if g.status != "PASS"]}
-    quote = next((x.quote for x in r.reasons if x.quote), None) or posting.title
+    if top:
+        data["top_of_feed"] = True
+    # The source is the posting, so its quote is a posting line: a skills reason may quote the CV instead.
+    quote = next((x.quote for x in r.reasons if x.quote and x.source != "cv"), None) or posting.title
     return ToolResult(data, [Source(kind="posting", id=posting.id, title=f"{posting.title} - {posting.company}",
                                     quote=quote)])
 
@@ -138,8 +156,8 @@ def skill_gaps(session: Session, user: User, posting_ids: list[int] | None = Non
     """
     from ml.gaps import skill_gaps as compute
 
-    ids = posting_ids or [pid for (pid,) in session.execute(
-        select(Application.posting_id).where(Application.user_id == user.id))]
+    ids = posting_ids or job_service.saved_posting_ids(session, user)
+    saved = bool(ids) and not posting_ids
     if not ids or (role and not posting_ids):
         ids = list(dict.fromkeys(ids + [it.posting.id for it in job_service.get_feed(session, user).items]))
     postings = [job_service.get_visible_posting(session, user, int(i)) for i in ids]
@@ -156,9 +174,13 @@ def skill_gaps(session: Session, user: User, posting_ids: list[int] | None = Non
         gaps = [it["skill"] for it in items[:5] if pid in it["posting_ids"]]
         sources.append(Source(kind="posting", id=pid, title=f"{by_id[pid].title} - {by_id[pid].company}",
                               quote=lines_naming(by_id[pid].description, gaps)))
-    data = {"items": items, "posting_ids": ids}
+    scope = "given" if posting_ids else "saved" if saved and not role else "top"
+    data = {"items": items, "posting_ids": ids, "scope": scope}
     if role:
         data["role"] = role
+    if not items and postings:  # checked and nothing is missing: that is an answer, cited by the jobs checked
+        sources = [Source(kind="posting", id=p.id, title=f"{p.title} - {p.company}", quote=p.title)
+                   for p in postings[:5]]
     return ToolResult(data, sources)
 
 

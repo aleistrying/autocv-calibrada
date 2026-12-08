@@ -14,7 +14,7 @@ import { DevBadge } from "../components/DevMode";
 import { Button, Card, ErrorBox, Loading } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { chartColors } from "../design/tokens";
-import { formatDateTime } from "../format";
+import { formatDateTime, pct } from "../format";
 
 // Distinguishable line colors (tokens.ts); lines also differ by dash pattern so color is not the only cue.
 const LINE_COLORS = chartColors.lines;
@@ -212,8 +212,8 @@ function LlmStats() {
       {stats.data && stats.data.total_calls > 0 && (
         <>
           <p className="mb-2 text-sm">
-            {stats.data.total_calls} calls · error rate {(stats.data.error_rate * 100).toFixed(1)}% · cache hits{" "}
-            {(stats.data.cache_hit_rate * 100).toFixed(1)}% · p50 {Math.round(stats.data.p50_ms)} ms · p95{" "}
+            {stats.data.total_calls} calls · error rate {pct(stats.data.error_rate, 1)} · cache hits{" "}
+            {pct(stats.data.cache_hit_rate, 1)} · p50 {Math.round(stats.data.p50_ms)} ms · p95{" "}
             {Math.round(stats.data.p95_ms)} ms
           </p>
           <div className="overflow-x-auto">

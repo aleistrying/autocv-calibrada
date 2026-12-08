@@ -283,7 +283,7 @@ A value the database can't store (an id or number past its integer columns, a NU
 | Method | Path | Logic owner | Notes |
 |---|---|---|---|
 | GET | /health | Carlos | db, embedder, llm provider, scheduler status |
-| GET | /v1/auth/config | Carlos | `{google_client_id, demo_login, dev_mode, rerank_enabled, password_login}` for the login page; `password_login` = `PASSWORD_LOGIN` (the email form works; off = shown greyed out with the reason); `dev_mode` = `DEV_MODE` (the app shows the Lab and the Dev panels only when true); `rerank_enabled` = `LLM_RERANK_ENABLED` (the Profile's AI re-rank choice is selectable only when true) |
+| GET | /v1/auth/config | Carlos | `{google_client_id, demo_login, dev_mode, rerank_enabled, password_login}` for the login page; `password_login` = `PASSWORD_LOGIN` (the email form works; off = shown greyed out with the reason); `dev_mode` = `DEV_MODE` (the app shows the Lab and the Dev panels only when true); `rerank_enabled` = `LLM_RERANK_ENABLED` (the Profile's AI re-rank choice is selectable only when true); `ai` = `AIInfoOut {provider, model, label, sends_out}` | null (feat/real-ai-privacy-animation): the model in use, from `ai.llm.describe_ai` (the provider actually built, so a keyless fallback says `offline demo`); `label` is shown as "AI: Claude Haiku"; `sends_out` = the cleaned text leaves this server |
 | POST | /v1/auth/google | Carlos | `{id_token}` → verify audience → upsert user → `{access_token, user}` |
 | POST | /v1/auth/demo | Carlos | `{user: "ana", "ben" or "new"}`, only when `DEMO_LOGIN=true`; `"new"` creates a fresh guest (`auth_provider="guest"`, `is_demo`, `guest-<hex>.demo@example.com`, no facts or preferences) each call and deletes guests older than 24 h |
 | POST | /v1/auth/register | Carlos (feat/frontend-login-about) | `PasswordRegisterIn {email, password (10-128), display_name?}` → 201 `TokenOut`; only when `PASSWORD_LOGIN=true` (else 403 `password_disabled`); `ALLOWED_EMAILS` applies (403 `not_invited`); 409 `email_taken` |
@@ -291,7 +291,8 @@ A value the database can't store (an id or number past its integer columns, a NU
 | GET | /v1/me | Carlos | |
 | GET / PUT | /v1/profile | Carlos | preferences + facts (facts in the "fact order" below, each with `match_uses`). PUT `new_facts`: a fact the user already has (same kind, same value ignoring case) is updated and confirmed instead of added twice (422 `invalid_dates` as PATCH); the PUT then rescores the user's jobs before answering, so the next GET /v1/jobs/{id} and feed read cached matches (fix/frontend-unknowns-answer-flow) |
 | POST | /v1/profile/cv | Carlos → Alejandro `extract_facts` | multipart PDF/DOCX ≤ 20 MiB (`MAX_CV_UPLOAD_BYTES`), a PDF ≤ 20 pages (413 `too_many_pages`), any CV ≤ `MAX_CV_CHARS` (30,000) characters of text (422 `cv_too_long`; a DOCX has no pages, so length is its only limit) → unconfirmed facts; `redactions` = `ai.redact` counts |
-| POST | /v1/cv/redact-preview | Alejandro (feat/ai-redact-preview, 2026-12-07) | auth required; multipart `file` (PDF/DOCX, the same checks and parser as `/v1/profile/cv`) → `RedactPreviewOut {text: str, counts: {email, url, phone, address, postal_code, name, dob, id_number, handle: int}}`: the CV text exactly as the model would get it. Stores nothing, calls no model, not rate-limited, logs nothing about the content. Errors as the upload: `unsupported_type`, `empty_file`, `file_too_large`, `unreadable_file`, `too_many_pages`, `no_text`, `cv_too_long` |
+| GET | /v1/cv/redact-preview | fix/frontend-demo-polish (2026-12-07) | auth required; capability flag `{"available": true}`. The Profile page's probe for the link below (it used to POST an empty form and get a 422 on every Profile load) |
+| POST | /v1/cv/redact-preview | Alejandro (feat/ai-redact-preview, 2026-12-07) | auth required; multipart `file` (PDF/DOCX, the same checks and parser as `/v1/profile/cv`) → `RedactPreviewOut {text: str, counts: {email, url, phone, address, postal_code, name, dob, id_number, handle: int}, segments: [{text, tag: str|null}] | null}`: the CV text exactly as the model would get it. `segments` (feat/real-ai-privacy-animation, additive) = the original text in pieces, removed pieces tagged with their kind (lowercase count key); joined they give the parsed text, with each tagged piece swapped for `[TAG]` they give `text`; null when they can't be lined up (`ai.redact.redaction_segments`). Stores nothing, calls no model, not rate-limited, logs nothing about the content. Errors as the upload: `unsupported_type`, `empty_file`, `file_too_large`, `unreadable_file`, `too_many_pages`, `no_text`, `cv_too_long` |
 | PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit (value, dates, years), remove; a blank `value` or an `evidence_quote` over 2,000 characters is 422 |
 | GET | /v1/preferences/suggest | Alejandro | prefilled onboarding answers, each `{value, why[, options]}` (read-only) |
 | POST | /v1/preferences/onboarded | Alejandro (fix/frontend-ux-loop) | the user finished or skipped the onboarding: sets `preferences.onboarded_at` once (idempotent), 204; `PreferencesOut.onboarded_at` (read-only, not in `PreferencesIn`) tells every browser not to show it again |
@@ -415,6 +416,15 @@ is pinned in `.env` or in an evaluation run. Starting prompt families:
   `role` in the result. Taught by `agent_system.v2`; v1 never passes it. Each item also carries
   `titles` (the jobs that ask for the skill), and each source's `quote` is the posting line(s) naming
   that job's gap skills, or `""` when no line names them.
+- **Demo answers** (fix/ai-fake-demo-answers, 2026-12-07, additive): `search_jobs` without `limit` returns the
+  Radar's own list (the user's feed cap, at most 10; before: 5) and echoes `city` when one is given (a city filter
+  keeps remote jobs, as the Radar does). `explain_match` with a `posting_query` naming "top/best/first job" and no
+  job named explains the first job of the feed and sets `top_of_feed: true`. `skill_gaps` returns `scope`
+  (`"saved"` | `"top"` | `"given"`: where its jobs came from) and, when it checked jobs and found no gap, cites those
+  jobs (up to 5, quote = title), so "no missing skills" is an answer, not a no-match. Answering the same fact twice
+  at once (PUT /v1/profile `new_facts`, a double click) keeps one fact:
+  `backend.app.services.profile.drop_duplicate_facts(session, user, keys) -> int` keeps the oldest
+  `(kind, value)` copy; on PostgreSQL the user row is locked first so the second request updates instead.
 - **Feed response** (§5) also returns `hidden_blocked`, `hidden_weak`, `active_scorer`. Private
   analyses (`scope=private`) never appear in the feed, not even the owner's; they appear in the owner's
   job detail, RAG and applications. They never reach a tuning or evaluation run either: every
@@ -636,7 +646,7 @@ No iframe: job sites forbid framing and it would add risk.
 - Frontend: the CV input is a button (`cv-choose`) + file name (`cv-filename`) + drop target (`cv-drop`); the
   hidden native input keeps the "CV file" label. "See what the AI sees" (`redact-preview-open`) calls
   `POST /v1/cv/redact-preview` with the chosen file and shows `text` and the non-zero `counts` in a sheet
-  (`redact-preview`, `redact-count`, `redact-text`); it is hidden when the server answers 404 to an empty probe (a server without that endpoint).
+  (`redact-preview`, `redact-count`, `redact-text`); it is hidden when `GET /v1/cv/redact-preview` does not answer `{"available": true}` (a server without that endpoint).
   Radar cards: `data-fit` (strong / possible / weak / blocked) on `job-card`, a 4 px left edge in that colour and
   the fit as "Strong fit" (`fit-label`, `data-fit`). Profile: `kind-tile`, `level-chip` (`data-level`).
 
@@ -657,6 +667,20 @@ No iframe: job sites forbid framing and it would add risk.
 - `services/intake._public_ip` (also used by discovery) refuses NAT64 addresses (`64:ff9b::/96`,
   `64:ff9b:1::/48`). Discovery's robots.txt cache and state are keyed by the host in lower case without a
   trailing dot.
+
+### Reason sources and soft-miss labels (fix/match-reasons-labels, 2026-12-08, no shape change)
+
+- `ml.score.build_reasons`, the skills reason ("You have N of M must-have skills"): its `quote` is the CV's own
+  line (`ml.score.cv_evidence`: the `evidence_quote` of a fact for one of the matched skills) with
+  `source="cv"`; with no such line it keeps the posting's must-have line and says `source="posting"`. It used to
+  say "cv" next to the posting's line.
+- `ml.gates.gate_experience`, entry-level title with stated years: "Entry-level title; asks for 3+ years, you have
+  4." when the CV's years reach it, else "Entry-level title; asks for 3+ years; an entry-level title never
+  blocks." Still PASS. `LABEL_RULES_VERSION` = "2026-12-08-reason-sources", so stored matches are recomputed.
+- `ai.tools.explain_match`: the posting `Source` quotes the first reason quote that is not from the CV.
+- Frontend only: a PASS requirement whose reason is a soft miss (`ml.gates.is_soft_miss`: a city outside the
+  preferred ones, "open to moving", a work mode not preferred, a degree stretch) shows "Lower" with the amber down
+  mark instead of a green "Pass" (`frontend/src/format.ts` `isLowerReason`). The status the API sends is unchanged.
 
 ### Company discovery experiment (feat/ingest-company-discovery, 2026-12-07, additive, CLI only)
 
@@ -946,3 +970,16 @@ was added: the app never imports the package.
     names and cells and a lower-case `label`; used by `ml/train.py`, `evals/model_zoo.py` and
     `evals/threshold_sweep.py`. `evals.agreement.load_ratings` reads utf-8-sig and trims column names.
   - `data/labels/generate_pairs.py` writes LF line endings; `pairs_unlabelled.csv` is byte-identical on a rerun.
+- **Real AI mode and the upload's privacy sequence** (feat/real-ai-privacy-animation, 2026-12-08, additive):
+  - `ai.llm.describe_ai() -> {provider, model, label, sends_out}` (new; never calls the provider).
+    `GET /v1/auth/config` adds `ai: AIInfoOut | null`.
+  - `ai.redact.redaction_segments(original, redacted) -> list[(text, tag | None)] | None` (new): lines the real
+    output of `redact` up with the original; `redact` itself is unchanged. `RedactPreviewOut` adds
+    `segments: list[RedactSegment] | None = None`, `RedactSegment {text: str, tag: str | None}`. The
+    `cv.redact_preview` event adds `segments_ok: bool` (never the text).
+  - `scripts/dev.py api|dev --real-ai`, `scripts/dev.py reembed [--real-ai]` (new `scripts/reembed.py`);
+    `docs/slides/demo/serve.py --real-ai`. Vite: `API_PROXY_TARGET` overrides the proxied API (default :8000).
+  - Frontend: `components/AiMode.tsx` (`useAiInfo`, `sentLine`); `profile/RedactPreview.tsx` exports
+    `UploadSheet` and `staggerStyle`. Test ids: `cv-sequence`, `cv-stage`, `cv-skip`, `cv-done`, `cv-sent`,
+    `cv-facts`, `cv-ai-mode`, `ai-mode`, `assistant-ai-mode`, `redact-pii` (with `data-tag`); `redact-text` has
+    `data-phase` (wait, raw, struck, clean, sent, ready).
