@@ -82,6 +82,7 @@ class Settings(BaseSettings):
     REDACT_LLM_MODEL: str = "qwen2.5:0.5b"
     REDACT_LLM_BASE_URL: str = ""  # empty = http://localhost:11434
     REDACT_LLM_TIMEOUT_S: int = 30
+    REDACT_LLM_SCOPE: str = "cv"  # cv = the whole redacted CV | lines = only lines that may hold a name (X24)
 
     EMBED_PROVIDER: str = "fake"
     EMBED_MODEL: str = "BAAI/bge-small-en-v1.5"

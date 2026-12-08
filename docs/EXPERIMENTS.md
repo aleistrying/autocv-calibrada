@@ -103,6 +103,7 @@ held-out labels before choosing anything.
 | X21 | Company discovery (ingest reach, experiment) | Alejandro | board catalog → + employers from a local model, search and careers pages | role+area postings not already in the catalog (see below) |
 | X22 | Discovery for JavaScript job sites (ingest reach, experiment) | Alejandro | X21 discovery → + headless Chromium fallback and the Workday / Oracle Recruiting job-list endpoints (`--headless`) | role+area matches in the fields X21 found 0, same queries with headless off vs on (**scheduled, results pending**) |
 | X23 | CV privacy filter: second pass after the rules (privacy) | Alejandro | rules → + Presidio/spaCy, GLiNER PII, tiny local LLM (≤ 1B); **run: add qwen2.5:0.5b as an opt-in name pass, see "X23 result"; follow-up rules: 84% → 98% overall** | name recall (leak rate), at no must-keep damage |
+| X24 | CV privacy filter: a smaller or faster second pass (privacy) | Alejandro | qwen2.5:0.5b Q4_K_M on the whole CV → Q8_0 / Q3_K_M, candidate lines only, spaCy PERSON, census gazetteer, BERT NER ONNX int8; **run: no change, Q4_K_M whole-CV stays; BERT int8 is the next candidate, see "X24 result"** | name recall, at no must-keep damage; s/CV, peak RAM |
 
 Not run: **Tree of Thought**. It costs many model calls per answer, and none of our tasks (extraction, short
 grounded answers, a 4-step agent) has the search-over-plans shape where it helps. Self-consistency (X17)
@@ -981,6 +982,113 @@ not a held-out test, and 98% is optimistic. `tests/unit/test_redact_x23_leaks.py
 examples and on look-alikes that must stay; two of those tests caught real bugs before the bench did (an
 address regex that ran across lines and took "2024 ... REFERENCES Dr." for a street; "Camino Logistics, 2018"
 taken for a Spanish street). A fresh synthetic set with another seed and new name pools is the next check.
+
+## X24 result: can the PII second pass be smaller or faster without losing recall? (feat/evals-x24-pii-size, 2026-12-07)
+
+Question: the opt-in second pass (`REDACT_SECOND_PASS=llm`, qwen2.5:0.5b Q4_K_M on Ollama, X23) closes the names the
+rules miss. Can a smaller quantization, a shorter input or a non-LLM detector do the same with less time or RAM,
+and without damaging what matching needs?
+
+**Method.** Same bench as X23 (`python -m evals.pii_bench`), on the committed 50 synthetic CVs (96 names, 316 PII
+spans, 1,464 must-keep spans, plus the 5 extraction CVs for "facts kept") and on the local Nemotron-PII CV subset
+(420 synthetic documents, 804 names, 1,056 must-keep spans; local only, never committed, never sent to a remote
+model, only aggregates reported). Arms:
+
+1. **Quantization.** The second pass with `qwen2.5:0.5b-instruct-q8_0` (531 MB), `-q4_K_M` (398 MB, the same
+   weights as the `qwen2.5:0.5b` tag shipped today) and `-q3_K_M` (356 MB); all three tags exist on Ollama.
+   `--arm rules_llm@<tag>/<scope>/<device>` runs the shipped code path (`ai.redact.second_pass_names` on the
+   rules' output, JSON mode, temperature 0), with `num_gpu 0` for `cpu`.
+2. **Scope.** `cv` sends the whole redacted CV (today); `lines` sends only `candidate_lines`: lines with at least
+   one capitalised word that is not a skill alias (`data/taxonomy/skills.csv`), a Canadian city or province
+   (`ingest.normalize`), a job/heading/organisation word of `ai.redact` or a common word (months, function words,
+   bullet verbs). New opt-in setting `REDACT_LLM_SCOPE=lines` (default `cv`, unchanged). Without a model, these
+   lines hold every name the rules leak (7/7 on the 50 CVs, 302/304 by exact substring on Nemotron) and are 52%
+   (50 CVs) / 67% (Nemotron) of the characters.
+3. **spaCy** `en_core_web_sm` PERSON entities, each kept only if every word passes the same filter
+   (`maybe_name_word`), unioned with the rules.
+4. **Gazetteer** from public census lists, stored outside the repo (`~/autocv-local/experiments/x24/gazetteer/`):
+   US Census 1990 first names (https://www2.census.gov/topics/genealogy/1990surnames/dist.male.first and
+   `dist.female.first`, 5,494 names) and 2010 surnames (https://www2.census.gov/topics/genealogy/2010surnames/names.zip,
+   the surnames with count ≥ 1,000). A run of 2-4 filtered capitalised words, the first a first name and the last
+   a first name or surname, or a line that is only a first name. Unioned with the rules.
+5. **BERT NER** `dslim/bert-base-NER` exported to ONNX (opset 17) and 8-bit dynamic quantization
+   (`onnxruntime.quantization.quantize_dynamic`, 431 MB → 108 MB), CPU, 4 threads, no torch at run time; PER
+   words (first-piece label) merged into spans, filtered like spaCy, unioned with the rules.
+   `python -m evals.pii_bench --export-bert DIR` builds it (one-off, 2.2 GB RAM peak for the export).
+
+Packages for 3-5 are in `requirements-bench.txt` (a separate venv); the app and the tests never need them. One model
+arm at a time; each Ollama model was unloaded after its arm, and every Ollama arm started only when no other
+experiment held a model (a gate script waited while `qwen2.5:7b` was loaded). Peak RAM: for Ollama arms the
+runner's VmHWM (num_ctx 4096; the bench process itself stays under 55 MB), otherwise the bench process's peak RSS
+(Python, libraries and model). Laptop shared with other jobs (load average 4-14 during the runs), so time
+differences under ~20% are noise.
+
+**50 synthetic CVs** (recall all PII / names; must-keep damaged; facts kept on the 5 extraction CVs):
+
+| arm | all PII | names | must-keep damaged | precision | facts | s/CV (p95) | peak RAM MB | model MB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| rules | 98% | 93% (89/96) | 0/1464 | 100% | 70/70 | 0.006 | 33 | 0 |
+| **+ qwen Q4_K_M, cv, CPU (today's model)** | **100%** | **99% (95/96)** | **0/1464** | 100% | 70/70 | 2.14 (4.18) | 1231 | 398 |
+| + qwen Q4_K_M, cv, GPU (Ollama default) | 100% | 99% (95/96) | 0/1464 | 100% | 70/70 | 1.53 (3.11) | 1450 host | 398 |
+| + qwen Q8_0, cv, CPU | 100% | 99% (95/96) | 0/1464 | 100% | 70/70 | 2.32 (3.85) | 1475 | 531 |
+| + qwen Q3_K_M, cv, CPU | 100% | 99% (95/96) | 47/1464 | 87% | 68/70 | 1.84 (2.60) | 1167 | 356 |
+| + qwen Q4_K_M, lines, CPU | 100% | 99% (95/96) | 66/1464 | 83% | 70/70 | 2.38 (3.62) | 1135 | 398 |
+| + qwen Q4_K_M, lines, GPU | 100% | 99% (95/96) | 66/1464 | 83% | 70/70 | 1.74 (2.57) | 1428 host | 398 |
+| + qwen Q8_0, lines, CPU | 99% | 98% (94/96) | 56/1464 | 85% | 70/70 | 1.94 (3.61) | 1556 | 531 |
+| + qwen Q3_K_M, lines, CPU (2 failed calls) | 100% | 99% (95/96) | 104/1464 | 74% | 70/70 | 1.50 (2.50) | 1099 | 356 |
+| + spaCy sm PERSON, filtered | 98% | 93% (89/96) | 25/1464 | 92% | 70/70 | 0.022 | 483 | 15 |
+| + census gazetteer | 98% | 93% (89/96) | 15/1464 | 95% | 70/70 | 0.010 | 41 | 10 |
+| + BERT NER ONNX int8 | 98% | 94% (90/96) | 4/1464 | 99% | 70/70 | 0.049 | 272 | 108 |
+
+**Nemotron-PII, 420 documents** (the qwen pass was never run on this set before):
+
+| arm | all PII | names (Wilson 95%) | must-keep damaged | precision | facts | s/CV (p95) | peak RAM MB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| rules | 79% | 62% (0.59-0.65) | 1/1056 | 97% | 70/70 | 0.006 | 37 |
+| + qwen Q4_K_M, cv, CPU (today's model) | 94% | 97% (0.96-0.98) | 8/1056 | 96% | 70/70 | 1.49 (2.96) | 1520 |
+| + qwen Q8_0, cv, CPU | 92% | 93% (0.91-0.94) | 4/1056 | 97% | 70/70 | 1.68 (3.27) | 1632 |
+| + qwen Q3_K_M, cv, CPU (13/425 failed calls) | 93% | 95% (0.94-0.97) | 12/1056 | 95% | 68/70 | 2.36 (4.10) | 1701 |
+| + qwen Q4_K_M, lines, CPU | 94% | 97% (0.96-0.98) | 22/1056 | 95% | 70/70 | 1.59 (3.31) | 1518 |
+| + spaCy sm PERSON, filtered | 92% | 93% (0.91-0.94) | 10/1056 | 93% | 70/70 | 0.020 | 495 |
+| + census gazetteer | 87% | 80% (0.77-0.82) | 5/1056 | 97% | 70/70 | 0.007 | 42 |
+| **+ BERT NER ONNX int8** | **94%** | **98% (0.97-0.99)** | **1/1056** | 97% | 70/70 | **0.051** | **321** |
+
+(The 1/1056 of the rules is a city damaged since before X23; the qwen arms add job titles: Q4 cv 7, Q3 9, lines 11
+plus 5 schools and 5 more cities. Non-name categories are the rules' own; no arm changes them.)
+
+What the numbers say:
+
+- **Q3_K_M is not a free saving.** 11% smaller and ~14% faster on the 50 CVs (not faster on Nemotron), but it
+  names job titles, cities and schools: 47/1464 damaged, 2 extraction headlines lost, and 13 invalid replies on
+  Nemotron. **Q8_0** is 33% bigger, no faster, and adds nothing on the 50 CVs (0 damaged, same recall); on
+  Nemotron it finds fewer names (93% vs 97%) with less damage (4 vs 8). Q4_K_M stays the best quantization.
+- **Candidate lines make the pass worse, not faster.** Half the input, but the same time: the run is dominated by
+  the model's output and load, not by reading the prompt. Without the section around it, the model takes "Industrial
+  Electrician", "Lambton College", "Jordan River Foundation" for names (66/1464 damaged with Q4; 22/1056 on
+  Nemotron), and the names it returns are then removed everywhere in the CV. The flag stays opt-in and off.
+- **spaCy and the gazetteer add nothing on the 50 CVs** (the 7 names the rules leak are one-word names and a name
+  below a title that neither recognises) and damage companies ("Austin Robotics", "Maple Leaf Logistics") and
+  skills ("Allen-Bradley") that pass the filter.
+- **BERT int8 is the interesting one.** On Nemotron, rules + BERT reach 98% names (789/804) with no new damage,
+  beating today's qwen pass (97%, 8 damaged), at 0.05 s instead of 1.5 s per CV and 321 MB instead of ~1.5 GB,
+  CPU only, no server. On the 50 CVs it adds one name (94%) but not the five one-word names qwen finds (99%), and
+  it damages the skill "Julia" 4 times: "Julia" is not in `data/taxonomy/skills.csv`, so the filter can't know.
+
+**Decision: no change to the default.** The shipped opt-in stays `qwen2.5:0.5b` (Q4_K_M) on the whole CV
+(`REDACT_LLM_SCOPE=cv`, the default). No arm is a default candidate: every other arm damages at least one must-keep
+span on the 50 CVs (Q3 47, lines 56-104, spaCy 25, gazetteer 15, BERT 4), and Q8_0 is bigger and slower for the
+same result. `REDACT_LLM_SCOPE=lines` ships as an opt-in for further tests only.
+**Next (not done here):** rules + BERT int8 is the best smaller candidate (about 5x less RAM, 30x faster, best names on
+Nemotron). Two things stand between it and an opt-in: "Julia" (and other language names) missing from the skill
+taxonomy (Lili's file), and one-word names, where qwen keeps the edge. Note also that today's qwen pass damages
+7 job titles on Nemotron, which X23 could not see on the 50 CVs.
+
+Not run, and why: qwen Q3/Q8 with `lines` on Nemotron and the GPU arms on Nemotron (the 50-CV runs had already
+ruled them out, and each Nemotron arm takes 10-17 minutes on CPU); quantizations below Q3 or GGUFs built by hand
+(not asked: only existing Ollama tags); BERT in fp32 ONNX or torch (the brief was the int8 model; fp32 would be
+4x the size); a held-out third set. Caveats: both sets are synthetic; the rules were tuned on the 50 CVs (X23
+follow-up), so they are a development set; the candidate-line word filter was written for this experiment and
+also seen on them.
 
 ## X06 result: the RAG no-match floor (feat/ai-rag-floor, 2026-12-07)
 

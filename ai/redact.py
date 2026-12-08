@@ -21,7 +21,8 @@ Optional second pass (REDACT_SECOND_PASS=llm, default off): after the rules, a t
 (REDACT_LLM_MODEL, qwen2.5:0.5b) reads the already-redacted text and lists person names; each one it names that
 is really in the text is replaced by [NAME] too. Only names: in the X23 bench (docs/EXPERIMENTS.md) its other
 types added nothing the rules miss and touched cities and credentials. It fails open: no server, a timeout or
-invalid JSON leaves the rules' output as it is.
+invalid JSON leaves the rules' output as it is. REDACT_LLM_SCOPE=lines (default cv) sends the model only the
+lines that may still hold a name (`candidate_lines`, X24); the names it finds are replaced in the whole text.
 
 This is a heuristic, not a guarantee. Check a CV on your own laptop with `python -m ai.redact <file>`.
 """
@@ -32,6 +33,7 @@ import json
 import logging
 import re
 import sys
+from functools import lru_cache
 
 log = logging.getLogger(__name__)
 
@@ -476,15 +478,16 @@ def whole_word_pattern(value: str) -> re.Pattern:
     return re.compile(left + re.escape(value) + right)
 
 
-def _ask_local_model(text: str) -> str:
-    """One call to Ollama's native chat endpoint, on the settings' model, temperature 0, JSON mode."""
+def _ask_local_model(text: str, model: str | None = None, options: dict | None = None) -> str:
+    """One call to Ollama's native chat endpoint, on the settings' model, temperature 0, JSON mode. The bench
+    passes model and extra options (e.g. num_gpu 0) to compare quantizations; the app passes neither."""
     import httpx
 
     from backend.app.config import get_settings
 
     s = get_settings()
-    body = {"model": s.REDACT_LLM_MODEL, "stream": False, "format": "json", "think": False,
-            "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 768},
+    body = {"model": model or s.REDACT_LLM_MODEL, "stream": False, "format": "json", "think": False,
+            "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 768, **(options or {})},
             "messages": [{"role": "system", "content": SECOND_PASS_SYSTEM}, {"role": "user", "content": text}]}
     url = (s.REDACT_LLM_BASE_URL or "http://localhost:11434").rstrip("/").removesuffix("/v1") + "/api/chat"
     r = httpx.post(url, json=body, timeout=s.REDACT_LLM_TIMEOUT_S)
@@ -495,12 +498,80 @@ def _ask_local_model(text: str) -> str:
     return r.json()["message"]["content"]
 
 
-def second_pass_names(text: str, ask=None) -> tuple[str, int]:
+# ---------------------------------------------------------------- candidate lines (X24, opt-in)
+# Capitalised words that are not names on their own: months, days, function words and the verbs CV bullets
+# start with. With NOT_A_NAME, STOP_TOKENS, ORG_WORDS, the skill taxonomy and the city list they decide which
+# lines can still hold a name after the rules.
+COMMON_WORDS = {
+    "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november",
+    "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "present",
+    "current", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "today",
+    "the", "a", "an", "and", "or", "of", "for", "in", "on", "at", "to", "with", "by", "from", "as", "my", "our",
+    "i", "we", "you", "your", "he", "she", "they", "it", "this", "that", "these", "dear", "hello", "hi", "re",
+    "led", "built", "managed", "developed", "designed", "created", "improved", "reduced", "increased",
+    "delivered", "supported", "worked", "implemented", "maintained", "coordinated", "trained", "wrote",
+    "analyzed", "analysed", "prepared", "provided", "handled", "ran", "launched", "owned", "automated",
+    "collaborated", "mentored", "migrated", "planned", "processed", "resolved", "responsible", "assisted",
+    "conducted", "performed", "organized", "organised", "taught", "served", "cut", "drove", "used", "using",
+    "achieved", "established", "monitored", "reported", "reviewed", "tested", "deployed", "completed",
+    "bachelor", "master", "masters", "diploma", "degree", "certificate", "university", "college", "school",
+    "canada", "canadian", "english", "french", "spanish", "fluent", "native", "intermediate", "basic",
+    "available", "upon", "request", "page", "references", "remote", "hybrid", "onsite", "full", "part", "time",
+}
+
+
+@lru_cache(maxsize=1)
+def _not_name_vocab() -> frozenset[str]:
+    """Lowercase words a name never is here: our lists above, every skill alias of data/taxonomy/skills.csv,
+    and the Canadian cities and provinces the app knows (ingest.normalize). Imported lazily: ai.redact is also
+    used on its own by the bench."""
+    from ingest.normalize import CITY_PROVINCE, PROVINCES
+    from ml.taxonomy import _load
+
+    words = set(NOT_A_NAME | STOP_TOKENS | ORG_WORDS | PARTICLES | COMMON_WORDS)
+    words |= {w for h in HEADINGS for w in h.split()}
+    for phrase in [*_load()[0], *CITY_PROVINCE, *PROVINCES.values()]:
+        words.add(phrase)
+        words |= set(phrase.split())  # "power bi" -> "power", "bi"; "nova scotia" -> both
+    words |= {p.lower() for p in PROVINCES}
+    return frozenset(words)
+
+
+TAG_TEXT = re.compile(r"\[[A-Z_]+\]")
+
+
+def maybe_name_word(word: str) -> bool:
+    """True if word could be part of a person's name: letters only (accents, hyphens and apostrophes allowed),
+    capitalised, at least 2 letters, and not a skill, a city, a job word, a month or a common word."""
+    w = word.strip(".,;:()\"'“”*_|•-")
+    if len(w) < 2 or not NAME_TOKEN.match(w) or not w[0].isupper():
+        return False
+    return w.lower() not in _not_name_vocab()
+
+
+def candidate_lines(text: str) -> list[str]:
+    """Lines of text (already redacted by the rules) that may still hold a person's name: those with at least
+    one word that `maybe_name_word` accepts, our own [TAGS] ignored. In X24 these are the only lines the
+    second pass sends with REDACT_LLM_SCOPE=lines."""
+    return [line for line in text.split("\n")
+            if any(maybe_name_word(w) for w in TAG_TEXT.sub(" ", line).split())]
+
+
+def second_pass_names(text: str, ask=None, scope: str = "cv") -> tuple[str, int]:
     """Replace the names the local model finds in text (already redacted by the rules). A name counts only if
-    it is in the text as a whole word, has a letter and isn't one of our own tags. Any failure: (text, 0) and
-    a warning with the error type only, never the text or the reply."""
+    it is in the text as a whole word, has a letter and isn't one of our own tags. scope "cv" sends the whole
+    text; "lines" sends only `candidate_lines` (no call at all if there are none), and the names found are
+    then replaced everywhere in the text. Any failure: (text, 0) and a warning with the error type only, never
+    the text or the reply."""
+    if scope == "lines":
+        lines = candidate_lines(text)
+        if not lines:
+            return text, 0
+        sent = "\n".join(lines)
+    else:
+        sent = text
     try:
-        items = parse_pii_json((ask or _ask_local_model)(text))
+        items = parse_pii_json((ask or _ask_local_model)(sent))
     except Exception as exc:  # noqa: BLE001 - fail open on purpose: the rules already ran
         log.warning("redact second pass skipped: %s", type(exc).__name__)
         return text, 0
@@ -531,9 +602,20 @@ def redact(text: str) -> tuple[str, dict[str, int]]:
     text, n = _redact_people(text)
     counts["name"] += n
     if _second_pass_on():
-        text, extra = second_pass_names(text)
+        text, extra = second_pass_names(text, scope=_second_pass_scope())
         counts["name"] += extra
     return text, counts
+
+
+def _second_pass_scope() -> str:
+    """REDACT_LLM_SCOPE: cv (default, the whole text) or lines (only candidate lines, X24)."""
+    from backend.app.config import get_settings
+
+    scope = get_settings().REDACT_LLM_SCOPE.strip().lower()
+    if scope not in {"cv", "lines"}:
+        log.warning("REDACT_LLM_SCOPE=%r is not cv or lines: treated as cv", scope)
+        return "cv"
+    return scope
 
 
 def _second_pass_on() -> bool:
