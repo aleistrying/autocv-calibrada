@@ -211,6 +211,13 @@ frameworks, "M.S."/"B.S.", a graduate certificate stored as "master". Still open
   database, 2026-12-07: 0 rows, both Lab specs fail); run `python scripts/dev.py eval` once (fake providers, about 15 s); the demo server's
   template database has none, so they fail there too (also with `DEV_MODE=true` on that database). `full-journey.spec.ts` needs a fresh database: a run that
   was killed halfway leaves Ben's CV facts behind and the next upload finds nothing new to review.
+- **e2e order (test/e2e-order-independent, 2026-12-08):** the API cannot delete an application, so specs that save
+  Ana's jobs used up her untracked Strong/Possible ones, and in a full run the Radar's "Today's 3" and "filters and
+  sort live in the URL" tests found Today's 3 empty (4 failures; they passed alone). Those two tests now sign in as
+  a fresh guest given Ana's preferences and confirmed facts through the API (`signInAsFreshAna` in
+  `radar.spec.ts`). On the dev setup a second full run also failed `full-journey.spec.ts`: Ben's strong matches
+  were left "withdrawn", which cannot move to applied; the spec now moves them back to saved first and its
+  restore withdraws them again. Two full runs in a row on one fresh database pass.
 
 ## AI re-rank (beta, opt-in; feat/ai-rerank-mode, 2026-12-07)
 
