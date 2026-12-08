@@ -1,11 +1,11 @@
 """Build ProfileView / PostingView straight from data/fixtures (no database). Used by train, evals, tests."""
 
-import json
 from datetime import UTC, date, datetime
 from functools import lru_cache
 
 from ai.embeddings import embed_one
 from backend.app.config import REPO_ROOT
+from backend.app.shared import read_jsonl
 from ingest.contracts import Requirements
 from ml.contracts import FactView, PostingView, ProfileView
 
@@ -15,8 +15,7 @@ REFERENCE_NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)  # "now" for fixture-ba
 
 
 def _jsonl(name: str, folder=FIXTURES) -> list[dict]:
-    with open(folder / name, encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
+    return read_jsonl(folder / name)
 
 
 def _profile_source(user_key: str) -> tuple:

@@ -12,9 +12,10 @@ import re
 import unicodedata
 from datetime import UTC, date, datetime
 
+from backend.app.shared import as_utc
 from ingest.normalize import CITY_PROVINCE, PROVINCES
 from ml.contracts import Gate, GateStatus, PostingView, ProfileView
-from ml.qualifications import education_rank, licences_match, normalize_language
+from ml.qualifications import education_rank, licence_label, licences_match, normalize_language
 
 EDU_WORDS = {"diploma": "a college diploma", "bachelor": "a bachelor's degree", "master": "a master's degree",
              "phd": "a PhD"}
@@ -126,13 +127,13 @@ def gate_status(posting: PostingView, now: datetime) -> Gate:
     deadline = posting.deadline
     if posting.status == "gone":
         return Gate(name="status", status="FAIL", reason="This posting is closed.")
-    if deadline is not None and _aware(deadline) < now:
+    if deadline is not None and as_utc(deadline) < now:
         return Gate(name="status", status="FAIL", reason="The application deadline has passed.")
     return Gate(name="status", status="PASS", reason="The posting is open.")
 
 
 def posted_days(posting: PostingView, now: datetime) -> int | None:
-    return None if posting.published_at is None else (now - _aware(posting.published_at)).days
+    return None if posting.published_at is None else (now - as_utc(posting.published_at)).days
 
 
 def gate_posted_window(profile: ProfileView, posting: PostingView, now: datetime) -> Gate:
@@ -715,7 +716,7 @@ def gate_licence(profile: ProfileView, posting: PostingView) -> Gate:
     return Gate(
         name="licence",
         status="UNKNOWN",
-        reason=f"Needs your answer: do you hold {missing[0]}?",
+        reason=f"Needs your answer: do you hold {licence_label(missing[0])}?",
         posting_quote=quote,
     )
 
@@ -936,7 +937,3 @@ def evaluate_gates(profile: ProfileView, posting: PostingView, now: datetime | N
 def eligibility(gates: list[Gate]) -> GateStatus:
     statuses = {g.status for g in gates}
     return "FAIL" if "FAIL" in statuses else "UNKNOWN" if "UNKNOWN" in statuses else "PASS"
-
-
-def _aware(dt: datetime) -> datetime:
-    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)

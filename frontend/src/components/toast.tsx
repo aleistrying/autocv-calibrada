@@ -1,7 +1,8 @@
 /**
  * Toasts: short confirmations ("Saved") that disappear on their own. `useToast()` returns
- * `toast(message)`. The list is a polite live region so screen readers announce it. Toasts have no
- * buttons and ignore the pointer, so they never block the page or close an open drawer.
+ * `toast(message, options?)`. The list is a polite live region so screen readers announce it. A plain toast
+ * has no button and ignores the pointer, so it never blocks the page or closes an open drawer. A toast with an
+ * `action` (only "Undo" today) shows that one button, takes the pointer on the button only, and stays for `ms`.
  * Errors do not belong here: they stay next to what failed (see ErrorBox).
  * Not on the onboarding (/welcome): it fills the screen with its own Back/Next bar at the bottom, and a toast
  * about the page before it ("Welcome Ana", "Confirmed 16 facts") sat over those buttons on a phone.
@@ -13,20 +14,27 @@ import { Icon } from "./Icon";
 const TOAST_MS = 4000;
 const MAX_TOASTS = 3;
 
-const ToastContext = createContext<((message: string) => void) | null>(null);
+export interface ToastOptions {
+  action?: { label: string; onClick: () => void };
+  ms?: number;
+}
+type Toast = { id: number; message: string } & ToastOptions;
+
+const ToastContext = createContext<((message: string, options?: ToastOptions) => void) | null>(null);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<{ id: number; message: string }[]>([]);
+  const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(0);
   const onboarding = useLocation().pathname.startsWith("/welcome");
 
-  const toast = useCallback((message: string) => {
+  const dismiss = useCallback((id: number) => setToasts((list) => list.filter((t) => t.id !== id)), []);
+  const toast = useCallback((message: string, options: ToastOptions = {}) => {
     const id = nextId.current++;
     // Keep the newest three: a burst of actions (confirming facts one by one) must not stack a column of
     // toasts over the page.
-    setToasts((list) => [...list, { id, message }].slice(-MAX_TOASTS));
-    window.setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), TOAST_MS);
-  }, []);
+    setToasts((list) => [...list, { id, message, ...options }].slice(-MAX_TOASTS));
+    window.setTimeout(() => dismiss(id), options.ms ?? TOAST_MS);
+  }, [dismiss]);
 
   return (
     <ToastContext.Provider value={toast}>
@@ -36,6 +44,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <p key={t.id} data-testid="toast" className="anim-rise flex items-center gap-2 rounded-lg bg-ink px-4 py-2.5 text-sm font-medium text-bg shadow-lg">
             <Icon name="circleCheck" size={18} />
             {t.message}
+            {t.action && (
+              <button
+                type="button"
+                className="pointer-events-auto -my-1 ml-2 min-h-8 rounded px-2 font-semibold text-bg underline underline-offset-4 hover:bg-bg/15"
+                onClick={() => {
+                  t.action!.onClick();
+                  dismiss(t.id);
+                }}
+                data-testid="toast-action"
+              >
+                {t.action.label}
+              </button>
+            )}
           </p>
         ))}
       </div>

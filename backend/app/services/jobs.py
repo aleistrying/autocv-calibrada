@@ -18,6 +18,7 @@ from backend.app.observability import log_event, timed
 from backend.app.schemas import FeedItem, FeedOut, PostingOut
 from backend.app.services import rerank
 from backend.app.services.fact_dates import dates_from_quote
+from backend.app.shared import as_utc
 from ingest.contracts import Requirements
 from ml.contracts import FactView, MatchResult, PostingView, ProfileView
 from ml.score import LABEL_RULES_VERSION, active_scorer_name, load_learned, score_many
@@ -145,6 +146,15 @@ def match_for(session: Session, user: User, posting: Posting) -> MatchResult:
     m = session.scalar(select(Match).where(Match.user_id == user.id, Match.posting_id == posting.id))
     if m is not None and m.profile_hash == profile_hash(profile_view(session, user)):
         return MatchResult(**m.result)
+    if posting.status == "active":
+        # Stale after a profile change (e.g. an answer from the job drawer): rescore the whole feed once and
+        # keep it, instead of scoring the catalog for this one job and throwing it away. On a catalog of 2,000
+        # postings that cost about 8 s on every open of the drawer until the next feed load.
+        rescore_user(session, user)
+        session.commit()
+        m = session.scalar(select(Match).where(Match.user_id == user.id, Match.posting_id == posting.id))
+        if m is not None:
+            return MatchResult(**m.result)
     context = [posting_view(p) for p in session.scalars(visible_postings(session, user)).all()]
     return score_one(session, user, posting, context)
 
@@ -188,7 +198,7 @@ def _feed(session: Session, user: User, posted_within_days: int | None, city: st
     if work_mode:
         stmt = stmt.where(Posting.work_mode == work_mode)
     rows = [(p, MatchResult(**m.result)) for p, m in session.execute(stmt).all()
-            if since is None or p.published_at is None or _aware(p.published_at) >= since]
+            if since is None or p.published_at is None or as_utc(p.published_at) >= since]
     if education:
         rows = [(p, r) for p, r in rows if (p.requirements or {}).get("education_min") in (None, "none", education)]
     checked = len(rows)
@@ -197,7 +207,7 @@ def _feed(session: Session, user: User, posted_within_days: int | None, city: st
     good = [x for x in candidates if x[1].fit_label in ("strong", "possible")]
     weak = len([x for x in candidates if x[1].fit_label == "weak"])
     key = {"fit": lambda x: (x[1].fit_label != "strong", -x[1].fit),
-           "date": lambda x: -(_aware(x[0].published_at).timestamp() if x[0].published_at else 0),
+           "date": lambda x: -(as_utc(x[0].published_at).timestamp() if x[0].published_at else 0),
            "salary": lambda x: -(x[0].salary_max or 0) * (2000 if x[0].salary_unit == "hour" else 1)}[sort]
     good.sort(key=key)
     # AI re-rank (beta, opt-in): only re-orders the shown jobs of the fit sort; the list itself does not change.
@@ -262,7 +272,3 @@ def _analyze_private(session: Session, user: User, text: str, title: str | None,
                       scorer_version=result.scorer_version, profile_hash=profile_hash(profile)))
     session.commit()
     return posting, result
-
-
-def _aware(dt: datetime) -> datetime:
-    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)

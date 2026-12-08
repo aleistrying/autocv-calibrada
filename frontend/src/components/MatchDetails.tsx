@@ -3,24 +3,14 @@
  * yet, and the hard requirements (each with its own icon, problems first). In dev mode only, the
  * scoring internals in a DevPanel (the API leaves them out otherwise).
  * Used by the job drawer and Check a job.
- *
- * UnknownQuestions turns each UNKNOWN requirement into a question the user can answer in place.
- * An answer adds a fact to the profile with the same call as Profile > Add a fact (PUT /v1/profile),
- * so the next feed load rescores with it. "No" saves nothing: unknown never blocks a job.
+ * The questions for UNKNOWN requirements live in UnknownQuestions.tsx.
  */
-import * as Dialog from "@radix-ui/react-dialog";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { api } from "../api/client";
-import type { FactCreate, Gate, MatchResult } from "../api/types";
-import { gateName, gateStyles } from "../design/tokens";
+import type { Gate, MatchResult } from "../api/types";
+import { gateStyles } from "../design/tokens";
 import { pct, rankedReasons, type ReasonKind } from "../format";
 import { Icon, type IconName } from "./Icon";
 import { GateRow } from "./StatusBadges";
-import { useToast } from "./toast";
 import { DevPanel } from "./DevMode";
-import { Button, ErrorBox } from "./ui";
 
 const sourceLabel = { cv: "Your CV", posting: "Posting", preference: "Your preferences" };
 const REASON_LOOK: Record<ReasonKind, { icon: IconName; tile: string }> = {
@@ -158,133 +148,5 @@ function ScoringPanel({ match }: { match: MatchResult }) {
         </tbody>
       </table>
     </DevPanel>
-  );
-}
-
-export function UnknownQuestions({ match, postingId, focus }: { match: MatchResult; postingId: number; focus?: string }) {
-  const unknown = match.gates.filter((g) => g.status === "UNKNOWN");
-  if (unknown.length === 0) return null;
-  return (
-    <section aria-labelledby="ask-heading" className="flex flex-col gap-3">
-      <h3 id="ask-heading" className="flex items-center gap-2 text-base font-semibold">
-        <Icon name="help" size={18} className="text-warn" />
-        Needs your answer
-      </h3>
-      {unknown.map((g) => (
-        <UnknownQuestion key={g.name} gate={g} postingId={postingId} focused={focus === g.name} />
-      ))}
-    </section>
-  );
-}
-
-/** The plain question inside a gate reason ("Needs your answer: do you hold P.Eng.?" -> "Do you hold P.Eng.?"). */
-function questionOf(gate: Gate): string {
-  const q = gate.reason.replace(/^needs your answer[:.]?\s*/i, "").trim();
-  return q ? q.charAt(0).toUpperCase() + q.slice(1) : `Can you confirm the ${gateName(gate.name).toLowerCase()} requirement?`;
-}
-
-const LEVELS = [
-  { level: 1, label: "Basic" },
-  { level: 2, label: "Working" },
-  { level: 3, label: "Fluent" },
-];
-
-function UnknownQuestion({ gate, postingId, focused }: { gate: Gate; postingId: number; focused: boolean }) {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const ref = useRef<HTMLDivElement>(null);
-  const [said, setSaid] = useState<"saved" | "no" | null>(null);
-  const licence = gate.name === "licence" ? /do you hold (.+?)\?$/i.exec(gate.reason)?.[1] : undefined;
-  const language = gate.name === "language" ? /what is your (.+?) level\?$/i.exec(gate.reason)?.[1] : undefined;
-
-  const save = useMutation({
-    mutationFn: (fact: FactCreate) => api.updateProfile({ new_facts: [fact] }),
-    onSuccess: (_, fact) => {
-      setSaid("saved");
-      toast(`Added “${fact.value}” to your profile`);
-      qc.invalidateQueries({ queryKey: ["profile"] });
-      qc.invalidateQueries({ queryKey: ["feed"] });
-      qc.invalidateQueries({ queryKey: ["job", postingId] });
-    },
-  });
-
-  useEffect(() => {
-    if (!focused || !ref.current) return;
-    ref.current.scrollIntoView({ block: "center" });
-    ref.current.focus();
-  }, [focused]);
-
-  return (
-    <div
-      ref={ref}
-      tabIndex={-1}
-      className={`rounded-xl border bg-warn-bg p-4 ${focused ? "border-warn" : "border-transparent"}`}
-      data-testid="unknown-question"
-      data-gate={gate.name}
-    >
-      <p className="text-sm font-semibold text-warn">{gateName(gate.name)}</p>
-      <p className="mt-1 text-[1.0625rem] font-semibold">{questionOf(gate)}</p>
-      {gate.posting_quote && <p className="mt-1 text-sm text-ink-muted italic">“{gate.posting_quote}”</p>}
-
-      {said ? (
-        <p role="status" className="mt-3 flex items-center gap-2 text-sm font-medium" data-testid="unknown-answer-result">
-          <Icon name="circleCheck" size={16} className="text-ok" />
-          {said === "saved" ? "Added to your profile. Matches update." : "Okay, nothing saved. It stays unknown."}
-        </p>
-      ) : (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {licence && (
-            <>
-              <Button
-                onClick={() => save.mutate({ kind: "licence", value: licence })}
-                disabled={save.isPending}
-                data-testid="unknown-answer-yes"
-              >
-                <Icon name="check" size={16} />
-                Yes, I hold it
-              </Button>
-              <Button variant="ghost" onClick={() => setSaid("no")} data-testid="unknown-answer-no">
-                No
-              </Button>
-            </>
-          )}
-          {language &&
-            LEVELS.map((l) => (
-              <Button
-                key={l.level}
-                onClick={() => save.mutate({ kind: "language", value: language, level: l.level })}
-                disabled={save.isPending}
-                data-testid={`unknown-answer-level-${l.level}`}
-              >
-                {l.label}
-              </Button>
-            ))}
-          {language && (
-            <Button variant="ghost" onClick={() => setSaid("no")} data-testid="unknown-answer-no">
-              Not now
-            </Button>
-          )}
-          {!licence && !language && (
-            <>
-              {/* Closing the drawer first, so the Profile page is not hidden behind it. */}
-              <Dialog.Close asChild>
-                <Link
-                  to="/profile"
-                  className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-card px-4 text-[0.9375rem] font-medium hover:bg-sunken"
-                  data-testid="unknown-answer-profile"
-                >
-                  <Icon name="user" size={16} />
-                  Answer in Profile
-                </Link>
-              </Dialog.Close>
-              <Button variant="ghost" onClick={() => setSaid("no")} data-testid="unknown-answer-no">
-                Not now
-              </Button>
-            </>
-          )}
-        </div>
-      )}
-      <ErrorBox error={save.error} />
-    </div>
   );
 }

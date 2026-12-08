@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import unicodedata
 from pathlib import Path
 
 from fastapi import UploadFile
@@ -30,7 +31,7 @@ from backend.app.schemas import (
 )
 from backend.app.services.fact_dates import fill_missing
 from backend.app.services.fact_order import count_match_uses, sort_facts
-from backend.app.services.jobs import get_preferences
+from backend.app.services.jobs import get_preferences, rescore_user
 
 PDF_MIME = "application/pdf"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -79,11 +80,38 @@ def update_profile(session: Session, user: User, body: ProfilePut) -> ProfileOut
             setattr(prefs, key, value)
     for f in body.new_facts:  # same date rule as an edit (patch_fact), checked before anything is saved
         _check_fact_dates(f.start_date, f.end_date, f.valid_until)
-    create_facts(session, user, body.new_facts, source="user", confirmed=True)
+    add_or_update_facts(session, user, body.new_facts)
+    session.commit()
+    # Rescore here, once, so the job drawer and the Radar that refetch right after an answer read cached matches
+    # instead of each rescoring the catalog (rescore_user does nothing when the profile did not change).
+    rescore_user(session, user)
     session.commit()
     # Which preferences changed (names only, never the values) and how many facts were added.
     log_event("profile.update", changed_fields=changed, new_facts_count=len(body.new_facts))
     return get_profile(session, user)
+
+
+def add_or_update_facts(session: Session, user: User, facts: list[FactCreate]) -> None:
+    """Hand-typed facts (Profile > Add a fact, or an answer from a job's "Needs your answer"). A fact the user
+    already has (same kind and value, any case) is updated and confirmed instead of added twice, so answering
+    the same question on two jobs, or giving a language a level, never leaves duplicates."""
+    existing = {(f.kind, f.value.strip().lower()): f
+                for f in session.scalars(select(Fact).where(Fact.user_id == user.id))}
+    new = []
+    for f in facts:
+        old = existing.get((f.kind, f.value.strip().lower()))
+        if old is None:
+            new.append(f)
+            continue
+        changes = {k: v for k, v in f.model_dump(exclude_unset=True).items() if v is not None and k != "value"}
+        _check_fact_dates(changes.get("start_date", old.start_date), changes.get("end_date", old.end_date),
+                          changes.get("valid_until", old.valid_until))
+        for key, value in changes.items():
+            setattr(old, key, value)
+        old.confirmed = True
+        session.flush()
+        embed_fact(session, old)
+    create_facts(session, user, new, source="user", confirmed=True)
 
 
 def embed_fact(session: Session, fact: Fact) -> None:
@@ -156,8 +184,30 @@ def create_facts(session: Session, user: User, facts: list[FactCreate], source: 
 
 
 # ------------------------------------------------------------------ CV upload
+def clean_text(text: str) -> str:
+    """Make parser output safe to store, return as JSON and redact. Real PDFs give odd characters: a lone
+    surrogate (half of an emoji) breaks JSON and UTF-8 encoding (a 500), NUL is refused by PostgreSQL,
+    icon-font glyphs (private use area, e.g. a phone icon before the number) glue onto words, and ligatures
+    such as "ﬁ" hide words from headings and skills. NFKC turns ligatures and full-width letters into plain
+    ones; icons and control characters become a space (a NUL often stands for an unmapped space or dash, so
+    dropping it would glue "2019 2020" into one long number); lone surrogates are dropped; newlines and tabs
+    stay."""
+    text = unicodedata.normalize("NFKC", text.replace("\r\n", "\n").replace("\r", "\n").replace("\f", "\n"))
+    out = []
+    for ch in text:
+        kind = unicodedata.category(ch)
+        if ch in "\n\t":
+            out.append(ch)
+        elif kind in {"Co", "Cc"}:
+            out.append(" ")
+        elif kind != "Cs":
+            out.append(ch)
+    return "".join(out)
+
+
 def extract_text(data: bytes, ext: str) -> tuple[str, int]:
-    """(text, pages). Raises AppError for unreadable or oversized documents."""
+    """(text, pages), with the text passed through clean_text. Raises AppError for unreadable or oversized
+    documents."""
     s = get_settings()
     if ext == ".pdf":
         from pypdf import PdfReader
@@ -171,14 +221,14 @@ def extract_text(data: bytes, ext: str) -> tuple[str, int]:
             text = "\n".join((page.extract_text() or "") for page in reader.pages)
         except PdfReadError as e:
             raise AppError(422, "unreadable_file", "We couldn't read that PDF.") from e
-        return text, pages
+        return clean_text(text), pages
     from docx import Document
 
     try:
         doc = Document(io.BytesIO(data))
     except Exception as e:  # noqa: BLE001 - python-docx raises several types for corrupt files
         raise AppError(422, "unreadable_file", "We couldn't read that DOCX file.") from e
-    text = "\n".join(p.text for p in doc.paragraphs)
+    text = clean_text("\n".join(p.text for p in doc.paragraphs))
     # A DOCX has no pages, only an estimate (3,000 characters a page). Its length is judged by characters alone:
     # read_cv_file refuses more than MAX_CV_CHARS with cv_too_long, the same answer as a long PDF gets
     # (QA review 2026-12-07: a 60,000-character DOCX got "longer than 20 pages" instead).

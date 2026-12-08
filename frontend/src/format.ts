@@ -1,12 +1,15 @@
 /** Small display helpers shared by pages. */
 import type { Gate, Posting, Reason, ReasonKind } from "./api/types";
 
+/** A yearly amount in thousands: 85000 -> "$85k". */
+export const money = (n: number) => `$${Math.round(n / 1000)}k`;
+
 export function formatSalary(
   p: Pick<Posting, "salary_min" | "salary_max" | "salary_unit" | "salary_currency">,
 ): string | null {
   if (p.salary_min == null && p.salary_max == null) return null;
   const cur = p.salary_currency ?? "CAD";
-  const fmt = (n: number) => (p.salary_unit === "hour" ? `$${n.toFixed(2)}` : `$${Math.round(n / 1000)}k`);
+  const fmt = (n: number) => (p.salary_unit === "hour" ? `$${n.toFixed(2)}` : money(n));
   const unit = p.salary_unit === "hour" ? "/h" : p.salary_unit === "year" ? "/yr" : "";
   const range =
     p.salary_min != null && p.salary_max != null && p.salary_min !== p.salary_max

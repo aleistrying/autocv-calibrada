@@ -191,7 +191,7 @@ test("an unknown requirement shows a chip that opens its question", async ({ pag
   // The chip opens the drawer on the question; "No" saves nothing.
   await card.getByTestId("unknown-chip").click();
   const question = page.getByRole("dialog").getByTestId("unknown-question");
-  await expect(question).toContainText("Do you hold PMP?");
+  await expect(question).toContainText("Do you hold a PMP?");
   await expect(question.getByTestId("unknown-answer-yes")).toBeVisible();
   await question.getByTestId("unknown-answer-no").click();
   await expect(question.getByTestId("unknown-answer-result")).toContainText("nothing saved");
@@ -338,4 +338,41 @@ test("Today's 3: the best untracked jobs first, ranked; saving one moves it down
   await page.getByRole("radio", { name: "Newest" }).click();
   await expect(page.getByTestId("todays-3")).toHaveCount(0);
   await expect(page.getByTestId("job-card").first()).toHaveAttribute("data-variant", "card");
+});
+
+test("filters and sort live in the URL: a reload and the back button keep them", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("radio", { name: "Newest" }).click();
+  await page.getByTestId("filters-toggle").click();
+  await page.getByRole("radiogroup", { name: "Work mode" }).getByRole("radio", { name: "Remote" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/[?&]sort=date\b/);
+  await expect(page).toHaveURL(/[?&]work_mode=remote\b/);
+  const chips = page.getByTestId("active-filter");
+  await expect(chips).toHaveText(["Remote"]);
+
+  // Reload: same sort, same chip, same list.
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "Newest" })).toHaveAttribute("aria-checked", "true");
+  await expect(chips).toHaveText(["Remote"]);
+  for (const card of await page.getByTestId("job-card").all()) await expect(card).toContainText(/remote/i);
+
+  // Away and back: the filters are still there.
+  await page.getByRole("link", { name: "Profile" }).first().click();
+  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("radio", { name: "Newest" })).toHaveAttribute("aria-checked", "true");
+  await expect(chips).toHaveText(["Remote"]);
+
+  // A filter change replaces the history entry (Back leaves the Radar, it does not undo one click at a time),
+  // and clearing everything leaves a clean URL.
+  await page.getByRole("button", { name: "Remove filter: Remote" }).click();
+  await page.getByRole("radio", { name: "Best fit" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("todays-3")).toBeVisible();
+
+  // A hand-edited URL with a value the API would refuse falls back to the default instead of failing.
+  await page.goto("/?sort=nonsense&work_mode=moon&days=9999");
+  await expect(page.getByRole("radio", { name: "Best fit" })).toHaveAttribute("aria-checked", "true");
+  await expect(chips).toHaveCount(0);
 });

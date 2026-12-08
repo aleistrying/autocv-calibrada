@@ -8,7 +8,7 @@
  * Flow: idle -> (text/link: "Score this job" | file: starts at once) -> progress (Reading, Extracting,
  * Scoring) -> result card in view, or a plain error with the one action that fixes it.
  */
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 import { api, ApiError } from "../api/client";
 import type { AnalyzeSourceIn, AnalyzeSourceOut } from "../api/types";
@@ -319,7 +319,7 @@ export function CheckJob() {
             </span>
           </p>
           <ul>
-            <JobCard item={{ posting: result.posting, match: result.match, application_status: null }} />
+            <LiveCard result={result} />
           </ul>
           <EditLabels
             result={result}
@@ -536,4 +536,15 @@ function EditLabels({ result, onSaved }: { result: AnalyzeSourceOut; onSaved: (n
       {save.error && <p role="alert" className="text-sm text-bad">{(save.error as Error).message}</p>}
     </form>
   );
+}
+
+/**
+ * The result card, kept in step with the job as the server has it now: an answer given in the job drawer
+ * ("Needs your answer") refetches ["job", id], and the card's fit and question chips follow. Before the first
+ * fetch it shows the result the check returned.
+ */
+function LiveCard({ result }: { result: AnalyzeSourceOut }) {
+  const live = useQuery({ queryKey: ["job", result.posting.id], queryFn: () => api.job(result.posting.id) });
+  const match = live.data?.match ?? result.match;
+  return <JobCard item={{ posting: result.posting, match, application_status: null }} />;
 }
