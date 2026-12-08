@@ -40,6 +40,11 @@ source_modules = ["ml", "ai", "ingest", "evals", "backend.app.services", "backen
 forbidden_modules = ["backend.app.routers"]
 
 [[tool.importlinter.contracts]]
+name = "Routers never import each other (shared code lives in auth.py or services)"
+type = "independence"
+modules = ["backend.app.routers.*"]
+
+[[tool.importlinter.contracts]]
 name = "App code never imports the eval harness"
 type = "forbidden"
 source_modules = ["backend", "ml", "ai", "ingest"]
