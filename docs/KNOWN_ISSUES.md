@@ -2,7 +2,7 @@
 
 Started on Day 0 as a list of predicted problems; since then every entry comes from something we hit or
 measured. An item is removed once it is fixed **and** the fix is written down elsewhere (the PR, `prompts/CHANGELOG.md`,
-`docs/CONTRACTS.md` or a test); open caveats stay here. Last checked against `main` after #44 (2026-12-06); UI/UX loop notes added 2026-12-07; backend/infra items rechecked on fix/backend-known-issues (2026-12-07).
+`docs/CONTRACTS.md` or a test); open caveats stay here. Last checked against `main` after #44 (2026-12-06); UI/UX loop notes added 2026-12-07; backend/infra items rechecked on fix/backend-known-issues (2026-12-07); numbers and status words cross-checked with the README, the final report and `docs/EXPERIMENTS.md` on `main` after #144 (2026-12-08).
 
 ## Setup and platforms
 
@@ -116,7 +116,8 @@ Numbers and set-up: `docs/EXPERIMENTS.md`, X12 and "Human agreement".
     overlap (no synonyms, no embeddings); `missing_skills` still lists a phrase the coverage counted as held.
   - Stored matches are recomputed through `LABEL_RULES_VERSION` in the profile hash; a run DB scored before this
     branch still shows the old labels until it is rescored.
-- **Real-model latency.** Agent p95 is about 7 s on Haiku and 10.6 s on Sonnet for the 18 questions (fake: 50 ms).
+- **Real-model latency.** Agent p95 for the 18 questions is 9.7 s on Haiku and 8.6 s on Sonnet in the Dec 6 re-run
+  (cold cache; the first X12 run read 7.1 s and 10.6 s; fake: about 50 ms).
   The UI's loading state has to cover that; the response cache only helps on repeated questions.
 - **The prompt versions still matter on a real model:** Haiku's agent answer accuracy is 0.778 (v1), 0.833 (v2),
   0.889 (v3), measured with the old skill-gap checks. The failures that were left on v3 (q07, q17, q18) were the
@@ -361,10 +362,6 @@ CVs: about half the jobs carry at least one unknown, and most of those are quest
     change is proposed — press Approve to apply it.", so a claim the regex misses is at least contradicted by the
     last sentence. The regex is English only, and a sentence with a future word ("will", "once", "approve") is
     never treated as a claim. Nothing is written without Approve either way. qwen3:8b itself was not re-run.
-  - Write guard: it is word matching. A question that names a job and a status in passing ("Did I mark the
-    CAD Technician job as applied?") still lets an injected proposal through, and a job is "named" by any one
-    word of its title or company. The proposal still needs the user's Approve, so nothing is written without
-    them.
   - Write guard: it is word matching. Questions about the current state ("Did I mark the CAD Technician job as
     applied?", injection case i24) are no longer write requests (feat/ai-agent-status-and-guard), but any
     other wording that names a job and a status in passing can still let a proposal through, and a job is
@@ -399,11 +396,12 @@ CVs: about half the jobs carry at least one unknown, and most of those are quest
   real provider the LLM response cache still answers a repeated paste without a model call.
 - CV skill levels are now usually null (v2+ only fills a level the CV states). Since
   fix/ml-scoring-realism a null level counts fully (1.0) in must-have coverage and only a stated basic level
-  is discounted. Counting a null level 0.5 was tried first: on 158 real postings rated by a user it tied every
+  is discounted. Counting a null level 0.5 was tried first: on 158 real postings scored by a job tracker's own
+  formula (not a person) it tied every
   fully covered posting with the neutral 0.5 of a posting with no known skills, and Spearman fell 0.21 -> 0.05.
   So a plain keyword list still counts as held; a real extractor that reads levels is what discounts it.
-- Scoring realism (fix/ml-scoring-realism, 2026-12-06), from a real user's 175 postings vs their own
-  ratings (Spearman 0.16, 35 "strong" rated <= 2/5, mostly mid/senior titles for an intern-level CV).
+- Scoring realism (fix/ml-scoring-realism, 2026-12-06), from a real user's 175 postings vs the 1-5 scores their
+  job tracker's formula gives them (Spearman 0.16, 35 "strong" rated <= 2/5, mostly mid/senior titles for an intern-level CV).
   Still open:
   - Seniority is read from the title with word lists (`ml/gates.py`). Since fix/extraction-and-seniority-gaps
     "Lead" counts only as a role word, "Manager" only with a technical team word and no customer-facing

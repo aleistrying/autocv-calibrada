@@ -1,8 +1,8 @@
 # Slide outline: final demo, Thu Dec 10
 
 Course format: a 12-minute presentation plus 5 minutes of Q&A, at most 12-13 slides, a team contributions
-slide that is checked against the Git history, and a 3-minute backup video linked in the README. D2L
-submission due Wed Dec 9, 11:59 pm.
+slide that is checked against the Git history, and a backup video linked in the README (ours: 2 min 22 s,
+recorded Dec 8 from the auto demo). D2L submission due Wed Dec 9, 11:59 pm.
 
 The deck (`docs/slides/deck.html`), its numbers file (`NUMBERS.md`), the demo runbook (`DEMO.md`), the
 presenter view, `anim/`, `demo/` and the videos live on the `docs/slides-deck` branch, not on `main`:
@@ -23,21 +23,21 @@ footer shows only the page number; the owner of each slide appears in the presen
 and in [`docs/slides/NUMBERS.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/NUMBERS.md). A data-honesty label stays on screen only where a number would otherwise
 mislead (for example "synthetic test set" on slide 8).
 
-| # | Title on the slide | Deck name | Owner (presenter view only) | Time |
+| # | Title on the slide | Deck name (`data-title`) | Owner (presenter view only) | Time |
 |---|---|---|---|---|
-| 1 | 173 → 44 worth applying to | Hook | Alejandro | 25 s |
-| 2 | Job boards show everything. You filter by hand. | Problem | Alejandro | 25 s |
-| 3 | The daily pipeline | How it works | Alejandro | 40 s |
+| 1 | Out of 173 jobs, which 44 are worth your time? | Worth your time? | Alejandro | 25 s |
+| 2 | Job boards show everything. You filter by hand. | Boards show it all | Alejandro | 25 s |
+| 3 | The daily pipeline | The daily pipeline | Alejandro | 40 s |
 | 4 | Live demo | Live demo | David, Brayan for the assistant | 5 min 15 s |
-| 5 | Hard requirements are checked first | Matching | Lili | 30 s |
-| 6 | Who finds the jobs a real job seeker picked? | Agreement | Lili | 25 s |
-| 7 | How the assistant answers | Assistant | Brayan | 30 s |
-| 8 | How the AI parts score | AI results | Brayan | 25 s |
+| 5 | Hard requirements are checked first | Hard requirements first | Lili | 30 s |
+| 6 | Who finds the jobs a real job seeker picked? | Who finds the jobs? | Lili | 25 s |
+| 7 | How the assistant answers | Assistant answers | Brayan | 30 s |
+| 8 | How the AI parts score | How the AI parts score | Brayan | 25 s |
 | 9 | Under the hood | Under the hood | Carlos, Alejandro | 35 s |
-| 10 | Tools we used, and what we learned | Tools | Alejandro | 25 s |
-| 11 | Problems we hit | What broke | Alejandro, one row per teammate | 25 s |
-| 12 | The hardest problem: a fit score a person would agree with | Hardest problem | Alejandro | 30 s |
-| 13 | Team contributions | Team | Alejandro | 25 s |
+| 10 | Tools we used, and what we learned | Tools we used | Alejandro | 25 s |
+| 11 | Problems we hit | Problems we hit | Alejandro, one row per teammate | 25 s |
+| 12 | The hardest problem: a fit score a person would agree with, then "What's next: the phases" | Hardest problem, phases | Alejandro | 30 s |
+| 13 | Team contributions | Team contributions | Alejandro | 25 s |
 | | **Total** | | | **10 min 55 s** |
 
 **Cut on Dec 7: "What finds more jobs worth applying to?" (vs LinkedIn).** Its purpose was unclear on two
@@ -59,11 +59,12 @@ presenter view is [`docs/slides/presenter.html`](https://github.com/aleistrying/
 
 ---
 
-## Slide 1: Hook, 173 → 44 worth applying to
+## Slide 1: Hook, "Out of 173 jobs, which 44 are worth your time?"
 
 **Owner:** Alejandro. **Scene:** `anim/funnel`.
 
 **On the slide**
+- The question "Out of 173 jobs, which 44 are worth your time?", then the funnel builds
 - 173 real postings from one job search, each scored against one CV
 - 26 blocked by a hard rule, 103 a weak fit, 44 worth applying to (2 Strong, 42 Possible)
 - Five of the real postings with their real label
@@ -130,7 +131,8 @@ must-haves (7.2 → 5.9 per posting on 460 real postings); CV facts come from `c
 **Owner:** David drives; Brayan narrates the assistant part.
 
 **On the slide**
-- The app embedded in the slide, with an auto demo (A), the backup video (V) and a hand-driven mode
+- The app embedded in the slide, with an auto demo (A), the backup video (V, 2 min 22 s, recorded Dec 8) and a
+  hand-driven mode
 - Four steps to watch, with no presenter names under them (who presents each part is in the presenter view)
 - Journey: sign in as Ana (email, Google, or the demo user) → upload the CV, confirm facts → Radar → Check a
   job (paste a posting, or a Greenhouse, Lever, Ashby or SmartRecruiters link) → answer the UNKNOWN gate
@@ -198,7 +200,8 @@ notes, not on screen).
 - [`docs/slides/NUMBERS.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/NUMBERS.md), slide 6. Only aggregate counts are in the repo: the person's postings and
   ratings are personal data and stay outside it
 - Background from the old "matching results" slide: X01 baseline (64 synthetic pairs) and the model zoo
-  (#44) are on slide 12; the first check against real ratings is #30 (Spearman combined_fit 0.308 → 0.367)
+  (#44) are on slide 12; the first check against the job tracker's own formula scores (not a person's ratings)
+  is #30 (Spearman combined_fit 0.308 → 0.367)
 
 ---
 
@@ -206,11 +209,12 @@ notes, not on screen).
 
 **Owner:** Brayan. **Scene:** `anim/assistant`.
 
-In the deck: "Which jobs match me in Ottawa?" → one of 5 tools, at most 4 calls → the tool result comes back
-tagged as data with a numbered source → the answer cites it (no source: "I couldn't find that") → an order
-injected into a posting is read, not obeyed. The wording below is Brayan's (#92).
+**On the slide** (the deck as it is now, one build step each): "Which jobs match me in Ottawa?" → it picks one of
+5 tools, at most 4 calls → the tool result comes back tagged as data with a numbered source → the answer cites it
+(no source: "I couldn't find that") → an order injected into a posting is read, not obeyed.
 
-**On the slide**
+**Brayan's write-up (#92), kept for the Q&A** (the deck shows the shorter version above; its numbers are in the
+speaker notes)
 - One agent loop in plain Python: each step the model calls 1 of 5 tools or answers; at most 4 tool calls (`ai/agent.py`)
 - Every answer shows the tool, why it was chosen, and sources taken from the tool results
 - No source above the similarity floor (0.60, X06) → "I couldn't find that…" instead of a guess
@@ -232,8 +236,9 @@ Claude Haiku it chose the right tool 18 times out of 18.
 - *What stops prompt injection?* Posting text reaches the model as tagged data with `<` and `>` escaped,
   the user id comes from the API token, and writes need Approve. 23 attack cases run in the eval.
 - *What is still weak?* The write guard is word matching, and in injection case i13 a model *said* it had
-  marked a job as applied when nothing was written. Next: a code check that compares the answer with what
-  the system did (the write guard gap is in `docs/KNOWN_ISSUES.md`).
+  marked a job as applied when nothing was written. #102 added a code guard (`ai.agent.guard_claims`) that
+  rewrites any sentence claiming a proposed change is made; a full check of the answer against what the system
+  did is still future work (the write guard gap is in `docs/KNOWN_ISSUES.md`).
 
 The safety rules are written down in `docs/CONTRACTS.md` §8 and each has a test (#23, 26 tests): at most
 4 tool calls; the API supplies the user; posting text is tagged data, not instructions; the reply is
@@ -270,7 +275,7 @@ postings (`job_extract` v3 → v4: 7.2 → 5.9 must-haves per posting on 460 pos
 search4 run's 2,638 postings (10 → 12 of 15 when widened, AI-judged, not significant) moved to the speaker notes. The wording below
 is Brayan's (#92); the v4-on-Haiku run he lists as not yet measured has since been run.
 
-**On the slide**
+**Brayan's write-up (#92), kept for the Q&A** (not what the deck shows; the deck's three tiles are described above)
 - Prompts live in versioned files and every version is measured: `agent_system` v1 → v4, extraction v1 → v6
 - Claude Haiku, agent: answer accuracy 0.778 → 0.889 (v1 → v3, first X12 run, before the #57 eval fixes); the
   Dec 6 re-run of v3: right answer 17/18 (0.944), right tool 18/18
@@ -333,7 +338,7 @@ which meets our targets but is one answer, within noise. I also tuned when the a
 **On the slide**
 - One FastAPI process, 32 routes under `/v1`, JWT; Postgres with pgvector, or SQLite on a laptop
 - A scheduler at 08:00 UTC, then one Slack digest of new matches (posted through the team's Incoming Webhook,
-  which is configured and has posted the digest; the slide shows an example message)
+  which is live: a real scheduled run on Dec 8 posted 3 digests, HTTP 200; the slide shows an example message)
 - CI: 5 jobs that ran on every PR until the free Actions minutes ran out on Dec 7; the same gate
   (`python scripts/dev.py test`) now runs locally before every merge (the fake LLM and embeddings, no key needed,
   are said in the notes)
@@ -408,7 +413,8 @@ by turning thinking off (#59). Lili #13 and #76; David #6, pinned in #79; Brayan
   seeker's picks (4 of 12, slide 6)
 - Each risk and what we built: data leaks → CV redacted, preview shown; good jobs hidden → every hide has a
   quote; a wrong reject → Unknown asks you first
-- Phases: 1 Career Radar (built, the AI re-rank as a beta), 2 apply faster, 3 always on (cloud), 4 grow
+- Second title "What's next: the phases": 1 Career Radar (built, the AI re-rank as a beta), 2 apply faster,
+  3 always on (cloud), 4 grow
 
 **Speaker notes**
 The tie is a random forest at nDCG@10 0.903 ± 0.003 (the model zoo, #44, on 64 rubric-generated pairs); the
