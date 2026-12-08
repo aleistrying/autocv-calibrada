@@ -297,6 +297,26 @@ def get_provider(role: str = "main"):
     return make_provider(s.LLM_PROVIDER)
 
 
+def describe_ai() -> dict[str, str | bool]:
+    """What reads the user's text right now, in words the app can show: {provider, model, label, sends_out}.
+
+    Built from the provider actually in use (an openai_compat with no key that fell back to the fake says
+    "offline demo", not the configured model). `sends_out` is True when the text leaves this server for a model
+    service; a local Ollama and the fake keep it here. Never calls the provider."""
+    provider = get_provider()
+    name, model = provider.name, provider.model or "-"
+    if name == "fake":
+        return {"provider": name, "model": model, "label": "offline demo", "sends_out": False}
+    family = next((f for f in ("haiku", "sonnet", "opus") if f in model.lower()), "")
+    label = f"Claude {family.title()}" if "claude" in model.lower() and family else model
+    if name == "ollama":
+        host = getattr(provider, "base_url", "")
+        local = any(h in host for h in ("localhost", "127.0.0.1", "::1"))
+        label = f"{model} (local)" if local else model
+        return {"provider": name, "model": model, "label": label, "sends_out": not local}
+    return {"provider": name, "model": model, "label": label, "sends_out": True}
+
+
 # ---------------------------------------------------------------- cache + logging
 _memory_cache: dict[str, str] = {}
 

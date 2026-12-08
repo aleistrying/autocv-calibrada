@@ -6,6 +6,7 @@
  */
 import type { FitLabel, Gate, GateStatus, MatchResult } from "../api/types";
 import { eligibilityStyles, fitStyles, gateName, gateStyles, toneClass } from "../design/tokens";
+import { gateLook } from "../format";
 import { Icon, type IconName } from "./Icon";
 import { Pill } from "./ui";
 
@@ -89,12 +90,15 @@ export const gateIcons: Record<string, IconName> = {
 
 /**
  * One requirement as a row: its own icon in a tile tinted by its status, the name and the reason, and on the
- * right the status as a word plus its ✓ / ? / ✗ icon (colour is never the only cue).
+ * right the status as a word plus its ✓ / ⌄ / ? / ✗ icon (colour is never the only cue). A soft miss passes but
+ * says "Ranked lower" in amber (gateLook); data-status stays the API's status.
  */
 export function GateRow({ gate }: { gate: Gate }) {
-  const s = gateStyles[gate.status];
+  const look = gateLook(gate);
+  const s = gateStyles[look];
   return (
-    <li className="flex items-start gap-3 py-2.5" data-testid="gate-row" data-gate={gate.name} data-status={gate.status}>
+    <li className="flex items-start gap-3 py-2.5" data-testid="gate-row" data-gate={gate.name} data-status={gate.status}
+      data-look={look}>
       <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${toneClass[s.tone]}`}>
         <Icon name={gateIcons[gate.name] ?? "shield"} size={18} />
       </span>

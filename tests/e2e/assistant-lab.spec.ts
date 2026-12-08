@@ -45,7 +45,7 @@ test("assistant: tools with why, sources open the job, feedback, and a no-match 
   await expect(sheet.getByTestId("assistant-question")).toHaveText("Which jobs match me in Ottawa?");
   const chip = sheet.getByTestId("tool-chip").first();
   await expect(chip).toContainText("Search your matches");
-  await expect(chip).toContainText("The user asked");
+  await expect(chip).toContainText("You asked");
   await noSideScroll(page);
 
   // Thumbs on the answer (the feedback call is mocked).
@@ -93,7 +93,7 @@ test("assistant: a failing call shows an error with retry; changes need Approve,
   // Nothing changes until Approve.
   const action = sheet.getByRole("region", { name: "Proposed action" });
   await expect(action).toContainText("Move “Data Analyst” to Applied");
-  await expect(action).toContainText("Nothing changes until you approve.");
+  await expect(action.getByTestId("approve-button")).toBeVisible();
   await action.getByRole("button", { name: "Cancel" }).click();
   await expect(sheet.getByTestId("action-result")).toHaveText("Cancelled. Nothing was changed.");
   await expect(sheet.getByTestId("action-result")).toHaveAttribute("data-cancelled", "true");

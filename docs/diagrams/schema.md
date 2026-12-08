@@ -95,7 +95,7 @@ erDiagram
         datetime deadline
         datetime first_seen
         datetime last_seen
-        int misses "successful fetches that missed it, on different days; 2 = gone"
+        int misses "consecutive successful fetches that missed it, on different days; 2 = gone; reset to 0 when seen again"
         string status "active | gone"
         string content_hash
     }
@@ -217,7 +217,8 @@ fetch: status, counts, error) and `eval_runs` (one row per eval suite variant, m
 - **Matches are a cache, not the truth.** One row per (user, posting), keyed by `profile_hash`: a hash of the
   confirmed facts, the preferences and the active scorer. Change any of them and the next feed load rescores.
 - **Postings have a lifecycle.** `(source, source_id)` is unique, so a re-fetch updates instead of duplicating;
-  a posting missing from two successful fetches on different days (`misses`, `MISSES_BEFORE_GONE` in
-  `ingest/contracts.py`) is marked `gone`. Seeing it again does not reset the count, and a failed fetch is not a miss.
+  a posting is marked `gone` after `MISSES_BEFORE_GONE` (2, in `ingest/contracts.py`) consecutive successful
+  fetches, on different days, that miss it (`misses`). Seeing it again resets the count to 0
+  (`ingest/dedupe.py`), and a failed fetch is not a miss.
 - **Applications are a small state machine.** `services/applications.py:TRANSITIONS` lists the allowed moves;
   any other returns 409 `invalid_transition`, and every move writes an `application_events` row.

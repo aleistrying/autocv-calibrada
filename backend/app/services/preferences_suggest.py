@@ -30,7 +30,7 @@ from backend.app.schemas import (
 from backend.app.services.jobs import get_preferences
 from ingest.contracts import Requirements
 from ingest.normalize import parse_location
-from ml.scorers import HOURS_PER_YEAR
+from ml.scorers import per_year
 from ml.taxonomy import canonical_set
 
 MAX_TITLE_CHIPS = 6
@@ -73,7 +73,7 @@ def yearly_pay(p: Posting) -> float | None:
         return None
     mid = sum(values) / len(values)
     if p.salary_unit == "hour":
-        return mid * HOURS_PER_YEAR
+        return per_year(mid, "hour")
     if p.salary_unit == "year" or mid >= 20000:  # an unknown unit this large is a yearly salary
         return mid
     return None

@@ -184,6 +184,33 @@ input[type="radio"] {
 .anim-panel[data-state="open"] { animation: panel-in var(--dur-3) var(--ease-out); }
 .anim-rise { animation: rise-in var(--dur-2) var(--ease-out); }
 
+/* CV privacy sequence (pages/profile/RedactPreview.tsx). A personal detail is first marked, then struck through,
+   then swapped for the [TAG] the AI gets; --i staggers the items 50 ms apart. Extracted facts then rise in one by
+   one (.anim-stagger, same 50 ms step). Only opacity, colour and transform move. */
+.rd-pii {
+  border-radius: 3px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  text-decoration-line: line-through;
+  text-decoration-thickness: 2px;
+  text-decoration-color: transparent;
+  transition: opacity var(--dur-2) var(--ease-out), text-decoration-color var(--dur-2) var(--ease-out);
+  transition-delay: calc(var(--i, 0) * 50ms);
+}
+[data-phase="struck"] .rd-pii { text-decoration-color: currentColor; opacity: 0.6; }
+@keyframes chip-in {
+  from { opacity: 0; transform: scale(0.9); }
+}
+.rd-chip {
+  display: inline-block;
+  animation: chip-in var(--dur-2) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 50ms);
+}
+.anim-stagger {
+  animation: rise-in var(--dur-2) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 50ms);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -192,5 +219,12 @@ input[type="radio"] {
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
+  }
+  /* The global rule shortens durations but keeps delays: a staggered item would still wait. */
+  .rd-pii,
+  .rd-chip,
+  .anim-stagger {
+    animation-delay: 0ms !important;
+    transition-delay: 0ms !important;
   }
 }
