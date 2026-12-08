@@ -347,7 +347,7 @@ Ease rating: 4.2 / 5 on average (n = 5, so this is a hint, not a statistic).
 
 **What confused people:** two did not know where to start on the Radar, or whether to use the search icon or the Radar (one needed a hint). One asked what "How It Was Scored" means.
 
-**What we changed:** nothing yet. The next fix to consider is a clearer first step on the Radar.
+**What we changed:** "How it was scored" in the job drawer now has one plain line under the heading saying what it shows (not re-tested with users). The next fix to consider is a clearer first step on the Radar.
 
 **What we did not test:** screen readers, keyboard-only use, more than five people, and people who were not looking for jobs. Three of the five said they were familiar with job apps.
 

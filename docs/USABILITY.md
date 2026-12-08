@@ -113,7 +113,7 @@ Rank by how many people hit it and how badly it blocked them. Fix at most the to
 | # | What happened (who, which task) | Severity (blocker / slows them / minor) | Fix made (PR or commit) or "not fixed, because…" |
 |---|---|---|---|
 | 1 | Two people did not know where to start or whether to use the search icon or Radar (P1, P2; P2 needed a hint on Task 1) | slows them | Not fixed yet. Check whether the first-run tour already covers this before adding anything |
-| 2 | "How It Was Scored" purpose was unclear (P5) | minor | Not fixed. Candidate for a one-line explanation in the drawer |
+| 2 | "How It Was Scored" purpose was unclear (P5) | minor | Fixed in feat/frontend-scored-explainer: one plain line under the heading, visible before the panel is opened ("The fit number behind the label, what moved it most, and other scorers for comparison."). Not re-tested with users |
 | 3 | No broken layout, clipped text or side scroll reported on phone or desktop (P1, P5) | — | Nothing to fix. This is what the phone check was for |
 
 Severity guide: **blocker** = they could not finish; **slows them** = finished but hesitated or needed a hint; **minor** = noticed it, kept going.

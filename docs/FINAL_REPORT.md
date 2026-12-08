@@ -529,7 +529,8 @@ question (the bonus task, not timed).
 
 **What confused people.** Two did not know where to start on the Radar, or whether to use the search icon or the
 Radar (one needed a hint); one asked what "How It Was Scored" means. No one reported clipped text or sideways
-scrolling on a phone. **What we changed:** nothing yet; a clearer first step on the Radar is the next fix.
+scrolling on a phone. **What we changed:** "How it was scored" now has one plain line under the heading saying
+what it shows (not re-tested with users); a clearer first step on the Radar is the next fix.
 **Not tested:** screen readers, keyboard-only use, more than five people, and people not looking for work.
 
 Accessibility work outside the study: a WCAG contrast audit fixed three failing colour pairs through the design

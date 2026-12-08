@@ -116,7 +116,7 @@ function Requirements({ gates }: { gates: Gate[] }) {
 /** Dev mode only: the active scorer's fit, its contribution lines and every scorer's value for comparison. */
 function ScoringPanel({ match }: { match: MatchResult }) {
   return (
-    <DevPanel title="How it was scored" testId="dev-scoring">
+    <DevPanel title="How it was scored" hint="The fit number behind the label, what moved it most, and other scorers for comparison." testId="dev-scoring">
       <p className="font-mono text-ink-muted">
         fit {pct(match.fit ?? 0)} · coverage {pct(match.coverage ?? 0)} · {match.active_scorer} · {match.scorer_version}
       </p>

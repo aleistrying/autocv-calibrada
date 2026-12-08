@@ -27,8 +27,9 @@ export function DevBadge({ className = "" }: { className?: string }) {
   );
 }
 
-/** Collapsed by default, like the Disclosure in ui.tsx; the body is only rendered while open. */
-export function DevPanel({ title, children, testId }: { title: string; children: ReactNode; testId?: string }) {
+/** Collapsed by default, like the Disclosure in ui.tsx; the body is only rendered while open. `hint` is one plain
+ * line under the title, inside the summary, so it is readable before the panel is opened. */
+export function DevPanel({ title, hint, children, testId }: { title: string; hint?: string; children: ReactNode; testId?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <details
@@ -37,10 +38,17 @@ export function DevPanel({ title, children, testId }: { title: string; children:
       onToggle={(e) => setOpen(e.currentTarget.open)}
       data-testid={testId}
     >
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-semibold">
-        <Icon name="chevronRight" size={16} className="transition-transform duration-[var(--dur-2)] group-open:rotate-90" />
-        {title}
-        <DevBadge className="ml-auto" />
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-semibold">
+        <Icon name="chevronRight" size={16} className="shrink-0 transition-transform duration-[var(--dur-2)] group-open:rotate-90" />
+        <span className="min-w-0">
+          {title}
+          {hint && (
+            <span className="block font-normal text-ink-muted" data-testid="dev-panel-hint">
+              {hint}
+            </span>
+          )}
+        </span>
+        <DevBadge className="ml-auto shrink-0" />
       </summary>
       {open && <div className="px-3 pb-3 text-sm">{children}</div>}
     </details>
