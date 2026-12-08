@@ -4,7 +4,9 @@
  *
  * Setup is the same as journey.spec.ts (API on :8000, seeded DB, fake providers). The CV is the synthetic
  * tests/e2e/fixtures/cv_ben_synthetic.docx (made from data/fixtures/cv_ben.txt, no real person).
- * The demo DB keeps state between runs, so the test undoes what it changed.
+ * The demo DB keeps state between runs, so the test undoes what it changed (see restore()). An application the
+ * journey had to create is removed only on the demo server (docs/slides/demo/serve.py, POST /demo/reset); on the
+ * normal dev setup it is moved to "withdrawn" instead, so it stays out of Ben's Saved and Applied lists.
  *
  * To refresh the README screenshots: SHOTS=1 npx playwright test full-journey
  */
@@ -24,24 +26,67 @@ const bearer = async (api: Api) => ({ Authorization: `Bearer ${(await (await api
 
 /** Statuses of Ben's applications by id, to put them back after the test. */
 async function applicationStatuses(api: Api): Promise<Record<number, string>> {
-  const apps = await (await api.get("/v1/applications", { headers: await bearer(api) })).json();
+  const res = await api.get("/v1/applications", { headers: await bearer(api) });
+  expect(res.ok(), `GET /v1/applications: ${res.status()}`).toBeTruthy();
+  const apps = await res.json();
   return Object.fromEntries(apps.map((a: { id: number; status: string }) => [a.id, a.status]));
 }
 
-/** Undo what the journey changed, even when it failed half way: remove the CV facts, put applications back (applied → withdrawn → saved). */
+/** How to walk an application the journey marked applied back to the status it had (the API's allowed moves). */
+const BACK_FROM_APPLIED: Record<string, string[]> = { saved: ["withdrawn", "saved"], withdrawn: ["withdrawn"], rejected: ["rejected"] };
+/** Statuses the API lets move to "withdrawn" (TRANSITIONS in backend/app/services/applications.py). */
+const CAN_WITHDRAW = ["saved", "applied", "interview", "offer"];
+
+/**
+ * Undo what the journey changed, even when it failed half way, and check every call worked.
+ * - The CV facts it confirmed are deleted.
+ * - An application Ben already had goes back to its old status. Its event log keeps the extra moves: the API
+ *   never deletes events, and the list only shows the status.
+ * - An application the journey created cannot be removed through the app's API (there is no
+ *   DELETE /v1/applications/{id}). In order: (1) POST /demo/reset, which only the demo server
+ *   (docs/slides/demo/serve.py) has and which puts the whole demo database back to its template; (2) otherwise
+ *   PATCH it to "withdrawn" when the API allows that move, so it leaves Ben's Saved and Applied lists; (3)
+ *   otherwise a console warning names it. The test does not fail on a leftover: the normal dev setup has no reset.
+ */
 async function restore(api: Api, before: Record<number, string>, factValues: string[]) {
   const headers = await bearer(api);
-  const profile = await (await api.get("/v1/profile", { headers })).json();
-  for (const f of profile.facts as { id: number; value: string }[]) {
-    if (factValues.includes(f.value)) await api.delete(`/v1/profile/facts/${f.id}`, { headers });
+  const profileRes = await api.get("/v1/profile", { headers });
+  expect(profileRes.ok(), `GET /v1/profile: ${profileRes.status()}`).toBeTruthy();
+  for (const f of (await profileRes.json()).facts as { id: number; value: string }[]) {
+    if (!factValues.includes(f.value)) continue;
+    const res = await api.delete(`/v1/profile/facts/${f.id}`, { headers });
+    expect(res.ok(), `DELETE fact ${f.id}: ${res.status()}`).toBeTruthy();
   }
-  for (const [id, now] of Object.entries(await applicationStatuses(api))) {
-    const was = before[Number(id)] ?? "saved";
-    if (now === was) continue;
-    if (now === "applied" && was === "saved") {
-      await api.patch(`/v1/applications/${id}`, { headers, data: { status: "withdrawn" } });
-      await api.patch(`/v1/applications/${id}`, { headers, data: { status: "saved" } });
+  const created: number[] = [];
+  for (const [key, now] of Object.entries(await applicationStatuses(api))) {
+    const id = Number(key);
+    const was = before[id];
+    if (was === undefined) {
+      created.push(id);
+      continue;
     }
+    if (now === was) continue;
+    const steps = now === "applied" ? BACK_FROM_APPLIED[was] : undefined;
+    expect(steps, `application ${id} is ${now}, was ${was}: no way back through the API`).toBeDefined();
+    for (const status of steps!) {
+      const res = await api.patch(`/v1/applications/${id}`, { headers, data: { status } });
+      expect(res.ok(), `PATCH application ${id} -> ${status}: ${res.status()}`).toBeTruthy();
+    }
+  }
+  if (created.length === 0) return;
+  const reset = await api.post("/demo/reset");
+  if (reset.ok()) return;
+  const statuses = await applicationStatuses(api);
+  for (const id of created) {
+    if (!CAN_WITHDRAW.includes(statuses[id])) {
+      console.warn(
+        `full-journey left application ${id} (${statuses[id]}) for Ben: the API cannot delete it and ` +
+          `POST /demo/reset answered ${reset.status()}. Re-seed the demo database, or run against docs/slides/demo/serve.py.`,
+      );
+      continue;
+    }
+    const res = await api.patch(`/v1/applications/${id}`, { headers, data: { status: "withdrawn" } });
+    expect(res.ok(), `PATCH application ${id} -> withdrawn: ${res.status()}`).toBeTruthy();
   }
 }
 
