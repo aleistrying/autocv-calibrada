@@ -156,8 +156,7 @@ def skill_gaps(session: Session, user: User, posting_ids: list[int] | None = Non
     """
     from ml.gaps import skill_gaps as compute
 
-    ids = posting_ids or [pid for (pid,) in session.execute(
-        select(Application.posting_id).where(Application.user_id == user.id))]
+    ids = posting_ids or job_service.saved_posting_ids(session, user)
     saved = bool(ids) and not posting_ids
     if not ids or (role and not posting_ids):
         ids = list(dict.fromkeys(ids + [it.posting.id for it in job_service.get_feed(session, user).items]))

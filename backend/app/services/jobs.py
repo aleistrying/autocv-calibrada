@@ -104,6 +104,12 @@ def get_visible_posting(session: Session, user: User, posting_id: int) -> Postin
     return posting
 
 
+def saved_posting_ids(session: Session, user: User) -> list[int]:
+    """Ids of the jobs the user tracks (saved or applied), in table order: the default set for skill gaps
+    (`GET /v1/skills/gaps` and the assistant's skill_gaps tool)."""
+    return [pid for (pid,) in session.execute(select(Application.posting_id).where(Application.user_id == user.id))]
+
+
 # ------------------------------------------------------------------ scoring cache
 def rescore_user(session: Session, user: User, force: bool = False) -> int:
     """Recompute matches for every visible active posting when the profile or catalog changed."""

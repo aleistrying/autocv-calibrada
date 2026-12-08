@@ -1,15 +1,14 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.auth import current_user
 from backend.app.db import get_session
-from backend.app.models import Application, User
+from backend.app.models import User
 from backend.app.schemas import FeedOut, JobDetailOut, PostingDetailOut, SkillGapItem, SkillGapsOut
 from backend.app.services import jobs as svc
-from backend.app.services.applications import to_out
+from backend.app.services.applications import find_application, to_out
 from ml.gaps import skill_gaps
 
 router = APIRouter(prefix="/v1", tags=["jobs"])
@@ -30,8 +29,7 @@ def job_detail(posting_id: int, user: User = Depends(current_user),
                session: Session = Depends(get_session)) -> JobDetailOut:
     posting = svc.get_visible_posting(session, user, posting_id)
     match = svc.match_for(session, user, posting)
-    app = session.scalar(select(Application).where(Application.user_id == user.id,
-                                                   Application.posting_id == posting.id))
+    app = find_application(session, user, posting.id)
     session.commit()
     return JobDetailOut(posting=PostingDetailOut.model_validate(posting), match=match,
                         application=to_out(session, app) if app else None)
@@ -44,8 +42,7 @@ def gaps(posting_ids: str | None = Query(None, description="Comma-separated; def
         # isascii: "²" and "٣" pass isdigit() but int() refuses the first
         ids = [int(x) for x in posting_ids.split(",") if x.strip().isascii() and x.strip().isdigit()]
     else:
-        ids = [pid for (pid,) in session.execute(select(Application.posting_id)
-                                                 .where(Application.user_id == user.id))]
+        ids = svc.saved_posting_ids(session, user)
     postings = [svc.posting_view(svc.get_visible_posting(session, user, i)) for i in ids]
     items = skill_gaps(svc.profile_view(session, user), postings)
     session.commit()
