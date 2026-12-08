@@ -1,6 +1,6 @@
 # Contributions slide: data
 
-Pulled on **2026-12-07** (`main` at `b65633b`). This is the data behind slide 12 (Team) of the 12-slide deck
+Pulled on **2026-12-07** (`main` at `e45c503`, after #131 and #132). This is the data behind slide 12 (Team) of the 12-slide deck
 (`docs/slides/deck.html`): on screen each card shows only a person's name, role and 2-3 plain-language things
 they built; the PR numbers below go into the speaker notes, not on the slide.
 Regenerate with the commands at the end before submission (Wed Dec 9): the course checks this slide against
@@ -14,9 +14,9 @@ same way (the commit author name is the person's own `git config user.name`).
 
 | Person | Merged PRs | Lines + / − (merged PRs) | Commits on `main` (no merges) | Main areas | `AI_USE.md` rows |
 |---|---|---|---|---|---|
-| Alejandro | 98 | +46,845 / −4,624 | 243 (+ 243 merge commits) | ingest, evals + CI + MLflow, LLM layer (providers, extraction, redaction), AI re-rank, agent work taken over, docs and plan, the deck | 92 (incl. 1 row labelled `_lead_`) |
+| Alejandro | 99 | +46,938 / −4,693 | 244 (+ 246 merge commits) | ingest, evals + CI + MLflow, LLM layer (providers, extraction, redaction), AI re-rank, agent work taken over, docs and plan, the deck | 92 (incl. 1 row labelled `_lead_`) |
 | Lili | 3 | +7,744 / −148 | 6 (+ 1 merge commit) | `ml/` (taxonomy, gates, scorer correctness), `data/labels/`, `data/taxonomy/` | 15 |
-| David | 7 | +1,402 / −263 | 8 (+ 7 merge commits) | `frontend/`, `tests/e2e/`, `docs/screenshots/`, CI dependency pin | 6 |
+| David | 8 | +1,436 / −270 | 10 (+ 8 merge commits) | `frontend/`, `tests/e2e/`, `docs/screenshots/`, CI dependency pin, usability results | 8 |
 | Carlos | 9 | +353 / −4 | 13 (+ 2 merge commits) | backend tests (auth and tenants, feed filters, application events), repeat-paste fix, schema diagram, `AI_USE.md` entries | 7 |
 | Brayan | 3 | +268 / −49 | 3 (+ 1 merge commit) | AI assistant: agent_system v4, no-match floor (X06), slides 7-8 | 2 |
 
@@ -35,7 +35,7 @@ Notes on the numbers:
 
 ## Merged PRs per person
 
-**Alejandro** (`aleistrying`), 98 PRs
+**Alejandro** (`aleistrying`), 99 PRs
 - #1 feat(evals): groundedness, faithfulness, precision/recall and a baseline experiment registry (+909 / −27)
 - #2 docs: interactive pan/zoom architecture diagram (+708 / −0)
 - #4 plan: weighted formula is the Phase 1 ranker; learned ranker moves to Phase 2 (+74 / −38)
@@ -134,13 +134,14 @@ Notes on the numbers:
 - #123 fix(ai): rules for the X23 leaks: referees, sign-offs, ES/FR streets and birth dates, personal subdomains (+815 / −55)
 - #125 fix(frontend): Radar filters in the URL, undo fact removal, collapsed application cards (+447 / −186)
 - #126 docs(slides): outline and contributions for the 13-slide deck (+346 / −347)
+- #132 docs(slides): outline and contributions data for the 12-slide deck (+93 / −69)
 
 **Lili** (`liliperezc`), 3 PRs
 - #5 feat(ml): synthetic profiles and blind human annotation dataset (+4,306 / −4)
 - #13 feat(ml): expand skill taxonomy and improve eligibility gates (+2,327 / −109)
 - #76 fix(ml): improve scorer correctness and ranking consistency (+1,111 / −35)
 
-**David** (`ddavidestebann`), 7 PRs
+**David** (`ddavidestebann`), 8 PRs
 - #6 feat(frontend): toasts, retry states and mobile nav for login and shell (+118 / −31)
 - #7  feat(frontend): richer radar cards, retry and empty states, drawer feedback (+189 / −56)
 - #8 feat(frontend): private result card, character counter and retry on Check a job (+67 / −23)
@@ -148,6 +149,7 @@ Notes on the numbers:
 - #51 feat(frontend): assistant retry, feedback and approve flow; lab titles, metric help, retry and lazy charts (+263 / −42)
 - #58 test(e2e): full user journey and 360 px smoke test; fix Profile layout on phones (+172 / −3)
 - #60 docs: usability check guide and results template (PR 7) (+140 / −0)
+- #131 docs: usability check results (5 sessions with people outside the team) (+34 / −7)
 
 **Carlos** (`ingepsicomaster`), 9 PRs
 - #66 test(auth): cover auth failures and tenant isolation (PR 1) (+138 / −0)
