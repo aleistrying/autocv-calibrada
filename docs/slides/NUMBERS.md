@@ -54,7 +54,7 @@ All use Ana and the demo catalog, so the numbers are our code's real output on s
 | cv_extract v6; redaction of names, emails, phones, links, addresses, DOB, ID numbers, with a preview (notes) | 3 | PR #73 (cv_extract v6), PR #80 (`ai/redact.py`, privacy preview) |
 | Relocation: open to moving makes the Toronto job PASS, ranked lower (notes) | 5 | PR #94 |
 | 9 gates; Bluewater 9 of 9 PASS; "Data Analyst, Project Delivery" UNKNOWN on PMP (fit 95); "Business Intelligence Analyst", Harbourline Retail, FAIL on location (Toronto) | 5 | `ml/gates.py evaluate_gates` for Ana on the demo catalog; two titles shortened |
-| search_jobs picked; source 1 "Data Analyst · Rideau Health", quote "You have 3 of 3 must-have skills: excel, power bi, sql" | 7 | real `/v1/agent/ask` reply for "Which jobs match me in Ottawa?" on the deck demo server (fake LLM provider); the slide shows the first of its 5 sources |
+| search_jobs picked; source 1 "Data Analyst · Rideau Health", quote "You have 3 of 3 must-have skills: excel, power bi, sql" | 7 | real `/v1/agent/ask` reply for "Which jobs match me in Ottawa?" on the deck demo server (fake LLM provider); the slide shows the first of its sources (6 once fix/ai-fake-demo-answers is merged: the Radar's own Ottawa list; 5 before) |
 | 5 tools, at most 4 calls | 7 | `ai/tools.py`, `ai/agent.py` MAX_AGENT_STEPS |
 | The injected sentence | 7 | shortened from injection-eval fixture inj-001 (`data/fixtures/injection_postings.jsonl`) |
 

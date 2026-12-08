@@ -13,6 +13,15 @@ python3 docs/slides/demo/serve.py     # builds the app, seeds the demo data, sta
 
 Then open **http://localhost:8765/slides/deck.html** in the browser, full screen (F11).
 
+Right before presenting (after any rehearsal or test run):
+
+- [ ] Reset the demo data: `curl -X POST http://localhost:8765/demo/reset` (answers `{"ok": true, ...}` in about
+      1.5 s), or press **0** on the Live demo slide. Ana and Ben go back to the seeded state: no PMP answer, no
+      jobs saved during a rehearsal.
+- [ ] Never run `tests/e2e/full-journey.spec.ts` (or another spec in `tests/e2e/`) against the demo server or its
+      database (`var/deck-demo.db`): it signs in as Ben and leaves him extra saved jobs. If it happened, reset as
+      above. (`record.py` is fine: it resets first.)
+
 ## Two screens: presenter view on the laptop, deck on the projector
 
 1. Plug in the projector and set the displays to **extend**, not mirror.
