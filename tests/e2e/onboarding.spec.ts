@@ -13,6 +13,9 @@
  */
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
+/** The pay suggestion's reason: "Median pay of N jobs", "Average pay of the 2 jobs" or "Pay of the one job" (_pay_why). */
+const PAY_WHY = /(Median|Average) pay of|Pay of the one job/;
+
 let nextId = 991000 + Math.floor(Math.random() * 1000);
 
 /** Sign in through the real button, but as a user id the browser has never seen and with is_demo false. */
@@ -77,7 +80,7 @@ test("guess for me: one summary screen, change a line, save, and the Radar follo
     await expect(page.getByTestId("summary-work")).toContainText("Data Analyst");
     await expect(page.getByTestId("summary-place")).toContainText("Ottawa, ON");
     await expect(page.getByTestId("summary-pay")).toContainText(/\$\d+k a year/);
-    await expect(page.getByTestId("summary-pay")).toContainText("Median pay");
+    await expect(page.getByTestId("summary-pay")).toContainText(PAY_WHY);
 
     // "Change" opens one question and comes straight back to the summary.
     await page.getByRole("button", { name: "Change jobs a day" }).click();
@@ -152,7 +155,7 @@ test("I'll choose: one question per screen, prefilled, with Back, keys and the s
     // reason "Median pay of ..." would sit under "Any pay").
     await expect(page.getByRole("heading", { name: "Check your answers" })).toBeVisible();
     await expect(page.getByText("Here's our guess")).toHaveCount(0);
-    await expect(page.getByTestId("summary-pay")).not.toContainText("Median pay");
+    await expect(page.getByTestId("summary-pay")).not.toContainText(PAY_WHY);
     await page.getByTestId("onboarding-save").click();
     await expect(page.getByRole("heading", { name: "Radar" })).toBeVisible();
 

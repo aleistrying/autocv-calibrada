@@ -57,13 +57,16 @@ function loadGsi(): Promise<void> {
 
 type Mode = "signin" | "create";
 
+/** The sign-in greeting says nothing to act on, so it goes sooner than a confirmation toast (4 s). */
+const WELCOME_MS = 2500;
+
 export function Login() {
   const { user, login } = useAuth();
   const config = useQuery({ queryKey: ["auth-config"], queryFn: api.authConfig });
   const toast = useToast();
   const signedIn = (t: TokenOut) => {
     login(t);
-    toast(`Welcome ${t.user.display_name}`);
+    toast(`Welcome ${t.user.display_name}`, { ms: WELCOME_MS });
   };
 
   if (user) return <Navigate to="/" replace />;

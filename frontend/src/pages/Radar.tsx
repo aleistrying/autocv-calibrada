@@ -105,6 +105,8 @@ export function Radar() {
   // first feed call (on a brand-new account both lazily create the preferences row; see the PR notes).
   const profile = useQuery({ queryKey: ["profile"], queryFn: api.profile, enabled: data?.items.length === 0 });
   const noFacts = profile.data !== undefined && !profile.data.facts.some((f) => f.confirmed);
+  // Facts read from a CV but not confirmed yet: the next step is to review them, not to upload again.
+  const pendingFacts = profile.data?.facts.filter((f) => !f.confirmed).length ?? 0;
   const profileKnown = profile.data !== undefined || profile.isError; // avoids flashing the wrong empty state
 
   return (
@@ -121,11 +123,14 @@ export function Radar() {
           )
         }
         actions={
-          // Sort and Filters share one row; on phones it spans the width so the popover can, too.
-          <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
-            <SortControl value={params.sort} onChange={(sort) => set({ sort })} />
-            <FiltersButton params={params} set={set} onClear={reset} />
-          </div>
+          // Sort and Filters share one row; on phones it spans the width so the popover can, too. Hidden while
+          // the user has no confirmed fact: nothing can match yet, so there is nothing to sort or filter.
+          !noFacts && (
+            <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
+              <SortControl value={params.sort} onChange={(sort) => set({ sort })} />
+              <FiltersButton params={params} set={set} onClear={reset} />
+            </div>
+          )
         }
       />
       {/* Applied filters stay in view as removable chips, even with the popover closed. */}
@@ -136,15 +141,20 @@ export function Radar() {
       <ErrorBox error={feed.error} onRetry={() => void feed.refetch()} />
       {data && data.items.length === 0 && noFacts && (
         <Card className="flex flex-col items-center gap-2 py-10 text-center" data-testid="feed-empty-no-facts">
-          <Icon name="upload" size={32} className="text-ink-muted" />
-          <p className="text-lg font-semibold">Start with your CV.</p>
+          <Icon name={pendingFacts > 0 ? "check" : "upload"} size={32} className="text-ink-muted" />
+          <p className="text-lg font-semibold">
+            {pendingFacts > 0
+              ? `${pendingFacts} ${pendingFacts === 1 ? "fact waits" : "facts wait"} for your OK.`
+              : "Start with your CV."}
+          </p>
           <p className="text-sm text-ink-muted">We match jobs to the facts you confirm in your Profile.</p>
           <Link
             to="/profile"
             className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-lg bg-acc px-4 text-[0.9375rem] font-semibold text-acc-ink hover:brightness-95"
+            data-testid={pendingFacts > 0 ? "feed-review-facts" : undefined}
           >
             <Icon name="user" size={16} />
-            Go to Profile
+            {pendingFacts > 0 ? "Review facts" : "Go to Profile"}
           </Link>
         </Card>
       )}

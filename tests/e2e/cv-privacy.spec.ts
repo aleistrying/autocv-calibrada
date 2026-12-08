@@ -71,10 +71,16 @@ test("upload: the real redaction plays out, then the facts rise in one by one", 
   // The result is announced once, in one status line.
   await expect(sheet.getByRole("status")).toHaveText(/facts? found\. Removed before AI: .*1 email.*\. Nothing is sent/);
 
-  // Confirming in the sheet drops the row from it; Done closes the sheet on the same page.
+  // Once the facts are in, the sheet is about checking them: its title says so, "Confirm all N" is the main
+  // button and closing is a quiet "Later" (the facts stay in the Profile's list).
+  await expect(sheet.getByRole("heading", { name: "Check your facts" })).toBeVisible();
   const count = await rows.count();
+  await expect(sheet.getByTestId("confirm-all")).toHaveText(`Confirm all ${count}`);
+  await expect(sheet.getByTestId("cv-done")).toHaveText("Later");
+  // Confirming in the sheet drops the row from it; Later closes the sheet on the same page.
   await rows.first().getByRole("button", { name: /^Confirm / }).click();
   await expect(rows).toHaveCount(count - 1);
+  await expect(sheet.getByTestId("confirm-all")).toHaveText(`Confirm all ${count - 1}`);
   await sheet.getByTestId("cv-done").click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByTestId("pending-facts")).toBeVisible();
