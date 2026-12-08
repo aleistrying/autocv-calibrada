@@ -389,7 +389,7 @@ Nitro hypervisor (Type-1); a laptop VM in VirtualBox would be Type-2, which Dock
 
 **On the slide** (one row per person, problem → fix in plain words; no PR numbers or metrics on screen)
 - Alejandro: long postings were cut off, with no error → the model now reads the whole posting
-- Lili: strict checks hid some good jobs → a bigger skill list; still tuning (shown as not fixed yet)
+- Lili: tied scores were ranked at random → ties now share an average rank (#76; hybrid RRF nDCG@10 0.8716 → 0.8954). Her choice in #62
 - David: a library update broke the build → pinned the version that works
 - Brayan: the assistant said "done" when nothing was saved → it never claims a change it didn't make
 - Carlos: pasting a job twice gave an error → every paste gets its own ID
