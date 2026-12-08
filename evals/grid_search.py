@@ -296,34 +296,37 @@ def build(silver_path: str | None) -> tuple[dict[str, np.ndarray], dict]:
 
 
 def db_table(db_path: str) -> dict[str, np.ndarray]:
-    """The single user of a real run's database x all its postings (the database is copied first, read only)."""
-    import os
+    """The single user of a real run's database x all its public postings (read from a temporary copy).
+
+    The engine is built straight from the copy's path: DATABASE_URL and the cached settings are never touched, so
+    whatever runs next in the same process still talks to its own database."""
     import shutil
     import tempfile
 
-    tmp = Path(tempfile.mkdtemp()) / "copy.db"
-    shutil.copy(db_path, tmp)
-    os.environ["DATABASE_URL"] = f"sqlite:///{tmp}"
-    from backend.app.config import get_settings
-    get_settings.cache_clear()
     from sqlalchemy import create_engine, inspect, select, text
     from sqlalchemy.orm import Session
 
     from backend.app.models import User
     from backend.app.services.jobs import posting_view, profile_view
 
-    engine = create_engine(f"sqlite:///{tmp}")
-    if "degree_strictness" not in {c["name"] for c in inspect(engine).get_columns("preferences")}:
-        with engine.begin() as conn:  # a run made before migration 0003: add the column to the copy only
-            conn.execute(text("ALTER TABLE preferences ADD COLUMN degree_strictness VARCHAR(20) "
-                              "NOT NULL DEFAULT 'strict'"))
-    t = Table()
-    with Session(engine) as s:
-        users = s.scalars(select(User)).all()
-        if len(users) != 1:
-            raise ValueError("--db expects a run database with exactly one user")
-        postings = [posting_view(p) for p in public_postings(s)]
-        t.add(profile_view(s, users[0], date.today()), postings, datetime.now(UTC), {}, 4, {})
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp = Path(tmp_dir) / "copy.db"
+        shutil.copy(db_path, tmp)
+        engine = create_engine(f"sqlite:///{tmp}")
+        try:
+            if "degree_strictness" not in {c["name"] for c in inspect(engine).get_columns("preferences")}:
+                with engine.begin() as conn:  # a run made before migration 0003: add the column to the copy only
+                    conn.execute(text("ALTER TABLE preferences ADD COLUMN degree_strictness VARCHAR(20) "
+                                      "NOT NULL DEFAULT 'strict'"))
+            t = Table()
+            with Session(engine) as s:
+                users = s.scalars(select(User)).all()
+                if len(users) != 1:
+                    raise ValueError("--db expects a run database with exactly one user")
+                postings = [posting_view(p) for p in public_postings(s)]
+                t.add(profile_view(s, users[0], date.today()), postings, datetime.now(UTC), {}, 4, {})
+        finally:
+            engine.dispose()  # release the file before the temporary directory is removed
     return t.arrays()
 
 

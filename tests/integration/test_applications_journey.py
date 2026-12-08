@@ -1,7 +1,10 @@
 """Applications through the API: the event log records every real change, invalid moves change nothing, and deadlines
 are kept (the frontend builds the upcoming list from them)."""
 
+from sqlalchemy import select
+
 from backend.app import auth  # noqa: F401  (imports the app modules first; see test_cv_upload_limits.py)
+from backend.app.models import ApplicationEvent
 from tests.conftest import pid
 
 
@@ -23,7 +26,12 @@ def test_event_log_records_each_real_change_in_order(client, ana, seeded):
     events = client.get(f"/v1/applications/{app['id']}", headers=ana).json()["events"]
     assert [(e["from_status"], e["to_status"]) for e in events] == [
         (None, "saved"), ("saved", "applied"), ("applied", "interview"), ("interview", "offer")]
-    assert [e["at"] for e in events] == sorted(e["at"] for e in events)
+    # The four events are written back to back, so their timestamps can tie, and a sort on `at` then passes
+    # whatever the order. The event id is the write order: the API must list the events in exactly that order.
+    seeded.expire_all()
+    written = seeded.scalars(select(ApplicationEvent).where(ApplicationEvent.application_id == app["id"])
+                             .order_by(ApplicationEvent.id)).all()
+    assert [(e.from_status, e.to_status) for e in written] == [(e["from_status"], e["to_status"]) for e in events]
 
 
 def test_invalid_move_is_refused_and_writes_no_event(client, ana, seeded):
