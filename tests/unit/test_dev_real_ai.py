@@ -37,6 +37,7 @@ def test_with_the_wrapper_env_it_switches_embeddings_and_anthropic_flags(monkeyp
     monkeypatch.delenv("LLM_SEND_TEMPERATURE", raising=False)
     dev = _dev()
     monkeypatch.setattr(dev.subprocess, "run", lambda *a, **k: type("P", (), {"returncode": 0})())
+    monkeypatch.setattr(dev, "py", lambda: "python")  # CI has no .venv; the venv lookup is not what this test checks
     env = dev.real_ai_env()
     assert env["EMBED_PROVIDER"] == "fastembed"
     assert env["LLM_JSON_MODE"] == "false" and env["LLM_SEND_TEMPERATURE"] == "false"
