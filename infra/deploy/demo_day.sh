@@ -331,7 +331,7 @@ USERDATA
 # ---------------------------------------------------------------- SSH helpers
 
 ssh_opts=(-i "$KEY_FILE" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$KNOWN_HOSTS"
-          -o ConnectTimeout=8 -o ServerAliveInterval=20 -o BatchMode=yes)
+          -o ConnectTimeout=8 -o ServerAliveInterval=20 -o BatchMode=yes -o IdentitiesOnly=yes)
 # shellcheck disable=SC2029  # the remote commands are fixed strings, expanded on purpose
 remote() { local ip="$1"; shift; ssh "${ssh_opts[@]}" "ubuntu@$ip" "$@"; }
 
@@ -543,7 +543,7 @@ cmd_up() {
 
   URL:            https://$host
   Google origin:  https://$host   (Google Cloud console > Credentials > the Web client > Authorized JavaScript origins)
-  SSH:            ssh -i $KEY_FILE ubuntu@$pub
+  SSH:            ssh -o IdentitiesOnly=yes -i $KEY_FILE ubuntu@$pub
   Stop billing:   $0 down   (then $0 destroy after the presentation)
 EOF
 }
