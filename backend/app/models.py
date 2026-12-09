@@ -69,6 +69,25 @@ class Preferences(Base):
     updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
 
 
+class SuggestedTitle(Base):
+    """A role the user did not list but might fit (ml/roles.py taxonomy, optionally refined by the LLM).
+
+    One row per (user, title): a dismissed title keeps its row so it is never suggested again. Accepted titles join
+    the user's target titles for scoring and for the daily ingest queries (migration 0010_suggested_titles)."""
+
+    __tablename__ = "suggested_titles"
+    __table_args__ = (UniqueConstraint("user_id", "title_key", name="uq_suggested_titles_user_key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(120))
+    title_key: Mapped[str] = mapped_column(String(120))  # ml.roles.title_key(title): lower case, single spaces
+    source: Mapped[str] = mapped_column(String(10))  # taxonomy | llm
+    status: Mapped[str] = mapped_column(String(10), default="suggested")  # suggested | accepted | dismissed
+    why: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
+
+
 class CVDocument(Base):
     __tablename__ = "cv_documents"
     id: Mapped[int] = mapped_column(primary_key=True)

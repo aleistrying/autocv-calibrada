@@ -27,7 +27,8 @@ def respond(req: LLMRequest) -> str:
     """Dispatch by prompt name to a rule handler; returns its dict as JSON (unknown prompt: a harmless answer)."""
     handlers = {"cv_extract": cv_extract, "job_extract": job_extract, "agent_system": agent_step,
                 "rag_answer": rag_answer, "judge_match": judge_match, "judge_answer": judge_answer,
-                "judge_faithfulness": judge_faithfulness, "rerank_judge": rerank_judge}
+                "judge_faithfulness": judge_faithfulness, "rerank_judge": rerank_judge,
+                "role_suggest": role_suggest}
     handler = handlers.get(req.prompt_name)
     if handler is None:
         return json.dumps({"answer": "fake provider has no rule for this prompt"})
@@ -655,3 +656,14 @@ def judge_faithfulness(user: str) -> dict:
         claims.append({"claim": part.strip()[:200], "supported": covered >= 0.5})
     relevant = bool(_content_words(question) & _content_words(answer)) or bool(claims)
     return {"claims": claims, "relevant": relevant}
+
+
+def role_suggest(user: str) -> dict:
+    """"Roles you might also fit" stand-in: the taxonomy's candidates in their order, each with a fixed reason.
+    Deterministic, so the LLM path gives the same roles as the taxonomy on the fake provider."""
+    try:
+        candidates = json.loads(_tag(user, "candidates") or "[]")
+    except json.JSONDecodeError:
+        candidates = []
+    return {"roles": [{"title": str(t), "why": "Next to the skills and roles on your profile."}
+                      for t in candidates if isinstance(t, str)][:6]}

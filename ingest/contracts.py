@@ -89,3 +89,4 @@ class IngestCounts(BaseModel):
     retried: int = 0  # postings that hit a timeout or transient error and were retried once at the end
     recovered: int = 0  # retried and stored
     retry_failed: int = 0  # retried and failed again (also counted in errors)
+    skipped_off_query: int = 0  # fetched but matching no user's query, not stored (INGEST_QUERY_FILTER only)

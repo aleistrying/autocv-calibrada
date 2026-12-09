@@ -1,0 +1,91 @@
+title,category,skills,adjacent
+Data Analyst,data,sql|excel|power bi|tableau|data visualization|statistics|python,BI Developer|Analytics Engineer|Business Analyst|Reporting Analyst
+BI Developer,data,power bi|tableau|sql|dax|power query|data visualization|etl,Data Analyst|Analytics Engineer|Data Engineer
+Analytics Engineer,data,sql|etl|python|snowflake|bigquery|databricks|git,Data Engineer|BI Developer|Data Analyst
+Business Analyst,data,excel|sql|stakeholder management|technical documentation|process improvement|agile,Data Analyst|Product Analyst|Reporting Analyst
+Reporting Analyst,data,excel|sql|power bi|power query|data visualization,Data Analyst|BI Developer|Financial Analyst
+Product Analyst,data,sql|statistics|python|data visualization|excel,Data Analyst|Business Analyst|Data Scientist
+Data Engineer,data,python|sql|etl|apache spark|apache airflow|databricks|snowflake|aws|docker,Analytics Engineer|Machine Learning Engineer|Backend Developer
+Data Scientist,data,python|statistics|machine learning|scikit-learn|pandas|sql|r,Machine Learning Engineer|Data Analyst|Product Analyst
+Machine Learning Engineer,data,python|machine learning|pytorch|tensorflow|mlops|mlflow|docker|deep learning,Data Scientist|AI Engineer|Data Engineer
+AI Engineer,data,python|large language models|retrieval augmented generation|natural language processing|fastapi|machine learning,Machine Learning Engineer|Backend Developer|Data Scientist
+Statistician,data,statistics|r|sas|spss|python,Data Scientist|Data Analyst|Actuarial Analyst
+Backend Developer,software,python|java|node.js|rest apis|postgresql|docker|django|fastapi|spring boot,Full Stack Developer|Data Engineer|DevOps Engineer
+Frontend Developer,software,javascript|typescript|react|html|css|angular|vue.js,Full Stack Developer|UI Developer
+Full Stack Developer,software,javascript|typescript|react|node.js|rest apis|python|sql,Backend Developer|Frontend Developer
+UI Developer,software,html|css|javascript|react|typescript,Frontend Developer|Full Stack Developer
+Mobile Developer,software,swift|kotlin|react|javascript|typescript,Frontend Developer|Full Stack Developer
+DevOps Engineer,software,docker|kubernetes|ci/cd|terraform|aws|linux|bash|ansible,Cloud Engineer|Site Reliability Engineer|Backend Developer
+Cloud Engineer,software,aws|azure|gcp|terraform|kubernetes|linux|docker,DevOps Engineer|Site Reliability Engineer|Cloud Security Engineer
+Site Reliability Engineer,software,linux|kubernetes|docker|python|bash|aws|ci/cd,DevOps Engineer|Cloud Engineer
+QA Automation Engineer,software,python|java|javascript|ci/cd|git|agile,Backend Developer|DevOps Engineer
+Security Analyst,cybersecurity,siem|splunk|incident response|threat intelligence|vulnerability management|network security,SOC Analyst|Cloud Security Engineer|IAM Analyst
+SOC Analyst,cybersecurity,siem|splunk|incident response|threat hunting|endpoint detection and response|intrusion detection system,Security Analyst|Incident Responder
+Incident Responder,cybersecurity,incident response|digital forensics|malware analysis|threat hunting,SOC Analyst|Security Analyst
+Penetration Tester,cybersecurity,penetration testing|ethical hacking|application security|vulnerability management|wireshark,Application Security Engineer|Security Analyst
+Application Security Engineer,cybersecurity,application security|penetration testing|ci/cd|python,Penetration Tester|Cloud Security Engineer
+Cloud Security Engineer,cybersecurity,cloud security|iam|aws|azure|zero trust|terraform,Security Analyst|Cloud Engineer
+IAM Analyst,cybersecurity,iam|active directory|multi-factor authentication|privileged access management,Security Analyst|Cloud Security Engineer
+GRC Analyst,cybersecurity,security risk management|iso 27001|nist cybersecurity framework|security auditing,Security Analyst|Internal Auditor
+Staff Accountant,accounting,general ledger|journal entries|account reconciliation|month-end closing|financial reporting|excel,Financial Analyst|Accounts Payable Specialist|Bookkeeper
+Financial Analyst,accounting,financial analysis|financial modeling|excel|budgeting|variance analysis|financial planning and analysis,FP&A Analyst|Staff Accountant|Reporting Analyst
+FP&A Analyst,accounting,financial planning and analysis|budgeting|financial modeling|variance analysis|excel,Financial Analyst|Staff Accountant
+Bookkeeper,accounting,bookkeeping|quickbooks|sage 50|accounts payable|accounts receivable|account reconciliation,Staff Accountant|Accounts Payable Specialist|Payroll Administrator
+Accounts Payable Specialist,accounting,accounts payable|account reconciliation|journal entries|excel,Bookkeeper|Staff Accountant
+Payroll Administrator,accounting,payroll|excel|account reconciliation,Bookkeeper|Accounts Payable Specialist
+Tax Associate,accounting,tax preparation|corporate taxation|sales tax|gaap|aspe,Staff Accountant|Financial Analyst
+Internal Auditor,accounting,internal auditing|internal controls|external auditing|gaap|ifrs,Staff Accountant|GRC Analyst
+Mechanical Engineer,mechanical,solidworks|mechanical design|gd&t|fea|autocad|design for manufacturing,Design Engineer|Manufacturing Engineer|Quality Engineer
+Design Engineer,mechanical,solidworks|autodesk inventor|catia|creo|mechanical design|tolerance analysis,Mechanical Engineer|Product Development Engineer
+Manufacturing Engineer,mechanical,lean manufacturing|six sigma|process optimization|design for manufacturing|production planning,Process Engineer|Quality Engineer|Mechanical Engineer
+Quality Engineer,mechanical,quality control|statistical process control|root cause analysis|failure mode and effects analysis|six sigma,Manufacturing Engineer|Reliability Engineer
+Reliability Engineer,mechanical,reliability engineering|failure mode and effects analysis|root cause analysis|predictive maintenance,Quality Engineer|Maintenance Planner
+Process Engineer,mechanical,process optimization|lean manufacturing|six sigma|statistical process control,Manufacturing Engineer|Quality Engineer
+Product Development Engineer,mechanical,product development|mechanical design|solidworks|design for assembly,Design Engineer|Mechanical Engineer
+HVAC Designer,mechanical,hvac design|autocad|revit|thermodynamics|heat transfer,Mechanical Engineer|HVAC Technician
+Architectural Technologist,architecture,revit|autocad|construction documentation|building codes|bim,BIM Coordinator|Architectural Designer|Drafter
+BIM Coordinator,architecture,bim|revit|navisworks|clash detection|construction documentation,Architectural Technologist|BIM Modeler
+BIM Modeler,architecture,revit|bim|3d modeling|civil 3d,BIM Coordinator|Drafter
+Architectural Designer,architecture,architectural design|rhino|sketchup|lumion|enscape|3d modeling,Architectural Technologist|Architectural Visualizer
+Architectural Visualizer,architecture,architectural visualization|v-ray|lumion|enscape|3d modeling,Architectural Designer
+Drafter,architecture,autocad|construction documentation|blueprint reading|civil 3d,Architectural Technologist|BIM Modeler
+Urban Planner,architecture,urban planning|site planning|sustainable design,Architectural Designer
+Claims Adjuster,insurance,claims handling|loss adjustment|property and casualty insurance|fraud detection,Claims Examiner|Underwriter
+Claims Examiner,insurance,claims handling|claims reserving|policy administration,Claims Adjuster|Underwriting Assistant
+Underwriter,insurance,underwriting|risk assessment|commercial insurance|insurance pricing,Underwriting Assistant|Claims Adjuster|Insurance Broker
+Underwriting Assistant,insurance,underwriting|policy administration|policy renewal,Underwriter|Account Manager (Insurance)
+Insurance Broker,insurance,insurance brokerage|insurance sales|personal insurance|commercial insurance|policy renewal,Account Manager (Insurance)|Underwriter
+Account Manager (Insurance),insurance,policy renewal|insurance brokerage|customer service|commercial insurance,Insurance Broker|Underwriting Assistant
+Actuarial Analyst,insurance,actuarial analysis|insurance pricing|statistics|excel|sas,Statistician|Underwriter
+Law Clerk,legal,legal research|legal drafting|litigation support|legal document review|legal case management,Paralegal|Legal Assistant
+Paralegal,legal,legal research|legal drafting|litigation support|due diligence|contract review,Law Clerk|Contracts Administrator|Legal Assistant
+Legal Assistant,legal,legal document review|legal case management|legal drafting,Law Clerk|Paralegal
+Contracts Administrator,legal,contract drafting|contract review|contract negotiation|legal compliance,Paralegal|Compliance Analyst
+Compliance Analyst,legal,legal compliance|due diligence|security risk management,Contracts Administrator|GRC Analyst
+E-Discovery Analyst,legal,e-discovery|legal document review|litigation support,Paralegal|Law Clerk
+Registered Nurse,nursing,patient assessment|medication administration|care planning|clinical documentation|vital signs monitoring,Clinical Nurse|Community Health Nurse|Case Manager (Nursing)
+Clinical Nurse,nursing,patient assessment|intravenous therapy|medication administration|wound care,Registered Nurse|Critical Care Nurse
+Critical Care Nurse,nursing,critical care nursing|intravenous therapy|cardiopulmonary resuscitation|patient assessment,Emergency Nurse|Clinical Nurse
+Emergency Nurse,nursing,emergency nursing|triage|patient assessment|cardiopulmonary resuscitation,Critical Care Nurse|Registered Nurse
+Community Health Nurse,nursing,community health nursing|patient education|care planning,Registered Nurse|Case Manager (Nursing)
+Case Manager (Nursing),nursing,care planning|discharge planning|patient education|electronic health records,Community Health Nurse|Registered Nurse
+Long-Term Care Nurse,nursing,geriatric care|palliative care|medication administration|wound care,Registered Nurse|Community Health Nurse
+Industrial Electrician,trades,electrical troubleshooting|electrical installation|motor controls|variable frequency drives|plc programming,Maintenance Electrician|Automation Technician
+Maintenance Electrician,trades,electrical troubleshooting|preventive maintenance|electrical wiring|lockout tagout,Industrial Electrician|Millwright
+Automation Technician,trades,plc programming|industrial automation|instrumentation|pneumatics,Industrial Electrician|Instrumentation Technician
+Instrumentation Technician,trades,instrumentation|equipment calibration|precision measurement,Automation Technician
+Millwright,trades,industrial maintenance|mechanical troubleshooting|hydraulics|pneumatics|equipment installation,Maintenance Technician|Maintenance Electrician
+Maintenance Technician,trades,preventive maintenance|mechanical troubleshooting|industrial maintenance|lockout tagout,Millwright|Maintenance Planner
+Maintenance Planner,trades,preventive maintenance|predictive maintenance|production planning,Maintenance Technician|Reliability Engineer
+CNC Machinist,trades,cnc programming|cnc operation|machining|blueprint reading|precision measurement,CNC Programmer|Machinist
+CNC Programmer,trades,cnc programming|cam|blueprint reading|gd&t,CNC Machinist
+Machinist,trades,machining|precision measurement|blueprint reading,CNC Machinist
+Welder,trades,welding|mig welding|tig welding|metal fabrication|blueprint reading,Metal Fabricator
+Metal Fabricator,trades,metal fabrication|welding|blueprint reading,Welder
+HVAC Technician,trades,hvac maintenance|refrigeration|electrical troubleshooting,Refrigeration Mechanic|HVAC Designer
+Refrigeration Mechanic,trades,refrigeration|hvac maintenance,HVAC Technician
+Project Coordinator,general,project management|stakeholder management|communication|agile,Project Manager|Business Analyst
+Project Manager,general,project management|stakeholder management|leadership|agile,Project Coordinator|Product Owner
+Product Owner,general,agile|stakeholder management|jira|technical documentation,Project Manager|Business Analyst
+Technical Writer,general,technical documentation|communication|git,Business Analyst
+Customer Success Specialist,general,customer service|communication|problem solving,Account Manager (Insurance)|Project Coordinator

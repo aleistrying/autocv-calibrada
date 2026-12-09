@@ -111,6 +111,10 @@ INGEST_CRON=0 8 * * *
 SCHEDULER_ENABLED=false
 INGEST_LIVE=false
 LOCAL_POSTINGS_JSONL=                               # your own postings file outside the repo; empty = off (#25)
+INGEST_USER_QUERIES=true                            # daily run builds per-user queries (titles + accepted suggested roles)
+INGEST_MAX_QUERIES_PER_RUN=40                       # cap on deduped queries per run (round-robin across users)
+INGEST_QUERY_FILTER=false                           # true = store only postings that match a query
+ROLE_SUGGEST_LLM=false                              # true = "Roles you might also fit" refresh may ask the LLM
 FILE_STORE_DIR=./var/files
 ```
 
@@ -141,6 +145,7 @@ user. Timestamps are UTC.
 | agent_runs | id, user_id, question, steps JSON, answer JSON, prompt_version, provider, model, latency_ms, created_at |
 | llm_calls | id, purpose (extract_cv/extract_job/agent/judge/rerank/...), prompt_name, prompt_version, provider, model, input_tokens null, output_tokens null, latency_ms, ok bool, error null, cache_hit bool, created_at (never the prompt text or CV content) |
 | rerank_cache | id, user_id, profile_hash (sha256 of the redacted profile summary the judge saw), content_hash (postings.content_hash), prompt_version, model, score int null (null = the judge failed: rules position), reason null, quote null, created_at; UNIQUE(user_id, profile_hash, content_hash, prompt_version, model) (migration 0004_rank_mode) |
+| suggested_titles | id, user_id, title (≤120), title_key (lower case, single spaces), source (taxonomy/llm), status (suggested/accepted/dismissed), why (≤300), created_at, updated_at; UNIQUE(user_id, title_key). Dismissed rows stay so the title is never suggested again; accepted titles join the target titles for scoring and the daily queries (migration 0010_suggested_titles) |
 | ingest_runs | id, source, started_at, finished_at, status (running/ok/failed), counts JSON {fetched,new,updated,unchanged,duplicates,gone,skipped_non_canada,errors,retried,recovered,retry_failed}, error null |
 | eval_runs | id, run_id, suite, variant, dataset, dataset_hash, git_sha, created_at, n, metrics JSON, notes (mirrors `evals/history/runs.jsonl`) |
 
@@ -297,6 +302,9 @@ A value the database can't store (an id or number past its integer columns, a NU
 | POST | /v1/cv/redact-preview | Alejandro (feat/ai-redact-preview, 2026-12-07) | auth required; multipart `file` (PDF/DOCX, the same checks and parser as `/v1/profile/cv`) → `RedactPreviewOut {text: str, counts: {email, url, phone, address, postal_code, name, dob, id_number, handle: int}, segments: [{text, tag: str|null}] | null}`: the CV text exactly as the model would get it. `segments` (feat/real-ai-privacy-animation, additive) = the original text in pieces, removed pieces tagged with their kind (lowercase count key); joined they give the parsed text, with each tagged piece swapped for `[TAG]` they give `text`; null when they can't be lined up (`ai.redact.redaction_segments`). Stores nothing, calls no model, not rate-limited, logs nothing about the content. Errors as the upload: `unsupported_type`, `empty_file`, `file_too_large`, `unreadable_file`, `too_many_pages`, `no_text`, `cv_too_long` |
 | PATCH / DELETE | /v1/profile/facts/{id} | Carlos | confirm, edit (value, dates, years), remove; a blank `value` or an `evidence_quote` over 2,000 characters is 422 |
 | GET | /v1/preferences/suggest | Alejandro | prefilled onboarding answers, each `{value, why[, options]}` (read-only) |
+| GET | /v1/preferences/roles | Alejandro (feat/per-user-ingest-role-expansion) | "Roles you might also fit": tops up the caller's open suggestions from the role taxonomy (no LLM) and returns `SuggestedTitlesOut {items: [{id, title, source, status, why}], llm_available}`; open first, then accepted; dismissed never listed |
+| POST | /v1/preferences/roles/refresh | Alejandro (same) | `llm_quota`; 409 `llm_off` unless `ROLE_SUGGEST_LLM`. The LLM (`role_suggest`, redacted profile summary only) re-ranks and extends the open suggestions; any failure keeps the taxonomy's. Same response as GET |
+| POST | /v1/preferences/roles/{id}/accept, /dismiss | Alejandro (same) | the caller's own suggestion only (another user's id is 404) → `SuggestedTitleOut` |
 | POST | /v1/preferences/onboarded | Alejandro (fix/frontend-ux-loop) | the user finished or skipped the onboarding: sets `preferences.onboarded_at` once (idempotent), 204; `PreferencesOut.onboarded_at` (read-only, not in `PreferencesIn`) tells every browser not to show it again |
 | POST | /v1/preferences/tour-seen | Alejandro (fix/frontend-ux-leftovers) | the Radar's spotlight tour was shown to this account (finished, skipped or closed): sets `preferences.tour_seen_at` once (idempotent), 204; `PreferencesOut.tour_seen_at` (read-only) stops any other browser starting it on its own; the header's "?" still replays it |
 | GET | /v1/jobs/feed | Carlos → Lili `score` | posted_within_days, city, work_mode, education, sort=fit/date/salary, include_blocked=false; capped and never padded with weak jobs; returns `{items, checked_count, last_checked_at}`; with `preferences.rank_mode="ai"`, `LLM_RERANK_ENABLED` and sort=fit, the top `RERANK_TOP_N` shown jobs are re-ordered by the AI judge (same jobs, same labels) and each judged item has `ai_rerank {score, reason, quote}`; `rank_mode` says which order was used and `rank_note` why AI was not (switch off, limit reached) |
@@ -706,6 +714,24 @@ Each posting row in `postings.jsonl` says how it was found in `via`: `ats:<kind>
 (`ingest/sources/local_file.py`), with `source_id` = `discovery:<source>:<source_id>`, so the matches can be
 loaded and ranked by the normal pipeline without new code. Nothing is written to the database and no app setting
 was added: the app never imports the package.
+
+### Suggested roles and per-user ingest queries (feat/per-user-ingest-role-expansion, 2026-12-09, additive)
+
+- Table `suggested_titles` (§3, migration `0010_suggested_titles`; the number may move at merge if another
+  migration lands first) and the three `/v1/preferences/roles` routes (§5).
+- `FeedItem.matched_via: {kind: "suggested_role", title} | null`: set when the posting's title matches an accepted
+  suggested role and none of the user's own target titles (`services/jobs.matched_via`).
+- `ProfileView.target_titles` (built in `services/jobs.profile_view`) is now the user's own titles followed by
+  their accepted suggested roles, so accepting one changes the profile hash and the next feed load rescores.
+- `IngestCounts.skipped_off_query` (count of postings fetched but matching no query; only with
+  `INGEST_QUERY_FILTER`). `ingest.pipeline.run_source` / `run_ingest` take an optional `keep(raw) -> bool`.
+- `ingest.scheduler.run_daily(...)` returns `queries: {queries_count, queries_dropped, users_count,
+  new_per_user: {user_id: n}} | null` besides `runs`, `alert` and `digests`.
+- Settings (§2): `INGEST_USER_QUERIES`, `INGEST_MAX_QUERIES_PER_RUN`, `INGEST_QUERY_FILTER`, `ROLE_SUGGEST_LLM`.
+- Prompt `role_suggest.v1` (output `ai.roles.RoleIdeas`), fake rule `ai.fake_llm.role_suggest`; `llm_calls.purpose`
+  `role_suggest`.
+- `title_matches` moved to `ml/roles.py` (same behaviour; `&` now counts as part of a word, for "FP&A");
+  `services/preferences_suggest` re-imports it.
 
 ## 9. Evaluation additions (feat/evals-grounding-experiments)
 
