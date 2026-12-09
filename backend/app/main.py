@@ -22,6 +22,22 @@ async def lifespan(app: FastAPI):
     from ingest.scheduler import start_scheduler
 
     app.state.scheduler = start_scheduler()
+    import threading
+
+    from ai.redact import warm_second_pass
+
+    def warm() -> None:  # the local Ollama may still be starting: retry ~5 min
+        import time
+
+        for _ in range(30):
+            cfg = get_settings()  # only the local model is warmed: a Bedrock warm-up would be a paid call
+            if cfg.REDACT_SECOND_PASS.strip().lower() != "llm" or cfg.REDACT_LLM_PROVIDER.strip().lower() != "ollama":
+                return
+            if warm_second_pass():
+                return
+            time.sleep(10)
+
+    threading.Thread(target=warm, daemon=True, name="redact-warmup").start()  # sends no CV text
     observability.log_event("app.start", scheduler=bool(app.state.scheduler), **_startup_fields())
     yield
     if app.state.scheduler:

@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from evals.metrics import binary_prf, class_report
+from evals.tracking import log_markdown_report
 from ml.contracts import PostingView, ProfileView
 from ml.gates import eligibility
 from ml.labels import read_label_rows
@@ -204,7 +205,10 @@ def main(argv: list[str] | None = None) -> None:
              else fixture_pairs(extract=args.extract))
     rows = sweep(pairs, _grid(args.strong, STRONG_GRID), _grid(args.floor, FLOOR_GRID))
     counts = {c: sum(p.truth == c for p in pairs) for c in CLASSES}
-    print(to_markdown(rows, len(pairs), counts))
+    report = to_markdown(rows, len(pairs), counts)
+    print(report)
+    log_markdown_report("calibrada-threshold-sweep", "ratings" if args.email else "fixtures", report,
+                        {"n": len(pairs), "truth_column": args.column if args.email else "fixture labels"})
     if args.json_out:
         Path(args.json_out).write_text(json.dumps({"n": len(pairs), "truth": counts, "rows": rows}, indent=2),
                                        encoding="utf-8")

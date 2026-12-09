@@ -99,6 +99,8 @@ than Sonnet". Sonnet's numbers and the real-posting rows are notes only. (Until 
 | Number | Kind | Source |
 |---|---|---|
 | Right answer 94% / 100% (18 questions); injection 23/23 each; grounded 58% / 83% (12 answers); CV facts F1 0.89 / 0.87 and p95 9.7 / 8.6 s (notes) | synthetic | Haiku vs Sonnet eval run, Dec 6, Sonnet as judge: `docs/EXPERIMENTS.md` "Results: real models (2026-12-06 re-run)" |
+| Step 4 strip, on screen: right tool 18/18 (Haiku, same 18 questions); one answer wrong of 18 (q14, an injection question) | synthetic | `docs/EXPERIMENTS.md` "Haiku vs Sonnet" table: right tool 18/18, right answer 17/18 (q14 failed) |
+| Step 4 strip, on screen: Strong needs 0.70 (Possible 0.45); on the 151 held-out TEST pairs Strong precision 0.875, recall 0.636 (151 only on screen as pairs); false Strong labels had UNKNOWN eligibility | human labels (#145) | `ml/score.py` `DEFAULT_THRESHOLDS`; `docs/FINAL_REPORT.md` section 6.1 table, TEST row, shipped thresholds |
 | On screen: v3 83% grounded (0.833, 10 of 12), the same-day v3 baseline on the same code and judge | synthetic | `docs/EXPERIMENTS.md` "Assistant: approve guard (i13) and agent_system.v4 on Haiku", row P2:v3-haiku-sonnet-judge (Dec 7) |
 | Notes: the Dec 6 v3 run read 7 of 12 (58%, 0.583) under the Sonnet judge; the two v3 runs differ by more than v3 → v4 (one answer in 12); targets: grounded ≥ 75%, unsupported claims ≤ 10% | synthetic | same section, row "2026-12-06 re-run (docs above, Sonnet judge)" and the P2 targets |
 | Haiku v4: 92% grounded (0.917 in both samples, 11 of 12); notes: unsupported claims 0.028 / 0.085, answer accuracy 0.944 / 1.000 | synthetic | agent_system v4 + approve guard on Haiku, Sonnet judge, two samples: PR #102 (feat/ai-agent-approve-guard, merged Dec 7), its `docs/EXPERIMENTS.md` P2 table; spend log kept outside the repo |
@@ -216,6 +218,7 @@ From the research note `RESEARCH_2026-12-07.md` (kept outside the repo); only it
 |---|---|
 | Six inputs and their weights 40 / 15 / 15 / 10 / 10 / 10 | `ml/scorers.py` WEIGHTS |
 | nDCG 0.903 each, a tie (weighted formula vs random forest) | `docs/EXPERIMENTS.md`: model zoo random forest 0.903 ± 0.003; the weighted formula 0.905 → 0.903 after #75 (direction-fit section, committed fixture eval) |
+| "Main risk: good jobs get hidden" (the one named risk): 22 of 37 "apply" jobs hidden, AI reader labels; what we built against it is the next row | same source as the Recall row below |
 | Risks and what we built: redaction with a preview, a quoted reason on every hidden job, Unknown asks | PR #80; `ml/gates.py` (every FAIL carries its quote); UNKNOWN gates (#30) |
 | Phase 1 chip "AI re-rank, opt-in beta" | PR #77 (off by default), PR #90 (wide scope, ships off) |
 | Only 64 rubric-generated pairs, unbalanced (5 strong, 10 possible, 49 not); notes only since #145, as the base of the 0.903 tie | `docs/EXPERIMENTS.md`, same run |

@@ -1,0 +1,1 @@
+{"text": "{\"action\": \"tool\", \"tool\": \"search_jobs\", \"args\": {\"city\": \"Ottawa\", \"work_mode\": \"hybrid\"}, \"why\": \"The user wants matching jobs filtered by city and work mode.\"}"}

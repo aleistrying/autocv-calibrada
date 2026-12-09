@@ -1,5 +1,15 @@
 # Experiments: every idea is compared against a baseline
 
+> **Where the results live: MLflow.** The numbers of every run are in MLflow; this file is the human write-up that
+> explains the decisions. Open it with `mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db` (repo root, after
+> `pip install -r requirements-extras.txt`). Runs get there two ways: automatically, because every eval and
+> experiment command logs through `evals/tracking.py` (params, metrics, the report as an artifact, tags for git
+> commit, author and experiment id), and by `python scripts/mlflow_backfill.py`, which imports `evals/history/runs.jsonl`
+> and the result tables of this file (one run per row, in experiments `calibrada-doc-<Xid>`). Backfilled runs
+> never fake time: MLflow's start time is the import time, the original date is the tag `source_date`, the
+> origin is the tag `source` (file and section) and every one has `backfilled=true`. The store is git-ignored;
+> rebuild it with the backfill command.
+
 The registry is `evals/experiments.yaml`. Each entry names a **baseline**, one or more **candidates**, the eval
 suites to run, a **primary metric** and **guard metrics**. A candidate wins only if it improves the primary
 metric without breaking a guard (for example, better faithfulness but p95 latency doubled is not a win).
@@ -34,7 +44,7 @@ off (the tests set it, so they never write there). An MLflow error is only a war
 | `dev.py agree` | `calibrada-human-agreement` | run | rating column names (never the email or the path) | `<column>.spearman`, `.n`, `.strong`, `.false_strong` | the table |
 | `dev.py backfill` | `calibrada-<suite>` | history line | as `evals.run`, `tag=(backfill)` | the line's metrics | - |
 
-The backfill keeps each line's original time and tags it `backfilled_from=<file name>`; a line already in MLflow
+The backfill starts runs at the import time and keeps the original date in the tag `source_date` (`backfilled=true`); a line already in MLflow
 (same run id, suite, variant and time, logged live or backfilled) is skipped, so running it twice is harmless.
 Not logged yet: `ml.train` (Lili's folder) prints its metrics only.
 
@@ -1777,3 +1787,19 @@ skills could be strong on location, degree and pay alone.
 The fake LLM's faithfulness judge marks a claim as supported when at least half of its content words appear
 in the sources. That is enough to exercise the code in CI. The real numbers come from a real judge model; set
 `JUDGE_MODEL` (same provider) or `JUDGE_PROVIDER` + `JUDGE_MODEL` so it is a different model than the generator.
+
+
+## X25. Second pass on Bedrock (production) vs local qwen2.5:0.5b
+
+50 synthetic CVs (`python -m evals.pii_bench --arm rules_bedrock@<model>@<region>`), same scorer as X23/X24; outputs in
+`evals/runs/redaction/<arm>/summary.json`.
+
+| arm | all PII | names | must-keep damaged | ms/CV p50 / p95 | cost for 50 CVs |
+|---|---:|---:|---:|---:|---:|
+| rules only | 98% | 93% | 0/1464 | 4 / 9 | 0 |
+| rules + Nova Lite (`ca.amazon.nova-lite-v1:0`, ca-central-1) | 100% | 99% | 0/1464 | 405 / 478 | USD 0.0026 |
+| rules + Nova Micro (`amazon.nova-micro-v1:0`, us-east-1) | 99% | 97% | 8/1464 | 444 / 539 | USD 0.0013 |
+| rules + local qwen2.5:0.5b (Ollama, this laptop) | 100% | 99% | 0/1464 | ~1400 / 2962 | 0 |
+
+Decision: production uses Nova Lite in ca-central-1 (stays in Canada, fastest, no damage, no extra RAM so t3.small
+holds). Nova Micro damages must-keep text; not the default.
