@@ -51,6 +51,23 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Workable's public widget API answers 429 after about 70 requests even at 1 request/second | no Workable adapter (it also had few Canadian postings); see the notes at the top of `ingest/canada_boards.yaml` |
 | SmartRecruiters needs one request per posting (the list has no description) | Accor alone has ~260 Canadian postings, about 4-5 minutes at 1 request/second; `max_postings` caps a board in the config |
 
+### Two model paths that do not follow LLM_PROVIDER (deliberate)
+
+Product LLM calls (CV and job extraction, the assistant, and the re-rank judge) use
+`ai/llm.py` and `get_provider()`. Two additional model paths use independent
+provider configurations:
+
+- **PII redaction second pass** (`ai/redact.py`, `REDACT_SECOND_PASS=llm`,
+  `REDACT_LLM_*`): runs after the rule-based redaction pass. Local development
+  uses Ollama, while production supports Amazon Bedrock (Nova Lite,
+  `ca-central-1`) through `REDACT_LLM_PROVIDER`. If the configured provider fails
+  or times out, the system retains the rules-only result without attempting
+  another provider. See PR #171.
+- **Company discovery** (`ingest/discovery/`, CLI-only experiment, default
+  `qwen2.5:7b`): offline tooling, not part of the app's request path.
+
+Also: `get_provider()` is cached, so a provider change in `.env` needs an API restart.
+
 ## Auth, CORS, browsers
 
 | Problem | Avoid / fix |
