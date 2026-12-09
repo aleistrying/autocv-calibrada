@@ -453,6 +453,12 @@ class IngestRunOut(ORM):
     error: str | None
 
 
+class DigestSendOut(BaseModel):
+    sent: bool  # False when Slack is not configured or refused the message
+    jobs: int
+    preview: str  # the plain-text digest that was sent (never the webhook)
+
+
 class IngestStartOut(BaseModel):
     run_id: int  # first run; one run per enabled source
     run_ids: list[int]

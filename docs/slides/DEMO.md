@@ -111,6 +111,14 @@ What the auto-demo shows, as Ana:
 3. The assistant answers "Which jobs match me in Ottawa?" with its sources.
 4. "Save the Insurance Data Analyst job" becomes a proposal; nothing changes until Approve.
 
+Slack digest, live (needs a real Slack channel: the server must have `SLACK_WEBHOOK_URL` set, the signed-in
+account, `ana.demo@example.com`, in `ADMIN_EMAILS`; `serve.py` leaves the webhook empty, so use it on the AWS
+demo or export both before starting):
+1. As Ana, open **Lab**. In the "Slack digest" card press **Send my Slack digest now**.
+2. The page says "Sent to Slack: N jobs" and shows the text that was sent. Show the message in the Slack channel:
+   header "Daily digest for Ana", then "To: Ana · ana.demo@example.com · <date>", then one card per job.
+3. It works once per 30 s. Without a webhook the page says "Not sent" and still shows the preview.
+
 ## Presenting from PowerPoint instead of the browser
 
 [`AutoCV_final_deck.pptx`](AutoCV_final_deck.pptx) is the same deck as a PowerPoint with 12 slides, one per deck

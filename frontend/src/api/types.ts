@@ -149,6 +149,7 @@ export interface IngestRun {
   id: number; source: string; started_at: string; finished_at: string | null; status: string;
   counts: Record<string, number>; error: string | null;
 }
+export interface DigestSendOut { sent: boolean; jobs: number; preview: string }
 export interface IngestStartOut { run_id: number; run_ids: number[] }
 export interface LLMStatsRow {
   purpose: string; prompt_name: string; prompt_version: string; provider: string; model: string;
