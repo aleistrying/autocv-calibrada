@@ -263,7 +263,7 @@ class BedrockProvider:
     name = "bedrock"
 
     def __init__(self, model: str, region: str, timeout_s: int, max_tokens: int = 8192, max_retries: int = 5,
-                 price_in: float = 0.0, price_out: float = 0.0, client=None):
+                 price_in: float = 0.0, price_out: float = 0.0, send_temperature: bool = True, client=None):
         if not model:
             raise LLMError(f"{self.name}: set LLM_MODEL to a Bedrock model or inference-profile id")
         self.model = model
@@ -271,6 +271,8 @@ class BedrockProvider:
         self.max_tokens = max_tokens
         self.max_retries = max(0, max_retries)
         self.timeout_s = timeout_s
+        # Ergo answers "this model doesn't support the temperature field" (ValidationException), so it is never sent.
+        self.send_temperature = send_temperature and "ergo" not in model.lower()
         known = _BEDROCK_PRICES.get(model, (0.0, 0.0))
         self.price_in = price_in or known[0]
         self.price_out = price_out or known[1]
@@ -299,7 +301,9 @@ class BedrockProvider:
             user += "\n\nReply with one JSON object only, no prose, no code fences."
         kwargs = {"modelId": self.model, "system": [{"text": req.system}],
                   "messages": [{"role": "user", "content": [{"text": user}]}],
-                  "inferenceConfig": {"maxTokens": self.max_tokens, "temperature": req.temperature}}
+                  "inferenceConfig": {"maxTokens": self.max_tokens}}
+        if self.send_temperature:
+            kwargs["inferenceConfig"]["temperature"] = req.temperature
         start = time.perf_counter()
         data = None
         for attempt in range(self.max_retries + 1):
@@ -326,6 +330,12 @@ class BedrockProvider:
             raise LLMError(f"{self.name}: max_tokens reached before any answer text; raise BEDROCK_MAX_TOKENS")
         usage = data.get("usage") or {}
         in_tok, out_tok = usage.get("inputTokens"), usage.get("outputTokens")
+        if in_tok is not None:
+            # Ergo caches prompts on its own and reports them apart from inputTokens (a 3k-token prompt shows
+            # inputTokens=4, cacheWriteInputTokens=3037). Count them all as input so the totals match the prompt
+            # size; cost then uses the full input price, an upper bound (cache reads are cheaper).
+            in_tok += usage.get("cacheReadInputTokens") or 0
+            in_tok += usage.get("cacheWriteInputTokens") or 0
         return LLMResponse(text=text, parsed=None, provider=self.name, model=self.model,
                            input_tokens=in_tok, output_tokens=out_tok,
                            latency_ms=int((time.perf_counter() - start) * 1000), cache_hit=False,
@@ -378,7 +388,8 @@ def make_provider(kind: str, model: str = ""):
         return CLIProvider(s.LLM_CLI_COMMAND, s.LLM_TIMEOUT_S, model)
     if kind == "bedrock":
         return BedrockProvider(model, s.BEDROCK_REGION, s.LLM_TIMEOUT_S, s.BEDROCK_MAX_TOKENS,
-                               s.BEDROCK_MAX_RETRIES, s.BEDROCK_PRICE_IN_PER_M, s.BEDROCK_PRICE_OUT_PER_M)
+                               s.BEDROCK_MAX_RETRIES, s.BEDROCK_PRICE_IN_PER_M, s.BEDROCK_PRICE_OUT_PER_M,
+                               s.BEDROCK_SEND_TEMPERATURE)
     raise LLMError(f"Unknown LLM_PROVIDER={kind!r} (fake | ollama | openai_compat | bedrock | cli)")
 
 

@@ -16,7 +16,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.app.db import Base, UTCDateTime, Vector384
+from backend.app.db import Base, EmbeddingVector, UTCDateTime
 
 
 def utcnow() -> datetime:
@@ -142,14 +142,20 @@ class PostingChunk(Base):
     posting_id: Mapped[int] = mapped_column(ForeignKey("postings.id", ondelete="CASCADE"), index=True)
     idx: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text)
-    embedding: Mapped[list | None] = mapped_column(Vector384, nullable=True)
+    embedding: Mapped[list | None] = mapped_column(EmbeddingVector, nullable=True)
+    # Which embedder made the vector. Vectors of different models/sizes are never compared (ai/embeddings.py);
+    # "legacy" = written before these columns existed; `python scripts/dev.py reembed` rewrites them.
+    embed_model: Mapped[str] = mapped_column(String(120), default="legacy", server_default="legacy")
+    embed_dim: Mapped[int] = mapped_column(Integer, default=384, server_default="384")
 
 
 class FactEmbedding(Base):
     __tablename__ = "fact_embeddings"
     fact_id: Mapped[int] = mapped_column(ForeignKey("facts.id", ondelete="CASCADE"), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    embedding: Mapped[list] = mapped_column(Vector384)
+    embedding: Mapped[list] = mapped_column(EmbeddingVector)
+    embed_model: Mapped[str] = mapped_column(String(120), default="legacy", server_default="legacy")
+    embed_dim: Mapped[int] = mapped_column(Integer, default=384, server_default="384")
 
 
 class Match(Base):

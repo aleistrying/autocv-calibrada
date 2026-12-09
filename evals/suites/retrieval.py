@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import yaml
 
+from ai.embeddings import embed_key
 from ai.rag import vector_search
 from backend.app.config import REPO_ROOT, get_settings
 from evals.history import dataset_hash, make_run
@@ -37,6 +38,7 @@ def run(run_id: str) -> list:
             m["mrr"].append(mrr(rel))
             m["ndcg_at_5"].append(ndcg_at_k([float(r) for r in rel], 5))
     s = get_settings()
-    variant = f"{s.EMBED_PROVIDER}:{s.EMBED_MODEL if s.EMBED_PROVIDER != 'fake' else 'hash384'}"
+    model, dim = embed_key()
+    variant = f"{s.EMBED_PROVIDER}:{model}" + (f":{dim}" if s.EMBED_PROVIDER == "bedrock_titan" else "")
     return [make_run("retrieval", variant, DATASET.name, dataset_hash(DATASET), len(queries),
                      {k: sum(v) / len(v) for k, v in m.items()}, run_id)]

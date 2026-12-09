@@ -82,6 +82,7 @@ class Settings(BaseSettings):
     BEDROCK_REGION: str = "ca-central-1"
     BEDROCK_MAX_TOKENS: int = 8192  # high on purpose: reasoning models spend output tokens on thinking first
     BEDROCK_MAX_RETRIES: int = 5  # ThrottlingException / 5xx retries with exponential backoff
+    BEDROCK_SEND_TEMPERATURE: bool = True  # off for models that reject the field; Ergo is switched off automatically
     BEDROCK_PRICE_IN_PER_M: float = 0.0  # USD per 1M input tokens; 0 = use the built-in table in ai/llm.py
     BEDROCK_PRICE_OUT_PER_M: float = 0.0  # USD per 1M output tokens
     JUDGE_PROVIDER: str = ""
@@ -96,7 +97,10 @@ class Settings(BaseSettings):
     REDACT_LLM_TIMEOUT_S: int = 30
     REDACT_LLM_SCOPE: str = "cv"  # cv = the whole redacted CV | lines = only lines that may hold a name (X24)
 
-    EMBED_PROVIDER: str = "fake"
+    EMBED_PROVIDER: str = "fake"  # fake | fastembed | bedrock_titan
+    EMBED_DIM: int = 0  # 0 = the embedder's own size (384); bedrock_titan accepts 256, 512 or 1024 (default 1024)
+    BEDROCK_EMBED_REGION: str = "ca-central-1"  # bedrock_titan: where Titan Text Embeddings V2 is called
+    BEDROCK_EMBED_MODEL: str = "amazon.titan-embed-text-v2:0"
     EMBED_MODEL: str = "BAAI/bge-small-en-v1.5"
 
     # Phase 1 ranks with the deterministic weighted formula. "auto" = "learned" if its artifact exists (Phase 2).

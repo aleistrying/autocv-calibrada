@@ -43,6 +43,16 @@ def test_text_reply_maps_request_and_usage(monkeypatch):
     assert r.cost_usd == pytest.approx(0.035 + 0.14)
 
 
+def test_cache_tokens_count_as_input(monkeypatch):
+    p, stub = _provider(monkeypatch, model="global.amazon.ergo-1.0")
+    reply = _reply([{"text": "ok"}], 4, 69)
+    reply["usage"].update({"cacheReadInputTokens": 10, "cacheWriteInputTokens": 3037})
+    stub.add_response("converse", reply)
+    with stub:
+        r = p.complete(_req())
+    assert (r.input_tokens, r.output_tokens) == (3051, 69)
+
+
 def test_json_instruction_reaches_the_model(monkeypatch):
     p, _ = _provider(monkeypatch)
     seen = {}
@@ -55,6 +65,20 @@ def test_json_instruction_reaches_the_model(monkeypatch):
     p.client = C()
     p.complete(_req(json_schema={"type": "object"}))
     assert "one JSON object only" in seen["messages"][0]["content"][0]["text"]
+
+
+def test_ergo_gets_no_temperature(monkeypatch):
+    p, _ = _provider(monkeypatch, model="global.amazon.ergo-1.0")
+    seen = {}
+
+    class C:
+        def converse(self, **kw):
+            seen.update(kw)
+            return _reply([{"text": "ok"}])
+
+    p.client = C()
+    p.complete(_req(temperature=0.0))
+    assert "temperature" not in seen["inferenceConfig"] and seen["inferenceConfig"]["maxTokens"] == 8192
 
 
 def test_reasoning_blocks_are_skipped(monkeypatch):
