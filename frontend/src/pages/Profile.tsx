@@ -25,6 +25,7 @@ import { useAiInfo } from "../components/AiMode";
 import { readJson, writeJson } from "../lib/storage";
 import { RedactPreviewLink, UploadSheet, staggerStyle } from "./profile/RedactPreview";
 import { countLabel } from "./profile/redactLabels";
+import { SuggestedRoles } from "./profile/SuggestedRoles";
 import { KIND_META, KIND_ORDER, KindIcon, KindTile, LevelChip, isKind, type FactKind } from "./profile/kinds";
 import { durationLabel, formatFactDate, isPast, parseDateInput, rangeLabel, yearsLabel, type DateRole } from "./profile/dates";
 import { UNDO_MS, scheduleRemoval, undoRemoval, useHiddenFacts } from "./profile/pendingRemoval";
@@ -804,6 +805,7 @@ function PreferencesSummary({ prefs }: { prefs: Preferences }) {
           ))}
         </dl>
       )}
+      <SuggestedRoles />
       <RankModeToggle prefs={prefs} />
     </Card>
   );
