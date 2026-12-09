@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What finds more jobs worth applying to?</title>
+<script>
+/* ==== EDIT HERE: real numbers only (docs/slides/NUMBERS.md, "vs LinkedIn"). ================================
+   One job seeker, one day. Every list's top 15 labelled yes / possible / no by Claude as a careful reader
+   (the team's rubric; AI labels). search3: AutoCV read 462 postings from 15 big-tech boards; a scripted LinkedIn
+   intern search read 30 of 84. search4: 2,638 Canadian postings from 98 boards.
+   RANKER: the same 462 postings, two orders: the rules as run, and the Claude Haiku judge's 15 highest scores.
+   SOURCE: clear yes in each top 15: LinkedIn's intern search vs AutoCV's best list (the judge's top 15).
+   ENTRY: entry-level share by title in search4 (56 of 2,638). */
+const RANKER = [
+  { name: "AutoCV rules", yes: 2, pos: 8, no: 5 },
+  { name: "AI re-rank, same postings", yes: 5, pos: 10, no: 0 },
+];
+const SOURCE = [
+  { name: "LinkedIn intern search", yes: 9 },
+  { name: "AutoCV, best list", yes: 5 },
+];
+const ENTRY = { pct: "2.1%", of: "of 2,638 Canadian postings are entry level" };
+const TAKE = ["Where the jobs come from matters more than how they are ranked.",
+              "The AI re-rank ships as an opt-in beta; rules still decide what is hidden."];
+</script>
+<!--
+  Steps (window.BEATS): 1 the rules' top 15, 2 the re-ranked top 15 on the same postings; the five dots that differ fly
+  into the +5, which counts up as each lands,
+  3 the source: clear yes, LinkedIn's intern search vs AutoCV's best, 4 the entry-level share, 5 the takeaway.
+  Pure function of time: window.renderAt(ms); ../player.js plays one step per press.
+-->
+<style>
+:root{
+  --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3; --acc:#E8A33D;
+  --ok:#17683F; --okdot:#2E9461; --posdot:#D9A23A; --nodot:#C9BFAF; --pile:#F1ECE4;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647; --acc:#E8A33D;
+         --ok:#5CCB92; --okdot:#3FAF7B; --posdot:#E0A84A; --nodot:#4A5568; --pile:#26314F; }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#stage{position:absolute;inset:0}
+h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+#legend{position:absolute;left:40px;top:84px;display:flex;align-items:center;gap:18px;font-size:16px;font-weight:700;
+  color:var(--mute);white-space:nowrap}
+#legend i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.tag{font-size:12px;font-weight:800;letter-spacing:.06em;padding:3px 7px;border-radius:6px;background:var(--pile);color:var(--ink)}
+.part{position:absolute;top:130px;width:570px}
+.ph{font-size:16px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);white-space:nowrap;
+  padding-bottom:8px;border-bottom:1.5px solid var(--line)}
+.row{position:absolute;left:0;width:570px;height:80px}
+.row .nm{position:absolute;left:0;top:0;font-size:20px;font-weight:800;white-space:nowrap}
+.row .cnt{position:absolute;right:0;top:30px;font-size:34px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.row .cnt small{font-size:16px;font-weight:700;color:var(--mute)}
+.dot{position:absolute;top:36px;width:24px;height:24px;border-radius:50%}
+.dot.yes{background:var(--okdot)} .dot.pos{background:var(--posdot)} .dot.no{border:2.5px solid var(--nodot)}
+.ghost{position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;pointer-events:none;background:var(--posdot)}
+#cmpBox{position:absolute;border:2.5px dashed var(--acc);border-radius:12px;pointer-events:none}
+.big{position:absolute;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+#plus{left:0;top:252px;font-size:46px;color:var(--ok)}
+#plus small{font-size:20px;font-weight:700;color:var(--mute);margin-left:10px}
+#entry{left:0;top:252px;font-size:46px}
+#entry small{font-size:20px;font-weight:700;color:var(--mute);margin-left:10px}
+#take{position:absolute;left:40px;top:576px;width:1200px;border-top:1.5px solid var(--ink);padding-top:14px}
+#take b{display:block;font-size:28px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+#take span{display:block;font-size:18px;font-weight:600;color:var(--mute);margin-top:6px;white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="stage">
+  <h1>What finds more jobs worth applying to?</h1>
+  <div id="legend"><span>Top 15 of each list:</span><span><i style="background:var(--okdot)"></i>yes</span>
+    <span><i style="background:var(--posdot)"></i>possible</span><span><i style="border:2.5px solid var(--nodot);box-sizing:border-box"></i>no</span>
+    <span class="tag">AI-JUDGED</span></div>
+  <div class="part" id="pA" style="left:40px"><div class="ph">Same postings, better ranker</div></div>
+  <div class="part" id="pB" style="left:670px"><div class="ph">Better source</div></div>
+  <div id="cmpBox"></div>
+  <div id="take"></div>
+</div>
+<script>
+(function(){
+  "use strict";
+  const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+  const prog = (ms, s, d) => clamp((ms - s) / d);
+  const easeOut = t => 1 - Math.pow(1 - t, 3);
+  const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  const $ = id => document.getElementById(id);
+  const show = (el, a, dy = 8) => { el.style.opacity = a; el.style.transform = `translateY(${(1 - a) * dy}px)`; };
+
+  const S = [0, 1600, 4300, 6000, 7300, 8200];   // step 2 holds the +5 build
+  window.BEATS = S.slice(1);
+  window.DURATION_MS = S[S.length - 1];
+  const STEPX = 30;
+
+  function mkRow(part, top, name, kinds, cntHtml) {
+    const el = document.createElement("div");
+    el.className = "row"; el.style.top = top + "px";
+    el.innerHTML = `<div class="nm">${name}</div><div class="cnt">${cntHtml}</div>`;
+    const dots = kinds.map((k, i) => {
+      const d = document.createElement("div"); d.className = "dot " + k; d.style.left = (i * STEPX) + "px";
+      el.appendChild(d); return d;
+    });
+    part.appendChild(el);
+    return { el, dots, cnt: el.querySelector(".cnt") };
+  }
+  const kinds = r => [...Array(r.yes).fill("yes"), ...Array(r.pos || 0).fill("pos"), ...Array(r.no || 0).fill("no")];
+  const A = RANKER.map((r, i) => mkRow($("pA"), 48 + i * 96, r.name, kinds(r), `${r.yes + r.pos}<small> worth it</small>`));
+  const B = SOURCE.map((r, i) => mkRow($("pB"), 48 + i * 96, r.name, kinds(r), `${r.yes}<small> clear yes</small>`));
+  const plus = document.createElement("div"); plus.className = "big"; plus.id = "plus";
+  plus.innerHTML = `+${(RANKER[1].yes + RANKER[1].pos) - (RANKER[0].yes + RANKER[0].pos)}<small>worth applying</small>`;
+  $("pA").appendChild(plus);
+  const entry = document.createElement("div"); entry.className = "big"; entry.id = "entry";
+  entry.innerHTML = `${ENTRY.pct}<small>${ENTRY.of}</small>`;
+  $("pB").appendChild(entry);
+  $("take").innerHTML = `<b>${TAKE[0]}</b><span>${TAKE[1]}</span>`;
+
+  const at = [[A[0], S[0]], [A[1], S[1]], [B[0], S[2]], [B[1], S[2] + 500]];
+
+  // The +5 is built from the dots that differ: where the rules said "no" and the re-rank found a job worth it.
+  // A dashed box marks those columns, then copies of the re-rank's dots fly into the +N, which counts each landing.
+  const PX = 40, PY = 130, ROWY = [48, 144], DOTY = 36;            // part A's place on the stage, row tops
+  const kindsA = RANKER.map(kinds);
+  const diff = kindsA[0].map((k, i) => k === "no" && kindsA[1][i] !== "no" ? i : -1).filter(i => i >= 0);
+  const box = $("cmpBox");
+  Object.assign(box.style, { left: PX + diff[0] * STEPX - 8 + "px", top: PY + ROWY[0] + DOTY - 8 + "px",
+    width: (diff[diff.length - 1] - diff[0]) * STEPX + 24 + 16 + "px", height: ROWY[1] - ROWY[0] + 24 + 16 + "px" });
+  const ghosts = diff.map(i => { const g = document.createElement("div"); g.className = "ghost";
+    $("stage").appendChild(g); return { g, x: PX + i * STEPX, y: PY + ROWY[1] + DOTY }; });
+  const T0 = S[1] + 1350, TX = PX + 6, TY = PY + 252 + 16;
+  window.renderAt = function(ms){
+    ms = clamp(ms, 0, window.DURATION_MS);
+    show($("legend"), easeOut(prog(ms, 50, 400)), 0);
+    $("pA").querySelector(".ph").style.opacity = easeOut(prog(ms, 100, 400));
+    $("pB").querySelector(".ph").style.opacity = easeOut(prog(ms, S[2] + 50, 400));
+    at.forEach(([r, t0]) => {
+      show(r.el.querySelector(".nm"), easeOut(prog(ms, t0 + 150, 350)), 6);
+      r.dots.forEach((d, i) => { const a = easeOut(prog(ms, t0 + 300 + i * 45, 250));
+        d.style.opacity = a; d.style.transform = `scale(${0.5 + 0.5 * a})`; });
+      show(r.cnt, easeOut(prog(ms, t0 + 300 + r.dots.length * 45 + 100, 300)), 6);
+    });
+    box.style.opacity = easeOut(prog(ms, T0, 300)) * (1 - prog(ms, T0 + 1900, 300));
+    let landed = 0;
+    ghosts.forEach((o, k) => {
+      const st = T0 + 400 + k * 110, e = easeInOut(prog(ms, st, 420));
+      o.g.style.transform = `translate(${o.x + (TX - o.x) * e}px, ${o.y + (TY - o.y) * e}px) scale(${1 - 0.4 * e})`;
+      o.g.style.opacity = ms >= st && e < 1 ? 1 : 0;
+      if (e >= 1) landed++;
+    });
+    show(plus, easeOut(prog(ms, T0 + 350, 300)), 0);
+    plus.firstChild.textContent = "+" + landed;
+    show(entry, easeOut(prog(ms, S[3] + 150, 450)), 10);
+    show($("take"), easeOut(prog(ms, S[4] + 100, 500)));
+  };
+  window.renderAt(0);
+})();
+</script>
+<script src="../player.js"></script>
+</body>
+</html>

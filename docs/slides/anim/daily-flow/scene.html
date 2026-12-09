@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The daily pipeline</title>
+<!--
+  "The daily pipeline": the daily loop behind the "How it works" slide, built up one step per
+  press. 15 job boards (Greenhouse and Lever, ingest/sources.yaml) -> ingest (normalize, dedupe, a posting
+  is "gone" after 2 missed fetches, ingest/lifecycle.py) -> the LLM reads each posting into requirements
+  (prompts/job_extract.v4.md) -> your CV facts (redacted by ai/redact.py, then confirmed by you) join -> the 9 hard gates of ml/gates.py, a score
+  and 3 reasons -> the Radar feed in the app, as cards. The Slack digest, the eval suites in CI
+  and deploy are on the "Under the hood" slide, so this one does not repeat them. Job titles and companies
+  in the feed are invented.
+
+  Pure function of time: window.renderAt(ms) sets every position and opacity from `ms` alone, so
+  docs/slides/anim/render.py can render it frame by frame. No transitions, timers or animation frames.
+  window.BEATS lists where each step stops; player.js plays one step per key press.
+-->
+<style>
+:root{
+  --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3; --acc:#E8A33D;
+  --accbg:#FBEBD0; --ok:#17683F; --okbg:#E3F3E9; --warn:#8A5A00; --warnbg:#FCEFD6; --bad:#B42318; --badbg:#FDE7E4;
+  --wire:#B9AE9C; --code:#F4EFE7;
+  --jk:#4F5B6E; --js:#1D6B52; --jn:#A3460F; --jp:#62666E;
+  --shadow:0 6px 20px rgba(27,42,65,.10), 0 1px 3px rgba(27,42,65,.08);
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647; --acc:#E8A33D;
+         --accbg:#3A2E17; --ok:#5CCB92; --okbg:#13301F; --warn:#F0B95A; --warnbg:#33280F; --bad:#F28B82; --badbg:#3A1C1C;
+         --wire:#56627F; --code:#141C33;
+         --jk:#A5AFC0; --js:#7FD3AE; --jn:#F4B26A; --jp:#8E98AD;
+         --shadow:0 6px 20px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.3); }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#stage{position:absolute;inset:0}
+.abs{position:absolute}
+svg.ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;
+  display:flex;align-items:center;gap:12px}
+h1 .hl{background:linear-gradient(transparent 62%,var(--acc) 62%);padding:0 4px}
+@media (prefers-color-scheme: dark){h1 .hl{background:linear-gradient(transparent 88%,var(--acc) 88%);padding:0 0 6px}}
+h1 svg{color:var(--acc)}
+
+.box{position:absolute;background:var(--card);border:1.5px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
+  padding:12px 16px;z-index:2}
+.hd{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:800;white-space:nowrap;height:30px}
+.hd svg{color:var(--mute)}
+.sub{font-size:20px;color:var(--mute);font-weight:600;white-space:nowrap}
+.row{display:flex;align-items:center;gap:8px;font-size:20px;font-weight:600;white-space:nowrap;height:34px}
+.row svg{color:var(--mute)}
+.row .n{margin-left:auto;font-weight:800;font-variant-numeric:tabular-nums}
+.row .ck{margin-left:auto;display:flex}
+.row .ck svg{color:var(--ok)}
+
+/* LLM box: the model, with an amber ring that turns while it reads */
+#llm{border:2px solid var(--acc)}
+#llm .name{font-family:ui-monospace,"DejaVu Sans Mono",Menlo,Consolas,monospace;font-size:20px;font-weight:700;
+  margin-top:14px;white-space:nowrap}
+#llm .tag{display:inline-block;font-size:20px;font-weight:800;color:var(--ink);background:var(--accbg);
+  border-radius:6px;padding:0 8px}
+#ring,#ringDone{position:absolute;right:16px;top:12px;width:46px;height:46px}
+#ringDone{border-radius:50%;background:var(--okbg);border:2px solid var(--ok);color:var(--ok);
+  display:flex;align-items:center;justify-content:center}
+
+#json .code{margin-top:6px;background:var(--code);border-radius:10px;padding:6px 12px;
+  font-family:ui-monospace,"DejaVu Sans Mono",Menlo,Consolas,monospace;font-size:20px;line-height:26px;white-space:pre}
+/* Soft syntax colours, each >= 4.5:1 on the code panel in both themes */
+#json .k{color:var(--jk)} #json .s{color:var(--js)} #json .n{color:var(--jn)} #json .p{color:var(--jp)}
+#json .ln{display:block;overflow:hidden}
+
+/* CV facts */
+.fact{display:flex;align-items:center;gap:8px;height:30px;border-radius:9px;border:1.5px solid var(--line);
+  padding:0 8px;font-size:18px;font-weight:700;margin-top:5px;white-space:nowrap}
+.fact .ck{width:22px !important;height:22px !important}
+.fact.nosrc{border-style:dashed;color:var(--mute)}
+.fact.nosrc .ck{background:var(--warnbg) !important;color:var(--warn) !important;border-color:var(--warn) !important;font-size:14px;font-weight:800}
+/* Provenance: the same number on a fact and on the CV line it came from */
+.pv{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;
+  background:var(--acc);color:#1B2A41;font-size:13px;font-weight:800}
+.srcs{margin-top:7px;border-top:1px dashed var(--line);padding-top:4px}
+.src{display:flex;align-items:center;gap:6px;height:19px;margin-top:1px;border-radius:6px;font-size:13px;font-weight:600;
+  color:var(--mute);white-space:nowrap;overflow:hidden}
+.src span{overflow:hidden;text-overflow:ellipsis}
+.src .pv{width:17px;height:17px;font-size:11px}
+.fact .ck{margin-left:auto;width:26px;height:26px;border-radius:50%;background:var(--okbg);color:var(--ok);
+  display:flex;align-items:center;justify-content:center;border:1.5px solid var(--ok)}
+
+/* Match: a gates row (pass/fail: can you apply?) above the fit score and its weighted breakdown */
+#match .hd .act{margin-left:auto;font-size:20px;font-weight:700;color:var(--ink);background:var(--accbg);
+  border-radius:8px;padding:0 10px;line-height:30px}
+.col{position:absolute}
+.colh{font-size:20px;font-weight:800;color:var(--mute);white-space:nowrap}
+.gate{position:absolute;width:24px;height:24px;border-radius:6px;border:1.5px solid var(--line);
+  display:flex;align-items:center;justify-content:center}
+.gate .f{position:absolute;inset:-1.5px;border-radius:6px;background:var(--okbg);border:1.5px solid var(--ok)}
+.gate svg{position:relative;color:var(--ok)}
+#canApply{display:flex;align-items:center;gap:6px;font-size:20px;font-weight:800;color:var(--ok);white-space:nowrap}
+#mdiv{position:absolute;left:16px;right:16px;top:90px;height:1.5px;background:var(--line)}
+#score .big{font-size:44px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1;margin-top:12px}
+#score .bar{width:90px;height:12px;border-radius:6px;background:var(--line);margin-top:10px;overflow:hidden}
+#score .bar i{display:block;height:100%;background:var(--ok);border-radius:6px}
+#score .lbl{font-size:20px;font-weight:700;color:var(--ok);margin-top:6px;display:flex;align-items:center;gap:6px}
+.why{display:flex;align-items:center;gap:8px;font-size:20px;font-weight:600;height:34px;white-space:nowrap}
+.why svg{color:var(--ok)}
+/* One row per weighted category: name with a thin bar (points earned / weight), points, a 2-4 word why. */
+.cat{position:absolute;left:0;height:19px;width:316px;font-size:16px;white-space:nowrap;line-height:19px}
+.cat .nm{position:absolute;left:0;top:0;font-weight:600;color:var(--mute)}
+.cat .tr{display:none}
+.cat .pt{position:absolute;left:106px;top:0;font-weight:800;font-variant-numeric:tabular-nums}
+.cat .pt span{color:var(--mute);font-weight:600}
+.cat .nt{position:absolute;left:166px;top:0;font-weight:600;color:var(--ink)}
+/* What actually runs: live ranking is the weighted scorer; the ML model lives in the Lab. */
+#lab{position:absolute;left:16px;top:242px;right:16px;font-size:18px;font-weight:600;color:var(--mute);white-space:nowrap;
+  line-height:22px}
+#lab div{display:flex;align-items:center;gap:8px}
+#lab b{color:var(--ink);font-weight:800}
+#lab .ml{display:inline-flex;align-items:center;gap:6px;background:var(--accbg);border-radius:6px;padding:0 8px;color:var(--ink)}
+
+
+/* Outputs */
+#radar{display:flex;align-items:center;gap:10px;padding:0 16px;height:48px;border-radius:999px}
+#radar .sub{margin-left:auto}
+#slack{padding:12px 14px}
+.dh{display:flex;align-items:center;gap:8px;font-size:22px;font-weight:800;margin-top:6px;white-space:nowrap;height:30px}
+.dh svg{color:var(--bad)}
+.job{position:relative;height:62px;margin-top:6px;border-radius:8px;background:var(--bg);padding:5px 10px 0 16px}
+.job .bar{position:absolute;left:0;top:0;bottom:0;width:5px;border-radius:8px 0 0 8px}
+.job .t{font-size:20px;font-weight:800;white-space:nowrap;line-height:26px}
+.job .t span{color:var(--mute);font-weight:600}
+.job .m{display:flex;align-items:center;gap:10px;height:26px}
+.lab{display:inline-flex;align-items:center;gap:5px;font-size:20px;font-weight:800;border-radius:999px;padding:0 10px 0 7px;white-space:nowrap;line-height:24px}
+.lab.strong{color:var(--ok);background:var(--okbg)}
+.lab.possible{color:var(--warn);background:var(--warnbg)}
+.sq{display:flex;gap:3px}
+.sq i{width:14px;height:14px;border-radius:3px;background:var(--line)}
+.job .pl{font-size:20px;color:var(--mute);font-weight:600;margin-left:auto;white-space:nowrap}
+
+
+#wires{position:absolute;left:0;top:0;z-index:1;overflow:visible}
+#wires .w{fill:none;stroke:var(--wire);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+#wires .h{fill:var(--wire)}
+.tile{position:absolute;left:0;top:0;width:26px;height:20px;border-radius:4px;background:var(--card);border:1.5px solid var(--mute);z-index:3}
+.tile::before,.tile::after{content:"";position:absolute;left:4px;height:3px;border-radius:2px;background:var(--mute);opacity:.6}
+.tile::before{top:4px;width:14px}
+.tile::after{top:10px;width:9px;opacity:.4}
+.tile .ov{position:absolute;inset:-1.5px;border-radius:4px;border:1.5px solid var(--bad);background:var(--badbg);opacity:0;
+  display:flex;align-items:center;justify-content:center;color:var(--bad)}
+.cat .nt{display:none}
+.cat .tr{display:block;position:absolute;left:166px;top:5px;width:140px;height:9px;background:var(--line);border-radius:5px;overflow:hidden}
+.cat .tr i{display:block;height:100%;border-radius:5px}
+#tok{position:absolute;left:0;top:0;z-index:20;display:flex;align-items:center;gap:6px;height:32px;padding:0 12px 0 10px;border-radius:9px;
+  background:var(--card);border:2px solid var(--acc);box-shadow:var(--shadow);font-size:16px;font-weight:800;white-space:nowrap;pointer-events:none}
+#tok .d{width:10px;height:10px;border-radius:3px;background:var(--acc)}
+#tok.json{font-family:ui-monospace,Menlo,monospace;font-weight:700;background:var(--code)}
+.lit{box-shadow:0 0 0 3px var(--acc) !important}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="tok"><span class="d"></span><span id="tokT"></span></div>
+  <h1><svg class="ic" width="34" height="34" viewBox="0 0 24 24" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+    <span>The daily pipeline</span></h1>
+
+  <svg id="wires" width="1280" height="720" viewBox="0 0 1280 720">
+    <g id="wg"></g>
+  </svg>
+
+  <!-- Row 1: sources, ingest, LLM, JSON -->
+  <div id="src" class="box" style="left:40px;top:96px;width:214px;height:200px">
+    <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 13h6M7 16h4"/></svg>15 job boards</div>
+    <div class="row" style="margin-top:10px"><svg class="ic" width="22" height="22" viewBox="0 0 24 24"><path d="M12 21v-9"/><path d="M12 12c0-4 3-7 8-7 0 5-3 7-8 7z"/><path d="M12 15c0-3-2-5-7-5 0 4 2 5 7 5z"/></svg>Greenhouse<span class="n">14</span></div>
+    <div class="row"><svg class="ic" width="22" height="22" viewBox="0 0 24 24"><path d="M3 19h18"/><path d="M12 19l-3-6h6z"/><path d="M5 9l14 4"/></svg>Lever<span class="n">1</span></div>
+    <div class="sub" style="margin-top:12px">public, daily</div>
+  </div>
+
+  <div id="ing" class="box" style="left:284px;top:96px;width:290px;height:200px">
+    <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><path d="M4 4h16l-6 8v6l-4 2v-8z"/></svg>Ingest</div>
+    <div class="row" id="i0" style="margin-top:10px"><svg class="ic" width="22" height="22" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>normalize<span class="ck"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+    <div class="row" id="i1"><svg class="ic" width="22" height="22" viewBox="0 0 24 24"><rect x="3" y="3" width="12" height="12" rx="2"/><rect x="9" y="9" width="12" height="12" rx="2"/></svg>dedupe<span class="ck"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+    <div class="row" id="i2"><svg class="ic" width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>gone after 2 misses<span class="ck"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+  </div>
+
+  <div id="llm" class="box" style="left:602px;top:96px;width:218px;height:200px">
+    <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>LLM</div>
+    <svg id="ring" viewBox="0 0 46 46"><circle cx="23" cy="23" r="19" fill="none" stroke="var(--line)" stroke-width="4"/>
+      <circle id="ringArc" cx="23" cy="23" r="19" fill="none" stroke="var(--acc)" stroke-width="4" stroke-linecap="round"
+        pathLength="100" stroke-dasharray="28 72" transform="rotate(-90 23 23)"/></svg>
+    <div id="ringDone"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" stroke-width="3.2"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>
+    <div class="name">job_extract <span class="tag">v4</span></div>
+    <div class="sub" style="margin-top:12px">reads each posting</div>
+    <div class="sub">into requirements</div>
+  </div>
+
+  <div id="json" class="box" style="left:850px;top:96px;width:390px;padding:12px 12px;height:200px">
+    <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><path d="M8 4c-2 0-3 1-3 3v2c0 1.5-1 3-2 3 1 0 2 1.5 2 3v2c0 2 1 3 3 3M16 4c2 0 3 1 3 3v2c0 1.5 1 3 2 3-1 0-2 1.5-2 3v2c0 2-1 3-3 3"/></svg>JSON</div>
+    <div class="code"><span class="ln"><span class="k">"must_skills"</span><span class="p">:</span></span><span class="ln"><span class="p">   [</span><span class="s">"sql"</span><span class="p">, </span><span class="s">"excel"</span><span class="p">, </span><span class="s">"python"</span><span class="p">],</span></span><span class="ln"><span class="k">"years_experience_min"</span><span class="p">:</span> <span class="n">2</span><span class="p">,</span></span><span class="ln"><span class="k">"education_min"</span><span class="p">:</span> <span class="s">"bachelor"</span><span class="p">,</span></span><span class="ln"><span class="k">"evidence"</span><span class="p">: {</span><span class="s">…quotes</span><span class="p">}</span></span></div>
+  </div>
+
+  <!-- Row 2: CV facts, match, outputs -->
+  <div id="cv" class="box" style="left:40px;top:338px;width:224px;height:292px">
+    <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Your CV facts</div>
+    <div class="sub" style="margin-top:2px">redacted first</div>
+    <!-- Each confirmed fact and the CV line it came from share a number (data/fixtures/facts.jsonl evidence_quote,
+         data/fixtures/cv_ana.txt). Years of R has no line that states it, so it gets no number. -->
+    <div class="fact" id="f0"><b class="pv">1</b>SQL<span class="ck"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3.5"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+    <div class="fact" id="f1"><b class="pv">2</b>Python<span class="ck"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3.5"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+    <div class="fact" id="f2"><b class="pv">3</b>4 years<span class="ck"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3.5"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+    <div class="fact nosrc" id="f3">Years of R<span class="ck">?</span></div>
+    <div class="srcs">
+      <div class="src" id="c0"><b class="pv">1</b><span>“Wrote SQL queries…”</span></div>
+      <div class="src" id="c1"><b class="pv">2</b><span>“…Python and pandas”</span></div>
+      <div class="src" id="c2"><b class="pv">3</b><span>“…4 years of experience”</span></div>
+    </div>
+  </div>
+
+  <!-- Real output: the weighted scorer (ml/scorers.py WeightedScorer.breakdown) on the synthetic demo user Ana
+       (data/fixtures/facts.jsonl) and fixture posting fx-023, "Insurance Data Analyst" at Bluewater Assurance
+       (data/fixtures/postings.jsonl, remote, must-haves sql, excel, python; 2+ years; bachelor's; insurance).
+       Since PR #75 the fit is 0.8 x the six weighted categories + 0.2 x direction (ml/direction.py; Ana has target
+       titles and no focus answer, so skills lead at 0.8). Points out of 100, rounded: skills 29.7/32; experience
+       11.3/12 (4 years against 2, weighted by skill coverage); location 12/12 (remote, a mode Ana accepts);
+       education 8/8; domain 0/8 (insurance is not one of Ana's fields); preferences 8/8 (title and pay match);
+       direction 20/20 (title matches her target "Data Analyst"). Fit 89 (86.3 x 0.8 + 100 x 0.2).
+       Recompute with docs/slides/NUMBERS.md's command. Live ranking is this weighted scorer (backend/app/config.py ACTIVE_SCORER=weighted);
+       the Logistic Regression "learned" scorer (ml/score.py LearnedScorer, ml/train.py) is compared in the Lab. -->
+  <div id="match" class="box" style="left:296px;top:338px;width:516px;height:292px">
+    <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Match<span class="act" id="act">live: weighted scorer</span></div>
+    <div class="col" id="gRow" style="left:16px;top:52px;width:484px;height:28px">
+      <div class="colh" style="line-height:28px">9 gates</div>
+      <div id="gates" style="position:absolute;left:88px;top:2px;width:248px;height:24px"></div>
+      <div id="canApply" style="position:absolute;left:350px;top:0;height:28px"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg>can apply</div>
+    </div>
+    <div id="mdiv"></div>
+    <div class="col" id="score" style="left:16px;top:100px"><div class="colh">fit score</div><div class="big" id="scN">0%</div>
+      <div class="bar"><i id="scB"></i></div>
+      <div class="lbl" id="scL"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>Strong</div></div>
+    <div class="col" id="whyCol" style="left:184px;top:98px;width:316px;height:150px">
+      <div id="reasons"><div class="colh" id="whyH" style="line-height:26px;margin-bottom:4px">3 reasons</div>
+      <div class="why" id="w0"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg>Has SQL, Excel, Python</div>
+      <div class="why" id="w1"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg>4 years, asks 2</div>
+      <div class="why" id="w2"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg>Remote in Canada</div></div>
+      <div id="cats"></div>
+    </div>
+    <div id="lab"><div><span class="ml"><svg class="ic" width="18" height="18" viewBox="0 0 24 24"><path d="M4 19l5-6 4 3 7-9"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="7" r="1.5"/></svg><b>ML model: Logistic Regression</b></span>in the Lab</div><div>compared with cosine · BM25 · TF-IDF</div></div>
+  </div>
+
+  <div id="radar" class="box" style="left:840px;top:338px;width:400px">
+    <svg class="ic" width="24" height="24" viewBox="0 0 24 24" style="color:var(--ok)"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6-6"/></svg>
+    <span class="hd" style="height:auto">Radar feed</span><span class="sub">in the app</span>
+  </div>
+
+  <div id="slack" class="box" style="left:840px;top:400px;width:400px;height:286px">
+    <div class="dh"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" stroke-width="2.2"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M3 13h18"/></svg>3 jobs worth a look</div>
+    <div id="jobs"></div>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const prog = (ms, start, dur) => clamp((ms - start) / dur);
+  const easeOut = t => 1 - Math.pow(1 - t, 3);
+  const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  const $ = id => document.getElementById(id);
+
+  // ---- steps (ms): each one is only motion; player.js waits at every BEATS stop --------------------
+  // 1 boards, 2 ingest, 3 LLM -> JSON, 4 CV facts join, 5 gates + score + reasons, 6 why 89 (breakdown),
+  // 7 Radar feed (cards only; Slack and CI live on the "Under the hood" slide).
+  const S = [0, 1900, 3700, 6000, 7700, 10100, 12300, 14700];
+  // The travelling job (the demo catalog's Insurance Data Analyst): [ms, x, y, the box it rests in].
+  // It rides in the gap between the two rows so it never covers a box's text.
+  const TOKP = [[600, 50, 300, "src"], [1900, 50, 300, "src"], [2500, 300, 300, "ing"], [3700, 300, 300, "ing"],
+    [4200, 610, 300, "llm"], [5200, 610, 300, "llm"], [5700, 880, 300, "json"], [6000, 880, 300, "json"],
+    [6700, 480, 300, "match"], [12300, 480, 300, "match"], [13600, 868, 530, "slack"], [14700, 868, 530, "slack"]];
+  window.BEATS = S.slice(1);
+  const DURATION = S[S.length - 1];
+  window.DURATION_MS = DURATION;
+
+  // ---- wires (SVG paths, drawn with pathLength=1) -----------------------------------------------
+  const NS = "http://www.w3.org/2000/svg";
+  const wg = $("wg");
+  function wire(d, head, cls = "w"){
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", d); p.setAttribute("class", cls); p.setAttribute("pathLength", "1");
+    if (cls === "w") p.setAttribute("stroke-dasharray", "1 1");
+    wg.appendChild(p);
+    const h = document.createElementNS(NS, "path");
+    h.setAttribute("d", head); h.setAttribute("class", cls === "w" ? "h" : "lh");
+    wg.appendChild(h);
+    return { p, h };
+  }
+  const right = (x, y) => `M${x - 10} ${y - 7}L${x} ${y}L${x - 10} ${y + 7}z`;
+  const down = (x, y) => `M${x - 7} ${y - 10}L${x} ${y}L${x + 7} ${y - 10}z`;
+  const up = (x, y) => `M${x - 7} ${y + 10}L${x} ${y}L${x + 7} ${y + 10}z`;
+  const W = {
+    srcIng:  wire("M256 196H284", right(284, 196)),
+    ingLlm:  wire("M576 196H600", right(600, 196)),
+    llmJson: wire("M822 196H848", right(848, 196)),
+    jsonMat: wire("M1045 298V312Q1045 318 1039 318H646Q640 318 640 324V336", down(640, 336)),
+    cvMat:   wire("M266 470H294", right(294, 470)),
+    matOut:  wire("M814 470H822Q828 470 828 464V368Q828 362 834 362H838", right(838, 362)),
+    matOut2: wire("M814 470H838", right(838, 470)),
+  };
+
+  function drawWire(w, p){
+    w.p.setAttribute("stroke-dashoffset", String(1 - p));
+    w.p.style.opacity = p > 0 ? 1 : 0;
+    w.h.style.opacity = clamp((p - .9) * 10);
+  }
+
+  // ---- gates grid and digest jobs ----------------------------------------------------------------
+  // Same icons as the app's FitBadge: Strong = circleCheck, Possible = circleHalf.
+  const CHECK = '<svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>';
+  const RING = '<svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>';
+  const CHECK_S = '<svg class="ic" width="15" height="15" viewBox="0 0 24 24" stroke-width="3.8"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+  const TICK = '<svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+  const gatesEl = $("gates"), gates = [];
+  for (let i = 0; i < 9; i++){
+    const g = document.createElement("div");
+    g.className = "gate";
+    g.style.left = i * 28 + "px"; g.style.top = "0px";
+    g.innerHTML = '<div class="f"></div>' + CHECK_S;
+    gatesEl.appendChild(g);
+    gates.push({ f: g.querySelector(".f"), c: g.querySelector("svg") });
+  }
+  // Why 89: the six weighted categories (ml/scorers.py WEIGHTS) at 80% plus direction at 20% (ml/direction.py).
+  // Track length = weight, fill = points earned. Real values for Ana and fixture fx-023; they add up to 89.
+  const CATS = [["skills", 32, 30, "3 of 3 must-haves"], ["experience", 12, 11, "4 years, asks 2"],
+                ["location", 12, 12, "remote, Canada"], ["education", 8, 8, "degree meets"],
+                ["domain", 8, 0, "insurance: new"], ["preferences", 8, 8, "title " + TICK + ", pay " + TICK],
+                ["direction", 20, 20, "your target title"]];
+  const cats = CATS.map(([nm, w, v, note], i) => {
+    const el = document.createElement("div");
+    el.className = "cat"; el.style.top = i * 19 + "px";
+    const col = v >= w ? "var(--ok)" : "var(--warn)";
+    el.innerHTML = `<span class="nm">${nm}</span><span class="tr"><i style="background:${col}"></i></span>
+      <span class="pt" style="color:${col}">${v}<span>/${w}</span></span><span class="nt">${note}</span>`;
+    $("cats").appendChild(el);
+    return { el, fill: el.querySelector(".tr i"), frac: v / w };
+  });
+  // Ana's real top results on the fixture catalog (main 548e023): fit 100, 89 and 72; squares = round(fit / 20).
+  const JOBS = [
+    { t: "Data Analyst", co: "Rideau Health", fit: "strong", sq: 5, pl: "Ottawa" },
+    { t: "Insurance Data Analyst", co: "Bluewater", fit: "strong", sq: 4, pl: "Remote" },
+    { t: "Financial Analyst", co: "Ottawa Transit", fit: "possible", sq: 4, pl: "Ottawa" },
+  ];
+  const jobs = JOBS.map(j => {
+    const el = document.createElement("div");
+    el.className = "job";
+    const col = j.fit === "strong" ? "var(--ok)" : "var(--warn)";
+    el.innerHTML = `<div class="bar" style="background:${col}"></div>
+      <div class="t">${j.t} <span>· ${j.co}</span></div>
+      <div class="m"><span class="lab ${j.fit}">${j.fit === "strong" ? CHECK : RING}${j.fit === "strong" ? "Strong" : "Possible"}</span>
+      <span class="sq">${[0,1,2,3,4].map(k => `<i data-k="${k}"></i>`).join("")}</span><span class="pl">${j.pl}</span></div>`;
+    $("jobs").appendChild(el);
+    return { el, sq: [...el.querySelectorAll(".sq i")], n: j.sq, col };
+  });
+  const tok = $("tok"), tokT = $("tokT");
+
+  // ---- postings that fly in (step 1) and the one the LLM reads (step 3) ---------------------------
+  // Ten postings land in a row inside Ingest, tilted (raw). Step 2 straightens them (normalize), merges
+  // a duplicate into its twin (dedupe) and drops one that stopped appearing (gone after 2 misses).
+  const DUP = 6, GONE = 9, READ = 8;
+  const tiles = [];
+  for (let i = 0; i < 10; i++){
+    const el = document.createElement("div"); el.className = "tile";
+    el.innerHTML = '<div class="ov"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" stroke-width="4"><path d="M6 6l12 12M18 6L6 18"/></svg></div>';
+    $("stage").appendChild(el);
+    tiles.push({ el, ov: el.querySelector(".ov"), y0: 150 + (i % 5) * 18 + (i % 2) * 6,
+                 x: 302 + i * 25, y: 260, rot: ((i * 7) % 5 - 2) * 7 });
+  }
+  const reader = document.createElement("div"); reader.className = "tile"; $("stage").appendChild(reader);
+
+  const show = (el, a, dy = 10) => { el.style.opacity = a; el.style.transform = `translateY(${(1 - a) * dy}px)`; };
+  const lines = [...document.querySelectorAll("#json .ln")];
+
+  window.renderAt = function(ms){
+    ms = clamp(ms, 0, DURATION);
+
+    // 1. Boards send postings in.
+    show($("src"), easeOut(prog(ms, 0, 400)));
+    show($("ing"), easeOut(prog(ms, 250, 400)));
+    drawWire(W.srcIng, easeOut(prog(ms, 450, 300)));
+    tiles.forEach((t, i) => {
+      const p = easeInOut(prog(ms, 450 + i * 95, 560));
+      let x = lerp(226, t.x, p), y = lerp(t.y0, t.y, p) - Math.sin(p * Math.PI) * 30, o = ms >= 450 + i * 95 ? 1 : 0;
+      let rot = t.rot * easeInOut(1 - prog(ms, S[1] + 100, 450));          // 2a. normalize: straighten
+      if (i === DUP){                                                       // 2b. dedupe: slides onto its twin
+        const d = easeInOut(prog(ms, S[1] + 650, 450));
+        x = lerp(x, tiles[DUP - 1].x, d); o *= 1 - prog(ms, S[1] + 900, 200);
+      }
+      if (i > DUP) x -= 25 * easeInOut(prog(ms, S[1] + 1000, 300));        // the row closes the gap
+      if (i === GONE){                                                      // 2c. gone after 2 misses
+        t.ov.style.opacity = easeOut(prog(ms, S[1] + 1150, 250));
+        o *= 1 - prog(ms, S[1] + 1500, 300);
+      }
+      t.el.style.transform = `translate(${x}px,${y}px) rotate(${rot}deg) scale(.9)`;
+      t.el.style.opacity = o;
+    });
+
+    // 2. Ingest: three checks, one by one.
+    ["i0", "i1", "i2"].forEach((id, i) => {
+      const a = easeOut(prog(ms, S[1] + [50, 600, 1100][i], 350));
+      const row = $(id);
+      row.style.opacity = .3 + .7 * a;
+      row.querySelector(".ck").style.opacity = easeOut(prog(ms, S[1] + [450, 1000, 1550][i], 250));
+      row.style.transform = `translateX(${(1 - a) * 8}px)`;
+    });
+
+    // 3. The LLM reads one posting into requirements (JSON).
+    drawWire(W.ingLlm, easeOut(prog(ms, S[2], 300)));
+    show($("llm"), easeOut(prog(ms, S[2] + 150, 400)));
+    const rp = prog(ms, S[2] + 300, 600);
+    const rx = easeInOut(rp);
+    reader.style.transform = `translate(${lerp(tiles[READ].x - 25, 690, rx)}px,${lerp(260, 230, rx) - Math.sin(rx * Math.PI) * 70}px) scale(${lerp(.9, .6, rx)})`;
+    reader.style.opacity = rp <= 0 || rp >= 1 ? 0 : Math.min(1, rp * 5, (1 - rp) * 4);
+    const spin = prog(ms, S[2] + 700, 1300);
+    $("ringArc").setAttribute("stroke-dashoffset", String(-spin * 200));
+    $("ringArc").setAttribute("stroke-dasharray", spin >= 1 ? "100 0" : "28 72");
+    $("ringArc").style.stroke = ms >= S[2] + 700 ? "var(--acc)" : "var(--line)";
+    const done = easeOut(prog(ms, S[2] + 2000, 250));    // reading finished: the ring becomes a check
+    $("ring").style.opacity = 1 - done;
+    $("ringDone").style.opacity = done;
+    $("ringDone").style.transform = `scale(${.6 + .4 * done})`;
+    drawWire(W.llmJson, easeOut(prog(ms, S[2] + 900, 250)));
+    show($("json"), easeOut(prog(ms, S[2] + 1000, 350)));
+    lines.forEach((ln, i) => {
+      const p = prog(ms, S[2] + 1150 + i * 220, 300);
+      ln.style.clipPath = `inset(0 ${(1 - p) * 100}% 0 0)`;
+    });
+
+    // 4. Your confirmed CV facts join the posting's requirements.
+    show($("cv"), easeOut(prog(ms, S[3], 400)), 0);
+    $("cv").style.transform = `translateX(${(1 - easeOut(prog(ms, S[3], 400))) * -24}px)`;
+    ["f0", "f1", "f2", "f3"].forEach((id, i) => {
+      const a = easeOut(prog(ms, S[3] + 250 + i * 200, 300));
+      $(id).style.opacity = a;
+      $(id).querySelector(".ck").style.transform = `scale(${easeOut(prog(ms, S[3] + 400 + i * 200, 250))})`;
+    });
+    // Each fact's number pops on the fact and on its CV line together; the line glows for a moment.
+    ["c0", "c1", "c2"].forEach((id, i) => {
+      const t = S[3] + 950 + i * 220, pop = easeOut(prog(ms, t, 260));
+      $(id).style.opacity = easeOut(prog(ms, t - 150, 250));
+      $(id).style.background = ms >= t && ms < t + 500 ? "var(--accbg)" : "";
+      [$("f" + i), $(id)].forEach(el => { el.querySelector(".pv").style.transform = `scale(${pop})`; });
+    });
+    show($("match"), easeOut(prog(ms, S[3] + 700, 400)));
+    drawWire(W.jsonMat, easeInOut(prog(ms, S[3] + 900, 600)));
+    drawWire(W.cvMat, easeOut(prog(ms, S[3] + 1100, 400)));
+    const inner = easeOut(prog(ms, S[4], 250));
+    document.querySelectorAll("#match .col, #mdiv").forEach(el => el.style.opacity = inner);
+
+    // 5. Nine hard gates, then a score, then three reasons.
+    gates.forEach((g, i) => {
+      const a = easeOut(prog(ms, S[4] + 200 + i * 90, 220));
+      g.f.style.opacity = a; g.c.style.opacity = a; g.c.style.transform = `scale(${.6 + .4 * a})`;
+    });
+    const sc = easeOut(prog(ms, S[4] + 1100, 600));
+    $("scN").textContent = Math.round(89 * sc) + "%";
+    $("scB").style.width = (89 * sc) + "%";
+    $("scL").style.opacity = easeOut(prog(ms, S[4] + 1600, 250));
+    show($("canApply"), easeOut(prog(ms, S[4] + 1150, 250)), 0);
+    show($("act"), easeOut(prog(ms, S[4] + 1100, 300)), 0);
+    ["w0", "w1", "w2"].forEach((id, i) => show($(id), easeOut(prog(ms, S[4] + 1700 + i * 200, 300)), 8));
+
+    // 6. Why 89: the reasons give way to the six weighted categories; the gaps are what is missing.
+    const out = easeInOut(prog(ms, S[5], 300));
+    $("reasons").style.opacity = 1 - out;
+    $("reasons").style.transform = `translateY(${-10 * out}px)`;
+    cats.forEach((c, i) => {
+      const st = S[5] + 250 + i * 160;
+      show(c.el, easeOut(prog(ms, st, 300)), 8);
+      c.fill.style.width = c.frac * 100 * easeOut(prog(ms, st + 150, 450)) + "%";
+    });
+    show($("lab"), easeOut(prog(ms, S[5] + 1500, 400)), 6);
+
+    // 6. Out to the Radar feed.
+    drawWire(W.matOut2, easeOut(prog(ms, S[6], 300)));
+    drawWire(W.matOut, easeOut(prog(ms, S[6], 400)));
+    show($("radar"), easeOut(prog(ms, S[6] + 250, 350)));
+    show($("slack"), easeOut(prog(ms, S[6] + 350, 450)), 20);
+    jobs.forEach((j, i) => {
+      const st = S[6] + 750 + i * 350;
+      show(j.el, easeOut(prog(ms, st, 350)), 12);
+      j.sq.forEach((q, k) => {
+        const on = k < j.n && ms >= st + 250 + k * 70;
+        q.style.background = on ? j.col : "";
+      });
+    });
+
+    // One posting travels the whole pipeline, so the audience follows one job from a board to its feed card.
+    // The box it is in gets an accent ring; it turns into JSON in the LLM step and carries its fit once scored.
+    let tx = TOKP[0][1], ty = TOKP[0][2], box = null;
+    for (let i = 0; i < TOKP.length - 1; i++) {
+      const [t0, x0, y0, b0] = TOKP[i], [t1, x1, y1, b1] = TOKP[i + 1];
+      if (ms >= t0) { const e = easeInOut(prog(ms, t0, t1 - t0)); tx = x0 + (x1 - x0) * e; ty = y0 + (y1 - y0) * e;
+        box = e < 1 ? (x0 === x1 && y0 === y1 ? b0 : null) : b1; }
+    }
+    ["src", "ing", "llm", "json", "match"].forEach(id => $(id).classList.toggle("lit", id === box && ms < S[6]));
+    jobs[1].el.classList.toggle("lit", ms >= S[6] + 1400 && ms < S[7] - 200);
+    tok.style.opacity = Math.min(prog(ms, 400, 300), 1 - prog(ms, S[6] + 1300, 300));
+    tok.style.transform = `translate(${tx}px, ${ty}px)`;
+    const asJson = ms >= 5500 && ms < 6700;
+    tok.classList.toggle("json", asJson);
+    tokT.textContent = asJson ? "{ must_skills … }" : ms >= S[4] + 1700 && ms < S[6] ? `${JOBS[1].t} · 89` : JOBS[1].t;
+  };
+
+  // Opened directly (or with reduced motion), show the complete still.
+  window.renderAt(DURATION);
+})();
+</script>
+<script src="../player.js"></script>
+</body>
+</html>

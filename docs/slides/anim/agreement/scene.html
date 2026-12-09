@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Who finds the jobs a real job seeker picked?</title>
+<!--
+  One question, four rows: of the 12 real postings the person picked (4 applied, 8 saved to apply), how many
+  did each method put on its shortlist? Base: the 158 of the 173 real postings that the tracker formula scores
+  (all 12 picks are among them), so every row is measured on the same jobs.
+    Tracker formula   combined_fit >= 3 (the repo's sweep rule: >= 4 Strong, >= 3 Possible)
+    AutoCV rules      Strong or Possible in the feed (weak or a FAIL gate = not shown); main 1dbaf5f
+    Claude judge      prompts/rerank_judge.v1 on Claude Haiku 5.5, profile redacted by ai/redact.py;
+                      score >= 50 (the prompt's own "worth applying" band) = shortlisted
+  Steps (window.BEATS): 1 the person's 12 picks, 2 tracker, 3 AutoCV, 4 Claude, 5 the takeaway.
+  Counts only (no titles, no tracker fields). Provenance: docs/slides/NUMBERS.md, slide 7.
+  renderAt(ms) is a pure function of time: no transitions, timers or animation frames.
+-->
+<style>
+:root{
+  --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3; --acc:#E8A33D; --accInk:#1B2A41;
+  --ok:#17683F; --okbg:#E3F3E9; --pile:#F1ECE4; --miss:#8A93A3;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647; --acc:#E8A33D; --accInk:#1B2A41;
+         --ok:#5CCB92; --okbg:#13301F; --pile:#172036; --miss:#6E7889; }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#stage{position:absolute;inset:0}
+h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+h1 .h1sub{margin-left:18px;font-size:18px;font-weight:700;color:var(--mute);letter-spacing:0}
+svg.ic{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+.colh{position:absolute;top:110px;font-size:16px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--mute);white-space:nowrap}
+.row{position:absolute;left:40px;width:1200px;height:92px;border-top:1.5px solid var(--line)}
+.row .nm{position:absolute;left:0;top:18px;display:flex;align-items:center;gap:10px;font-size:24px;font-weight:800;white-space:nowrap}
+.row .sb{position:absolute;left:0;top:54px;font-size:16px;font-weight:600;color:var(--mute);white-space:nowrap}
+.tag{font-size:12px;font-weight:800;letter-spacing:.06em;padding:3px 7px;border-radius:6px;background:var(--pile);color:var(--ink)}
+.dot{position:absolute;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.dot.hit{background:var(--ok);color:var(--card)}
+.dot.truth{background:var(--acc);color:var(--accInk)}
+.dot.miss{border:2.5px dashed var(--miss)}
+.cnt{position:absolute;top:24px;font-size:30px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cnt small{font-size:18px;font-weight:700;color:var(--mute)}
+.share{position:absolute;left:1080px;top:24px;font-size:30px;font-weight:800;white-space:nowrap;color:var(--mute);
+  font-variant-numeric:tabular-nums}
+#take{position:absolute;left:40px;top:604px;width:1200px;border-top:1.5px solid var(--ink);padding-top:14px}
+#take b{display:block;font-size:26px;font-weight:800;letter-spacing:-.01em}
+#take span{display:block;font-size:18px;font-weight:600;color:var(--mute);margin-top:4px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <h1>Who finds the jobs a real job seeker picked?<span class="h1sub">158 real postings, one job search</span></h1>
+  <div class="colh" id="hA" style="left:330px">Applied</div>
+  <div class="colh" id="hS" style="left:610px">Saved to apply</div>
+  <div class="colh" id="hR" style="left:1080px">List size</div>
+  <div id="rows"></div>
+  <div id="take"><b>The AI judge found the most, 7 of 12; our rules were the pickiest, 4 of 12.</b></div>
+</div>
+<script>
+// ---------------------------------------------------------------- EDIT HERE (real numbers only)
+// [name, sub, tag, applied shortlisted (of 4), saved shortlisted (of 8), shortlisted of the 158]
+const N_APPLIED = 4, N_SAVED = 8, BASE = 158;
+const ROWS = [
+  ["The job seeker",  "the answer key",           "",   4, 8, null],
+  ["Tracker formula", "0.6 skill + 0.4 interest", "",   1, 5, 60],
+  ["AutoCV rules",    "gates, then a fit score",  "",   2, 2, 41],
+  ["Claude judge",    "Haiku reads each posting", "AI", 3, 4, 49],
+];
+// ----------------------------------------------------------------
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const prog = (ms, a, d) => clamp((ms - a) / d);
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+const $ = id => document.getElementById(id);
+
+const STEP = 1500, S = [1, 2, 3, 4].map(k => k * STEP), S5 = S[3] + 900;
+window.BEATS = [...S, S5];
+window.DURATION_MS = S5;
+
+const CHECK = '<svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+const AX = 330, SX = 610, GAP = 44, TOP0 = 140;
+const rows = ROWS.map(([nm, sb, tag, a, s, sh], i) => {
+  const el = document.createElement("div");
+  el.className = "row"; el.style.top = (TOP0 + i * 108) + "px";
+  const truth = i === 0;
+  el.innerHTML = `<div class="nm">${nm}${tag ? `<span class="tag">${tag}</span>` : ""}</div><div class="sb">${sb}</div>`;
+  const dots = [];
+  const put = (x0, n, hit) => { for (let k = 0; k < n; k++) {
+    const d = document.createElement("div");
+    d.className = "dot " + (k < hit ? (truth ? "truth" : "hit") : "miss");
+    if (k < hit) d.innerHTML = CHECK;
+    d.style.left = (x0 - 40 + k * GAP) + "px"; d.style.top = "29px";
+    el.appendChild(d); dots.push(d);
+  } };
+  put(AX, N_APPLIED, a); put(SX, N_SAVED, s);
+  const cnt = document.createElement("div");
+  cnt.className = "cnt"; cnt.style.left = (SX - 40 + N_SAVED * GAP + 8) + "px";
+  cnt.innerHTML = truth ? `12 <small>picks</small>` : `${a + s} <small>of 12</small>`;
+  el.appendChild(cnt);
+  let share = null;
+  if (sh != null) {
+    share = document.createElement("div"); share.className = "share"; share.style.left = (1080 - 40) + "px";
+    share.textContent = Math.round(100 * sh / BASE) + "%"; el.appendChild(share);
+  }
+  $("rows").appendChild(el);
+  return {el, dots, cnt, share, t0: truth ? 0 : S[i - 1]};
+});
+
+function fade(el, a, dy = 8) { el.style.opacity = a; el.style.transform = `translateY(${(1 - a) * dy}px)`; }
+
+function renderAt(ms) {
+  const h = easeOut(prog(ms, 100, 400));
+  ["hA", "hS"].forEach(id => $(id).style.opacity = h);
+  $("hR").style.opacity = easeOut(prog(ms, S[0] + 100, 400));
+  rows.forEach(r => {
+    fade(r.el, easeOut(prog(ms, r.t0 + 100, 400)));
+    r.dots.forEach((d, k) => {
+      const a = easeOut(prog(ms, r.t0 + 300 + k * 60, 300));
+      d.style.opacity = a; d.style.transform = `scale(${0.6 + 0.4 * a})`;
+    });
+    fade(r.cnt, easeOut(prog(ms, r.t0 + 1000, 300)), 6);
+    if (r.share) fade(r.share, easeOut(prog(ms, r.t0 + 1150, 300)), 6);
+  });
+  fade($("take"), easeOut(prog(ms, S[3] + 100, 500)));
+}
+window.renderAt = renderAt;
+renderAt(0);
+</script>
+<script src="../player.js"></script>
+</body>
+</html>

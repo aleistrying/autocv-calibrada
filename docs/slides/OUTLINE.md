@@ -4,13 +4,18 @@ Course format: a 12-minute presentation plus 5 minutes of Q&A, at most 12-13 sli
 slide that is checked against the Git history, and a backup video linked in the README (ours: 2 min 21 s,
 recorded Dec 8 from the auto demo). D2L submission due Wed Dec 9, 11:59 pm.
 
-The deck (`docs/slides/deck.html`), its numbers file (`NUMBERS.md`), the demo runbook (`DEMO.md`), the
-presenter view, `anim/`, `demo/` and the videos live on the `docs/slides-deck` branch, not on `main`:
-[docs/slides on that branch](https://github.com/aleistrying/autocv-calibrada/tree/docs/slides-deck/docs/slides). The deck has 13 slides, 10:55 of speaking time inside the 12-minute slot, each animated slide built step by step
-from a scene in `docs/slides/anim/<name>/scene.html`. The deck holds the final on-slide text and the speaker
+The deck (`docs/slides/deck.html`), its numbers file (`NUMBERS.md`), the demo runbook (`DEMO.md`), the speaking
+scripts (`SCRIPTS.md`), the presenter view, `anim/`, `demo/`, the videos, the PowerPoint (`AutoCV_final_deck.pptx`) and the PDF
+(`AutoCV_final_deck.pdf`) are all in `docs/slides/`. The deck has 12 slides, 10:55 of speaking time inside the 12-minute slot, each animated
+slide built step by step from a scene in `docs/slides/anim/<name>/scene.html`. The deck holds the final on-slide text and the speaker
 notes (one short cue per build step, plus an "If asked" line); this outline says what each slide is for, who
-presents it, and where its evidence lives. Every number on a slide is traced in [`docs/slides/NUMBERS.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/NUMBERS.md), and
+presents it, and where its evidence lives. Every number on a slide is traced in [`NUMBERS.md`](NUMBERS.md), and
 `check_numbers.py` (animated-deck skill) fails the deck if one is not.
+
+**Dec 9 changes (12 slides).** "Tools we used" is merged into "Under the hood" (the tool names are on its cards, the lessons are in
+its notes). "Who finds the jobs?" is cut; its numbers moved to the notes of the hardest-problem slide. A new "Safeguards" slide
+(Lili) shows limits, approvals and what the system does when it does not know; the "Risks" step of the hardest-problem slide moved into it.
+The Team slide now shows two or three merged PR links per person. The numbered sections further down keep the old 13-slide numbers; the table below is current.
 
 Two rules for every number. The PR or doc that measured it is cited next to it. Numbers from the fake
 provider show that the code follows the prompts, not how a real model behaves; real-model numbers come from
@@ -19,8 +24,8 @@ Claude Haiku (kept) and Claude Sonnet (compared), `docs/EXPERIMENTS.md`. Labels 
 
 What the audience sees carries no meta text: no owner names, PR numbers or process notes on screen. The slide
 footer shows only the page number; the owner of each slide appears in the presenter view
-([`docs/slides/presenter.html`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/presenter.html)) and in this outline. PR numbers, sources and caveats live in the speaker notes
-and in [`docs/slides/NUMBERS.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/NUMBERS.md). A data-honesty label stays on screen only where a number would otherwise
+([`docs/slides/presenter.html`](presenter.html)) and in this outline. PR numbers, sources and caveats live in the speaker notes
+and in [`docs/slides/NUMBERS.md`](NUMBERS.md). A data-honesty label stays on screen only where a number would otherwise
 mislead (for example "synthetic test set" on slide 8).
 
 | # | Title on the slide | Deck name (`data-title`) | Owner (presenter view only) | Time |
@@ -30,17 +35,16 @@ mislead (for example "synthetic test set" on slide 8).
 | 3 | The daily pipeline | The daily pipeline | Alejandro | 40 s |
 | 4 | Live demo | Live demo | David, Brayan for the assistant | 5 min 15 s |
 | 5 | Hard requirements are checked first | Hard requirements first | Lili | 30 s |
-| 6 | Who finds the jobs a real job seeker picked? | Who finds the jobs? | Lili | 25 s |
-| 7 | How the assistant answers | Assistant answers | Brayan | 30 s |
-| 8 | How the AI parts score | How the AI parts score | Brayan | 25 s |
-| 9 | Under the hood | Under the hood | Carlos | 35 s |
-| 10 | Tools we used, and what we learned | Tools we used | Alejandro | 25 s |
-| 11 | Problems we hit | Problems we hit | Carlos, one row per teammate | 25 s |
-| 12 | The hardest problem: a fit score a person would agree with, then "What's next: the phases" | Hardest problem, phases | Lili | 30 s |
-| 13 | Team contributions | Team contributions | Alejandro | 25 s |
+| 6 | How the assistant answers | Assistant answers | Brayan | 30 s |
+| 7 | How the AI parts score | How the AI parts score | Brayan | 25 s |
+| 8 | Safeguards: limits, approvals, "I don't know" | Safeguards | Lili | 40 s |
+| 9 | Under the hood (with the tools we used) | Under the hood | Carlos | 45 s |
+| 10 | Problems we hit | Problems we hit | Carlos, one row per teammate | 25 s |
+| 11 | The hardest problem: a fit score a person would agree with, then "What's next: the phases" | Hardest problem, phases | Lili | 30 s |
+| 12 | Team contributions | Team contributions | Alejandro | 25 s |
 | | **Total** | | | **10 min 55 s** |
 
-**Speakers rebalanced on Dec 8** so each teammate presents something they built: Alejandro 1–3, 10, 13; David 4 (Brayan for the assistant part); Lili 5, 6, 12; Brayan 7, 8; Carlos 9, 11. Each speaker's last note ends with "Over to …".
+**Speakers (Dec 9):** Alejandro 1-3, 12; David 4 (Brayan for the assistant part); Brayan 6, 7; Lili 5, 8, 11; Carlos 9, 10. Each speaker's last note ends with "Over to …".
 
 **Cut on Dec 7: "What finds more jobs worth applying to?" (vs LinkedIn).** Its purpose was unclear on two
 watch-throughs, so the slide and its scene were removed. Its one takeaway, "where the jobs come from matters more
@@ -55,8 +59,8 @@ split between 6 and 12; old 7 and 8 (Brayan) keep their numbers; old 9 (backend)
 old 10 (privacy and harm) is the risks step of 12; old 11 (UX) lives in the demo and in the Q&A notes below;
 old 12 (contributions) is 13. Slides 10 (tools) and 11 (what broke) are new.
 
-Presenting: `python3 docs/slides/demo/serve.py`, then open `http://localhost:8765/slides/deck.html`; the
-presenter view is [`docs/slides/presenter.html`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/presenter.html). [`docs/slides/DEMO.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/DEMO.md) is the demo runbook and
+Presenting: `python3 docs/slides/demo/serve.py`, then open `http://localhost:8765/slides/deck.html` (or play the PowerPoint, see DEMO.md); the
+presenter view is [`docs/slides/presenter.html`](presenter.html). [`docs/slides/DEMO.md`](DEMO.md) is the demo runbook and
 `python3 docs/slides/demo/check_deck.py` checks the deck end to end.
 
 ---
@@ -77,7 +81,7 @@ calibrated. Then let the funnel build: 173 down to 44.
 
 **Evidence / figure**
 - The Dec 6 run (Claude Haiku extraction) rescored on current `main`; the before/after counts for #70, #73
-  and #75 are in the slide's "If asked" note and in [`docs/slides/NUMBERS.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/NUMBERS.md), slide 1
+  and #75 are in the slide's "If asked" note and in [`docs/slides/NUMBERS.md`](NUMBERS.md), slide 1
 
 ---
 
@@ -98,7 +102,7 @@ location, work mode) separately from the score and show fewer jobs rather than p
 
 **Evidence / figure**
 - Screening-time model and outside sources (Brysbaert 2019, Krueger & Mueller 2011, US BLS 2018): the
-  slide's "If asked" note and [`docs/slides/NUMBERS.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/NUMBERS.md), slides 1-2
+  slide's "If asked" note and [`docs/slides/NUMBERS.md`](NUMBERS.md), slides 1-2
 - `docs/screenshots/radar-desktop.png` (the feed with reasons)
 
 ---
@@ -145,7 +149,7 @@ The flow follows the e2e journey test. The assistant moment shows a tool chip wi
 that waits for Approve. Demo day runs locally on a laptop; the backup is the recorded video.
 
 **Evidence / figure**
-- [`docs/slides/DEMO.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/DEMO.md) (runbook), `docs/slides/demo/autodemo.js` (the auto demo),
+- [`docs/slides/DEMO.md`](DEMO.md) (runbook), `docs/slides/demo/autodemo.js` (the auto demo),
   `docs/slides/demo/record.py` (the backup video)
 - `docs/screenshots/journey-*`, `assistant-*`, `check-job-*`, `applications-*` (desktop and mobile-360)
 - `tests/e2e/journey.spec.ts`, `radar.spec.ts`, `check-job.spec.ts`, `profile-applications.spec.ts`
@@ -178,7 +182,7 @@ Phase 2 because it needs each user's own thumbs up and down.
 
 **Evidence / figure**
 - `ml/gates.py`, `ml/score.py`, `tests/unit/test_gates.py`; `docs/screenshots/radar-drawer-desktop.png`
-- Synthetic demo postings with the real gate results for Ana ([`docs/slides/NUMBERS.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/NUMBERS.md), slide 5)
+- Synthetic demo postings with the real gate results for Ana ([`docs/slides/NUMBERS.md`](NUMBERS.md), slide 5)
 
 ---
 
@@ -199,7 +203,7 @@ The Claude arm is our re-rank judge prompt (`rerank_judge` v1) on Claude Haiku, 
 notes, not on screen).
 
 **Evidence / figure**
-- [`docs/slides/NUMBERS.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/NUMBERS.md), slide 6. Only aggregate counts are in the repo: the person's postings and
+- [`docs/slides/NUMBERS.md`](NUMBERS.md), slide 6. Only aggregate counts are in the repo: the person's postings and
   ratings are personal data and stay outside it
 - Background from the old "matching results" slide: X01 baseline (64 synthetic pairs) and the model zoo
   (#44) are on slide 12; the first check against the job tracker's own formula scores (not a person's ratings)
@@ -401,7 +405,7 @@ made ranking worse, caught before shipping (#30), and hidden reasoning that time
 by turning thinking off (#59). Lili #13 and #76; David #6, pinned in #79; Brayan #81, guard in #102; Carlos #72.
 
 **Evidence / figure**
-- The PRs above; [`docs/slides/NUMBERS.md`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/NUMBERS.md), "What broke"
+- The PRs above; [`docs/slides/NUMBERS.md`](NUMBERS.md), "What broke"
 
 ---
 
