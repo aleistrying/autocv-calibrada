@@ -31,6 +31,11 @@ DEFAULT_THRESHOLDS = {"strong": 0.70, "possible": 0.45}
 # A label also needs this much skill coverage. Strong was 0.50 until feat/ml-strong-calibration: with three
 # must-haves, 2 of 3 was strong. 0.70 means a strong match has every must-have when a job lists three or fewer
 # (docs/EXPERIMENTS.md, "Threshold sweep").
+# No hard skill listed at all (no must-haves and no nice-to-haves, or only soft skills): the fit only averages
+# location, degree, years and pay, so it is capped below "strong". In a run of 173 real postings 64 had no
+# must-haves (59 of them an extraction miss: a stronger model found some), 37 of those showed fit >= 0.70.
+NO_SKILL_EVIDENCE_FIT_CAP = 0.60
+NO_MUST_HAVES_REASON = "No required skills were found in this posting; read it to check the fit."
 SKILL_FLOOR = {"strong": 0.70, "possible": 0.25}
 LEARNED_FILE = "learned_v1.joblib"
 # Bumped whenever the label rules change, so stored matches are recomputed (it is part of the profile hash).
@@ -261,9 +266,13 @@ def score_many(profile: ProfileView, postings: list[PostingView], now: datetime 
             version = f"{active}-v1"
         cov = must_coverage(profile, posting)
         nice = nice_coverage(profile, posting) if cov is None else None  # only used when no must-haves
+        if cov is None and nice is None:  # nothing to check on skills: the number must not look like proof
+            fit = min(fit, NO_SKILL_EVIDENCE_FIT_CAP)
         missing = [s for s, w in must_weights(profile, posting).items() if w == 0]
         label = cap_label(fit_label(fit, cov, thresholds, eligibility(gates), nice=nice), gates)
         reasons = build_reasons(profile, posting, gates)
+        if cov is None:  # no hard must-haves: say so first, instead of three reasons that read like a match
+            reasons = [Reason(text=NO_MUST_HAVES_REASON, source="posting", kind="open"), *reasons[:2]]
         direction_cap = direction.strong_cap_reason(profile, posting)  # #39: wrong level or off-target title
         if direction_cap:
             label = "possible" if label == "strong" else label

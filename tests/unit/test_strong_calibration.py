@@ -13,7 +13,7 @@ import pytest
 from ingest.contracts import Requirements
 from ml.contracts import FactView, PostingView, ProfileView
 from ml.fixture_views import REFERENCE_NOW
-from ml.score import DEFAULT_THRESHOLDS, fit_label, score_many
+from ml.score import DEFAULT_THRESHOLDS, NO_SKILL_EVIDENCE_FIT_CAP, fit_label, score_many
 
 
 def _mechanical_engineer() -> ProfileView:
@@ -103,3 +103,20 @@ def test_a_phrase_from_another_field_does_not_count():
     from ml.scorers import must_coverage
 
     assert must_coverage(_nurse(), _junior_data_analyst(["sql", "dashboard reporting"])) == 0.0
+
+
+# ------------------------------------------------------------------ no must-haves = low evidence
+@pytest.mark.parametrize("must", [[], ["communication", "teamwork"]], ids=["no-skills-listed", "soft-skills-only"])
+def test_fit_number_reflects_low_evidence_when_no_hard_skills_are_listed(must):
+    """Real run: 37 of 64 postings with no must-haves showed fit >= 0.70 from location, degree and pay alone."""
+    result = score_many(_mechanical_engineer(), [_junior_data_analyst(must)], REFERENCE_NOW, active="weighted")[0]
+    assert result.fit <= NO_SKILL_EVIDENCE_FIT_CAP < DEFAULT_THRESHOLDS["strong"]
+    first = result.reasons[0]
+    assert first.kind == "open" and "skills" in first.text.lower() and len(result.reasons) == 3
+
+
+def test_fit_is_not_capped_when_must_haves_were_found():
+    result = score_many(_data_analyst(), [_junior_data_analyst(["sql", "excel", "tableau"])], REFERENCE_NOW,
+                        active="weighted")[0]
+    assert result.fit > NO_SKILL_EVIDENCE_FIT_CAP and all(r.kind != "open" or "skills" not in r.text.lower()
+                                                          for r in result.reasons)
