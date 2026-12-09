@@ -245,6 +245,32 @@ STATES_REQUIREMENT = re.compile(r"\b(required|requires?|must|need|needs|minimum|
 ASSET_LINE = re.compile(r"\b(an asset|is a plus|nice to have|preferred|bonus)\b", re.I)
 # job_extract.v3 (few-shot example): "3 to 5 years" or "3-5 years" means a minimum of 3.
 YEARS_RANGE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*\d+(?:\.\d+)?\s*years", re.I)
+# A number of years that is not experience: how old the company is ("founded 150 years ago", "for over 30 years",
+# "75 years of history") or a legal age ("must be 18 years of age", "18 years old").
+YEARS_NUMBER = re.compile(r"(\d+(?:\.\d+)?)\s*\+?\s*years?\b", re.I)
+NOT_EXPERIENCE_AFTER = re.compile(r"^\s*(?:ago|old\b|of age|of (?:history|operations?|service|innovation|excellence|"
+                                  r"success|tradition|growth|leadership|combined)|in business)", re.I)
+NOT_EXPERIENCE_BEFORE = re.compile(
+    r"(?:\b(?:founded|established|celebrating|for (?:over|more than|nearly|almost|the (?:past|last))|"
+    r"(?:in business|around|operating|serving|been)\b[^.]{0,30}\bfor)\s*(?:over |more than |nearly |almost )?$)",
+    re.I)
+HAS_EXPERIENCE_WORD = re.compile(r"experience|hands-on|working|proven|background", re.I)
+
+
+def years_required(line: str, ranges: bool = False) -> float | None:
+    """The first number of years on a line that asks for experience; company age and legal age are skipped.
+    `ranges` (job_extract.v3+) reads "3 to 5 years" as a minimum of 3."""
+    pattern = YEARS_RANGE if ranges else None
+    for m in ([*pattern.finditer(line)] if pattern else []) + [*YEARS_NUMBER.finditer(line)]:
+        tail, head = line[m.end():], line[:m.start()]
+        if NOT_EXPERIENCE_AFTER.match(tail):
+            continue
+        if NOT_EXPERIENCE_BEFORE.search(head) and not HAS_EXPERIENCE_WORD.search(tail[:40]):
+            continue
+        return float(m.group(1))
+    return None
+
+
 # job_extract.v4: skills offered as alternatives ("one or more of X, Y or Z", "such as X or Y", "X or Y") are ONE
 # must-have "x or y or z". A list phrase makes the rest of the line one group; otherwise a clause (split at "and"
 # or ";") with an "or" that is not "or equivalent/related/similar" is one group.
@@ -360,9 +386,9 @@ def job_extract(user: str, version: str | int = 1) -> dict:
                     ev["education_equivalent_experience"] = line
             ev["education_min"] = line
             continue
-        m = (v >= 3 and YEARS_RANGE.search(line)) or re.search(r"(\d+(?:\.\d+)?)\s*\+?\s*years", line, re.I)
-        if m and out["years_experience_min"] is None:
-            out["years_experience_min"] = float(m.group(1))
+        years = years_required(line, ranges=v >= 3)
+        if years is not None and out["years_experience_min"] is None:
+            out["years_experience_min"] = years
             ev["years_experience_min"] = line
         if v >= 4:  # v4: fundamentals are listed only when no degree or 2+ years is asked (decided below)
             fundamentals += [name for name, pat in FUNDAMENTALS.items()
