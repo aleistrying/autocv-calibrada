@@ -133,19 +133,3 @@ def best_sentence(chunk: str, query: str) -> str:
     if not sentences:
         return chunk[:200]
     return max(sentences, key=lambda s: sum(w in s.lower() for w in words))[:240]
-
-
-def answer(session: Session, user_id: int, question: str, k: int = 5) -> tuple[RagAnswer, list[Hit]]:
-    """Retrieve, then answer with the rag_answer prompt. Below RAG_MIN_SCORE -> no match without an LLM call."""
-    from ai.llm import complete_json
-
-    hits = [h for h in vector_search(session, user_id, question, k) if h.score >= min_score()]
-    if not hits:
-        return RagAnswer(no_match=True), []
-    chunks = "\n".join(f'<posting id="{h.posting_id}" title="{h.title.replace(chr(34), "")}">{h.text}</posting>'
-                       for h in hits)
-    result = complete_json("rag_answer", {"chunks": chunks, "question": question}, RagAnswer, purpose="rag",
-                           session=session)
-    return result, hits
-
-

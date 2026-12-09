@@ -141,7 +141,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | `ai` | `contracts.py` | `LLMRequest/Response`, `AgentAnswer`, `TOOLS`, `NO_MATCH_TEXT` |
 | | `llm.py`, `fake_llm.py`, `prompts.py` | providers (fake, native Ollama `/api/chat` with `num_ctx`, `openai_compat`, `bedrock` via boto3 Converse, `cli`) + cache + JSON validation/retry + logging; deterministic fake; prompt loader |
 | | `redact.py`, `extract.py` | PII removal; CV facts and job requirements |
-| | `embeddings.py`, `rag.py` | fake/fastembed; chunking, scoped vector search, RAG answer |
+| | `embeddings.py`, `rag.py` | fake/fastembed; chunking, scoped vector search |
 | | `tools.py`, `agent.py`, `judge.py` | five tools; the tool loop + approve; LLM-as-judge |
 | | `rerank.py` | AI re-rank judge: redacted profile summary, posting input, quote check, `ai_order` |
 | `evals` | `contracts.py`, `history.py`, `run.py`, `report.py`, `suites/`, `sandbox.py`, `datasets/`, `metrics.py` | suites -> `EvalRun` -> `history/runs.jsonl` + `eval_runs` (+ MLflow) |
