@@ -77,6 +77,13 @@ class Settings(BaseSettings):
     LLM_CACHE_DIR: str = "./var/llm_cache"
     LLM_CACHE: str = "on"  # on | off; off = the response cache is neither read nor written (X19)
     LLM_FAKE_LATENCY_MS: int = 0  # fake provider sleeps this long per call (X19); >0 also lets it be cached
+    # LLM_PROVIDER=bedrock: Amazon Bedrock Converse. LLM_MODEL is a model or inference-profile id; credentials come
+    # from the standard AWS chain (AWS_PROFILE locally, the instance role on EC2), never from .env.
+    BEDROCK_REGION: str = "ca-central-1"
+    BEDROCK_MAX_TOKENS: int = 8192  # high on purpose: reasoning models spend output tokens on thinking first
+    BEDROCK_MAX_RETRIES: int = 5  # ThrottlingException / 5xx retries with exponential backoff
+    BEDROCK_PRICE_IN_PER_M: float = 0.0  # USD per 1M input tokens; 0 = use the built-in table in ai/llm.py
+    BEDROCK_PRICE_OUT_PER_M: float = 0.0  # USD per 1M output tokens
     JUDGE_PROVIDER: str = ""
     JUDGE_MODEL: str = ""
     PROMPT_PINS: str = ""  # e.g. "cv_extract=1,agent_system=1"; empty = latest version
