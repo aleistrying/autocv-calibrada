@@ -476,7 +476,7 @@ STUDENT_STATUS = re.compile(r"\b(pursuing|enrolled|enrol?ment|in progress|workin
 PROGRAM_ONLY = re.compile(r"\b(only open to|open only to|restricted to|exclusively for)\b.{0,40}\b(students?|"
                           r"program|programme)\b", re.I)
 # "Master's preferred", "a PhD is a plus": wanted, not required. A line that also says required/must is a must.
-PREFERRED_ONLY = re.compile(r"\b(preferred|nice to have|an asset|is a plus|bonus|ideally|desirable)\b", re.I)
+PREFERRED_ONLY = re.compile(r"\b(preferred|nice to have|an asset|is a plus|a plus|bonus|ideally|desirable)\b", re.I)
 SAYS_REQUIRED = re.compile(r"\b(required|requires?|must|mandatory)\b", re.I)
 # "Master's, or Bachelor's + 3 years": the lower degree counts only together with N years.
 DEGREE_PLUS_YEARS = re.compile(r"(\+|\band\b|\bwith\b|\bplus\b)\s*(at least\s*)?(\d+(?:\.\d+)?)\s*\+?\s*years", re.I)

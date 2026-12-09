@@ -42,7 +42,7 @@ def _version(version: str | int) -> int:
 
 
 # ------------------------------------------------------------------ CV extraction
-EDU_PATTERNS = [("phd", r"\b(ph\.?d|doctorate)\b"), ("master", r"\bmaster'?s?\b|\bm\.sc\b|\bmba\b"),
+EDU_PATTERNS = [("phd", r"\b(ph\.?d|doctorate)\b"), ("master", r"\bmaster'?s?\b|\bm\.?sc\b|(?-i:\bMS\b)|\bm\.s\.|\bmba\b"),
                 ("bachelor", r"\bbachelor'?s?\b|\bb\.sc\b|\bb\.eng\b|\bb\.a\.?\b"),
                 ("diploma", r"\b(college )?diploma\b|\badvanced diploma\b")]
 # "(or 2+ with a Master's)": the degree only lowers the years asked for (job_extract, all versions).
@@ -242,7 +242,7 @@ LANGS = ["english", "french", "spanish", "mandarin"]
 STATES_REQUIREMENT = re.compile(r"\b(required|requires?|must|need|needs|minimum|knowledge of|proficien\w*)\b|"
                                 r"\bexperience (with|in)\b|\d+\s*\+?\s*(?:-|to)?\s*\d*\s*years", re.I)
 # job_extract.v3 (few-shot example): a line marked as an asset is nice-to-have even inside "Requirements".
-ASSET_LINE = re.compile(r"\b(an asset|is a plus|nice to have|preferred|bonus)\b", re.I)
+ASSET_LINE = re.compile(r"\b(an asset|is a plus|a plus|nice to have|preferred|bonus)\b", re.I)
 # job_extract.v3 (few-shot example): "3 to 5 years" or "3-5 years" means a minimum of 3.
 YEARS_RANGE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*\d+(?:\.\d+)?\s*years", re.I)
 # A number of years that is not experience: how old the company is ("founded 150 years ago", "for over 30 years",
