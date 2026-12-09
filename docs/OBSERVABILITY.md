@@ -60,7 +60,8 @@ Sample (synthetic):
 | `application.status` | application_id, from_status, to_status |
 | `analyze.private`, `intake.read` | sizes, source kind, posting_id, fit label |
 | `ingest.started`, `ingest.source`, `ingest.background` | run ids, source, status, `run_counts`, error type |
-| `scheduler.start`, `scheduler.daily_ingest` | cron; sources, failed sources, digests (job lines carry `job=daily_ingest` and their own trace id) |
+| `scheduler.start`, `scheduler.daily_ingest` | cron; sources, failed sources, digests, per-user query counts (`queries_count`, `queries_dropped`, `users_with_new`; never the titles) (job lines carry `job=daily_ingest` and their own trace id) |
+| `roles.status`, `roles.refresh_llm` | suggestion id, accepted/dismissed, source; candidate and idea counts, whether the LLM fell back. Never the titles |
 | `http.outbound` | service (`job_board`, `intake`, `llm:<provider>`, `slack`), host, status, time, error type. Never the path, query or body |
 | `ratelimit.hit` | scope, limit |
 | `discovery.query`, `discovery.run` | the discovery CLI's counts |

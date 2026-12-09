@@ -102,6 +102,11 @@ export const api = {
   suggestPreferences: () => request<T.PreferencesSuggest>("GET", "/v1/preferences/suggest"),
   markOnboarded: () => request<void>("POST", "/v1/preferences/onboarded"),
   markTourSeen: () => request<void>("POST", "/v1/preferences/tour-seen"),
+  suggestedRoles: () => request<T.SuggestedRoles>("GET", "/v1/preferences/roles"),
+  /** Counts as one AI request for the usage limits; 409 when the server has AI role suggestions off. */
+  refreshSuggestedRoles: () => request<T.SuggestedRoles>("POST", "/v1/preferences/roles/refresh"),
+  decideSuggestedRole: (id: number, action: "accept" | "dismiss") =>
+    request<T.SuggestedRole>("POST", `/v1/preferences/roles/${id}/${action}`),
   /** Read-only: redacts a CV file and returns the text, nothing is stored and no model is called. */
   redactPreview: (file: File) => upload<T.RedactPreview>("/v1/cv/redact-preview", file),
   /** True when the server has /v1/cv/redact-preview: an empty form gets a 4xx other than 404, and does nothing. */

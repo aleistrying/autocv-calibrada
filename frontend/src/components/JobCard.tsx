@@ -62,6 +62,11 @@ export function JobCard({ item, variant = "card", rank }: { item: FeedItem; vari
       <div className={`flex flex-wrap items-center gap-2 ${row ? "sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:justify-end" : rank ? "pr-12" : ""}`}>
         {/* Eligible is the normal case on the Radar, so only the exceptions get a chip; Blocked hides the fit badge. */}
         <MatchBadges match={match} lead />
+        {item.matched_via && (
+          <Pill tone="neutral" icon="sparkles" testId="matched-via">
+            via suggested role: {item.matched_via.title}
+          </Pill>
+        )}
         {item.application_status && (
           <Pill tone="neutral" icon="bookmark" className="capitalize" testId="tracked-status">
             {item.application_status}
