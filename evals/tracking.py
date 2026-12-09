@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import os
+import subprocess
 from pathlib import Path
 
 from backend.app.config import REPO_ROOT, get_settings
@@ -66,6 +67,39 @@ def clean_key(name: str) -> str:
     return "".join(c if c.isalnum() or c in "_-./: " else "_" for c in name)[:250]
 
 
+def context_tags(experiment_id: str | None = None) -> dict[str, str]:
+    """Tags every live run carries: git commit, author, and the experiment id / PR number when known.
+
+    The experiment id (X23) and the PR number come from MLFLOW_EXPERIMENT_ID / MLFLOW_PR_NUMBER or the caller; an
+    unknown one is left out rather than guessed.
+    """
+    def git(*args: str) -> str:
+        try:
+            out = subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, timeout=5)
+            return out.stdout.strip() if out.returncode == 0 else ""
+        except (OSError, subprocess.SubprocessError):
+            return ""
+
+    tags = {"git_commit": git("rev-parse", "HEAD"), "author": git("config", "user.name")}
+    tags["experiment_id"] = experiment_id or os.environ.get("MLFLOW_EXPERIMENT_ID", "")
+    tags["pr_number"] = os.environ.get("MLFLOW_PR_NUMBER", "")
+    return {k: v for k, v in tags.items() if v}
+
+
+def log_markdown_report(experiment: str, run_name: str, text: str, params: dict | None = None,
+                        experiment_id: str | None = None) -> bool:
+    """Log a suite's markdown report as one run: every numeric table cell becomes a metric, the text an artifact.
+
+    Metric names are `<row label>.<column>`; see evals/md_tables.py for what counts as a number.
+    """
+    from evals.md_tables import table_metrics
+
+    metrics = table_metrics(text)
+    return log_run(experiment, run_name, {"n_metrics": len(metrics), **(params or {})}, metrics,
+                   tags={"experiment_id": experiment_id} if experiment_id else None,
+                   texts={f"{clean_key(run_name)}.md": text})
+
+
 def log_run(experiment: str, run_name: str, params: dict, metrics: dict[str, float],
             tags: dict[str, str] | None = None, texts: dict[str, str] | None = None) -> bool:
     """Log one MLflow run: parameters, numeric metrics, tags and text artifacts (file name -> content).
@@ -83,7 +117,7 @@ def log_run(experiment: str, run_name: str, params: dict, metrics: dict[str, flo
         with mlflow.start_run(run_name=run_name[:250]):
             mlflow.log_params({clean_key(k): str(v)[:500] for k, v in params.items()})
             mlflow.log_metrics({clean_key(k): float(v) for k, v in metrics.items() if v is not None})
-            for k, v in (tags or {}).items():
+            for k, v in (context_tags() | (tags or {})).items():
                 mlflow.set_tag(clean_key(k), str(v)[:500])
             for file_name, text in (texts or {}).items():
                 mlflow.log_text(text, file_name)

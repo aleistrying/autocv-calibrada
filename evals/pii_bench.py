@@ -43,6 +43,7 @@ from pathlib import Path
 
 from ai.redact import SECOND_PASS_SYSTEM, maybe_name_word, parse_pii_json, whole_word_pattern
 from backend.app.shared import read_jsonl
+from evals.tracking import log_markdown_report
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT / "evals" / "datasets" / "pii" / "cvs.jsonl"
@@ -846,7 +847,11 @@ def main(argv: list[str] | None = None) -> int:
     for name in args.arm:
         run_arm(name, dataset)
     if args.report:
-        print(report(args.union, dataset))
+        text = report(args.union, dataset)
+        print(text)
+        log_markdown_report("calibrada-x23-pii-bench", "report", text,
+                            {"dataset": dataset.name, "unions": ",".join(args.union or []) or "(none)"},
+                            experiment_id="X23")
     return 0
 
 

@@ -1,5 +1,15 @@
 # Experiments: every idea is compared against a baseline
 
+> **Where the results live: MLflow.** The numbers of every run are in MLflow; this file is the human write-up that
+> explains the decisions. Open it with `mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db` (repo root, after
+> `pip install -r requirements-extras.txt`). Runs get there two ways: automatically, because every eval and
+> experiment command logs through `evals/tracking.py` (params, metrics, the report as an artifact, tags for git
+> commit, author and experiment id), and by `python scripts/mlflow_backfill.py`, which imports `evals/history/runs.jsonl`
+> and the result tables of this file (one run per row, in experiments `calibrada-doc-<Xid>`). Backfilled runs
+> never fake time: MLflow's start time is the import time, the original date is the tag `source_date`, the
+> origin is the tag `source` (file and section) and every one has `backfilled=true`. The store is git-ignored;
+> rebuild it with the backfill command.
+
 The registry is `evals/experiments.yaml`. Each entry names a **baseline**, one or more **candidates**, the eval
 suites to run, a **primary metric** and **guard metrics**. A candidate wins only if it improves the primary
 metric without breaking a guard (for example, better faithfulness but p95 latency doubled is not a win).
@@ -34,7 +44,7 @@ off (the tests set it, so they never write there). An MLflow error is only a war
 | `dev.py agree` | `calibrada-human-agreement` | run | rating column names (never the email or the path) | `<column>.spearman`, `.n`, `.strong`, `.false_strong` | the table |
 | `dev.py backfill` | `calibrada-<suite>` | history line | as `evals.run`, `tag=(backfill)` | the line's metrics | - |
 
-The backfill keeps each line's original time and tags it `backfilled_from=<file name>`; a line already in MLflow
+The backfill starts runs at the import time and keeps the original date in the tag `source_date` (`backfilled=true`); a line already in MLflow
 (same run id, suite, variant and time, logged live or backfilled) is skipped, so running it twice is harmless.
 Not logged yet: `ml.train` (Lili's folder) prints its metrics only.
 

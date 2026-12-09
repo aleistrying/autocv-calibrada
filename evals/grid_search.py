@@ -49,6 +49,7 @@ import numpy as np
 
 from backend.app.config import REPO_ROOT
 from backend.app.shared import read_jsonl
+from evals.tracking import log_markdown_report
 from ml.contracts import FactView, PostingView, ProfileView
 from ml.gates import eligibility, evaluate_gates
 from ml.score import cap_label
@@ -478,7 +479,10 @@ def main(argv: list[str] | None = None) -> None:
     cols = ["labelled_macro_f1", "rubric_macro_f1", "silver_macro_f1", "same_domain_recall", "cross_fs_rate",
             "cross_strong", "same_prof_strong_rate"]
     print(f"Held-out ({K_FOLDS}-fold by posting; 'cv-chosen' is re-chosen on the other folds each time):")
-    print(table_md(held_rows, cols))
+    held_md = table_md(held_rows, cols)
+    print(held_md)
+    log_markdown_report("calibrada-grid-search", "held-out", held_md,
+                        {"pairs": info["n"], "grid_points": len(points), "folds": K_FOLDS, "csv": csv_path.name})
     print("\nPoint chosen per fold:")
     for k, i in enumerate(chosen_per_fold):
         print(f"- fold {k}: {describe(points[i])}")
