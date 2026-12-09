@@ -21,6 +21,9 @@ CLASSES = ["strong", "possible", "not"]
 
 
 def run(run_id: str, labels_path=LABELS) -> list:
+    """Judge every labelled pair with judge_match (LLM call each) and compare with the label; pairs whose posting
+    is not in the fixture views are skipped.
+    """
     with open(labels_path, encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     views = {v.id: v for v in posting_views()}

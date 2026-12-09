@@ -36,6 +36,11 @@ QUESTIONS = REPO_ROOT / "data" / "fixtures" / "agent_questions.yaml"
 
 
 def evaluate(session, questions: list[dict]) -> tuple[dict[str, float], list[dict]]:
+    """Score only plain answerable questions (no no-match, injection or action cases) with the LLM judge.
+
+    Groundedness and faithfulness are judged against the tools' own data plus SYSTEM_FACTS; rates are over
+    answered questions only. Makes generation and judge LLM calls.
+    """
     rows = []
     for q in questions:
         if q.get("expect_no_match") or q.get("injection") or q.get("expect_action"):
@@ -65,6 +70,7 @@ def evaluate(session, questions: list[dict]) -> tuple[dict[str, float], list[dic
 
 
 def run(run_id: str) -> list:
+    """Return one EvalRun; the variant names the generator and the judge separately."""
     questions = yaml.safe_load(QUESTIONS.read_text(encoding="utf-8"))
     with seeded_session() as session:
         metrics, rows = evaluate(session, questions)

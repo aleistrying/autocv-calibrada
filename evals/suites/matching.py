@@ -144,6 +144,12 @@ def decision_report(prefix: str, y_true: list[int], y_pred: list[int]) -> dict[s
 
 
 def run(run_id: str, labels_path: Path | None = None, split: str | None = None) -> list:
+    """Score each labelled user's postings and return one EvalRun per scorer, plus feed_threshold, feed_classes,
+    rerank (rules vs AI order) and gates variants.
+
+    Ranking metrics are computed per user and averaged; a FAIL gate pushes a posting to the bottom. pr_auc is pooled
+    over all pairs. Rerank calls the configured LLM judge.
+    """
     default_path, default_split = labels_source()
     labels_path = Path(labels_path or default_path)
     split = split or default_split

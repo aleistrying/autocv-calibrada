@@ -17,6 +17,7 @@ from backend.app.models import Posting, User
 
 @contextmanager
 def seeded_session() -> Iterator[Session]:
+    """Yield a session on a temp SQLite DB seeded by demo_data.seed; deleted on exit. No network, no LLM."""
     from backend.app.services.demo_data import seed
 
     with tempfile.TemporaryDirectory() as tmp:
