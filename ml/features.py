@@ -17,6 +17,7 @@ PLAIN = {
 
 def feature_dict(scorer_values: dict[str, float], gates: list[Gate], coverage: float,
                  posting: PostingView) -> dict[str, float]:
+    """Feature values keyed by FEATURE_NAMES: the first 8 scorer outputs plus gate and missingness flags."""
     feats = {name: float(scorer_values.get(name, 0.0)) for name in FEATURE_NAMES[:8]}
     feats["coverage"] = coverage
     feats["n_unknown_gates"] = float(sum(g.status == "UNKNOWN" for g in gates))

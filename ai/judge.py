@@ -88,6 +88,7 @@ def source_context(sources: list, tool_results: list[tuple[str, dict]]) -> list[
 
 
 def judge_match(profile: ProfileView, posting: PostingView, session: Session | None = None) -> JudgeMatch:
+    """LLM label for one (profile, posting) pair using the separate "judge" provider; sends fact values only."""
     prof = {"skills": [f.value for f in profile.facts_of("skill")],
             "education": [f.value for f in profile.facts_of("education")],
             "experience_years": max([f.years or 0 for f in profile.facts_of("experience")] or [0]),

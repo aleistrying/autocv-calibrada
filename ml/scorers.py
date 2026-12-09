@@ -501,6 +501,7 @@ class HybridRRFScorer:
         dense: DenseCosineScorer,
     ):
         def ranks(values: dict[int, float]) -> dict[int, float]:
+            """1-based ranks by descending value; ties share the average of the positions they occupy."""
             order = sorted(
                 values,
                 key=lambda pid: -values[pid],
