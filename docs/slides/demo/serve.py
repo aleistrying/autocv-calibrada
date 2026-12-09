@@ -21,10 +21,13 @@ Plain standard library: no Vite, no websockets, nothing to reload mid-talk. Ctrl
 
 --real-ai (opt-in; the offline fake stays the default, so the live demo never depends on the venue's network)
 uses the real model the environment names for CV extraction and the assistant, and fastembed for embeddings
-(the demo database is seeded with it too, so stored and query vectors match). The key is never read from .env:
+(EMBED_PROVIDER=bedrock_titan selects Titan V2 instead; the demo database is seeded with it too, so stored
+and query vectors match). The key is never read from .env:
 start this through the wrapper that exports LLM_PROVIDER, LLM_MODEL, LLM_BASE_URL and LLM_API_KEY, e.g.
     <wrapper> python3 docs/slides/demo/serve.py --real-ai
-Without them it refuses. CV text still reaches the model only after ai/redact.py.
+Without them it refuses. Amazon Bedrock needs no key (credentials from the AWS chain: AWS_PROFILE locally, the
+instance role on EC2): AWS_PROFILE=<profile> LLM_PROVIDER=bedrock LLM_MODEL=<id> BEDROCK_REGION=<region>
+python3 docs/slides/demo/serve.py --real-ai. CV text still reaches the model only after ai/redact.py.
 
 --db postgres (opt-in; SQLite stays the default) runs the same demo on the production stack: the compose
 Postgres + pgvector container (started if needed, and left running), a template database
@@ -108,13 +111,31 @@ def check_real_ai() -> str:
     """Refuse --real-ai without a real model in the environment; return the one-line description to print.
     The key is checked for presence only, never read into anything that prints."""
     provider, model = os.environ.get("LLM_PROVIDER", ""), os.environ.get("LLM_MODEL", "")
-    keyless = provider in ("ollama", "cli")
+    keyless = provider in ("ollama", "cli", "bedrock")  # bedrock: credentials come from the AWS chain, not a key
     if provider in ("", "fake") or not model or not (keyless or os.environ.get("LLM_API_KEY")):
         sys.exit("--real-ai: no real model in the environment (LLM_PROVIDER, LLM_MODEL, LLM_API_KEY).\n"
                  "Start it through your key wrapper:  <wrapper> python3 docs/slides/demo/serve.py --real-ai\n"
+                 "Amazon Bedrock needs no key:  AWS_PROFILE=<profile> LLM_PROVIDER=bedrock LLM_MODEL=<id> "
+                 "BEDROCK_REGION=<region> python3 docs/slides/demo/serve.py --real-ai\n"
                  "Without --real-ai the demo runs offline on the fake providers.")
+    embedder = embed_provider()
+    if provider == "bedrock":
+        where = f"{os.environ.get('BEDROCK_REGION') or 'ca-central-1'}, AWS credential chain"
+        if not (os.environ.get("AWS_PROFILE") or os.environ.get("AWS_ACCESS_KEY_ID")
+                or os.environ.get("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI") or os.path.exists(
+                    os.path.expanduser("~/.aws/config"))):
+            print("note: no AWS_PROFILE or credentials in the environment; on EC2 the instance role is used.",
+                  flush=True)
+        return f"real AI: {model} (bedrock, {where}), {embedder} embeddings"
     host = os.environ.get("LLM_BASE_URL", "").split("//", 1)[-1].split("/", 1)[0] or "-"
-    return f"real AI: {model} ({provider} at {host}), fastembed embeddings"
+    return f"real AI: {model} ({provider} at {host}), {embedder} embeddings"
+
+
+def embed_provider() -> str:
+    """The embedder --real-ai uses: EMBED_PROVIDER when it names a real one (fastembed, bedrock_titan), else
+    fastembed. The seeded demo database and the API use the same one, so stored and query vectors match."""
+    chosen = os.environ.get("EMBED_PROVIDER", "")
+    return chosen if chosen in ("fastembed", "bedrock_titan") else "fastembed"
 
 
 def env_file_value(name: str) -> str:
@@ -133,7 +154,7 @@ def api_env(url: str) -> dict:
     model and fastembed)."""
     env = dict(os.environ)
     if REAL_AI["on"]:
-        env.update({"EMBED_PROVIDER": "fastembed", "LLM_FAKE_WITHOUT_KEY": "false"})
+        env.update({"EMBED_PROVIDER": embed_provider(), "LLM_FAKE_WITHOUT_KEY": "false"})
         if "anthropic.com" in env.get("LLM_BASE_URL", ""):  # its OpenAI-compatible endpoint takes neither
             env.setdefault("LLM_JSON_MODE", "false")
             env.setdefault("LLM_SEND_TEMPERATURE", "false")
