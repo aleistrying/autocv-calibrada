@@ -10,7 +10,7 @@ from fastapi import UploadFile
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from ai.embeddings import get_embedder
+from ai.embeddings import embed_key, get_embedder
 from backend.app.config import get_settings
 from backend.app.errors import AppError
 from backend.app.models import CVDocument, Fact, FactEmbedding, Match, Posting, User
@@ -152,8 +152,11 @@ def embed_fact(session: Session, fact: Fact) -> None:
     """Store/refresh the fact embedding (used by maxsim). Only confirmed facts are embedded."""
     session.execute(delete(FactEmbedding).where(FactEmbedding.fact_id == fact.id))
     if fact.confirmed:
-        vec = get_embedder().embed([fact.value])[0]
-        session.add(FactEmbedding(fact_id=fact.id, user_id=fact.user_id, embedding=vec))
+        embedder = get_embedder()
+        vec = embedder.embed([fact.value])[0]
+        model, dim = embed_key(embedder)
+        session.add(FactEmbedding(fact_id=fact.id, user_id=fact.user_id, embedding=vec, embed_model=model,
+                                  embed_dim=dim))
 
 
 def _own_fact(session: Session, user: User, fact_id: int) -> Fact:

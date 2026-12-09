@@ -12,6 +12,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ai.embeddings import embed_key
 from ai.rag import visible_clause
 from backend.app.errors import AppError
 from backend.app.models import Application, Fact, FactEmbedding, IngestRun, Match, Posting, Preferences, User
@@ -57,15 +58,17 @@ def profile_view(session: Session, user: User, today: date | None = None) -> Pro
     """Confirmed, unexpired facts (with embeddings) + preferences."""
     today = today or date.today()
     prefs = get_preferences(session, user)
+    active = embed_key()
     rows = session.execute(
-        select(Fact, FactEmbedding.embedding).outerjoin(FactEmbedding, FactEmbedding.fact_id == Fact.id)
+        select(Fact, FactEmbedding.embedding, FactEmbedding.embed_model, FactEmbedding.embed_dim)
+        .outerjoin(FactEmbedding, FactEmbedding.fact_id == Fact.id)
         .where(Fact.user_id == user.id, Fact.confirmed.is_(True),
                or_(Fact.valid_until.is_(None), Fact.valid_until >= today))
         .order_by(Fact.id)).all()
     facts = [FactView(id=f.id, kind=f.kind, value=f.value, level=f.level, years=f.years,
                       evidence_quote=f.evidence_quote, valid_until=f.valid_until, end_date=fact_end_date(f),
-                      embedding=emb)
-             for f, emb in rows]
+                      embedding=emb if (model, dim) == active else None)  # unlike vectors are never compared:
+             for f, emb, model, dim in rows]                            # the scorer embeds the fact itself
     return ProfileView(user_id=user.id, facts=facts, target_titles=prefs.target_titles or [],
                        locations=prefs.locations or [], work_modes=prefs.work_modes or [],
                        min_salary_cad=prefs.min_salary_cad, education_level=prefs.education_level,

@@ -8,13 +8,13 @@ API also serves the React build (no Caddy). The Phase 3 AWS target is in [CLOUD_
 ```
 browser ──> Caddy ──> web (static React build)
                └────> api (FastAPI) ──> PostgreSQL + pgvector  (or SQLite without Docker)
-                        ├─ ai/      LLM provider (fake | ollama | openai_compat | cli), embeddings, agent, RAG
+                        ├─ ai/      LLM provider (fake | ollama | openai_compat | bedrock | cli), embeddings, agent, RAG
                         ├─ ml/      gates, scorers, weighted formula (a learned model is Phase 2)
                         └─ ingest/  sources -> normalize -> dedupe -> extract -> embed -> lifecycle (APScheduler)
 ```
 
 **Why Postgres + pgvector, not ChromaDB.** One database holds the structured rows (users, facts, postings,
-matches) and their 384-dim embeddings, so retrieval joins postings and filters by scope and owner in one SQL
+matches) and their embeddings (384 or 1024 dims, tagged with the model), so retrieval joins postings and filters by scope and owner in one SQL
 query (`ai/rag.py:vector_search`). There is no second store to keep in sync when a posting changes or is deleted
 (`ON DELETE CASCADE` removes its vectors too). ChromaDB would add a separate service for the same
 nearest-neighbour search, which at our scale (hundreds to a few thousand chunks) takes milliseconds in Postgres.
@@ -98,7 +98,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 |---|---|---|
 | `backend/app` | `main.py` | app factory, CORS, error handlers, `ROUTERS` list, scheduler start |
 | | `config.py` | every setting (`Settings`), read from env / `.env`; `DEV_MODE` gates the Lab and the debug fields in responses |
-| | `db.py` | engine, sessions, `Vector384` (pgvector or JSON), `UTCDateTime` |
+| | `db.py` | engine, sessions, `EmbeddingVector` (pgvector or JSON), `UTCDateTime` |
 | | `models.py`, `alembic/` | tables (CONTRACTS §3) and migrations |
 | | `schemas.py` | request/response models (CONTRACTS §5) |
 | | `auth.py` | JWT, `current_user`, Google ID-token check, email + password (scrypt), demo users |
@@ -134,7 +134,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `gaps.py`, `taxonomy.py`, `fixture_views.py` | skill gaps; alias -> canonical skills; DB-free views for evals |
 | | `qualifications.py`, `labels.py` | education levels, licence matching, language names; the one labels-CSV reader (utf-8-sig, trimmed) |
 | `ai` | `contracts.py` | `LLMRequest/Response`, `AgentAnswer`, `TOOLS`, `NO_MATCH_TEXT` |
-| | `llm.py`, `fake_llm.py`, `prompts.py` | providers (fake, native Ollama `/api/chat` with `num_ctx`, `openai_compat`, `cli`) + cache + JSON validation/retry + logging; deterministic fake; prompt loader |
+| | `llm.py`, `fake_llm.py`, `prompts.py` | providers (fake, native Ollama `/api/chat` with `num_ctx`, `openai_compat`, `bedrock` via boto3 Converse, `cli`) + cache + JSON validation/retry + logging; deterministic fake; prompt loader |
 | | `redact.py`, `extract.py` | PII removal; CV facts and job requirements |
 | | `embeddings.py`, `rag.py` | fake/fastembed; chunking, scoped vector search, RAG answer |
 | | `tools.py`, `agent.py`, `judge.py` | five tools; the tool loop + approve; LLM-as-judge |
@@ -169,7 +169,7 @@ row's module (or add a row in the same PR). One implementation per concern.
 | API errors `{code, message, trace_id}` | `backend/app/errors.py` (`AppError`) | |
 | Signed-in user, Lab access (`ADMIN_EMAILS`) | `backend/app/auth.py` (`current_user`, `admin_user`); email lists via `config.py` (`Settings.admin_emails`, `email_allowed`) | routers never import another router (import-linter) |
 | Logging / observability | `backend/app/observability.py` (`log_event`, `log_http`, `timed`, `log_exception`) | never log CV text or prompts |
-| Database session, `Vector384`, `UTCDateTime` | `backend/app/db.py` | |
+| Database session, `EmbeddingVector`, `UTCDateTime` | `backend/app/db.py` | |
 | HTML -> text, location / province / work mode, salary, content hash | `ingest/normalize.py` | intake and discovery still have their own HTML parsers (KNOWN_ISSUES) |
 | Skill aliases -> canonical skill | `ml/taxonomy.py` | |
 | Degree ranks, licences | `ml/qualifications.py` | |
@@ -269,7 +269,7 @@ with the error → `LLMError`. Each attempt writes metadata to `llm_calls` (neve
 
 ```
 job boards ─┐
-fixtures ───┴─> RawPosting ─> NormalizedPosting ─> postings (+requirements JSON) ─> posting_chunks (Vector384)
+fixtures ───┴─> RawPosting ─> NormalizedPosting ─> postings (+requirements JSON) ─> posting_chunks (EmbeddingVector + embed_model/dim)
 CV file ─> text ─> redacted text ─> facts (unconfirmed) ─user─> facts (confirmed) ─> fact_embeddings
 postings + facts + preferences ─> matches (MatchResult JSON per user/posting) ─> feed, Slack digest
 assistant ─> agent_runs (+ llm_calls) ;  approvals ─> applications + application_events

@@ -1,0 +1,1 @@
+{"text": "{\"action\":\"tool\",\"tool\":\"explain_match\",\"args\":{\"posting_id\":1},\"why\":\"I need the job title for posting 1 because update_application requires a posting query; the system will supply the user id.\"}"}

@@ -237,6 +237,111 @@ class OllamaProvider(OpenAICompatProvider):
                            latency_ms=int((time.perf_counter() - start) * 1000), cache_hit=False)
 
 
+# USD per 1M tokens (input, output), checked 2026-12 for the models this project measured. Anything else logs no
+# cost unless BEDROCK_PRICE_IN_PER_M / BEDROCK_PRICE_OUT_PER_M are set.
+_BEDROCK_PRICES = {
+    "amazon.nova-micro-v1:0": (0.035, 0.14),
+    "global.amazon.ergo-1.0": (1.00, 3.00),
+    "amazon.ergo-1.0": (1.10, 3.30),
+}
+_BEDROCK_RETRYABLE = {"ThrottlingException", "ServiceUnavailableException", "InternalServerException",
+                      "ModelTimeoutException", "ModelNotReadyException"}
+
+
+class BedrockProvider:
+    """Amazon Bedrock through the Converse API (boto3 `bedrock-runtime`), for Nova, Ergo and other Bedrock models.
+
+    Not the OpenAI-compatible route: Bedrock's own OpenAI endpoints do not serve Nova or Ergo. `model` is a model
+    id or an inference-profile id (`global.amazon.ergo-1.0`, `ca.amazon.nova-lite-v1:0`). Credentials come from
+    the standard AWS chain, so there are no keys in .env.
+
+    Reasoning models spend output tokens on thinking before the answer, so `max_tokens` is large by default and
+    only `text` blocks are read (`reasoningContent` blocks are skipped). JSON mode is the prompt plus extract_json
+    plus the one retry in complete_json, as for the cli provider: Converse has no response_format.
+    """
+
+    name = "bedrock"
+
+    def __init__(self, model: str, region: str, timeout_s: int, max_tokens: int = 8192, max_retries: int = 5,
+                 price_in: float = 0.0, price_out: float = 0.0, send_temperature: bool = True, client=None):
+        if not model:
+            raise LLMError(f"{self.name}: set LLM_MODEL to a Bedrock model or inference-profile id")
+        self.model = model
+        self.region = region
+        self.max_tokens = max_tokens
+        self.max_retries = max(0, max_retries)
+        self.timeout_s = timeout_s
+        # Ergo answers "this model doesn't support the temperature field" (ValidationException), so it is never sent.
+        self.send_temperature = send_temperature and "ergo" not in model.lower()
+        known = _BEDROCK_PRICES.get(model, (0.0, 0.0))
+        self.price_in = price_in or known[0]
+        self.price_out = price_out or known[1]
+        if client is None:
+            try:
+                import boto3
+                from botocore.config import Config
+            except ImportError as e:  # pragma: no cover - boto3 is in requirements.txt
+                raise LLMError("bedrock: boto3 is not installed (pip install -r requirements.txt)") from e
+            # Retries are ours (below) so each one is visible in the logs; botocore's own are off.
+            client = boto3.client("bedrock-runtime", region_name=region,
+                                  config=Config(read_timeout=timeout_s, connect_timeout=10,
+                                                retries={"max_attempts": 1, "mode": "standard"}))
+        self.client = client
+
+    def _cost(self, input_tokens: int | None, output_tokens: int | None) -> float | None:
+        if not (self.price_in or self.price_out) or input_tokens is None:
+            return None
+        return ((input_tokens or 0) * self.price_in + (output_tokens or 0) * self.price_out) / 1_000_000
+
+    def complete(self, req: LLMRequest) -> LLMResponse:
+        from botocore.exceptions import BotoCoreError, ClientError
+
+        user = req.user
+        if req.json_schema is not None:
+            user += "\n\nReply with one JSON object only, no prose, no code fences."
+        kwargs = {"modelId": self.model, "system": [{"text": req.system}],
+                  "messages": [{"role": "user", "content": [{"text": user}]}],
+                  "inferenceConfig": {"maxTokens": self.max_tokens}}
+        if self.send_temperature:
+            kwargs["inferenceConfig"]["temperature"] = req.temperature
+        start = time.perf_counter()
+        data = None
+        for attempt in range(self.max_retries + 1):
+            try:
+                data = self.client.converse(**kwargs)
+                break
+            except ClientError as e:
+                code = e.response.get("Error", {}).get("Code", "ClientError")
+                if code in _BEDROCK_RETRYABLE and attempt < self.max_retries:
+                    delay = min(30.0, 1.0 * 2 ** attempt)
+                    log.warning("bedrock: %s, retry %d/%d in %.0f s", code, attempt + 1, self.max_retries, delay)
+                    time.sleep(delay)
+                    continue
+                # The error code only: messages can echo request details.
+                raise LLMError(f"{self.name}: {code}") from e
+            except BotoCoreError as e:  # no credentials, endpoint unreachable, read timeout
+                raise LLMError(f"{self.name}: {type(e).__name__}") from e
+        try:
+            blocks = data["output"]["message"]["content"]
+            text = "".join(b["text"] for b in blocks if "text" in b)  # skips reasoningContent / toolUse blocks
+        except (KeyError, TypeError) as e:
+            raise LLMError(f"{self.name}: unexpected reply shape (no output.message.content)") from e
+        if data.get("stopReason") == "max_tokens" and not text.strip():
+            raise LLMError(f"{self.name}: max_tokens reached before any answer text; raise BEDROCK_MAX_TOKENS")
+        usage = data.get("usage") or {}
+        in_tok, out_tok = usage.get("inputTokens"), usage.get("outputTokens")
+        if in_tok is not None:
+            # Ergo caches prompts on its own and reports them apart from inputTokens (a 3k-token prompt shows
+            # inputTokens=4, cacheWriteInputTokens=3037). Count them all as input so the totals match the prompt
+            # size; cost then uses the full input price, an upper bound (cache reads are cheaper).
+            in_tok += usage.get("cacheReadInputTokens") or 0
+            in_tok += usage.get("cacheWriteInputTokens") or 0
+        return LLMResponse(text=text, parsed=None, provider=self.name, model=self.model,
+                           input_tokens=in_tok, output_tokens=out_tok,
+                           latency_ms=int((time.perf_counter() - start) * 1000), cache_hit=False,
+                           cost_usd=self._cost(in_tok, out_tok))
+
+
 class CLIProvider:
     """Runs LLM_CLI_COMMAND with the whole prompt on stdin and reads the answer from stdout."""
 
@@ -281,7 +386,11 @@ def make_provider(kind: str, model: str = ""):
                                     s.LLM_SEND_TEMPERATURE)
     if kind == "cli":
         return CLIProvider(s.LLM_CLI_COMMAND, s.LLM_TIMEOUT_S, model)
-    raise LLMError(f"Unknown LLM_PROVIDER={kind!r} (fake | ollama | openai_compat | cli)")
+    if kind == "bedrock":
+        return BedrockProvider(model, s.BEDROCK_REGION, s.LLM_TIMEOUT_S, s.BEDROCK_MAX_TOKENS,
+                               s.BEDROCK_MAX_RETRIES, s.BEDROCK_PRICE_IN_PER_M, s.BEDROCK_PRICE_OUT_PER_M,
+                               s.BEDROCK_SEND_TEMPERATURE)
+    raise LLMError(f"Unknown LLM_PROVIDER={kind!r} (fake | ollama | openai_compat | bedrock | cli)")
 
 
 @lru_cache
@@ -366,16 +475,17 @@ def clear_cache() -> None:
 # Process-local totals of what log_call recorded. llm_calls is the real trace; these counters let a script
 # (evals/x19_cache.py) read "how many calls did that run make" without knowing which database each call
 # was logged to (the agent suite logs into its own sandbox database).
-_stats = {"provider_calls": 0, "cache_hits": 0, "errors": 0, "input_tokens": 0, "output_tokens": 0}
+_stats = {"provider_calls": 0, "cache_hits": 0, "errors": 0, "input_tokens": 0, "output_tokens": 0,
+          "cost_usd": 0.0}
 
 
-def call_stats() -> dict[str, int]:
+def call_stats() -> dict[str, float]:
     return dict(_stats)
 
 
 def reset_call_stats() -> None:
     for k in _stats:
-        _stats[k] = 0
+        _stats[k] = 0.0 if k == "cost_usd" else 0
 
 
 def log_call(session: Session | None, purpose: str, req: LLMRequest, provider, resp: LLMResponse | None,
@@ -389,6 +499,8 @@ def log_call(session: Session | None, purpose: str, req: LLMRequest, provider, r
     _stats["errors"] += 0 if ok else 1
     _stats["input_tokens"] += (resp.input_tokens or 0) if resp else 0
     _stats["output_tokens"] += (resp.output_tokens or 0) if resp else 0
+    cost = resp.cost_usd if resp else None
+    _stats["cost_usd"] += cost or 0.0
     row = LLMCall(purpose=purpose, prompt_name=req.prompt_name, prompt_version=req.prompt_version,
                   provider=provider.name, model=provider.model,
                   input_tokens=resp.input_tokens if resp else None,
@@ -398,7 +510,7 @@ def log_call(session: Session | None, purpose: str, req: LLMRequest, provider, r
     log_event("llm.call", level="info" if ok else "warning", duration_ms=latency_ms, purpose=purpose,
               prompt_name=req.prompt_name, prompt_version=req.prompt_version, provider=provider.name,
               model=provider.model, input_tokens=row.input_tokens, output_tokens=row.output_tokens, ok=ok,
-              cache_hit=cache_hit, error=row.error)
+              cache_hit=cache_hit, error=row.error, cost_usd=cost)
     try:
         if session is not None:
             session.add(row)

@@ -7,7 +7,8 @@
 #   infra/deploy/demo_day.sh down      stop the instance (no compute charge; disk and public IP still billed)
 #   infra/deploy/demo_day.sh destroy   terminate, release the Elastic IP, delete the security group and key pair,
 #                                      then verify that nothing tagged Project=autocv-calibrada is left
-#   infra/deploy/demo_day.sh smoke     curl /health and the frontend on the public URL; non-zero exit on failure
+#   infra/deploy/demo_day.sh smoke     curl /health and the frontend on the public URL; with Bedrock in the env file
+#                                      it also asks the assistant one question (proves Bedrock answers); non-zero on failure
 #   infra/deploy/demo_day.sh test-cycle  rehearsal: up -> wait for /health -> smoke -> destroy (destroy ALWAYS runs)
 #
 # The AWS profile must be explicit: AWS_PROFILE=personal infra/deploy/demo_day.sh <command>
@@ -31,6 +32,11 @@
 # Why the code and .env go over SSH and not in user-data: the repository is private (the server has no
 # GitHub credentials) and user-data is readable by anyone with EC2 console access and from inside the
 # instance's metadata service, so secrets never go there. User-data only installs swap and Docker.
+# Amazon Bedrock (LLM_PROVIDER=bedrock and/or EMBED_PROVIDER=bedrock_titan in the env file): `up` creates an IAM role +
+# instance profile "$NAME-bedrock" (tag Project=autocv-calibrada) that allows only bedrock:InvokeModel,
+# InvokeModelWithResponseStream and Converse* on the configured model / inference-profile ids, and attaches it to
+# the instance. The server never gets AWS keys: boto3 in the container uses the instance role (IMDSv2, hop limit 2
+# so a container can reach it). `destroy` detaches and deletes the profile and role and verifies they are gone.
 # Full checklists (before and after): infra/deploy/README.md, section "Demo day".
 set -euo pipefail
 
@@ -150,6 +156,126 @@ sslip_host() { echo "${1//./-}.sslip.io"; }
 
 env_get() { grep -m1 "^$1=" "$ENV_FILE" 2>/dev/null | cut -d'=' -f2- | sed 's/[[:space:]]*#.*$//' || true; }
 
+# ---------------------------------------------------------------- Amazon Bedrock: role instead of keys
+BEDROCK_ROLE="${BEDROCK_ROLE:-$NAME-bedrock}"   # role and instance profile share this name
+
+bedrock_wanted() {
+  [ "$(env_get LLM_PROVIDER)" = bedrock ] || [ "$(env_get JUDGE_PROVIDER)" = bedrock ] \
+    || [ "$(env_get EMBED_PROVIDER)" = bedrock_titan ]
+}
+
+iam() { aws iam "$@"; }   # IAM is global: no --region
+
+# Model ARNs the role may invoke, one per line. A geo/global inference-profile id (global.amazon.ergo-1.0) needs the
+# profile ARN in the instance's region AND the underlying foundation model in any region it routes to.
+bedrock_resource_arns() {
+  local llm judge region embed_region id base
+  llm=$(env_get LLM_MODEL); judge=$(env_get JUDGE_MODEL)
+  region=$(env_get BEDROCK_REGION); region="${region:-ca-central-1}"
+  embed_region=$(env_get BEDROCK_EMBED_REGION); embed_region="${embed_region:-ca-central-1}"
+  for id in $( { [ "$(env_get LLM_PROVIDER)" = bedrock ] && echo "$llm"; [ "$(env_get JUDGE_PROVIDER)" = bedrock ] && echo "${judge:-$llm}"; } | sort -u); do
+    [ -n "$id" ] || continue
+    base="${id#global.}"; base="${base#us.}"; base="${base#ca.}"; base="${base#eu.}"; base="${base#apac.}"
+    echo "arn:aws:bedrock:*::foundation-model/$base"
+    if [ "$base" != "$id" ]; then
+      echo "arn:aws:bedrock:$region:$ACCOUNT_ID:inference-profile/$id"
+      echo "arn:aws:bedrock:::foundation-model/$base"   # global profiles name the model without a region
+    fi
+  done
+  if [ "$(env_get EMBED_PROVIDER)" = bedrock_titan ]; then
+    id=$(env_get BEDROCK_EMBED_MODEL); echo "arn:aws:bedrock:$embed_region::foundation-model/${id:-amazon.titan-embed-text-v2:0}"
+  fi | sort -u
+}
+
+bedrock_policy_json() {
+  local arns; arns=$(bedrock_resource_arns | sort -u)
+  [ -n "$arns" ] || die "Bedrock is selected in $ENV_FILE but no model id is set (LLM_MODEL)"
+  # shellcheck disable=SC2086  # one argument per ARN
+  python3 - $arns <<'PY'
+import json, sys
+arns = sys.argv[1:]
+print(json.dumps({"Version": "2012-10-17", "Statement": [{
+    "Sid": "InvokeOnlyTheDemoModels", "Effect": "Allow",
+    "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream", "bedrock:Converse*"],
+    "Resource": arns}]}))
+PY
+}
+
+bedrock_role_exists() { iam get-role --role-name "$BEDROCK_ROLE" >/dev/null 2>&1; }
+bedrock_profile_exists() { iam get-instance-profile --instance-profile-name "$BEDROCK_ROLE" >/dev/null 2>&1; }
+
+# Create (or refresh the policy of) the role + instance profile. Idempotent.
+ensure_bedrock_role() {
+  local trust policy
+  trust='{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"ec2.amazonaws.com"},"Action":"sts:AssumeRole"}]}'
+  policy=$(bedrock_policy_json)
+  if ! bedrock_role_exists; then
+    say "creating IAM role $BEDROCK_ROLE (Bedrock invoke only, tag Project=$PROJECT_TAG)"
+    iam create-role --role-name "$BEDROCK_ROLE" --assume-role-policy-document "$trust" \
+      --description "AutoCV demo day: invoke the demo Bedrock models only" \
+      --tags "Key=Name,Value=$NAME" "Key=Project,Value=$PROJECT_TAG" "Key=Purpose,Value=demo-day" "Key=ManagedBy,Value=demo_day.sh" >/dev/null
+  fi
+  iam put-role-policy --role-name "$BEDROCK_ROLE" --policy-name bedrock-invoke --policy-document "$policy"
+  if ! bedrock_profile_exists; then
+    say "creating instance profile $BEDROCK_ROLE"
+    iam create-instance-profile --instance-profile-name "$BEDROCK_ROLE" \
+      --tags "Key=Name,Value=$NAME" "Key=Project,Value=$PROJECT_TAG" "Key=Purpose,Value=demo-day" "Key=ManagedBy,Value=demo_day.sh" >/dev/null
+    iam add-role-to-instance-profile --instance-profile-name "$BEDROCK_ROLE" --role-name "$BEDROCK_ROLE"
+    sleep 10   # IAM is eventually consistent: a new profile is not always attachable at once
+  fi
+}
+
+# Attach the profile to instance $1 (retrying while IAM propagates) and let containers reach IMDSv2 (hop limit 2).
+attach_bedrock_role() {
+  local id="$1" assoc _
+  assoc=$(none_to_empty "$(ec2 describe-iam-instance-profile-associations --filters "Name=instance-id,Values=$id" \
+            Name=state,Values=associated,associating --query 'IamInstanceProfileAssociations[0].AssociationId' --output text)")
+  if [ -z "$assoc" ]; then
+    say "attaching instance profile $BEDROCK_ROLE to $id"
+    for _ in $(seq 1 12); do
+      ec2 associate-iam-instance-profile --instance-id "$id" --iam-instance-profile "Name=$BEDROCK_ROLE" >/dev/null 2>&1 && break
+      sleep 5
+    done
+    [ -n "$(none_to_empty "$(ec2 describe-iam-instance-profile-associations --filters "Name=instance-id,Values=$id" \
+          Name=state,Values=associated,associating --query 'IamInstanceProfileAssociations[0].AssociationId' --output text)")" ] \
+      || die "could not attach instance profile $BEDROCK_ROLE to $id"
+  fi
+  ec2 modify-instance-metadata-options --instance-id "$id" --http-tokens required --http-endpoint enabled \
+    --http-put-response-hop-limit 2 >/dev/null
+}
+
+# Detach from every instance, then delete profile, inline policy and role. Prints what is still there (none = OK).
+# Only things tagged Project=$PROJECT_TAG are touched.
+destroy_bedrock_role() {
+  local tag a
+  if bedrock_role_exists; then
+    tag=$(iam list-role-tags --role-name "$BEDROCK_ROLE" --query "Tags[?Key=='Project'].Value | [0]" --output text 2>/dev/null || true)
+    if [ "$tag" != "$PROJECT_TAG" ]; then
+      warn "IAM role $BEDROCK_ROLE exists but is not tagged Project=$PROJECT_TAG: not touching it"
+      return 0
+    fi
+  elif ! bedrock_profile_exists; then
+    return 0
+  fi
+  for a in $(ec2 describe-iam-instance-profile-associations --query \
+        "IamInstanceProfileAssociations[?contains(IamInstanceProfile.Arn,'instance-profile/$BEDROCK_ROLE')].AssociationId" --output text); do
+    say "detaching instance profile ($a)"
+    ec2 disassociate-iam-instance-profile --association-id "$a" >/dev/null 2>&1 || true
+  done
+  if bedrock_profile_exists; then
+    say "deleting instance profile $BEDROCK_ROLE"
+    iam remove-role-from-instance-profile --instance-profile-name "$BEDROCK_ROLE" --role-name "$BEDROCK_ROLE" 2>/dev/null || true
+    iam delete-instance-profile --instance-profile-name "$BEDROCK_ROLE"
+  fi
+  if bedrock_role_exists; then
+    say "deleting IAM role $BEDROCK_ROLE"
+    for a in $(iam list-role-policies --role-name "$BEDROCK_ROLE" --query PolicyNames --output text); do
+      iam delete-role-policy --role-name "$BEDROCK_ROLE" --policy-name "$a"
+    done
+    iam delete-role --role-name "$BEDROCK_ROLE"
+  fi
+}
+
 check_env_file() {
   [ -f "$ENV_FILE" ] || die "missing $ENV_FILE. Create it: cp .env.example $ENV_FILE, then fill it in (README: Demo day)"
   local jwt pg
@@ -160,6 +286,15 @@ check_env_file() {
   [ "$(env_get DEV_MODE)" = "true" ] && warn "DEV_MODE=true in $ENV_FILE is ignored: the server always gets DEV_MODE=false"
   [ -n "$(env_get ADMIN_EMAILS)" ] || warn "ADMIN_EMAILS is empty: with DEV_MODE=false nobody can open the Lab or start an ingest run"
   [ -n "$(env_get GOOGLE_CLIENT_ID)" ] || warn "GOOGLE_CLIENT_ID is empty: only demo login will show"
+  if grep -q -E '^(AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN)=.' "$ENV_FILE"; then
+    die "AWS keys in $ENV_FILE: never ship keys to the server. Bedrock uses the instance role (remove them)"
+  fi
+  if bedrock_wanted; then
+    [ -n "$(env_get LLM_MODEL)" ] || [ "$(env_get EMBED_PROVIDER)" = bedrock_titan ] \
+      || die "LLM_PROVIDER=bedrock needs LLM_MODEL in $ENV_FILE (a model or inference-profile id)"
+    [ "$(env_get LLM_PROVIDER)" != bedrock ] || [ -n "$(env_get BEDROCK_REGION)" ] \
+      || warn "BEDROCK_REGION is empty: the default ca-central-1 is used (Nova Micro is only in us-east-1)"
+  fi
   case "$(env_get LLM_PROVIDER)" in
     ""|fake) warn "LLM_PROVIDER is fake: answers are deterministic placeholders" ;;
     openai_compat) [ -n "$(env_get LLM_API_KEY)" ] || warn "LLM_PROVIDER=openai_compat but LLM_API_KEY is empty" ;;
@@ -196,7 +331,7 @@ USERDATA
 # ---------------------------------------------------------------- SSH helpers
 
 ssh_opts=(-i "$KEY_FILE" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$KNOWN_HOSTS"
-          -o ConnectTimeout=8 -o ServerAliveInterval=20 -o BatchMode=yes)
+          -o ConnectTimeout=8 -o ServerAliveInterval=20 -o BatchMode=yes -o IdentitiesOnly=yes)
 # shellcheck disable=SC2029  # the remote commands are fixed strings, expanded on purpose
 remote() { local ip="$1"; shift; ssh "${ssh_opts[@]}" "ubuntu@$ip" "$@"; }
 
@@ -305,6 +440,8 @@ leftovers() {
   ec2 describe-addresses --filters "$f" --query 'Addresses[].AllocationId' --output text | tr '\t' '\n' | sed '/^$/d;s/^/elastic-ip /'
   ec2 describe-security-groups --filters "$f" --query 'SecurityGroups[].GroupId' --output text | tr '\t' '\n' | sed '/^$/d;s/^/security-group /'
   ec2 describe-key-pairs --filters "$f" --query 'KeyPairs[].KeyName' --output text | tr '\t' '\n' | sed '/^$/d;s/^/key-pair /'
+  if iam get-role --role-name "$BEDROCK_ROLE" >/dev/null 2>&1; then echo "iam-role $BEDROCK_ROLE"; fi
+  if iam get-instance-profile --instance-profile-name "$BEDROCK_ROLE" >/dev/null 2>&1; then echo "iam-instance-profile $BEDROCK_ROLE"; fi
   ec2 describe-snapshots --owner-ids self --filters "$f" --query 'Snapshots[].SnapshotId' --output text | tr '\t' '\n' | sed '/^$/d;s/^/snapshot /'
 }
 
@@ -348,6 +485,11 @@ cmd_plan() {
     dry "stop-instances" ec2 stop-instances --instance-ids "$id"
     dry "terminate-instances" ec2 terminate-instances --instance-ids "$id"
   fi
+  if bedrock_wanted; then
+    echo "bedrock:   $BEDROCK_ROLE would be created (role + instance profile, Project=$PROJECT_TAG); allowed resources:"
+    bedrock_resource_arns | sort -u | sed 's/^/             /'
+    echo "           existing role: $(bedrock_role_exists && echo yes || echo no)"
+  fi
   echo "Nothing was launched. 'up' would cost about USD $PRICE_INSTANCE_HOUR/h (instance) + $PRICE_IPV4_HOUR/h (IPv4) + disk."
 }
 
@@ -355,12 +497,13 @@ cmd_up() {
   need_tools
   command -v git >/dev/null || die "git is needed to package the code"
   check_env_file
-  confirm_account "create a $INSTANCE_TYPE instance, security group, key pair$([ "$USE_EIP" = 1 ] && echo ", Elastic IP") (tag Project=$PROJECT_TAG)"
+  confirm_account "create a $INSTANCE_TYPE instance, security group, key pair$([ "$USE_EIP" = 1 ] && echo ", Elastic IP")$(bedrock_wanted && echo ", IAM role + instance profile $BEDROCK_ROLE (Bedrock invoke only)") (tag Project=$PROJECT_TAG)"
   local vpc ip sg id state pub host tmp
   vpc=$(default_vpc); [ -n "$vpc" ] || die "no default VPC in $REGION"
   ip=$(my_ip); [ -n "$ip" ] || die "could not find your public IP (checkip.amazonaws.com)"
   ensure_key_pair
   sg=$(ensure_security_group "$vpc" "$ip")
+  if bedrock_wanted; then ensure_bedrock_role; fi
 
   id=$(instance_id)
   if [ -z "$id" ]; then
@@ -373,6 +516,7 @@ cmd_up() {
   fi
   ec2 wait instance-running --instance-ids "$id"
   [ "$USE_EIP" = 1 ] && ensure_eip "$id"
+  if bedrock_wanted; then attach_bedrock_role "$id"; fi
   pub=$(instance_field "$id" PublicIpAddress); [ -n "$pub" ] || die "instance $id has no public IP"
   host=$(sslip_host "$pub")
   say "instance $id running at $pub"
@@ -399,7 +543,7 @@ cmd_up() {
 
   URL:            https://$host
   Google origin:  https://$host   (Google Cloud console > Credentials > the Web client > Authorized JavaScript origins)
-  SSH:            ssh -i $KEY_FILE ubuntu@$pub
+  SSH:            ssh -o IdentitiesOnly=yes -i $KEY_FILE ubuntu@$pub
   Stop billing:   $0 down   (then $0 destroy after the presentation)
 EOF
 }
@@ -462,7 +606,7 @@ destroy_all() {
   alloc=$(ec2 describe-addresses --filters "Name=tag:Project,Values=$PROJECT_TAG" --query 'Addresses[].AllocationId' --output text)
   sgs=$(ec2 describe-security-groups --filters "Name=tag:Project,Values=$PROJECT_TAG" --query 'SecurityGroups[].GroupId' --output text)
   keys=$(ec2 describe-key-pairs --filters "Name=tag:Project,Values=$PROJECT_TAG" --query 'KeyPairs[].KeyName' --output text)
-  echo "Deleting in $REGION (account $ACCOUNT_ID): instances=${ids:-none} eip=${alloc:-none} sg=${sgs:-none} key pairs=${keys:-none}" >&2
+  echo "Deleting in $REGION (account $ACCOUNT_ID): iam role=$(bedrock_role_exists && echo "$BEDROCK_ROLE" || echo none) instances=${ids:-none} eip=${alloc:-none} sg=${sgs:-none} key pairs=${keys:-none}" >&2
   if [ -n "$ids" ]; then
     say "terminating $ids"
     # shellcheck disable=SC2086  # word-splitting of the id list is intended
@@ -470,6 +614,7 @@ destroy_all() {
     # shellcheck disable=SC2086
     ec2 wait instance-terminated --instance-ids $ids
   fi
+  destroy_bedrock_role
   for a in $alloc; do
     assoc=$(none_to_empty "$(ec2 describe-addresses --allocation-ids "$a" --query 'Addresses[0].AssociationId' --output text)")
     if [ -n "$assoc" ]; then ec2 disassociate-address --association-id "$assoc"; fi
@@ -510,6 +655,27 @@ cmd_destroy() {
   echo "done. Check Billing > Bills tomorrow." >&2
 }
 
+# One real AI call through the public URL: demo sign-in, then one assistant question. The assistant answers with a
+# safe fallback when the model is unreachable, so the check is that it chose a tool (a model decision) and that
+# /health reports the Bedrock provider. Proves the instance role can invoke the configured model.
+smoke_ai() {
+  local base="$1" health tok out
+  health=$(curl -fsS --max-time 15 "$base/health" 2>/dev/null || true)
+  grep -q '"llm_provider":"bedrock"' <<<"$health" || grep -q '"embedder":"bedrock_titan"' <<<"$health" \
+    || { echo "  ai       FAIL  /health does not report bedrock (llm_provider / embedder)" >&2; return 1; }
+  tok=$(curl -fsS --max-time 20 -X POST "$base/v1/auth/demo" -H 'content-type: application/json' -d '{"user":"ana"}' 2>/dev/null \
+        | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])' 2>/dev/null || true)
+  [ -n "$tok" ] || { echo "  ai       FAIL  demo sign-in failed (DEMO_LOGIN=true in the env file?)" >&2; return 1; }
+  out=$(curl -fsS --max-time 120 -X POST "$base/v1/agent/ask" -H "Authorization: Bearer $tok" \
+        -H 'content-type: application/json' -d '{"question":"Which hybrid jobs in Ottawa match me?"}' 2>/dev/null || true)
+  if python3 -c 'import sys,json; d=json.load(sys.stdin); sys.exit(0 if d.get("tools_used") and d.get("answer") else 1)' <<<"$out" 2>/dev/null; then
+    echo "  ai       OK    the assistant answered through Bedrock ($(env_get LLM_MODEL), instance role)"
+  else
+    echo "  ai       FAIL  the assistant gave no model-driven answer (role policy, region or model id?)" >&2
+    return 1
+  fi
+}
+
 cmd_smoke() {
   need_tools
   local base rc=0
@@ -520,6 +686,7 @@ cmd_smoke() {
   local page; page=$(curl -fsS --max-time 15 "$base/" 2>/dev/null || true)
   if grep -qi '<html' <<<"$page"; then echo "  frontend OK  (HTML at /)"
   else echo "  frontend FAIL" >&2; rc=1; fi
+  if bedrock_wanted; then smoke_ai "$base" || rc=1; fi
   [ "$rc" = 0 ] && echo "smoke: PASS" || echo "smoke: FAIL" >&2
   return "$rc"
 }
