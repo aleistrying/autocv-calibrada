@@ -11,10 +11,13 @@ changes anything without your approval.
 
 **Final report (course term project):** [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md).
 
-**Slides and demo video:** the deck, its numbers file, the demo runbook and the videos live on the
-`docs/slides-deck` branch, not on `main`: [docs/slides on that branch](https://github.com/aleistrying/autocv-calibrada/tree/docs/slides-deck/docs/slides). The backup demo video
-(2 min 21 s) is [demo-ana.mp4](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/media/demo-ana.mp4), re-recorded Dec 8 afternoon from the auto demo
-(`docs/slides/demo/record.py` on that branch) with the synthetic demo account. The video is also in the final
+**Slides and demo video:** the 12-slide deck is in [docs/slides](docs/slides/). Present it from the browser
+([docs/slides/deck.html](docs/slides/deck.html), see [DEMO.md](docs/slides/DEMO.md)) or open the PowerPoint with the same
+animations, one short video per step ([docs/slides/AutoCV_final_deck.pptx](docs/slides/AutoCV_final_deck.pptx));
+[docs/slides/AutoCV_final_deck.pdf](docs/slides/AutoCV_final_deck.pdf) is the static version, one page per slide.
+[SCRIPTS.md](docs/slides/SCRIPTS.md) has each presenter's lines and likely questions. The backup demo video
+(2 min 21 s) is [demo-ana.mp4](docs/slides/media/demo-ana.mp4), re-recorded Dec 8 afternoon from the auto demo
+([docs/slides/demo/record.py](docs/slides/demo/record.py)) with the synthetic demo account. The video is also in the final
 submission zip.
 
 ## Team

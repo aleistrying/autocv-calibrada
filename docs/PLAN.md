@@ -55,7 +55,7 @@ Built in Phase 1 beyond the table above (all Done):
 Course deliverables (all due before the Thu Dec 10 presentation):
 - Each teammate's merged PRs, write-up and hardest problem, due **Tue Dec 8**: Lili #45 (open), David #46 (open),
   Brayan #47 (closed), Carlos #48 (closed). The contributions slide is checked against the Git history.
-- Done: the 13-slide deck (on the `docs/slides-deck` branch), the backup video linked in the README (re-recorded
+- Done: the 12-slide deck with its PowerPoint and PDF (`docs/slides`), the backup video linked in the README (re-recorded
   Dec 8 afternoon from the auto demo, 2 min 21 s) and the final report (`docs/FINAL_REPORT.md`). Open: the D2L submission.
 
 **How we run it:** Docker Compose is the primary way (db + api + web + Caddy, one command, same

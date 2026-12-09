@@ -1,8 +1,8 @@
 # Contributions slide: data
 
-Pulled on **2026-12-08** (`main` at `4c43bec`, after #156), as of Dec 8; final recount Dec 9. This is the data behind slide 13 (Team) of the
-13-slide deck ([`docs/slides/deck.html`](https://github.com/aleistrying/autocv-calibrada/blob/docs/slides-deck/docs/slides/deck.html), on the `docs/slides-deck` branch): on screen each card shows only a person's name, role and 2-3 plain-language things
-they built; the PR numbers below go into the speaker notes, not on the slide.
+Pulled on **2026-12-08** (`main` at `4c43bec`, after #156), as of Dec 8; final recount Dec 9. This is the data behind slide 12 (Team) of the
+12-slide deck ([`docs/slides/deck.html`](deck.html)): on screen each card shows a person's name, role, 2-3 plain-language things
+they built and two or three merged PR links (the first three of their list below).
 Regenerate with the commands at the end before submission (Wed Dec 9): the course checks this slide against
 the Git history, so only merged PRs count.
 
