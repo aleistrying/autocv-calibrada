@@ -5,10 +5,19 @@
 #   infra/deploy/demo_day.sh up        launch (or start) the instance, ship the code and .env, run compose
 #   infra/deploy/demo_day.sh status    state, URL and an estimated cost so far
 #   infra/deploy/demo_day.sh down      stop the instance (no compute charge; disk and public IP still billed)
-#   infra/deploy/demo_day.sh destroy   terminate, release the Elastic IP, delete the security group and key pair
+#   infra/deploy/demo_day.sh destroy   terminate, release the Elastic IP, delete the security group and key pair,
+#                                      then verify that nothing tagged Project=autocv-calibrada is left
+#   infra/deploy/demo_day.sh smoke     curl /health and the frontend on the public URL; non-zero exit on failure
+#   infra/deploy/demo_day.sh test-cycle  rehearsal: up -> wait for /health -> smoke -> destroy (destroy ALWAYS runs)
+#
+# The AWS profile must be explicit: AWS_PROFILE=personal infra/deploy/demo_day.sh <command>
+# (or --profile personal as the first arguments). The default profile is refused unless ALLOW_DEFAULT_PROFILE=1,
+# so a company account can never be used by accident. Commands that create things print the account id and
+# ask you to type 'yes' first (YES=1 skips the prompt).
 #
 # Settings (environment variables, all optional):
-#   AWS_PROFILE      which AWS CLI profile to use (default: the CLI's default)
+#   AWS_PROFILE      REQUIRED: which AWS CLI profile to use (or --profile NAME)
+#   ALLOW_DEFAULT_PROFILE  1 = permit running without a named profile (not recommended)
 #   REGION           ca-central-1          INSTANCE_TYPE   t3.small         DISK_GB   20
 #   NAME             calibrada-demo (Name tag, security group, key pair)
 #   USE_EIP          1 = allocate an Elastic IP so the sslip.io URL and Google origin survive stop/start
@@ -16,13 +25,22 @@
 #                    are filled in by this script
 #   GIT_REF          HEAD: the commit that is shipped (git archive, so uncommitted changes are not sent)
 #   KEY_FILE         ~/.ssh/<NAME>.pem (created with the key pair when missing)
-#   YES              1 = skip the confirmation prompt of destroy
+#   YES              1 = skip the confirmation prompts (create and destroy)
+#   SMOKE_URL        smoke: base URL to test instead of the instance's sslip.io URL
 #
 # Why the code and .env go over SSH and not in user-data: the repository is private (the server has no
 # GitHub credentials) and user-data is readable by anyone with EC2 console access and from inside the
 # instance's metadata service, so secrets never go there. User-data only installs swap and Docker.
 # Full checklists (before and after): infra/deploy/README.md, section "Demo day".
 set -euo pipefail
+
+# --profile NAME may come first (before the subcommand); it is exported as AWS_PROFILE for every aws call.
+if [ "${1:-}" = "--profile" ]; then
+  [ -n "${2:-}" ] || { echo "error: --profile needs a name" >&2; exit 2; }
+  export AWS_PROFILE="$2"; shift 2
+elif [[ "${1:-}" == --profile=* ]]; then
+  export AWS_PROFILE="${1#--profile=}"; shift
+fi
 
 REGION="${REGION:-ca-central-1}"
 INSTANCE_TYPE="${INSTANCE_TYPE:-t3.small}"
@@ -51,12 +69,39 @@ die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 ec2() { aws --region "$REGION" ec2 "$@"; }
 none_to_empty() { [ "$1" = "None" ] && echo "" || echo "$1"; }
 
+# Refuse the default profile (and raw env credentials) unless ALLOW_DEFAULT_PROFILE=1.
+require_explicit_profile() {
+  [ "${ALLOW_DEFAULT_PROFILE:-0}" = 1 ] && { warn "ALLOW_DEFAULT_PROFILE=1: using whatever the default credentials are"; return; }
+  if [ -z "${AWS_PROFILE:-}" ] || [ "$AWS_PROFILE" = default ]; then
+    die "no explicit AWS profile. Run: AWS_PROFILE=personal $0 <command>   (or --profile personal)"
+  fi
+  local profiles; profiles=$(aws configure list-profiles 2>/dev/null || true)
+  grep -qx -- "$AWS_PROFILE" <<<"$profiles" \
+    || die "profile '$AWS_PROFILE' is not configured (aws configure --profile $AWS_PROFILE, or aws sso login --profile $AWS_PROFILE)"
+}
+
+account_id() { aws sts get-caller-identity --query Account --output text; }
+
+# Show where this will run and make the human confirm it before anything is created.
+confirm_account() {
+  local what="$1" answer
+  say "AWS account ${ACCOUNT_ID}  profile=${AWS_PROFILE:-<default>}  region=$REGION"
+  echo "  caller: $(aws sts get-caller-identity --query Arn --output text)" >&2
+  echo "  about to: $what" >&2
+  [ "${YES:-0}" = 1 ] && return 0
+  read -r -p "Is this the account that should pay? Type 'yes' to continue: " answer
+  [ "$answer" = yes ] || die "not confirmed; nothing created"
+}
+
 need_tools() {
   command -v aws >/dev/null || die "the AWS CLI is not installed (https://docs.aws.amazon.com/cli/)"
+  require_explicit_profile
   command -v python3 >/dev/null || die "python3 is needed for the cost estimate"
   aws sts get-caller-identity --query Arn --output text >/dev/null 2>&1 \
     || die "AWS credentials are missing or expired (aws configure / aws sso login)"
+  ACCOUNT_ID=$(account_id)
 }
+ACCOUNT_ID=""
 
 # ---------------------------------------------------------------- lookups (read-only)
 
@@ -232,6 +277,37 @@ ensure_eip() {
   ec2 associate-address --instance-id "$id" --allocation-id "$alloc" --allow-reassociation >/dev/null
 }
 
+# ---------------------------------------------------------------- health, smoke, leftovers
+
+wait_health() {   # wait_health BASE_URL [tries of 5 s]
+  local base="$1" tries="${2:-30}" _
+  for _ in $(seq 1 "$tries"); do
+    curl -fsS --max-time 5 "$base/health" >/dev/null 2>&1 && return 0
+    sleep 5
+  done
+  return 1
+}
+
+public_url() {
+  if [ -n "${SMOKE_URL:-}" ]; then echo "${SMOKE_URL%/}"; return; fi
+  local id pub
+  id=$(instance_id); [ -n "$id" ] || return 1
+  pub=$(instance_field "$id" PublicIpAddress); [ -n "$pub" ] || return 1
+  echo "https://$(sslip_host "$pub")"
+}
+
+# Everything still carrying Project=autocv-calibrada (terminated instances do not count). Prints one line per leftover.
+leftovers() {
+  local f="Name=tag:Project,Values=$PROJECT_TAG"
+  ec2 describe-instances --filters "$f" Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down \
+    --query 'Reservations[].Instances[].InstanceId' --output text | tr '\t' '\n' | sed '/^$/d;s/^/instance /'
+  ec2 describe-volumes --filters "$f" --query 'Volumes[].VolumeId' --output text | tr '\t' '\n' | sed '/^$/d;s/^/volume /'
+  ec2 describe-addresses --filters "$f" --query 'Addresses[].AllocationId' --output text | tr '\t' '\n' | sed '/^$/d;s/^/elastic-ip /'
+  ec2 describe-security-groups --filters "$f" --query 'SecurityGroups[].GroupId' --output text | tr '\t' '\n' | sed '/^$/d;s/^/security-group /'
+  ec2 describe-key-pairs --filters "$f" --query 'KeyPairs[].KeyName' --output text | tr '\t' '\n' | sed '/^$/d;s/^/key-pair /'
+  ec2 describe-snapshots --owner-ids self --filters "$f" --query 'Snapshots[].SnapshotId' --output text | tr '\t' '\n' | sed '/^$/d;s/^/snapshot /'
+}
+
 # ---------------------------------------------------------------- commands
 
 cmd_plan() {
@@ -279,6 +355,7 @@ cmd_up() {
   need_tools
   command -v git >/dev/null || die "git is needed to package the code"
   check_env_file
+  confirm_account "create a $INSTANCE_TYPE instance, security group, key pair$([ "$USE_EIP" = 1 ] && echo ", Elastic IP") (tag Project=$PROJECT_TAG)"
   local vpc ip sg id state pub host tmp
   vpc=$(default_vpc); [ -n "$vpc" ] || die "no default VPC in $REGION"
   ip=$(my_ip); [ -n "$ip" ] || die "could not find your public IP (checkip.amazonaws.com)"
@@ -313,14 +390,11 @@ cmd_up() {
   remote "$pub" 'cd ~/autocv && sudo docker compose -f infra/docker-compose.yml --env-file .env up -d --build \
                  && sudo docker image prune -f >/dev/null'
 
-  say "smoke test (Caddy may need a minute for the certificate)"
-  local ok=0
-  for _ in $(seq 1 30); do
-    if curl -fsS --max-time 5 "https://$host/health" >/dev/null 2>&1; then ok=1; break; fi
-    sleep 5
-  done
-  if [ "$ok" = 1 ]; then echo "  /health OK"
-  else warn "https://$host/health not answering yet: ssh in and check 'docker compose logs caddy api'"; fi
+  say "waiting for https://$host/health (Caddy may need a minute for the certificate)"
+  if wait_health "https://$host" 40; then echo "  /health OK"
+  else
+    warn "https://$host/health not answering yet: ssh in and check 'docker compose logs caddy api'"
+  fi
   cat <<EOF
 
   URL:            https://$host
@@ -380,40 +454,104 @@ cmd_down() {
   echo "stopped. Still billed: the ${DISK_GB} GB disk$( [ -n "$(eip_alloc)" ] && echo " and the Elastic IP"). '$0 destroy' removes both."
 }
 
+# Removes everything this script creates, found by the Project tag (not just by name), then verifies.
+destroy_all() {
+  local ids alloc sgs keys id a assoc g k
+  ids=$(ec2 describe-instances --output text --query 'Reservations[].Instances[].InstanceId' \
+          --filters "Name=tag:Project,Values=$PROJECT_TAG" Name=instance-state-name,Values=pending,running,stopping,stopped)
+  alloc=$(ec2 describe-addresses --filters "Name=tag:Project,Values=$PROJECT_TAG" --query 'Addresses[].AllocationId' --output text)
+  sgs=$(ec2 describe-security-groups --filters "Name=tag:Project,Values=$PROJECT_TAG" --query 'SecurityGroups[].GroupId' --output text)
+  keys=$(ec2 describe-key-pairs --filters "Name=tag:Project,Values=$PROJECT_TAG" --query 'KeyPairs[].KeyName' --output text)
+  echo "Deleting in $REGION (account $ACCOUNT_ID): instances=${ids:-none} eip=${alloc:-none} sg=${sgs:-none} key pairs=${keys:-none}" >&2
+  if [ -n "$ids" ]; then
+    say "terminating $ids"
+    # shellcheck disable=SC2086  # word-splitting of the id list is intended
+    ec2 terminate-instances --instance-ids $ids >/dev/null
+    # shellcheck disable=SC2086
+    ec2 wait instance-terminated --instance-ids $ids
+  fi
+  for a in $alloc; do
+    assoc=$(none_to_empty "$(ec2 describe-addresses --allocation-ids "$a" --query 'Addresses[0].AssociationId' --output text)")
+    if [ -n "$assoc" ]; then ec2 disassociate-address --association-id "$assoc"; fi
+    say "releasing Elastic IP $a"
+    ec2 release-address --allocation-id "$a"
+  done
+  for g in $sgs; do
+    say "deleting security group $g"
+    for _ in $(seq 1 18); do   # the network interface takes a moment to detach after termination
+      ec2 delete-security-group --group-id "$g" 2>/dev/null && break
+      sleep 10
+    done
+  done
+  for k in $keys; do
+    say "deleting key pair $k"
+    ec2 delete-key-pair --key-name "$k"
+  done
+  rm -f "$KNOWN_HOSTS"
+  local left; left=$(leftovers)
+  if [ -n "$left" ]; then
+    printf 'STILL PRESENT (tag Project=%s):\n%s\n' "$PROJECT_TAG" "$left" >&2
+    return 1
+  fi
+  echo "verified: nothing tagged Project=$PROJECT_TAG is left in $REGION (account $ACCOUNT_ID)." >&2
+  [ -f "$KEY_FILE" ] && echo "The local key file $KEY_FILE is now useless; delete it by hand." >&2
+  return 0
+}
+
 cmd_destroy() {
   need_tools
-  local id alloc vpc sg answer
-  id=$(instance_id); alloc=$(eip_alloc); vpc=$(default_vpc); sg=$( [ -n "$vpc" ] && sg_id "$vpc" || true)
-  echo "This deletes, in $REGION: instance=${id:-none} (and its disk and data) eip=${alloc:-none} sg=${sg:-none} key pair=$KEY_NAME"
+  local answer
+  echo "This deletes EVERYTHING tagged Project=$PROJECT_TAG in $REGION, account $ACCOUNT_ID (profile ${AWS_PROFILE:-<default>}), including disks and data." >&2
   if [ "${YES:-0}" != 1 ]; then
     read -r -p "Type the name '$NAME' to confirm: " answer
     [ "$answer" = "$NAME" ] || die "not confirmed; nothing deleted"
   fi
-  if [ -n "$id" ]; then
-    say "terminating $id"
-    ec2 terminate-instances --instance-ids "$id" >/dev/null
-    ec2 wait instance-terminated --instance-ids "$id"
+  destroy_all || die "destroy left resources behind (listed above); fix by hand in the EC2 console"
+  echo "done. Check Billing > Bills tomorrow." >&2
+}
+
+cmd_smoke() {
+  need_tools
+  local base rc=0
+  base=$(public_url) || die "no running instance with a public IP (set SMOKE_URL to test another URL)"
+  say "smoke test $base"
+  if h=$(curl -fsS --max-time 15 "$base/health"); then echo "  /health  OK  $h" | cut -c1-200
+  else echo "  /health  FAIL" >&2; rc=1; fi
+  local page; page=$(curl -fsS --max-time 15 "$base/" 2>/dev/null || true)
+  if grep -qi '<html' <<<"$page"; then echo "  frontend OK  (HTML at /)"
+  else echo "  frontend FAIL" >&2; rc=1; fi
+  [ "$rc" = 0 ] && echo "smoke: PASS" || echo "smoke: FAIL" >&2
+  return "$rc"
+}
+
+# Rehearsal: up -> health -> smoke -> destroy. The EXIT trap runs destroy on success, failure, Ctrl-C and kill.
+cmd_test_cycle() {
+  need_tools
+  confirm_account "REHEARSAL: create everything, smoke-test it, then destroy it again (about 15 min, a few cents)"
+  YES=1   # confirmed once here; the nested up/destroy must not prompt again
+  CYCLE_RC=1
+  trap cycle_cleanup EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  cmd_up
+  local base; base=$(public_url) || die "no public URL after up"
+  wait_health "$base" 40 || die "$base/health never answered"
+  cmd_smoke
+  CYCLE_RC=0
+}
+
+cycle_cleanup() {
+  local rc=$?
+  trap - EXIT INT TERM
+  [ "$CYCLE_RC" = 0 ] && rc=0
+  set +e
+  say "test-cycle: destroying everything (runs on success and on failure)"
+  if ! destroy_all; then
+    echo "FATAL: destroy did not finish cleanly. Run: AWS_PROFILE=${AWS_PROFILE:-?} $0 destroy" >&2
+    rc=1
   fi
-  if [ -n "$alloc" ]; then
-    local assoc
-    assoc=$(none_to_empty "$(ec2 describe-addresses --allocation-ids "$alloc" --query 'Addresses[0].AssociationId' --output text)")
-    [ -n "$assoc" ] && ec2 disassociate-address --association-id "$assoc"
-    say "releasing Elastic IP $alloc"
-    ec2 release-address --allocation-id "$alloc"
-  fi
-  if [ -n "$sg" ]; then
-    say "deleting security group $sg"
-    for _ in $(seq 1 12); do   # the network interface takes a moment to detach after termination
-      ec2 delete-security-group --group-id "$sg" 2>/dev/null && break
-      sleep 10
-    done
-  fi
-  if [ "$KEY_NAME" = "$NAME" ] && ec2 describe-key-pairs --key-names "$KEY_NAME" >/dev/null 2>&1; then
-    say "deleting key pair $KEY_NAME (the local file $KEY_FILE stays; delete it by hand)"
-    ec2 delete-key-pair --key-name "$KEY_NAME"
-  fi
-  rm -f "$KNOWN_HOSTS"
-  echo "done. Run '$0 status' to confirm nothing is left, and check Billing > Bills tomorrow."
+  [ "$rc" = 0 ] && echo "test-cycle: PASS (created, smoke-tested, destroyed, verified)" >&2 || echo "test-cycle: FAIL (resources were still destroyed)" >&2
+  exit "$rc"
 }
 
 case "${1:-}" in
@@ -422,5 +560,7 @@ case "${1:-}" in
   status) cmd_status ;;
   down) cmd_down ;;
   destroy) cmd_destroy ;;
-  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  smoke) cmd_smoke ;;
+  test-cycle) cmd_test_cycle ;;
+  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

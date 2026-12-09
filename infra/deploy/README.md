@@ -13,17 +13,39 @@ SSH from your current IP only and 80/443 open, an optional Elastic IP, and the t
 SSH, runs `docker compose up -d --build` and prints the `sslip.io` URL. Secrets never go into user-data, which
 anyone with console access can read.
 
+### Prerequisites
+
+- **AWS CLI v2** (`aws --version` starts with `aws-cli/2`), plus `git`, `ssh`, `curl`, `python3`.
+- **A personal AWS profile**, never the default one: `aws configure --profile personal` (access keys) or
+  `aws sso login --profile personal` (after `aws configure sso --profile personal`). The script **refuses to run**
+  without `AWS_PROFILE` (or `--profile NAME`) and refuses the profile `default` unless `ALLOW_DEFAULT_PROFILE=1`.
+- `infra/deploy/demo.env` filled in (see the pre-flight checklist below).
+- Before every create the script prints the **account id** and asks you to type `yes` (`YES=1` skips it).
+
+### Commands
+
 ```bash
-infra/deploy/demo_day.sh plan      # read-only checks + AWS --dry-run of every create call; launches nothing
-infra/deploy/demo_day.sh up        # launch (or start again) and deploy; safe to re-run, it redeploys
-infra/deploy/demo_day.sh status    # state, URL, estimated cost since the last start
-infra/deploy/demo_day.sh down      # stop: no compute charge; the disk and the Elastic IP are still billed
-infra/deploy/demo_day.sh destroy   # asks you to type the name, then terminates and deletes everything it made
+export AWS_PROFILE=personal                       # or put it in front of each command
+aws sts get-caller-identity --profile personal    # check that the account id is YOURS
+
+infra/deploy/demo_day.sh plan         # read-only checks + AWS --dry-run of every create call; launches nothing
+AWS_PROFILE=personal infra/deploy/demo_day.sh test-cycle   # REHEARSAL: up -> /health -> smoke -> destroy (~15 min, cents)
+AWS_PROFILE=personal infra/deploy/demo_day.sh up           # demo day: launch (or start again) and deploy; re-run = redeploy
+AWS_PROFILE=personal infra/deploy/demo_day.sh smoke        # curl /health and the frontend; non-zero exit on failure
+AWS_PROFILE=personal infra/deploy/demo_day.sh status       # state, URL, estimated cost since the last start
+AWS_PROFILE=personal infra/deploy/demo_day.sh down         # stop: no compute charge; disk and Elastic IP still billed
+AWS_PROFILE=personal infra/deploy/demo_day.sh destroy      # after the presentation: type the name; deletes and verifies
 ```
 
-Settings are environment variables at the top of the script (`AWS_PROFILE`, `REGION`, `INSTANCE_TYPE`, `USE_EIP=0`,
-`ENV_FILE`, `GIT_REF`). `up` re-opens SSH for your current IP each time, so it works from home and from school.
-Linux or macOS with `aws`, `git`, `ssh`, `curl` and `python3`; on Windows use WSL.
+`test-cycle` has a trap: destroy runs on success, on any error and on Ctrl-C, then it verifies that nothing tagged
+`Project=autocv-calibrada` remains (instances, volumes, Elastic IPs, security groups, key pairs, snapshots). If it
+prints `FATAL: destroy did not finish cleanly`, run `destroy` by hand. Everything the script creates carries the tags
+`Name=calibrada-demo`, `Project=autocv-calibrada`, `Purpose=demo-day`, `ManagedBy=demo_day.sh`; `destroy` finds
+resources by the `Project` tag, so it also removes strays from an interrupted run.
+
+Other settings are environment variables at the top of the script (`REGION`, `INSTANCE_TYPE`, `USE_EIP=0`,
+`ENV_FILE`, `GIT_REF`, `SMOKE_URL`). `up` re-opens SSH for your current IP each time, so it works from home and from school.
+On Windows use WSL.
 
 ### Cost of demo day
 
@@ -41,7 +63,7 @@ Left running by mistake for a month it would be about USD 22. The LLM key is sep
 
 ### Pre-flight checklist (the day before)
 
-1. **Right account.** `aws sts get-caller-identity` shows the account that should pay; otherwise set `AWS_PROFILE`.
+1. **Right account.** `aws sts get-caller-identity --profile personal` shows the account that should pay; the script prints it and asks again.
    The budget alarm from section 5 exists.
 2. **Server `.env`.** `cp .env.example infra/deploy/demo.env` (that path is git-ignored) and set:
    `JWT_SECRET` (`openssl rand -hex 32`), `POSTGRES_PASSWORD` (`openssl rand -hex 16`), `APP_ENV=prod`,
@@ -52,7 +74,7 @@ Left running by mistake for a month it would be about USD 22. The LLM key is sep
 3. **LLM key with a spend cap.** Either a provider's free plan with no card on file (it cannot bill you), or a
    paid key with a monthly budget set in the provider's console (OpenAI: Settings > Limits; Anthropic: Console >
    Limits). `LLM_FAKE_WITHOUT_KEY=true` keeps the app working on the fake provider if the key is left empty.
-4. `infra/deploy/demo_day.sh plan`: every line says `ok`.
+4. `AWS_PROFILE=personal infra/deploy/demo_day.sh plan`, then one `test-cycle` rehearsal: every line says `ok` and it ends `test-cycle: PASS`.
 5. `infra/deploy/demo_day.sh up`, then copy the printed URL.
 6. **Google origin.** Google Cloud console > APIs & Services > Credentials > the Web client > Authorized
    JavaScript origins > add the printed `https://<ip-with-dashes>.sslip.io`. With the Elastic IP it never changes.
@@ -74,9 +96,10 @@ Left running by mistake for a month it would be about USD 22. The LLM key is sep
 
 1. Optional backup: `ssh -i ~/.ssh/calibrada-demo.pem ubuntu@<ip> 'cd autocv && sudo docker compose -f
    infra/docker-compose.yml exec -T db pg_dump -U calibrada calibrada' > demo-day.sql`.
-2. `infra/deploy/demo_day.sh destroy` (type the name). It terminates the instance (the disk goes with it),
-   disassociates and releases the Elastic IP, deletes the security group and the key pair.
-3. `infra/deploy/demo_day.sh status` prints "no calibrada-demo instance" and no Elastic IP.
+2. `AWS_PROFILE=personal infra/deploy/demo_day.sh destroy` (type the name). It terminates the instance (the disk goes
+   with it), releases the Elastic IP, deletes the security group and the key pair, and verifies that nothing tagged
+   `Project=autocv-calibrada` is left (non-zero exit if something is).
+3. `AWS_PROFILE=personal infra/deploy/demo_day.sh status` prints "no calibrada-demo instance" and no Elastic IP.
 4. EC2 console, ca-central-1: Instances, Volumes, Elastic IPs and Snapshots are empty of `calibrada-demo`.
 5. Remove the sslip.io origin from the Google OAuth client; revoke or lower the LLM key's limit.
 6. Billing > Bills the next day: EC2 charges stop at the destroy time.
