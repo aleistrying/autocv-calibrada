@@ -121,6 +121,9 @@ class Settings(BaseSettings):
     SCHEDULER_ENABLED: bool = False
     INGEST_LIVE: bool = False  # fetch the public boards in ingest/sources.yaml; off = fixture only (tests, CI)
     LOCAL_POSTINGS_JSONL: str = ""  # your own postings file, outside the repo; set = the "local" source is on
+    # "Roles you might also fit": the taxonomy always runs; true = the refresh button may also ask the LLM
+    # (prompts/role_suggest, redacted profile only, counts against the LLM_RATE_LIMIT_* limits).
+    ROLE_SUGGEST_LLM: bool = False
     FILE_STORE_DIR: str = "./var/files"
     MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024  # pasted-job files (/v1/analyze/source)
     MAX_CV_UPLOAD_BYTES: int = 20 * 1024 * 1024  # CV upload and redact preview (design-heavy CVs with photos)

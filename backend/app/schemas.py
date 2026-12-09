@@ -321,11 +321,35 @@ class AiRerankOut(BaseModel):
     quote: str
 
 
+class MatchedViaOut(BaseModel):
+    """Why a job is in this user's feed when it is not one of their own titles (additive)."""
+
+    kind: Literal["suggested_role"] = "suggested_role"
+    title: str  # the accepted suggested role the posting's title matches
+
+
 class FeedItem(BaseModel):
     posting: PostingOut
     match: MatchOut
     application_status: AppStatus | None = None
     ai_rerank: AiRerankOut | None = None  # set only for jobs the AI judge ordered (additive)
+    matched_via: MatchedViaOut | None = None  # set when only an accepted suggested role matches the title
+
+
+class SuggestedTitleOut(BaseModel):
+    """One "Roles you might also fit" chip."""
+
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    title: str
+    source: Literal["taxonomy", "llm"]
+    status: Literal["suggested", "accepted", "dismissed"]
+    why: str
+
+
+class SuggestedTitlesOut(BaseModel):
+    items: list[SuggestedTitleOut]  # open suggestions first, then accepted; dismissed ones are not listed
+    llm_available: bool  # ROLE_SUGGEST_LLM: the "Ask AI" refresh may call the model
 
 
 class FeedOut(BaseModel):
