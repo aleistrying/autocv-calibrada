@@ -231,3 +231,24 @@ def test_or_group_counts_as_one_requirement_met_by_any_alternative():
 
     assert must_weight("python or java or go", {"go": 1.0}, {}) == 1.0
     assert must_weight("pytorch or tensorflow", {"python": 1.0}, {}) == 0.0
+
+
+@pytest.mark.parametrize("version", [1, 2, 3, 4])
+@pytest.mark.parametrize("line", [
+    "Founded 150 years ago, we build payment tools.",
+    "For over 30 years we have served our clients.",
+    "We have been in business for 30 years.",
+    "Must be 18 years of age or older.",
+    "Applicants must be at least 18 years old.",
+    "A company with 75 years of history in Canada.",
+])
+def test_company_and_legal_age_are_not_years_of_experience(line, version):
+    out = fake_llm.job_extract(f"<posting>Requirements:\n- {line}\n- SQL\n</posting>", version)
+    assert out["years_experience_min"] is None
+
+
+@pytest.mark.parametrize("version", [1, 2, 3, 4])
+def test_real_experience_years_still_count_next_to_company_age(version):
+    text = ("<posting>Requirements:\n- We have served clients for over 30 years.\n"
+            "- 3+ years of SQL experience\n</posting>")
+    assert fake_llm.job_extract(text, version)["years_experience_min"] == 3

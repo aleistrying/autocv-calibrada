@@ -5,7 +5,7 @@ import json
 import pytest
 
 from backend.app.config import REPO_ROOT
-from evals.agreement import agreement, average_ranks, load_matches, load_ratings, main, spearman
+from evals.agreement import agreement, average_ranks, load_matches, load_ratings, main, spearman, to_markdown
 
 RATINGS = REPO_ROOT / "evals" / "fixtures" / "ratings_ana_synthetic.csv"  # synthetic, for the demo user Ana
 
@@ -137,3 +137,37 @@ def test_only_named_columns_and_out_of_scale_still_fails(tmp_path):
         load_ratings(csv_path)  # salary_k is numeric but not a rating: the scale check catches it
     with pytest.raises(ValueError, match="no column"):
         load_ratings(csv_path, ["combined_fit"])
+
+
+# ------------------------------------------------------------------ cells that used to be lost silently
+def test_a_rating_with_a_trailing_note_keeps_its_number(tmp_path):
+    """Real sheet: combined_fit cells such as "5 interest-only" and "1.5 interest-only" were read as text and
+    dropped, so those postings vanished from the table. The leading number is the rating; a pure note is not."""
+    sheet = tmp_path / "r.csv"
+    sheet.write_text("posting_id,skill_fit,combined_fit\n"
+                     "a,no requirements,5 interest-only\n"
+                     "b,3,1.5 interest-only\n"
+                     "c,4,\"4,5\"\n"
+                     "d,2,n/a\n", encoding="utf-8")
+    ratings, columns = load_ratings(sheet)
+    assert columns == ["skill_fit", "combined_fit"]
+    assert ratings["a"] == {"skill_fit": None, "combined_fit": 5}
+    assert ratings["b"] == {"skill_fit": 3, "combined_fit": 1.5}
+    assert ratings["c"] == {"skill_fit": 4, "combined_fit": 4.5}
+    assert ratings["d"] == {"skill_fit": 2, "combined_fit": None}
+
+
+def test_duplicate_posting_rows_merge_instead_of_overwriting(tmp_path):
+    sheet = tmp_path / "r.csv"
+    sheet.write_text("posting_id,skill_fit,combined_fit\n a ,3,\na,,4\n", encoding="utf-8")
+    ratings, _ = load_ratings(sheet)
+    assert ratings == {"a": {"skill_fit": 3, "combined_fit": 4}}  # the blank second cell does not erase the 3
+
+
+def test_report_counts_joined_postings_left_without_a_rating():
+    ratings = {"p1": {"skill_fit": 4}, "p2": {"skill_fit": None}, "p3": {"skill_fit": 2}}
+    matches = {"p1": (0.8, "strong"), "p2": (0.5, "possible"), "p3": (0.2, "weak")}
+    report = agreement(matches, ratings, ["skill_fit"])
+    col = report["columns"]["skill_fit"]
+    assert (col["n"], col["unrated"]) == (2, 1)  # nothing is lost without being counted
+    assert "unrated" in to_markdown(report)

@@ -208,3 +208,22 @@ def test_cv_graduate_certificate_line_is_kept_with_its_quote():
     edu = [f for f in fake_llm.cv_extract(cv)["facts"] if f["kind"] == "education"]
     assert edu == [{"kind": "education", "value": "diploma",
                     "evidence_quote": "Ontario College Graduate Certificate in Artificial Intelligence, 2025"}]
+
+
+# ------------------------------------------------------------------ "Master's or PhD" is not "PhD required"
+BACHELOR = ("Bachelor", "Bachelor of Science")
+
+
+@pytest.mark.parametrize("v", VERSIONS)
+@pytest.mark.parametrize("text", ["MSc or PhD in Computer Science", "MS/PhD in Statistics", "M.S. or Ph.D. in physics"])
+def test_abbreviated_master_or_phd_asks_for_the_master(text, v):
+    assert _extracted(text, v).education_min == "master"
+
+
+@pytest.mark.parametrize("v", VERSIONS)
+@pytest.mark.parametrize("text", ["PhD a plus", "A PhD is a plus", "Ph.D. preferred", "Doctorate preferred"])
+def test_a_preferred_phd_is_not_a_requirement(text, v):
+    reqs = _extracted(text, v)
+    gate = gate_education(profile(BACHELOR), PostingView(id=1, title="t", company="c", requirements=reqs,
+                                                         description=text))
+    assert gate.status == "PASS"
