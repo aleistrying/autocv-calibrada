@@ -206,6 +206,8 @@ def content_hash(title: str, company: str, description: str) -> str:
 
 
 def normalize(raw: RawPosting) -> NormalizedPosting:
+    """RawPosting -> NormalizedPosting. Values an adapter put in `raw.raw` (work_mode, salary_*, city, ...) win over
+    what is parsed from the text; a remote posting with no country is marked CA only when it reads as Canadian."""
     description = raw.raw.get("description") or html_to_text(raw.description_html)
     city, province, country = parse_location(raw.location_text)
     work_mode = raw.raw.get("work_mode") or parse_work_mode(raw.location_text, raw.title, description[:2000],

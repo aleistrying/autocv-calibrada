@@ -86,7 +86,8 @@ def test_slack_digest_payload_has_header_cards_and_text_fallback():
     payload = digest_payload("Ana", items, 33)
     assert payload["text"].startswith("AutoCV Calibrada for Ana: 2 matches from 33 jobs checked.")
     header = payload["blocks"][0]
-    assert header["type"] == "header" and "2 jobs worth a look, Ana" in header["text"]["text"]
+    assert header["type"] == "header" and header["text"]["text"] == "Daily digest for Ana"
+    assert "2 jobs worth a look" in payload["blocks"][2]["text"]["text"]
     strong, possible = payload["attachments"]
     assert strong["color"] != possible["color"]
     card = strong["blocks"][0]
@@ -104,7 +105,7 @@ def test_slack_digest_payload_when_nothing_matched():
     from ingest.alerts.slack import digest_payload
 
     payload = digest_payload("Ben", [], 12)
-    assert "attachments" not in payload and "No strong matches today, Ben" in payload["blocks"][0]["text"]["text"]
+    assert "attachments" not in payload and payload["blocks"][0]["text"]["text"] == "Daily digest for Ben"
     assert "We checked 12 jobs" in payload["text"]
 
 

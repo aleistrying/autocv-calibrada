@@ -27,6 +27,7 @@ results: list[tuple[str, bool, str]] = []
 
 
 def check(name: str, ok: bool, detail: str, hint_key: str | None = None, optional: bool = False) -> None:
+    """Print one result line (with an install hint when it failed) and record it; optional failures do not count."""
     hint = f"  -> {HINTS[hint_key][OS if OS in HINTS[hint_key] else 'Linux']}" if (not ok and hint_key) else ""
     mark = "OK " if ok else ("-- " if optional else "XX ")
     print(f"[{mark}] {name:<22} {detail}{hint}")
@@ -34,6 +35,7 @@ def check(name: str, ok: bool, detail: str, hint_key: str | None = None, optiona
 
 
 def version_of(cmd: list[str]) -> str | None:
+    """stdout of `cmd` (e.g. a --version call), or None when the tool is missing or takes over 10 s."""
     exe = shutil.which(cmd[0]) or (shutil.which(cmd[0] + ".cmd") if OS == "Windows" else None)
     if not exe:
         return None
@@ -44,6 +46,7 @@ def version_of(cmd: list[str]) -> str | None:
 
 
 def http_ok(url: str) -> bool:
+    """True when the URL answers with a status below 500 within 3 s."""
     try:
         with urllib.request.urlopen(url, timeout=3) as r:  # noqa: S310 - local dev URLs only
             return r.status < 500

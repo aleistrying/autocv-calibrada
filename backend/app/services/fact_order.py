@@ -53,6 +53,7 @@ def importance_key(fact, uses: int, today: date) -> tuple:
 
 
 def sort_facts(facts: Iterable, uses: dict[int, int], today: date | None = None) -> list:
+    """Facts in Profile page order; `uses` maps fact id to its `count_match_uses` count (0 when missing)."""
     today = today or date.today()
     return sorted(facts, key=lambda f: importance_key(f, uses.get(f.id, 0), today))
 

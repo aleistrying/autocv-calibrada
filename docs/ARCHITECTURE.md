@@ -8,13 +8,13 @@ API also serves the React build (no Caddy). The Phase 3 AWS target is in [CLOUD_
 ```
 browser ──> Caddy ──> web (static React build)
                └────> api (FastAPI) ──> PostgreSQL + pgvector  (or SQLite without Docker)
-                        ├─ ai/      LLM provider (fake | ollama | openai_compat | cli), embeddings, agent, RAG
+                        ├─ ai/      LLM provider (fake | ollama | openai_compat | bedrock | cli), embeddings, agent, RAG
                         ├─ ml/      gates, scorers, weighted formula (a learned model is Phase 2)
                         └─ ingest/  sources -> normalize -> dedupe -> extract -> embed -> lifecycle (APScheduler)
 ```
 
 **Why Postgres + pgvector, not ChromaDB.** One database holds the structured rows (users, facts, postings,
-matches) and their 384-dim embeddings, so retrieval joins postings and filters by scope and owner in one SQL
+matches) and their embeddings (384 or 1024 dims, tagged with the model), so retrieval joins postings and filters by scope and owner in one SQL
 query (`ai/rag.py:vector_search`). There is no second store to keep in sync when a posting changes or is deleted
 (`ON DELETE CASCADE` removes its vectors too). ChromaDB would add a separate service for the same
 nearest-neighbour search, which at our scale (hundreds to a few thousand chunks) takes milliseconds in Postgres.
@@ -33,6 +33,7 @@ flowchart TB
 
   subgraph ING["① Daily ingest · scheduled job"]
     direction LR
+    QRY["per-user queries<br/>target titles + accepted roles"] -.->|filter| NRM
     SRC["Greenhouse · Lever · Ashby<br/>SmartRecruiters · fixtures"] --> NRM["normalize · dedupe<br/>gone after 2 misses"]
     NRM --> JX{{"LLM: job_extract<br/>must / nice skills, education, licences"}}
     JX --> EMB["chunk + embed<br/>bge-small"]
@@ -43,10 +44,12 @@ flowchart TB
     direction LR
     CVU["CV upload"] --> RED["redact PII"] --> CX{{"LLM: cv_extract"}} --> OK1[/"✋ user confirms facts"/]
     OK1 --> ONB[/"preferences onboarding<br/>prefilled: /v1/preferences/suggest"/]
+    OK1 --> ROL[/"roles you might also fit<br/>role taxonomy · optional LLM"/]
   end
   FE --> CVU
   OK1 --> DB
   ONB --> DB
+  ROL --> DB
 
   subgraph MAT["③ Matching · the core"]
     direction LR
@@ -98,7 +101,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 |---|---|---|
 | `backend/app` | `main.py` | app factory, CORS, error handlers, `ROUTERS` list, scheduler start |
 | | `config.py` | every setting (`Settings`), read from env / `.env`; `DEV_MODE` gates the Lab and the debug fields in responses |
-| | `db.py` | engine, sessions, `Vector384` (pgvector or JSON), `UTCDateTime` |
+| | `db.py` | engine, sessions, `EmbeddingVector` (pgvector or JSON), `UTCDateTime` |
 | | `models.py`, `alembic/` | tables (CONTRACTS §3) and migrations |
 | | `schemas.py` | request/response models (CONTRACTS §5) |
 | | `auth.py` | JWT, `current_user`, Google ID-token check, email + password (scrypt), demo users |
@@ -111,6 +114,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `services/profile.py` | preferences, facts, CV upload -> text -> redaction -> extraction |
 | | `services/fact_dates.py`, `services/fact_order.py` | fact dates read from the evidence quote; the Profile's fact order |
 | | `services/preferences_suggest.py` | prefilled onboarding answers from saved prefs, facts and the catalog |
+| | `services/roles.py` | "Roles you might also fit": `suggested_titles` per user (taxonomy top-up, LLM refresh, accept / dismiss) |
 | | `services/intake.py` | Check a job's smart input: text/Markdown/link/file -> posting text + guessed title and company; link fetch from allowlisted job boards only, with the SSRF guard and a pinned address |
 | | `services/applications.py` | tracker with transition rules + event log |
 | | `services/rerank.py` | AI re-rank (beta, opt-in): server switch, usage limit, `rerank_cache`, applies the AI order to the feed |
@@ -125,6 +129,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `canada.py` (+ `scripts/fetch_canada.py`) | catalog size by board, province, city, work mode and profession group; fetch and normalize only, no DB, no LLM |
 | | `normalize.py`, `dedupe.py`, `lifecycle.py` | HTML->text, location/mode/salary; content-hash dedupe + reposts; 2 misses -> gone |
 | | `pipeline.py`, `scheduler.py`, `alerts/slack.py` | orchestration + CLI; daily job; digest |
+| | `queries.py` | per-user query plan for the daily run: all users' titles + accepted suggested roles x places, deduped, capped round-robin; title + place filter |
 | `ml` | `contracts.py` | `Gate`, `MatchResult`, `ProfileView`, `PostingView`, `Scorer` |
 | | `gates.py` | PASS / FAIL / UNKNOWN per requirement |
 | | `scorers.py` | skill_coverage, jaccard, tfidf_cosine, bm25, dense_cosine, maxsim, hybrid_rrf, weighted; graded preferences (title similarity, salary curve) |
@@ -134,7 +139,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `gaps.py`, `taxonomy.py`, `fixture_views.py` | skill gaps; alias -> canonical skills; DB-free views for evals |
 | | `qualifications.py`, `labels.py` | education levels, licence matching, language names; the one labels-CSV reader (utf-8-sig, trimmed) |
 | `ai` | `contracts.py` | `LLMRequest/Response`, `AgentAnswer`, `TOOLS`, `NO_MATCH_TEXT` |
-| | `llm.py`, `fake_llm.py`, `prompts.py` | providers (fake, native Ollama `/api/chat` with `num_ctx`, `openai_compat`, `cli`) + cache + JSON validation/retry + logging; deterministic fake; prompt loader |
+| | `llm.py`, `fake_llm.py`, `prompts.py` | providers (fake, native Ollama `/api/chat` with `num_ctx`, `openai_compat`, `bedrock` via boto3 Converse, `cli`) + cache + JSON validation/retry + logging; deterministic fake; prompt loader |
 | | `redact.py`, `extract.py` | PII removal; CV facts and job requirements |
 | | `embeddings.py`, `rag.py` | fake/fastembed; chunking, scoped vector search, RAG answer |
 | | `tools.py`, `agent.py`, `judge.py` | five tools; the tool loop + approve; LLM-as-judge |
@@ -169,9 +174,10 @@ row's module (or add a row in the same PR). One implementation per concern.
 | API errors `{code, message, trace_id}` | `backend/app/errors.py` (`AppError`) | |
 | Signed-in user, Lab access (`ADMIN_EMAILS`) | `backend/app/auth.py` (`current_user`, `admin_user`); email lists via `config.py` (`Settings.admin_emails`, `email_allowed`) | routers never import another router (import-linter) |
 | Logging / observability | `backend/app/observability.py` (`log_event`, `log_http`, `timed`, `log_exception`) | never log CV text or prompts |
-| Database session, `Vector384`, `UTCDateTime` | `backend/app/db.py` | |
+| Database session, `EmbeddingVector`, `UTCDateTime` | `backend/app/db.py` | |
 | HTML -> text, location / province / work mode, salary, content hash | `ingest/normalize.py` | intake and discovery still have their own HTML parsers (KNOWN_ISSUES) |
 | Skill aliases -> canonical skill | `ml/taxonomy.py` | |
+| Title words, "posting title matches a target title", adjacent roles | `ml/roles.py` (`title_matches`, `title_key`, `covered`, `suggest_roles`) | `services/preferences_suggest.title_matches` is the same function, re-imported |
 | Degree ranks, licences | `ml/qualifications.py` | |
 | Hourly pay -> yearly | `ml/scorers.py` (`per_year`, `HOURS_PER_YEAR`) | max vs midpoint is still per caller (KNOWN_ISSUES) |
 | Fit labels, thresholds, skill floor | `ml/score.py` (`DEFAULT_THRESHOLDS`, `SKILL_FLOOR`) | evals import them, never copy the numbers |
@@ -179,6 +185,7 @@ row's module (or add a row in the same PR). One implementation per concern.
 | PII redaction before any LLM call | `ai/redact.py` | |
 | Prompt loading, LLM calls, JSON validation | `ai/prompts.py`, `ai/llm.py` | |
 | Embeddings, cosine | `ai/embeddings.py` | |
+| Embedding cache (table `embedding_cache`) | `ai/embedding_cache.py` (`embed_cached`) | every caller with a session |
 | Eval metrics | `evals/metrics.py` | app code never imports `evals` |
 | Features of labelled (user, posting) pairs for offline training | `evals/model_zoo.py` (`featurize`, `Pairs`) | model zoo and X25; `catalog=True` scores against every active posting |
 | Rule-made training labels (`label_source="rules"`, never human) | `evals/rules_labels.py` | rubric rules and the formula's label; no LLM ever labels |
@@ -231,6 +238,17 @@ chain), it is retried once after all the others, with `LLM_RETRY_TIMEOUT_S` when
 retried. `ingest_runs.counts` adds `retried`, `recovered` and `retry_failed`; `errors` counts the postings not
 stored. Logs carry posting ids and error types only. A posting that still fails is picked up by the next run.
 
+**Per-user ingest** `ingest.scheduler.run_daily`: before the sources run, `ingest.queries.plan_for` builds one query
+per (title, place) from every user's target titles and accepted suggested roles (dismissed ones never), deduped
+across users and capped at `INGEST_MAX_QUERIES_PER_RUN`, round-robin so the cap never leaves a user out. The boards
+have no search parameter and ask for light use, so each is still fetched once; with `INGEST_QUERY_FILTER=true`
+a posting is stored only when its title has every word of a query title and its place fits (the user's city,
+remote, or none stated). Skipped postings count as seen, so the lifecycle never marks them gone
+(`counts.skipped_off_query`). Postings are stored once (the usual dedupe), every user is rescored, and the run
+result reports, per user id, how many new postings matched that user's queries (counts only, never titles).
+In the feed, a job whose title matches an accepted suggested role and none of the user's own titles carries
+`matched_via {kind: "suggested_role", title}`.
+
 **Scoring** `ml.score.score_many(profile, candidates)`: gates (`ml/gates.py`) → every scorer
 (corpus scorers fitted on the candidate set) → active scorer (`ACTIVE_SCORER`, default `weighted`; `auto` picks
 `learned` if its artifact exists) → label = thresholds + must-skill floor → 3 reasons + 3 explanations.
@@ -269,7 +287,7 @@ with the error → `LLMError`. Each attempt writes metadata to `llm_calls` (neve
 
 ```
 job boards ─┐
-fixtures ───┴─> RawPosting ─> NormalizedPosting ─> postings (+requirements JSON) ─> posting_chunks (Vector384)
+fixtures ───┴─> RawPosting ─> NormalizedPosting ─> postings (+requirements JSON) ─> posting_chunks (EmbeddingVector + embed_model/dim)
 CV file ─> text ─> redacted text ─> facts (unconfirmed) ─user─> facts (confirmed) ─> fact_embeddings
 postings + facts + preferences ─> matches (MatchResult JSON per user/posting) ─> feed, Slack digest
 assistant ─> agent_runs (+ llm_calls) ;  approvals ─> applications + application_events

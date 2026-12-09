@@ -4,6 +4,7 @@ import type { Gate, Posting, Reason, ReasonKind } from "./api/types";
 /** A yearly amount in thousands: 85000 -> "$85k". */
 export const money = (n: number) => `$${Math.round(n / 1000)}k`;
 
+/** "$85k–$110k/yr CAD" or "$40.00/h CAD" (hourly keeps cents); null when the posting states no salary. */
 export function formatSalary(
   p: Pick<Posting, "salary_min" | "salary_max" | "salary_unit" | "salary_currency">,
 ): string | null {

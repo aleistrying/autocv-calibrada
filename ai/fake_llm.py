@@ -24,9 +24,11 @@ def _tag(text: str, name: str) -> str:
 
 
 def respond(req: LLMRequest) -> str:
+    """Dispatch by prompt name to a rule handler; returns its dict as JSON (unknown prompt: a harmless answer)."""
     handlers = {"cv_extract": cv_extract, "job_extract": job_extract, "agent_system": agent_step,
                 "rag_answer": rag_answer, "judge_match": judge_match, "judge_answer": judge_answer,
-                "judge_faithfulness": judge_faithfulness, "rerank_judge": rerank_judge}
+                "judge_faithfulness": judge_faithfulness, "rerank_judge": rerank_judge,
+                "role_suggest": role_suggest}
     handler = handlers.get(req.prompt_name)
     if handler is None:
         return json.dumps({"answer": "fake provider has no rule for this prompt"})
@@ -151,6 +153,7 @@ def _stated_level(text: str) -> int | None:
 
 
 def cv_extract(user: str, version: str | int = 1, today: date | None = None) -> dict:
+    """Rule-based CV facts from the <cv> block; `version` follows the prompt version, `today` pins dates."""
     v = _version(version)
     today = today or date.today()
     text = _tag(user, "cv") or user
@@ -299,6 +302,7 @@ def skill_groups(line: str) -> list[str]:
 
 
 def job_extract(user: str, version: str | int = 1) -> dict:
+    """Rule-based posting requirements from the <posting> block, split by must/nice section headings."""
     v = _version(version)
     text = _tag(user, "posting") or user
     zone = "intro"
@@ -469,6 +473,7 @@ def route_question(question: str, version: int = 1) -> tuple[str, dict, str]:
 
 
 def agent_step(user: str, version: str | int = 1) -> dict:
+    """First step routes the question to one tool; once a tool result is in the prompt, answer from the last one."""
     question = _tag(user, "question")
     results = re.findall(r'<tool_result tool="(\w+)">(.*?)</tool_result>', user, re.S)
     if not results:
@@ -557,6 +562,7 @@ def _final_from(tool: str, data: dict) -> dict:
 
 # ------------------------------------------------------------------ RAG + judges
 def rag_answer(user: str) -> dict:
+    """Quote the posting sentence sharing the most question words; no overlap means no_match."""
     question = _tag(user, "question").lower()
     words = {w for w in re.findall(r"[a-z+#]{3,}", question)} - {"the", "and", "does", "any", "what", "which",
                                                                  "posting", "postings", "job", "jobs", "about"}
@@ -650,3 +656,14 @@ def judge_faithfulness(user: str) -> dict:
         claims.append({"claim": part.strip()[:200], "supported": covered >= 0.5})
     relevant = bool(_content_words(question) & _content_words(answer)) or bool(claims)
     return {"claims": claims, "relevant": relevant}
+
+
+def role_suggest(user: str) -> dict:
+    """"Roles you might also fit" stand-in: the taxonomy's candidates in their order, each with a fixed reason.
+    Deterministic, so the LLM path gives the same roles as the taxonomy on the fake provider."""
+    try:
+        candidates = json.loads(_tag(user, "candidates") or "[]")
+    except json.JSONDecodeError:
+        candidates = []
+    return {"roles": [{"title": str(t), "why": "Next to the skills and roles on your profile."}
+                      for t in candidates if isinstance(t, str)][:6]}

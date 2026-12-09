@@ -1,0 +1,1 @@
+{"text": "{\"action\": \"tool\", \"tool\": \"search_postings\", \"args\": {\"query\": \"CAD Technician salary wage per hour per year\"}, \"why\": \"Pay is stated in the posting text, so search the postings.\"}"}

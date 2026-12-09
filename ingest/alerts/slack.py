@@ -4,6 +4,7 @@ message's size only (a digest names the user)."""
 from __future__ import annotations
 
 import time
+from datetime import date
 
 import httpx
 
@@ -13,11 +14,20 @@ from backend.app.observability import log_event, log_http
 LABEL_ICON = {"strong": "[Strong]", "possible": "[Possible]"}
 
 
-def format_digest(user_name: str, items: list[dict], checked_count: int) -> str:
-    """Plain-text digest. items: {title, company, city, work_mode, fit_label, reason}."""
+def to_line(user_name: str, email: str | None, is_demo: bool, today: date | None = None) -> str:
+    """Who the digest is for: "To: Ana · ana.demo@example.com · 2026-12-09". The email is shown for demo accounts
+    only; a real user's address never goes into a shared channel, just the display name."""
+    who = f"{user_name} \u00b7 {email}" if is_demo and email else user_name
+    return f"To: {who} \u00b7 {(today or date.today()).isoformat()}"
+
+
+def format_digest(user_name: str, items: list[dict], checked_count: int, to: str | None = None) -> str:
+    """Plain-text digest. items: {title, company, city, work_mode, fit_label, reason}. `to` is the To: line."""
+    head = f"AutoCV Calibrada for {user_name}"
+    extra = [to] if to else []
     if not items:
-        return f"AutoCV Calibrada for {user_name}: no strong matches today. We checked {checked_count} jobs."
-    lines = [f"AutoCV Calibrada for {user_name}: {len(items)} matches from {checked_count} jobs checked."]
+        return "\n".join([f"{head}: no strong matches today. We checked {checked_count} jobs.", *extra])
+    lines = [f"{head}: {len(items)} matches from {checked_count} jobs checked.", *extra]
     for i in items:
         place = "Remote" if i.get("work_mode") == "remote" else (i.get("city") or "Unknown city")
         lines.append(f"• {LABEL_ICON.get(i['fit_label'], '')} {i['title']} at {i['company']} ({place}): {i['reason']}")
@@ -63,26 +73,31 @@ def _job_attachment(item: dict) -> dict:
     return {"color": colour, "blocks": [section]}
 
 
-def digest_payload(user_name: str, items: list[dict], checked_count: int) -> dict:
-    """Block Kit version of the digest: a header with the count, a one-line summary, one coloured card per job.
+def digest_payload(user_name: str, items: list[dict], checked_count: int, email: str | None = None,
+                   is_demo: bool = False, today: date | None = None) -> dict:
+    """Block Kit version of the digest, addressed to one user: header "Daily digest for <name>", a "To:" context
+    line, a one-line summary with the count, one coloured card per job.
     `text` stays the plain digest, used for notifications and by Slack clients that do not show blocks."""
-    text = format_digest(user_name, items, checked_count)
+    to = to_line(user_name, email, is_demo, today)
+    text = format_digest(user_name, items, checked_count, to)
+    head = f"Daily digest for {user_name}"
+    header = {"type": "header", "text": {"type": "plain_text", "text": head, "emoji": True}}
+    to_block = {"type": "context", "elements": [{"type": "mrkdwn", "text": to}]}
     if not items:
-        head = f"No strong matches today, {user_name}"
-        summary = f"We checked {checked_count} jobs. None passed every gate with a good fit, and we never pad."
-        return {"text": text, "blocks": [{"type": "header", "text": {"type": "plain_text", "text": head}},
+        summary = (f"No strong matches today. We checked {checked_count} jobs. None passed every gate with a "
+                   "good fit, and we never pad.")
+        return {"text": text, "blocks": [header, to_block,
                                          {"type": "context", "elements": [{"type": "mrkdwn", "text": summary}]}]}
     strong = sum(i["fit_label"] == "strong" for i in items)
     noun = "job" if len(items) == 1 else "jobs"
-    head = f":dart: {len(items)} {noun} worth a look, {user_name}"
-    summary = (f"Checked *{checked_count}* jobs  \u00b7  :large_green_circle: {strong} strong  \u00b7  "
-               f":large_yellow_circle: {len(items) - strong} possible")
+    summary = (f":dart: *{len(items)} {noun} worth a look*  \u00b7  Checked *{checked_count}* jobs  \u00b7  "
+               f":large_green_circle: {strong} strong  \u00b7  :large_yellow_circle: {len(items) - strong} possible")
     footer = {"type": "context", "elements": [{"type": "mrkdwn",
                                                "text": "Fit is not a hiring probability \u00b7 AutoCV Calibrada"}]}
     attachments = [_job_attachment(i) for i in items]
     attachments[-1]["blocks"].append(footer)
     return {"text": text,
-            "blocks": [{"type": "header", "text": {"type": "plain_text", "text": head, "emoji": True}},
+            "blocks": [header, to_block,
                        {"type": "section", "text": {"type": "mrkdwn", "text": summary}}],
             "attachments": attachments}
 
@@ -122,25 +137,40 @@ def send_failure_alert(runs: list) -> dict | None:
     return send(text) if text else None
 
 
+def build_user_digest(session, user, new_ids: set | None = None, top: int = 5) -> dict:
+    """The Block Kit digest for ONE user: their best feed items (only `new_ids` when given), addressed to them."""
+    from backend.app.services.jobs import get_feed
+
+    feed = get_feed(session, user, limit=top if new_ids is None else 100)
+    chosen = [it for it in feed.items if new_ids is None or it.posting.id in new_ids][:top]
+    items = [{"title": it.posting.title, "company": it.posting.company, "city": it.posting.city,
+              "work_mode": it.posting.work_mode, "fit_label": it.match.fit_label, "fit": it.match.fit,
+              "url": it.posting.url, "missing": it.match.missing_skills,
+              "reason": it.match.reasons[0].text if it.match.reasons else ""} for it in chosen]
+    return digest_payload(user.display_name, items, feed.checked_count, email=user.email, is_demo=user.is_demo)
+
+
 def send_daily_digests(session, since=None, top: int = 5) -> list[dict]:
-    """One digest per user with their best feed items. With `since`, only postings first seen at or after it
-    (the new ones from this run), so a second run on the same day does not repeat yesterday's jobs."""
+    """One digest per admin user (ADMIN_EMAILS) with their best feed items. With `since`, only postings first seen
+    at or after it (the new ones from this run), so a second run on the same day does not repeat yesterday's jobs."""
     from sqlalchemy import select
 
     from backend.app.models import Posting, User
-    from backend.app.services.jobs import get_feed
 
     new_ids = None
     if since is not None:
         new_ids = set(session.scalars(select(Posting.id).where(Posting.first_seen >= since)))
+    # The webhook is one shared channel: only operators (ADMIN_EMAILS) get a digest there. Everyone else is
+    # skipped, because a digest carries a user's name and matches and must not reach people who are not that user.
+    admins = get_settings().admin_emails
     results = []
+    skipped = 0
     for user in session.scalars(select(User)):
-        feed = get_feed(session, user, limit=top if new_ids is None else 100)
-        chosen = [it for it in feed.items if new_ids is None or it.posting.id in new_ids][:top]
-        items = [{"title": it.posting.title, "company": it.posting.company, "city": it.posting.city,
-                  "work_mode": it.posting.work_mode, "fit_label": it.match.fit_label, "fit": it.match.fit,
-                  "url": it.posting.url, "missing": it.match.missing_skills,
-                  "reason": it.match.reasons[0].text if it.match.reasons else ""} for it in chosen]
-        payload = digest_payload(user.display_name, items, feed.checked_count)
+        if user.email.lower() not in admins:
+            skipped += 1
+            continue
+        payload = build_user_digest(session, user, new_ids, top)
         results.append(send(payload["text"], payload=payload))
+    if skipped:
+        log_event("slack.digest_skipped", users_count=skipped)  # a count only, never who
     return results

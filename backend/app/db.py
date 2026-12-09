@@ -1,5 +1,8 @@
-"""Engine, sessions and the portable `Vector384` column type (pgvector on Postgres, JSON on SQLite)."""
+"""Engine, sessions and the portable embedding column types (pgvector on Postgres, JSON on SQLite).
 
+`EmbeddingVector` is the one the models use (any size). `Vector384` is the fixed-size type migration 0001 created."""
+
+import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -16,6 +19,32 @@ EMBED_DIM = 384
 
 class Base(DeclarativeBase):
     """Declarative base for every model in backend/app/models.py."""
+
+
+class EmbeddingVector(TypeDecorator):
+    """Embedding of any size: pgvector `vector` (no fixed dimension) on PostgreSQL, a JSON list elsewhere.
+
+    The size lives in the row (`embed_dim`) next to the model that made it (`embed_model`), so 384-dim and
+    1024-dim vectors can sit in the same column and are never compared with each other (see ai/embeddings.py).
+    """
+
+    impl = JSON
+    cache_ok = True
+
+    def load_dialect_impl(self, dialect):
+        if dialect.name == "postgresql":
+            from pgvector.sqlalchemy import Vector
+
+            return dialect.type_descriptor(Vector())
+        return dialect.type_descriptor(JSON())
+
+    def process_bind_param(self, value, dialect):
+        return None if value is None else [float(x) for x in value]
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        return [float(x) for x in (json.loads(value) if isinstance(value, str) else value)]
 
 
 class Vector384(TypeDecorator):

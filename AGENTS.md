@@ -27,4 +27,6 @@ Read before editing: `README.md`, `docs/PLAN.md`, `docs/CONTRACTS.md`, `docs/ARC
    import from the module it names; a new shared concern gets a row there in the same PR. Run
    `python scripts/dev.py arch` (layer rules + copy-paste detector) before pushing; the
    `architecture-reviewer` agent (`.claude/agents/architecture-reviewer.md`) reviews a diff for it.
-8. **Language.** Code, comments, docs, commits and UI copy in English.
+8. **Rules.** `docs/ENGINEERING_RULES.md` is the one-page checklist (layers, config, LLM/embeddings/prompts, user
+   scoping, async, logging, tests, comments, PRs); `python scripts/check_rules.py` reports what it can check.
+9. **Language.** Code, comments, docs, commits and UI copy in English.

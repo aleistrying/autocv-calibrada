@@ -30,6 +30,7 @@ from backend.app.schemas import (
 from backend.app.services.jobs import get_preferences
 from ingest.contracts import Requirements
 from ingest.normalize import parse_location
+from ml.roles import title_matches
 from ml.scorers import per_year
 from ml.taxonomy import canonical_set
 
@@ -54,16 +55,6 @@ def title_case(title: str) -> str:
                     for i, w in enumerate(title.split()))
 
 
-def _title_words(title: str) -> set[str]:
-    return {w for w in re.findall(r"[a-z0-9+#]+", title.lower()) if w not in _SMALL_WORDS}
-
-
-def title_matches(target: str, posting_title: str) -> bool:
-    """A posting is "like" a target title when it contains every word of the target."""
-    words = _title_words(target)
-    return bool(words) and words <= _title_words(posting_title)
-
-
 def yearly_pay(p: Posting) -> float | None:
     """The middle of a posting's stated pay range, per year in CAD; None when it states none we can use."""
     if p.salary_currency not in (None, "CAD"):
@@ -80,6 +71,7 @@ def yearly_pay(p: Posting) -> float | None:
 
 
 def city_label(p: Posting) -> str | None:
+    """\"City, Province\" for a posting; the city alone without a province; None without a city."""
     if not p.city:
         return None
     return f"{p.city}, {p.province}" if p.province else p.city
@@ -103,6 +95,9 @@ def _fitting_postings(postings: list[Posting], skills: set[str]) -> list[tuple[P
 
 
 def suggest(session: Session, user: User) -> PreferencesSuggestOut:
+    """Onboarding answers from saved preferences first, then confirmed facts and public postings that fit.
+
+    May create the user's empty preferences row (get_preferences); the caller commits."""
     prefs = get_preferences(session, user)
     facts = session.scalars(select(Fact).where(Fact.user_id == user.id, Fact.confirmed.is_(True))
                             .order_by(Fact.id)).all()

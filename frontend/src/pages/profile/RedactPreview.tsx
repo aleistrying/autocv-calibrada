@@ -242,6 +242,10 @@ function StageLine({
   );
 }
 
+/**
+ * Link that opens the redaction preview sheet for `file` (POST /v1/cv/redact-preview). Availability is probed once
+ * per page load (`api.hasRedactPreview`), since an older server may not have the endpoint.
+ */
 export function RedactPreviewLink({
   file,
   onChoose,

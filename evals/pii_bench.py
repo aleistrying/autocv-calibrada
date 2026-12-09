@@ -8,6 +8,8 @@
     python -m evals.pii_bench --report --union rules+gliner_small
     # X24: the second pass with another model / scope / device: rules_llm@<ollama model>/<cv|lines>/<gpu|cpu>
     python -m evals.pii_bench --arm rules_llm@qwen2.5:0.5b-instruct-q8_0/lines/cpu
+    # production second pass on Bedrock (AWS_PROFILE set; spends tokens): rules_bedrock@<model id>@<region>
+    python -m evals.pii_bench --arm rules_bedrock@ca.amazon.nova-lite-v1:0@ca-central-1
     python -m evals.pii_bench --arm spacy_person                # en_core_web_sm PERSON, filtered
     python -m evals.pii_bench --arm gazetteer                   # census name lists, path in X24_GAZETTEER_DIR
     (the spaCy and BERT arms need requirements-bench.txt, in a separate venv)
@@ -41,6 +43,7 @@ from pathlib import Path
 
 from ai.redact import SECOND_PASS_SYSTEM, maybe_name_word, parse_pii_json, whole_word_pattern
 from backend.app.shared import read_jsonl
+from evals.tracking import log_markdown_report
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT / "evals" / "datasets" / "pii" / "cvs.jsonl"
@@ -389,6 +392,53 @@ class SecondPassArm:
         return spans_from_redaction(text, out)
 
 
+class BedrockSecondPassArm:
+    """The shipped production second pass: rules, then a Bedrock model (ai.llm.BedrockProvider, Converse) lists
+    the names the rules missed. Arm name: rules_bedrock@<model id>@<region>. Tokens and cost come from the
+    provider; a failed call keeps the rules-only text for that CV and is counted."""
+
+    size_mb = 0.0
+
+    def __init__(self, model: str, region: str) -> None:
+        self.model, self.region = model, region
+        self.failed = self.calls = self.in_tok = self.out_tok = 0
+        self.cost = 0.0
+
+    def load(self) -> None:
+        import os
+
+        from ai.contracts import LLMRequest
+        from ai.llm import BedrockProvider
+        from ai.redact import SECOND_PASS_SYSTEM, redact, second_pass_names
+
+        os.environ["REDACT_SECOND_PASS"] = "off"
+        from backend.app.config import get_settings
+
+        get_settings.cache_clear()
+        provider = BedrockProvider(self.model, self.region, 30, max_tokens=768, max_retries=2)
+
+        def ask(text: str) -> str:
+            self.calls += 1
+            req = LLMRequest(prompt_name="redact_second_pass", prompt_version="1", system=SECOND_PASS_SYSTEM,
+                             user=text, temperature=0.0, json_schema={"type": "object"})
+            try:
+                r = provider.complete(req)
+            except Exception:
+                self.failed += 1
+                raise
+            self.in_tok += r.input_tokens or 0
+            self.out_tok += r.output_tokens or 0
+            self.cost += r.cost_usd or 0.0
+            return r.text
+
+        self._redact, self._second, self._ask = redact, second_pass_names, ask
+        ask("Ana Demo\nData Analyst")  # connection and credentials check before the clock (a few tokens)
+
+    def predict(self, text: str) -> list[Span]:
+        out, _ = self._second(self._redact(text)[0], ask=self._ask)
+        return spans_from_redaction(text, out)
+
+
 def _filtered_name(text: str, start: int, end: int) -> bool:
     """A predicted name span is kept only if each of its words could be a name (`maybe_name_word`: not a
     skill, a city, a job word ...); initials and honorifics are ignored."""
@@ -590,6 +640,9 @@ def make_arm(name: str):
         return RulesArm()
     if name == "rules_llm":
         return RulesArm(second_pass=True)
+    if name.startswith("rules_bedrock@"):  # rules_bedrock@<model id>@<region>
+        model, region = name.removeprefix("rules_bedrock@").rsplit("@", 1)
+        return BedrockSecondPassArm(model, region)
     if name.startswith("rules_llm@"):  # rules_llm@<model>[/<cv|lines>[/<gpu|cpu>]]
         model, *rest = name.removeprefix("rules_llm@").split("/")
         return SecondPassArm(model, *rest)
@@ -670,6 +723,11 @@ def run_arm(name: str, dataset: Path = DATASET) -> dict | None:
     if isinstance(arm, LlmArm):
         result.update(invalid_json=arm.invalid_json, llm_items=arm.returned, llm_not_found=arm.not_found,
                       server_peak_rss_mb=_ollama_peak_mb(), params=arm.params)
+    if isinstance(arm, BedrockSecondPassArm):
+        ls = sorted(latencies)
+        result.update(failed_calls=arm.failed, llm_calls=arm.calls, input_tokens=arm.in_tok,
+                      output_tokens=arm.out_tok, cost_usd=round(arm.cost, 5),
+                      latency_ms_p50=round(statistics.median(ls), 1))
     if isinstance(arm, SecondPassArm):
         result.update(failed_calls=arm.failed, llm_calls=arm.calls, server_peak_rss_mb=_ollama_peak_mb(arm.model),
                       share_sent=round(arm.chars_sent / max(1, arm.chars_total), 3), bench_peak_rss_mb=
@@ -678,6 +736,13 @@ def run_arm(name: str, dataset: Path = DATASET) -> dict | None:
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / (name.replace(":", "_").replace("/", "_") + ".json")
     path.write_text(json.dumps(result), encoding="utf-8")
+    run_dir = Path(__file__).parent / "runs" / "redaction" / name.replace(":", "_").replace("/", "_").replace("@", "_")
+    run_dir.mkdir(parents=True, exist_ok=True)
+    sc = score(rows, {k: [tuple(x) for x in v] for k, v in preds.items()})
+    summary = {k: v for k, v in result.items() if k != "predictions"}
+    summary.update(recall_all=sc["recall_all"], recall=sc["recall"], keep_damaged_all=sc["keep_damaged_all"],
+                   dataset=dataset.name)
+    (run_dir / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
     print(f"{name}: {len(rows)} CVs, mean {result['latency_ms_mean']} ms/CV -> {path}")
     return result
 
@@ -782,7 +847,11 @@ def main(argv: list[str] | None = None) -> int:
     for name in args.arm:
         run_arm(name, dataset)
     if args.report:
-        print(report(args.union, dataset))
+        text = report(args.union, dataset)
+        print(text)
+        log_markdown_report("calibrada-x23-pii-bench", "report", text,
+                            {"dataset": dataset.name, "unions": ",".join(args.union or []) or "(none)"},
+                            experiment_id="X23")
     return 0
 
 

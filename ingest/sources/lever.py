@@ -31,6 +31,7 @@ class LeverSource(AtsSource):
         self.name = f"lever:{company}"
 
     def fetch(self) -> Iterable[RawPosting]:
+        """One request; non-Canadian jobs are skipped. `createdAt` is epoch milliseconds."""
         data = self.get_json(API.format(company=self.company), {"mode": "json"})
         self._keep_payload(data)
         out = []

@@ -407,6 +407,7 @@ def _jobposting(blocks: list[str]) -> dict | None:
 
 
 def read_html(markup: str) -> Intake:
+    """HTML page or file to posting text (422 `unreadable_file` if the parser fails)."""
     parser = _HTMLText()
     try:
         parser.feed(markup)
@@ -600,6 +601,7 @@ _URL_ONLY = re.compile(r"^(https?://|www\.)\S+$", re.I)
 
 
 def looks_like_url(text: str) -> bool:
+    """True when the whole input is a single http(s) or www link, so it is fetched instead of analysed as text."""
     return bool(_URL_ONLY.match(text.strip()))
 
 

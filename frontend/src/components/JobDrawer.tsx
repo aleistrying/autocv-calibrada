@@ -26,6 +26,7 @@ interface OpenOptions {
 
 const DrawerContext = createContext<{ open: (id: number, opts?: OpenOptions) => void } | null>(null);
 
+/** Returns `{ open(postingId, { focus? }) }` to open the job drawer; throws outside <JobDrawerProvider>. */
 export function useJobDrawer() {
   const ctx = useContext(DrawerContext);
   if (!ctx) throw new Error("useJobDrawer must be used inside <JobDrawerProvider>");

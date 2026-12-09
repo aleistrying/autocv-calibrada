@@ -13,12 +13,14 @@ from pydantic import BaseModel
 from sqlalchemy import Float, cast, delete, literal, or_, select
 from sqlalchemy.orm import Session
 
-from ai.embeddings import get_embedder
+from ai.embedding_cache import embed_cached
+from ai.embeddings import EmbeddingMismatch, embed_key, get_embedder
 from backend.app.config import get_settings
-from backend.app.db import EMBED_DIM, is_postgres
+from backend.app.db import is_postgres
 from backend.app.models import Posting, PostingChunk
 
-DEFAULT_MIN_SCORE = {"fake": 0.15, "fastembed": 0.6}  # cosine below this = "not found" (calibrate per model)
+# cosine below this = "not found" (calibrated per model; bedrock_titan: see docs/EXPERIMENTS.md, Bedrock section)
+DEFAULT_MIN_SCORE = {"fake": 0.15, "fastembed": 0.6, "bedrock_titan": 0.15}
 CHUNK_CHARS = 700
 CHUNK_OVERLAP = 120
 
@@ -68,9 +70,12 @@ def index_posting(session: Session, posting: Posting) -> int:
     chunks = chunk_text(posting.description)
     if not chunks:
         return 0
-    vectors = get_embedder().embed([f"{posting.title}. {c}" for c in chunks])
+    embedder = get_embedder()
+    vectors = embed_cached(session, [f"{posting.title}. {c}" for c in chunks], embedder)
+    model, dim = embed_key(embedder)
     for i, (c, v) in enumerate(zip(chunks, vectors, strict=True)):
-        session.add(PostingChunk(posting_id=posting.id, idx=i, text=c, embedding=v))
+        session.add(PostingChunk(posting_id=posting.id, idx=i, text=c, embedding=v, embed_model=model,
+                                 embed_dim=dim))
     session.flush()
     return len(chunks)
 
@@ -84,21 +89,29 @@ def visible_clause(user_id: int, active_only: bool = True) -> tuple:
 
 def vector_search(session: Session, user_id: int, query: str, k: int = 5) -> list[Hit]:
     """Top-k chunks visible to `user_id`, best chunk per posting, highest cosine first."""
-    qvec = get_embedder().embed([query])[0]
+    embedder = get_embedder()
+    qvec = embed_cached(session, [query], embedder)[0]
+    model, dim = embed_key(embedder)
+    same_space = (PostingChunk.embed_model == model) & (PostingChunk.embed_dim == dim)
+    if not session.scalar(select(PostingChunk.id).where(same_space).limit(1)):
+        other = session.execute(select(PostingChunk.embed_model, PostingChunk.embed_dim).limit(1)).first()
+        if other:  # chunks exist, but from another embedder: refuse rather than compare unlike vectors
+            raise EmbeddingMismatch(f"the stored posting vectors come from {other[0]} ({other[1]} dims) but the "
+                                    f"active embedder is {model} ({dim} dims). Run `python scripts/dev.py reembed`.")
     if is_postgres(session):
         from pgvector.sqlalchemy import Vector
 
-        query_vec = cast(literal("[" + ",".join(f"{x:.7f}" for x in qvec) + "]"), Vector(EMBED_DIM))
+        query_vec = cast(literal("[" + ",".join(f"{x:.7f}" for x in qvec) + "]"), Vector(dim))
         dist = PostingChunk.embedding.op("<=>", return_type=Float)(query_vec)  # pgvector cosine distance
         stmt = (select(PostingChunk.id, PostingChunk.posting_id, Posting.title, Posting.company, PostingChunk.text,
                        (1 - dist).label("score"))
                 .join(Posting, Posting.id == PostingChunk.posting_id)
-                .where(*visible_clause(user_id)).order_by(dist).limit(k * 4))
+                .where(*visible_clause(user_id), same_space).order_by(dist).limit(k * 4))
         rows = [Hit(r[0], r[1], r[2], r[3], r[4], float(r[5])) for r in session.execute(stmt)]
     else:
         stmt = (select(PostingChunk.id, PostingChunk.posting_id, Posting.title, Posting.company, PostingChunk.text,
                        PostingChunk.embedding)
-                .join(Posting, Posting.id == PostingChunk.posting_id).where(*visible_clause(user_id)))
+                .join(Posting, Posting.id == PostingChunk.posting_id).where(*visible_clause(user_id), same_space))
         data = session.execute(stmt).all()
         if not data:
             return []

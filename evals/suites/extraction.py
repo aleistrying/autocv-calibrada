@@ -99,6 +99,7 @@ def score_posting(gold: dict, pred: dict | None, text: str) -> dict[str, float]:
 
 
 def run_postings(postings: list[dict]) -> dict[str, float]:
+    """Extract each posting with the LLM and aggregate scores; an LLMError counts as invalid JSON, not a crash."""
     rows = []
     for item in postings:
         try:
@@ -153,6 +154,7 @@ def score_cv(gold_facts: list[list], pred_facts: list[dict] | None, seen_text: s
 
 
 def run_cvs(cvs: list[dict]) -> dict[str, float]:
+    """As run_postings for CVs; quotes are checked against the redacted, truncated text the model saw."""
     rows = []
     for item in cvs:
         try:
@@ -191,6 +193,7 @@ def _aggregate(rows: list[dict], accuracy_keys: list[str]) -> dict[str, float]:
 
 
 def run(run_id: str) -> list:
+    """Return one EvalRun per prompt family (job_extract on postings, cv_extract on CVs if any). Calls the LLM."""
     postings, cvs = load_dataset()
     provider = get_provider()
     data_hash = dataset_hash(DATASET)

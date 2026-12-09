@@ -22,7 +22,7 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Difference | Consequence | Rule |
 |---|---|---|
 | SQLite drops timezones | naive datetimes compared with aware ones crash | always use `UTCDateTime` columns and `datetime.now(UTC)` |
-| JSON/`Vector384` | JSON list on SQLite, `vector(384)` on Postgres | never query embeddings with raw SQL outside `ai/rag.py:vector_search` |
+| JSON/`EmbeddingVector` | JSON list on SQLite, size-free `vector` on Postgres (size in `embed_dim`) | never query embeddings with raw SQL outside `ai/rag.py:vector_search` |
 | pgvector operators | `.cosine_distance()` is not available through the TypeDecorator | use `.op("<=>")` as in `ai/rag.py` (this bit us once) |
 | Write locking | SQLite allows one writer; a second session waits then fails "database is locked" | pass the request's `session` down (e.g. `complete_json(..., session=session)`); don't open extra sessions in a request |
 | Case-sensitive `LIKE`, `ILIKE` | differs between engines | use `func.lower()` comparisons |
@@ -41,7 +41,7 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | Small models call tools with wrong arg names or answer without a tool | `run_tool` drops unknown args; the agent eval shows tool accuracy. Prefer qwen3:4b+ for the agent |
 | CPU-only Ollama is slow (Day 0, qwen3:4b on CPU: agent steps took 72 s and 240 s; cv_extract on a full CV hit the 300 s timeout) | raise `LLM_TIMEOUT_S`, use qwen3:1.7b, or get the GPU working; use a hosted free tier for demos; responses are cached by input hash in `var/llm_cache` |
 | fastembed downloads ~130 MB on first use; fails offline | download once with network; the Docker image downloads at build time when `EMBED_PROVIDER=fastembed` |
-| Mixing embeddings from two embedders | similarity becomes meaningless | after switching `EMBED_PROVIDER`, reset the DB and re-seed |
+| Mixing embeddings from two embedders | similarity becomes meaningless | refused: rows carry `embed_model`/`embed_dim`, a search raises `EmbeddingMismatch`; after switching run `python scripts/dev.py reembed` |
 | bge-small scores short queries lower than passages | BAAI recommends the query prefix "Represent this sentence for searching relevant passages: "; not applied yet in `ai/embeddings.py` (measured on Day 0: relevant hits ~0.63-0.67, unrelated ~0.45-0.56 without it) |
 | Ollama ignores the GPU (`ollama ps` shows `size_vram 0`) | CPU-only inference is ~10x slower and requests queue behind each other; check the NVIDIA driver/CUDA build of Ollama, or use a hosted provider for evals |
 | `RAG_MIN_SCORE` differs per embedder | fake ~0.15, bge-small ~0.6; calibrate with the retrieval suite and the no-match questions |

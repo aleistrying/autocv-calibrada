@@ -16,7 +16,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.app.db import Base, UTCDateTime, Vector384
+from backend.app.db import Base, EmbeddingVector, UTCDateTime
 
 
 def utcnow() -> datetime:
@@ -66,6 +66,25 @@ class Preferences(Base):
     onboarded_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
     # When the user first saw the Radar's spotlight tour; null = show it once (migration 0007_tour_seen).
     tour_seen_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
+
+
+class SuggestedTitle(Base):
+    """A role the user did not list but might fit (ml/roles.py taxonomy, optionally refined by the LLM).
+
+    One row per (user, title): a dismissed title keeps its row so it is never suggested again. Accepted titles join
+    the user's target titles for scoring and for the daily ingest queries (migration 0010_suggested_titles)."""
+
+    __tablename__ = "suggested_titles"
+    __table_args__ = (UniqueConstraint("user_id", "title_key", name="uq_suggested_titles_user_key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(120))
+    title_key: Mapped[str] = mapped_column(String(120))  # ml.roles.title_key(title): lower case, single spaces
+    source: Mapped[str] = mapped_column(String(10))  # taxonomy | llm
+    status: Mapped[str] = mapped_column(String(10), default="suggested")  # suggested | accepted | dismissed
+    why: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
 
 
@@ -142,14 +161,32 @@ class PostingChunk(Base):
     posting_id: Mapped[int] = mapped_column(ForeignKey("postings.id", ondelete="CASCADE"), index=True)
     idx: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text)
-    embedding: Mapped[list | None] = mapped_column(Vector384, nullable=True)
+    embedding: Mapped[list | None] = mapped_column(EmbeddingVector, nullable=True)
+    # Which embedder made the vector. Vectors of different models/sizes are never compared (ai/embeddings.py);
+    # "legacy" = written before these columns existed; `python scripts/dev.py reembed` rewrites them.
+    embed_model: Mapped[str] = mapped_column(String(120), default="legacy", server_default="legacy")
+    embed_dim: Mapped[int] = mapped_column(Integer, default=384, server_default="384")
 
 
 class FactEmbedding(Base):
     __tablename__ = "fact_embeddings"
     fact_id: Mapped[int] = mapped_column(ForeignKey("facts.id", ondelete="CASCADE"), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    embedding: Mapped[list] = mapped_column(Vector384)
+    embedding: Mapped[list] = mapped_column(EmbeddingVector)
+    embed_model: Mapped[str] = mapped_column(String(120), default="legacy", server_default="legacy")
+    embed_dim: Mapped[int] = mapped_column(Integer, default=384, server_default="384")
+
+
+class EmbeddingCacheEntry(Base):
+    """One embedded text, keyed by the embedder that made it and the sha256 of the normalized text
+    (ai/embedding_cache.py). Holds no text, only its hash and vector; 384-dim and 1024-dim rows never mix."""
+
+    __tablename__ = "embedding_cache"
+    embed_model: Mapped[str] = mapped_column(String(120), primary_key=True)
+    embed_dim: Mapped[int] = mapped_column(Integer, primary_key=True)
+    text_sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
+    embedding: Mapped[list] = mapped_column(EmbeddingVector)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 
 
 class Match(Base):

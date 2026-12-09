@@ -12,9 +12,9 @@ changes anything without your approval.
 **Final report (course term project):** [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md).
 
 **Slides and demo video:** the 12-slide deck is in [docs/slides](docs/slides/). Present it from the browser
-([docs/slides/deck.html](docs/slides/deck.html), see [DEMO.md](docs/slides/DEMO.md)) or open the PowerPoint with the same
-animations, one short video per step ([docs/slides/AutoCV_final_deck.pptx](docs/slides/AutoCV_final_deck.pptx));
-[docs/slides/AutoCV_final_deck.pdf](docs/slides/AutoCV_final_deck.pdf) is the static version, one page per slide.
+([docs/slides/deck.html](docs/slides/deck.html), see [DEMO.md](docs/slides/DEMO.md)), or open the 12-slide PowerPoint
+that builds click by click with the same animations ([docs/slides/AutoCV_final_deck.pptx](docs/slides/AutoCV_final_deck.pptx));
+[docs/slides/AutoCV_final_deck.pdf](docs/slides/AutoCV_final_deck.pdf) is the static version for D2L, one page per slide.
 [SCRIPTS.md](docs/slides/SCRIPTS.md) has each presenter's lines and likely questions. The backup demo video
 (2 min 21 s) is [demo-ana.mp4](docs/slides/media/demo-ana.mp4), re-recorded Dec 8 afternoon from the auto demo
 ([docs/slides/demo/record.py](docs/slides/demo/record.py)) with the synthetic demo account. The video is also in the final
@@ -113,6 +113,8 @@ flowchart LR
 | Ingest + extraction | `ingest/pipeline.py`, `ai/extract.py` | daily at `INGEST_CRON` (UTC) when `SCHEDULER_ENABLED=true`, or "Run now" (`POST /v1/admin/ingest/run`) |
 | CV facts | `services/profile.py` → `ai/redact.py` → `cv_extract` | on upload; only confirmed facts reach matching |
 | Gates + scoring | `ml/gates.py`, `ml/score.py` | after each ingest (rescore) and when the profile changes |
+| Roles you might also fit | `ml/roles.py` (role map `data/taxonomy/roles.csv`), `services/roles.py`, optional `ai/roles.py` → `role_suggest` | Profile → Preferences: 3-6 adjacent titles from confirmed skills and past roles; Add (joins matching and the daily search) or Not for me (never again). The LLM refresh is opt-in (`ROLE_SUGGEST_LLM`) and sees the redacted profile only |
+| Per-user queries | `ingest/queries.py`, `ingest/scheduler.py` | every daily run: one query per (title, place) from all users' target titles + accepted roles, deduped, capped (`INGEST_MAX_QUERIES_PER_RUN`); jobs found only through an accepted role say "via suggested role: X" in the feed |
 | Feed + digest | `services/jobs.py`, `ingest/alerts/slack.py` | feed on request; digest after each daily run, new matches only |
 | Eval loop | `evals/run.py`, `evals/suites/` | on demand, locally before every push (`.github/workflows/ci.yml` runs the same suites on GitHub Actions, see Evaluation) |
 
@@ -186,15 +188,18 @@ All optional; the defaults run offline. Details: [docs/SETUP.md](docs/SETUP.md).
 
 | Setting | Values | Notes |
 |---|---|---|
-| `LLM_PROVIDER` | `fake` (default) · `ollama` · `openai_compat` · `cli` | plus `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY` |
+| `LLM_PROVIDER` | `fake` (default) · `ollama` · `openai_compat` · `bedrock` · `cli` | plus `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY` |
+| `BEDROCK_REGION`, `BEDROCK_MAX_TOKENS`, `BEDROCK_MAX_RETRIES` | `ca-central-1`, `8192`, `5` | `bedrock` only (Amazon Bedrock Converse; `LLM_MODEL` is a model or inference-profile id). No keys in `.env`: credentials come from the standard AWS chain (`AWS_PROFILE` locally, the instance role on EC2) |
 | `LLM_JSON_MODE`, `LLM_SEND_TEMPERATURE` | `true` (default) / `false` | `openai_compat` only; set both `false` for endpoints that reject `response_format` or `temperature` (e.g. Anthropic's) |
 | `JUDGE_PROVIDER`, `JUDGE_MODEL` | as above | a separate model for LLM-as-judge |
-| `EMBED_PROVIDER` | `fake` (default) · `fastembed` | fastembed = `BAAI/bge-small-en-v1.5` |
+| `EMBED_PROVIDER` | `fake` (default) · `fastembed` · `bedrock_titan` | fastembed = `BAAI/bge-small-en-v1.5` (384 dims); bedrock_titan = Titan Text Embeddings V2, `EMBED_DIM` 256/512/1024 (default 1024), `BEDROCK_EMBED_REGION`. Each stored vector records its model and size; switching needs `python scripts/dev.py reembed` |
 | `GOOGLE_CLIENT_ID` | OAuth Web client ID | the only Google setting; no secret. The button appears when it is set |
 | `PASSWORD_LOGIN` | `false` (default) / `true` | email + password sign-in and "Create account". Off, the login form shows greyed out with the reason. No email verification yet. `dev.py api` / `dev` turn it on |
 | `DEMO_LOGIN` | `true` / `false` | "Try the demo": Ana, Ben, and "New user (demo)", a fresh synthetic account with no CV that shows the first-run setup |
 | `SCHEDULER_ENABLED`, `INGEST_CRON` | `false` / `0 8 * * *` (UTC) | daily ingest → rescore → digest |
-| `SLACK_WEBHOOK_URL` | incoming webhook | without it the digest goes to the API log |
+| `INGEST_USER_QUERIES`, `INGEST_MAX_QUERIES_PER_RUN`, `INGEST_QUERY_FILTER` | `true` / `40` / `false` | per-user queries in the daily run; the filter stores only postings that match a query (saves extraction cost) |
+| `ROLE_SUGGEST_LLM` | `false` (default) / `true` | "Ask AI for more" on suggested roles (one AI request, redacted profile, taxonomy fallback) |
+| `SLACK_WEBHOOK_URL` | incoming webhook | without it the digest goes to the API log. The webhook is one shared channel, so only users in `ADMIN_EMAILS` get a digest there; everyone else is skipped (the failure alert is not per user). Each digest is addressed to one user (header "Daily digest for Ana", line "To: Ana · date"; the email shows only for demo accounts). Demo: the admin button "Send my Slack digest now" in Lab (`POST /v1/admin/digest/send`, own digest only, once per 30 s) |
 | `INGEST_LIVE` | `false` / `true` | fetch the real boards instead of fixtures |
 | `DEV_MODE` | `false` (default) / `true` | developer view: the Lab page and endpoints, per-scorer numbers and the raw posting text, all marked "Dev". Off, the API does not send them and the Lab endpoints answer 404. `dev.py api` / `dev` turn it on |
 
@@ -244,7 +249,10 @@ runs locally before every merge. The repo is public now, and the workflow (`.git
 every push to main and on every PR; we have not checked a run since the switch.
 `python -m evals.report` prints the latest run per variant with the change vs the previous one. With
 `mlflow` installed (`requirements-extras.txt`) every eval command also logs to a local MLflow store:
-`mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db`. What each metric means and how it is computed:
+`mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db`. Results live in MLflow (docs/EXPERIMENTS.md is the
+write-up of the decisions): new runs arrive automatically, older ones with `python scripts/mlflow_backfill.py`
+(`runs.jsonl` plus the tables of docs/EXPERIMENTS.md; start time = import time, original date = tag `source_date`,
+all tagged `backfilled=true`). The store is git-ignored. What each metric means and how it is computed:
 [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md#metrics-glossary).
 
 The fake-provider column proves the pipeline and the metrics run end to end; it says nothing about model
@@ -364,6 +372,41 @@ extracting the new postings: set `canada_boards.enabled: true` in `ingest/source
 
 Every detail view says "This is fit, not a hiring probability."
 
+### SHAP
+
+SHAP values for the two trained models (random forest, logistic regression) and for the shipped weighted formula,
+fitted on the DEV labels and explained on the held-out TEST labels (151 pairs). Method, numbers and caveats:
+[ml/reports/shap/README.md](ml/reports/shap/README.md); regenerate with `python scripts/dev.py shap`
+(needs `requirements-extras.txt`).
+
+![Random forest: mean |SHAP|](ml/reports/shap/random_forest_importance.png)
+
+- **Random forest:** weighted score 0.082, skill-list overlap 0.079, failed gate 0.052 (mean |SHAP|, probability).
+- **Logistic regression:** failed gate 1.36, open questions 1.01, BM25 0.74 (log-odds).
+- **Weighted formula:** skills 0.093, location 0.047, industry 0.036. Because the formula is a sum, category i adds
+  exactly `w_i * (x_i - E[x_i])`; `shap.KernelExplainer` agrees to 2e-16.
+
+Three TEST predictions in plain words (random forest; [all models and plots](ml/reports/shap/examples.md)):
+
+- **Strong** (`legal_01`, fx-025, 1.00): overlap of skill lists 0.75 (+0.17), the weighted score 1.00 (+0.16), no
+  requirement failed (+0.09), shared keywords (+0.09).
+- **Possible** (`mechanical_04`, fx-018, 0.70): weighted score 0.69 (+0.12), no requirement failed (+0.11), shared
+  keywords (+0.07), overall similarity (+0.05).
+- **Not** (`accounting_02`, fx-007, 0.00): low weighted score (-0.06), no skill overlap (-0.06), a requirement
+  failed (-0.03).
+- **A miss** (`architecture_02`, fx-013, labelled Possible, scored 0.03): low weighted score (-0.07), a failed gate
+  (-0.05), little skill overlap (-0.04): the model followed the gate, the labellers did not.
+
+Plots: [Strong](ml/reports/shap/random_forest_example_strong.png),
+[Possible](ml/reports/shap/random_forest_example_possible.png),
+[Not](ml/reports/shap/random_forest_example_not.png),
+[miss](ml/reports/shap/random_forest_example_error.png),
+[beeswarm](ml/reports/shap/random_forest_beeswarm.png).
+
+Where SHAP can mislead: correlated features (skills, keywords and embedding similarity share credit arbitrarily);
+the background set (values are relative to the average DEV pair); it explains the model, not the employer or the
+world; gates are rules outside the score, so only the learned models show them as drivers.
+
 ### Three predictions, explained
 
 Real output of `ml.score.score_many` with the `weighted` ranker on the synthetic fixtures (Ana: data analyst,
@@ -399,7 +442,9 @@ title that is only close, so it lands in Possible. The third would score high, b
 
 ## AI components
 
-The model is whatever `LLM_PROVIDER` / `LLM_MODEL` name (fake rules offline and in the test gate). The latest prompt
+The model is whatever `LLM_PROVIDER` / `LLM_MODEL` name (fake rules offline and in the test gate). Hosted options
+are Anthropic or any OpenAI-compatible endpoint (`openai_compat`) and Amazon Bedrock (`bedrock`, for Nova and Ergo,
+which Bedrock's OpenAI endpoints do not serve). Embeddings: `fastembed` (bge-small, 384 dimensions) or `bedrock_titan` (Titan V2, 1024 by default); the vector size follows the embedder. The latest prompt
 version is used unless `PROMPT_PINS` pins another; older versions stay in `prompts/` for comparison.
 
 | Component | Method | Prompt in use | Evaluated by |

@@ -119,6 +119,17 @@ Sonnet on Anthropic's endpoint; Haiku kept) is in `docs/EXPERIMENTS.md`, X12.
 - **Anthropic (OpenAI-compatible endpoint).** `LLM_PROVIDER=openai_compat`, `LLM_BASE_URL=https://api.anthropic.com/v1`,
   your key in `LLM_API_KEY`, and `LLM_JSON_MODE=false`, `LLM_SEND_TEMPERATURE=false`. That endpoint rejects
   `response_format: json_object` and `temperature` on newer models; the prompt plus the JSON retry still work.
+- **Amazon Bedrock.** `LLM_PROVIDER=bedrock`, `LLM_MODEL=<model or inference-profile id>` (for example
+  `amazon.nova-micro-v1:0` with `BEDROCK_REGION=us-east-1`, or `global.amazon.ergo-1.0` with `ca-central-1`), and
+  no key in `.env`: boto3 uses the standard AWS chain (`AWS_PROFILE=<profile>` locally, the instance role on EC2).
+  It calls `converse` with the system prompt, `temperature` (not sent to Ergo, which rejects it; `BEDROCK_SEND_TEMPERATURE=false` does the same for any model) and `BEDROCK_MAX_TOKENS` (default 8192, because
+  reasoning models such as Ergo spend output tokens thinking before the answer; only `text` blocks are read).
+  There is no JSON mode: the prompt asks for one JSON object and the usual parse and one retry apply.
+  Throttling and 5xx errors are retried with backoff (`BEDROCK_MAX_RETRIES`); errors show as `bedrock: <code>`.
+  Cost is logged per call (`llm.call` event, `cost_usd`) for models in the price table in `ai/llm.py`, or from
+  `BEDROCK_PRICE_IN_PER_M` / `BEDROCK_PRICE_OUT_PER_M`. `JUDGE_PROVIDER=bedrock` works too. Embeddings stay
+  `fastembed` (bge-small, 384 dims) by default; Titan is the second real embedder, see "Embedders" below.
+  Tests (`tests/unit/test_bedrock_provider.py`) use botocore's Stubber, so no network or credentials.
 - **Context size.** `ollama` uses Ollama's native `/api/chat` with `num_ctx=LLM_NUM_CTX` (default 8192). Ollama's own
   default is 4096 tokens and it cuts longer prompts **without an error**; an extraction prompt with examples is
   ~1.5k tokens before the posting starts. qwen3:8b with 8192 fits fully on an 8 GB GPU. A prompt that fills the
@@ -140,6 +151,15 @@ Sonnet on Anthropic's endpoint; Haiku kept) is in `docs/EXPERIMENTS.md`, X12.
   runner, X19, the model zoo and `agree` log there too (see `docs/EXPERIMENTS.md`). `MLFLOW_DISABLE=true` or
   mlflow not installed = nothing is logged; an MLflow error only logs a warning, the eval still records to
   `runs.jsonl` and the `eval_runs` table.
+
+Embedders. `EMBED_PROVIDER=fake | fastembed | bedrock_titan`. `bedrock_titan` calls Amazon Titan Text Embeddings
+V2 (`BEDROCK_EMBED_MODEL=amazon.titan-embed-text-v2:0`) in `BEDROCK_EMBED_REGION` (default `ca-central-1`) with the
+standard AWS credential chain; `EMBED_DIM` is 256, 512 or 1024 (default 1024). Every stored vector records the model
+and size that made it (`embed_model`, `embed_dim`), so vectors of 384 and 1024 dimensions can share the tables and
+are never compared: a search reads only rows of the active embedder and raises `EmbeddingMismatch` when only other
+rows exist. Switching is explicit: set the new `EMBED_PROVIDER` and run `python scripts/dev.py reembed`
+(migration `0009_embedding_model_dim`; rows from before it are "legacy" until re-embedded). The RAG no-match floor
+is per embedder (`DEFAULT_MIN_SCORE` in `ai/rag.py`; bedrock_titan 0.15, from `python -m evals.min_score_sweep`).
 
 Real embeddings: `pip install -r requirements-extras.txt`, then `EMBED_PROVIDER=fastembed`
 (BAAI/bge-small-en-v1.5, ~130 MB, downloaded on first use, ONNX, no torch). Stored chunks are

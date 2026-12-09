@@ -1,3 +1,7 @@
+"""Lab operations: start an ingest run, list runs, and LLM call statistics. Admin-only (see auth.admin_user)."""
+
+import threading
+import time
 from collections import defaultdict
 from datetime import UTC, datetime
 
@@ -7,15 +11,21 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.auth import admin_user
+from backend.app.config import get_settings
 from backend.app.db import get_session, session_scope
+from backend.app.errors import AppError
 from backend.app.models import IngestRun, LLMCall, User
 from backend.app.observability import log_event, timed
-from backend.app.schemas import IngestRunOut, IngestStartOut, LLMStatsOut, LLMStatsRow
+from backend.app.schemas import DigestSendOut, IngestRunOut, IngestStartOut, LLMStatsOut, LLMStatsRow
 
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
 
 
 def _run_in_background(run_ids: list[int]) -> None:
+    """Run each pre-created IngestRun, then rescore every user's matches and
+    send the failure alert (Slack, if configured).
+
+    Uses its own session (session_scope): it runs after the response was sent."""
     from backend.app.services.jobs import rescore_all
     from ingest.alerts.slack import send_failure_alert
     from ingest.pipeline import load_sources, run_source
@@ -51,6 +61,33 @@ def start_ingest(background: BackgroundTasks, _: User = Depends(admin_user), ses
 @router.get("/runs", response_model=list[IngestRunOut])
 def runs(limit: int = 50, _: User = Depends(admin_user), session: Session = Depends(get_session)):
     return session.scalars(select(IngestRun).order_by(IngestRun.id.desc()).limit(min(limit, 500))).all()
+
+
+DIGEST_COOLDOWN_S = 30
+_digest_last: dict[int, float] = {}
+_digest_lock = threading.Lock()
+
+
+@router.post("/digest/send", response_model=DigestSendOut)
+def send_my_digest(user: User = Depends(admin_user), session: Session = Depends(get_session)) -> DigestSendOut:
+    """Demo trigger: builds and sends the Slack digest for the signed-in admin ONLY, with the scheduler's per-user
+    logic. Same rule as the scheduler: only users in ADMIN_EMAILS (the webhook is one shared channel). Once per
+    30 s per user. Never returns the webhook; `preview` is the plain text that was sent."""
+    from ingest.alerts.slack import build_user_digest, send
+
+    if user.email.lower() not in get_settings().admin_emails:
+        raise AppError(403, "forbidden", "The Slack digest goes only to users listed in ADMIN_EMAILS.")
+    now = time.monotonic()
+    with _digest_lock:
+        wait = DIGEST_COOLDOWN_S - (now - _digest_last.get(user.id, -DIGEST_COOLDOWN_S))
+        if wait > 0:
+            raise AppError(429, "rate_limited", f"Digest just sent. Try again in {int(wait) + 1} s.")
+        _digest_last[user.id] = now
+    payload = build_user_digest(session, user)
+    result = send(payload["text"], payload=payload)
+    jobs = len(payload.get("attachments", []))
+    log_event("slack.digest_manual", jobs=jobs, sent=bool(result.get("sent")))
+    return DigestSendOut(sent=bool(result.get("sent")), jobs=jobs, preview=payload["text"])
 
 
 def _pct(values: list[int], q: float) -> float:

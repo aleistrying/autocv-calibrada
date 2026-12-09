@@ -23,6 +23,41 @@ Right before presenting (after any rehearsal or test run):
       database (`var/deck-demo.db`): it signs in as Ben and leaves him extra saved jobs. If it happened, reset as
       above. (`record.py` is fine: it resets first.)
 
+## Four ways to run the demo (pick one the day before)
+
+(a) **AWS + Bedrock** (public URL, real model, no keys on the server). `infra/deploy/demo.env` as in
+`infra/deploy/README.md`, "Amazon Bedrock on the server", then:
+
+```bash
+aws sso login --sso-session source-sso
+AWS_PROFILE=factu-test infra/deploy/demo_day.sh plan
+AWS_PROFILE=factu-test infra/deploy/demo_day.sh up       # prints the URL; the Bedrock role is created and attached
+AWS_PROFILE=factu-test infra/deploy/demo_day.sh ship-db ~/autocv-local/demo_snapshot.dump   # pre-built catalog + vectors
+AWS_PROFILE=factu-test infra/deploy/demo_day.sh smoke    # must end "ai OK" and "smoke: PASS"
+AWS_PROFILE=factu-test infra/deploy/demo_day.sh destroy  # after the talk: type the name; verifies nothing is left
+```
+
+The dump comes from `AWS_PROFILE=factu-test python scripts/db_snapshot.py build --out
+~/autocv-local/demo_snapshot.dump --local-postings ~/autocv-local/my_postings.jsonl`, run on the laptop the day before:
+every posting and fact is embedded with Titan once there, so the server only embeds the assistant's questions
+(`infra/deploy/README.md`, "A pre-built database"). `smoke` then also prints the posting and cached-embedding counts.
+
+(b) **Local + Bedrock** (this laptop, real model; needs the network):
+
+```bash
+aws sso login --sso-session source-sso
+AWS_PROFILE=factu-test LLM_PROVIDER=bedrock LLM_MODEL=amazon.nova-micro-v1:0 BEDROCK_REGION=us-east-1 \
+  python3 docs/slides/demo/serve.py --real-ai
+```
+
+It prints `real AI: amazon.nova-micro-v1:0 (bedrock, us-east-1, ...)`. Embeddings are fastembed unless
+`EMBED_PROVIDER=bedrock_titan` is set (the seeded database follows it).
+
+(c) **Local offline fake** (no network, no keys; the safe default): `python3 docs/slides/demo/serve.py`
+
+(d) **Backup video**, if everything else fails: open `docs/slides/media/demo-ana.mp4` in any player (or press **V** in
+the deck).
+
 ## Two screens: presenter view on the laptop, deck on the projector
 
 1. Plug in the projector and set the displays to **extend**, not mirror.
@@ -34,7 +69,7 @@ Right before presenting (after any rehearsal or test run):
 
 The presenter view shows the slide and the step you are on ("step 3 of 8"), the cue for that step
 highlighted (done steps muted, later ones dimmed), the "Say" opening line, the "If asked" Q&A facts, what
-comes next, the total timer against the 10:55 plan (the limit is 12:00), and this slide's time against its budget. The timer
+comes next, the total timer against the 11:03 plan (the limit is 12:00), and this slide's time against its budget. The timer
 starts on the first slide change; **T** pauses it. The projector never shows notes unless **N** is pressed.
 
 One screen only: press **N** for the same cues in a panel under the slide.
@@ -82,16 +117,26 @@ What the auto-demo shows, as Ana:
 3. The assistant answers "Which jobs match me in Ottawa?" with its sources.
 4. "Save the Insurance Data Analyst job" becomes a proposal; nothing changes until Approve.
 
+Slack digest, live (needs a real Slack channel: the server must have `SLACK_WEBHOOK_URL` set, the signed-in
+account, `ana.demo@example.com`, in `ADMIN_EMAILS`; `serve.py` leaves the webhook empty, so use it on the AWS
+demo or export both before starting):
+1. As Ana, open **Lab**. In the "Slack digest" card press **Send my Slack digest now**.
+2. The page says "Sent to Slack: N jobs" and shows the text that was sent. Show the message in the Slack channel:
+   header "Daily digest for Ana", then "To: Ana · ana.demo@example.com · <date>", then one card per job.
+3. It works once per 30 s. Without a webhook the page says "Not sent" and still shows the preview.
+
 ## Presenting from PowerPoint instead of the browser
 
-[`AutoCV_final_deck.pptx`](AutoCV_final_deck.pptx) is the same deck for a machine that cannot run the app (or as
-the D2L file). Each deck step is its own PowerPoint slide with a short silent video that starts by itself, so pressing
-the right arrow looks like the HTML deck: the first slide of every section shows only its title, and each press plays the
-next step. The live-demo slide plays the backup recording ([`media/demo-ana.mp4`](media/demo-ana.mp4), 2 min 21 s) from its first
-frame; it is one slide, so narrate the four things to watch over it (the lines are in [`SCRIPTS.md`](SCRIPTS.md)).
-Speaker notes are on every slide. In PowerPoint use Slide Show from the start (F5); Keynote and LibreOffice play the clips
-but may need a click to start them. [`AutoCV_final_deck.pdf`](AutoCV_final_deck.pdf) is the static version, one page per
-deck slide in its final state, for reading or as the last fallback; the pull-request links on the Team page are clickable.
+[`AutoCV_final_deck.pptx`](AutoCV_final_deck.pptx) is the same deck as a PowerPoint with 12 slides, one per deck
+slide, for a machine that cannot run the app. Every slide opens on its title; each press (right arrow, space or a
+clicker) plays the next step as a short silent video that holds its last frame, so the slide builds up exactly like
+the HTML deck, and the press after the last step moves to the next slide. The live-demo slide plays the backup
+recording ([`media/demo-ana.mp4`](media/demo-ana.mp4), 2 min 21 s) on its one press; narrate the four things to watch
+over it (the lines are in [`SCRIPTS.md`](SCRIPTS.md)). Speaker notes, with the cue for each step, are on every slide.
+In PowerPoint use Slide Show from the start (F5) and advance with the keyboard or a clicker: a mouse click on a video
+can pause it instead of advancing. Keynote and LibreOffice may play the clips differently.
+[`AutoCV_final_deck.pdf`](AutoCV_final_deck.pdf) is the static version for D2L, one page per deck slide in its final
+state, also the last fallback; the pull-request links on the Team page are clickable.
 
 | Present from | When | Start |
 |---|---|---|
@@ -105,7 +150,12 @@ reportlab; the frames go to a temporary folder):
 ```bash
 python3 docs/slides/demo/export_pptx_video.py            # all slides
 python3 docs/slides/demo/export_pptx_video.py --only 8   # one slide, to a scratch copy: add --out /tmp/test
+python3 docs/slides/demo/export_pptx_video.py --work /tmp/autocv --per-step --reuse   # 61-slide layout, no re-render
 ```
+
+`--per-step` builds the older layout, one PowerPoint slide per deck step whose clip starts by itself
+(`AutoCV_final_deck_steps.pptx`, 61 slides; not committed and not for D2L, since the course asks for 12 slides or
+fewer). `--reuse` rebuilds from the frames and clips an earlier run left in `--work`.
 
 ## If something goes wrong
 
@@ -121,5 +171,5 @@ python3 docs/slides/demo/export_pptx_video.py --only 8   # one slide, to a scrat
 - `docs/slides/deck.html`: the deck (12 slides); `anim/*/scene.html`: the animations;
   `presenter.html`: the presenter view
 - `docs/slides/demo/`: `serve.py`, `autodemo.js` (the cursor script), `seed_demo.py`, `record.py`
-  (re-records the backup video), `check_deck.py` (62 browser checks), `export_pptx_video.py` (PowerPoint and PDF)
+  (re-records the backup video), `check_deck.py` (62 browser checks), `export_pptx_video.py` (12-slide PowerPoint and PDF)
 - `docs/slides/media/demo-ana.{webm,mp4}`: the backup video

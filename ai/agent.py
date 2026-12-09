@@ -149,6 +149,11 @@ def _fallback_answer(sources: list[Source]) -> str:
 
 
 def ask(session: Session, user: User, question: str, provider=None) -> AgentAnswer:
+    """Run the tool loop for one question; any provider failure yields the safe no-match answer, not an error.
+
+    Side effects: LLM calls, tool reads, and one committed AgentRun row. A write tool only PROPOSES an action,
+    and only when the question asked for it; the proposal is executed later by /v1/agent/approve.
+    """
     provider = provider or get_provider()
     start = time.perf_counter()
     steps: list[dict] = []

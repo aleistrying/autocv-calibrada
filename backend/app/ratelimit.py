@@ -123,6 +123,7 @@ def check_login_attempts(email: str, ip: str = "", now: float | None = None) -> 
 
 
 def record_login_failure(email: str, ip: str = "", now: float | None = None) -> None:
+    """Count one failed password attempt against both the email + address key and the address key."""
     now = time.time() if now is None else now
     with _lock:
         for key in _login_keys(email, ip):

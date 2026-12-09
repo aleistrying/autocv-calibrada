@@ -12,18 +12,31 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ai.embedding_cache import embed_cached
+from ai.embeddings import embed_key
 from ai.rag import visible_clause
 from backend.app.errors import AppError
-from backend.app.models import Application, Fact, FactEmbedding, IngestRun, Match, Posting, Preferences, User
+from backend.app.models import (
+    Application,
+    Fact,
+    FactEmbedding,
+    IngestRun,
+    Match,
+    Posting,
+    Preferences,
+    SuggestedTitle,
+    User,
+)
 from backend.app.observability import log_event, timed
-from backend.app.schemas import FeedItem, FeedOut, PostingOut
+from backend.app.schemas import FeedItem, FeedOut, MatchedViaOut, PostingOut
 from backend.app.services import rerank
 from backend.app.services.fact_dates import dates_from_quote
 from backend.app.shared import as_utc
 from ingest.contracts import Requirements
 from ml.contracts import FactView, MatchResult, PostingView, ProfileView
+from ml.roles import title_key, title_matches
 from ml.score import LABEL_RULES_VERSION, active_scorer_name, load_learned, score_many
-from ml.scorers import per_year
+from ml.scorers import embedding_texts, per_year
 
 SORTS = {"fit", "date", "salary"}
 
@@ -47,6 +60,31 @@ def get_preferences(session: Session, user: User) -> Preferences:
     return prefs
 
 
+def accepted_suggested_titles(session: Session, user: User) -> list[str]:
+    """The suggested roles this user accepted, oldest first (services/roles.py owns the rest of the lifecycle)."""
+    return list(session.scalars(select(SuggestedTitle.title).where(
+        SuggestedTitle.user_id == user.id, SuggestedTitle.status == "accepted").order_by(SuggestedTitle.id)))
+
+
+def search_titles(own: list[str], accepted: list[str]) -> list[str]:
+    """The user's own target titles, then accepted suggestions they do not already list (one entry per title)."""
+    out, seen = [], set()
+    for t in [*own, *accepted]:
+        if t and title_key(t) not in seen:
+            seen.add(title_key(t))
+            out.append(t)
+    return out
+
+
+def matched_via(own: list[str], accepted: list[str], posting_title: str) -> MatchedViaOut | None:
+    """The accepted suggested role a posting was found through: its title matches that role and none of the
+    user's own target titles. None for every other posting."""
+    if any(title_matches(t, posting_title) for t in own):
+        return None
+    via = next((t for t in accepted if title_matches(t, posting_title)), None)
+    return MatchedViaOut(title=via) if via else None
+
+
 def fact_end_date(fact) -> date | None:
     """The fact's end date: the stored one (set at extraction or by the user), else the one its quote states.
     Facts saved before the date columns existed have only the quote."""
@@ -57,16 +95,20 @@ def profile_view(session: Session, user: User, today: date | None = None) -> Pro
     """Confirmed, unexpired facts (with embeddings) + preferences."""
     today = today or date.today()
     prefs = get_preferences(session, user)
+    active = embed_key()
     rows = session.execute(
-        select(Fact, FactEmbedding.embedding).outerjoin(FactEmbedding, FactEmbedding.fact_id == Fact.id)
+        select(Fact, FactEmbedding.embedding, FactEmbedding.embed_model, FactEmbedding.embed_dim)
+        .outerjoin(FactEmbedding, FactEmbedding.fact_id == Fact.id)
         .where(Fact.user_id == user.id, Fact.confirmed.is_(True),
                or_(Fact.valid_until.is_(None), Fact.valid_until >= today))
         .order_by(Fact.id)).all()
     facts = [FactView(id=f.id, kind=f.kind, value=f.value, level=f.level, years=f.years,
                       evidence_quote=f.evidence_quote, valid_until=f.valid_until, end_date=fact_end_date(f),
-                      embedding=emb)
-             for f, emb in rows]
-    return ProfileView(user_id=user.id, facts=facts, target_titles=prefs.target_titles or [],
+                      embedding=emb if (model, dim) == active else None)  # unlike vectors are never compared:
+             for f, emb, model, dim in rows]                            # the scorer embeds the fact itself
+    # Accepted suggested roles count as target titles for scoring (direction fit, AI re-rank, digests).
+    titles = search_titles(prefs.target_titles or [], accepted_suggested_titles(session, user))
+    return ProfileView(user_id=user.id, facts=facts, target_titles=titles,
                        locations=prefs.locations or [], work_modes=prefs.work_modes or [],
                        min_salary_cad=prefs.min_salary_cad, education_level=prefs.education_level,
                        hard_constraints=prefs.hard_constraints or [], posted_within_days=prefs.posted_within_days,
@@ -109,6 +151,12 @@ def saved_posting_ids(session: Session, user: User) -> list[int]:
 
 
 # ------------------------------------------------------------------ scoring cache
+def warm_embeddings(session: Session, profile: ProfileView, views: list[PostingView]) -> None:
+    """Load every vector the scorers will need in one batch (embedding_cache table; the embedder only for misses),
+    so scoring reads stored posting vectors from memory instead of embedding postings one call at a time."""
+    embed_cached(session, embedding_texts(profile, views))
+
+
 def rescore_user(session: Session, user: User, force: bool = False) -> int:
     """Recompute matches for every visible active posting when the profile or catalog changed."""
     profile = profile_view(session, user)
@@ -120,7 +168,9 @@ def rescore_user(session: Session, user: User, force: bool = False) -> int:
     if not stale:
         return 0
     start = time.perf_counter()
-    results = score_many(profile, [posting_view(p) for p in postings])
+    views = [posting_view(p) for p in postings]
+    warm_embeddings(session, profile, views)
+    results = score_many(profile, views)
     now = datetime.now(UTC)
     for r in results:
         m = existing.get(r.posting_id)
@@ -165,7 +215,9 @@ def match_for(session: Session, user: User, posting: Posting) -> MatchResult:
 
 def score_one(session: Session, user: User, posting: Posting, context: list[PostingView]) -> MatchResult:
     others = [c for c in context if c.id != posting.id]
-    return score_many(profile_view(session, user), others + [posting_view(posting)])[-1]
+    profile, views = profile_view(session, user), others + [posting_view(posting)]
+    warm_embeddings(session, profile, views)
+    return score_many(profile, views)[-1]
 
 
 # ------------------------------------------------------------------ feed
@@ -222,8 +274,9 @@ def _feed(session: Session, user: User, posted_within_days: int | None, city: st
     ranked = rerank.apply(session, user, prefs, good, weak_rows) if sort == "fit" else rerank.Reranked(good)
     apps = dict(session.execute(select(Application.posting_id, Application.status)
                                 .where(Application.user_id == user.id)).all())
+    own, accepted = prefs.target_titles or [], accepted_suggested_titles(session, user)
     items = [FeedItem(posting=PostingOut.model_validate(p), match=r, application_status=apps.get(p.id),
-                      ai_rerank=ranked.ai.get(p.id))
+                      ai_rerank=ranked.ai.get(p.id), matched_via=matched_via(own, accepted, p.title))
              for p, r in ranked.rows[:cap]]
     last = session.scalar(select(func.max(IngestRun.finished_at)).where(IngestRun.status == "ok"))
     return FeedOut(items=items, checked_count=checked, last_checked_at=last,

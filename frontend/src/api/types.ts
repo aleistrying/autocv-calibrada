@@ -149,6 +149,7 @@ export interface IngestRun {
   id: number; source: string; started_at: string; finished_at: string | null; status: string;
   counts: Record<string, number>; error: string | null;
 }
+export interface DigestSendOut { sent: boolean; jobs: number; preview: string }
 export interface IngestStartOut { run_id: number; run_ids: number[] }
 export interface LLMStatsRow {
   purpose: string; prompt_name: string; prompt_version: string; provider: string; model: string;
@@ -204,4 +205,28 @@ export interface AiInfo {
 }
 export interface AuthConfig {
   ai?: AiInfo | null;
+}
+
+/*
+ * "Roles you might also fit" (GET /v1/preferences/roles) and the feed's matched_via tag. Interface merge, as
+ * above, so FeedItem keeps its original line.
+ */
+export type SuggestedRoleStatus = "suggested" | "accepted" | "dismissed";
+export interface SuggestedRole {
+  id: number;
+  title: string;
+  /** "taxonomy" (offline role map) or "llm" (the AI refresh added it). */
+  source: "taxonomy" | "llm";
+  status: SuggestedRoleStatus;
+  why: string;
+}
+export interface SuggestedRoles {
+  items: SuggestedRole[];
+  /** ROLE_SUGGEST_LLM on the server: the "Ask AI for more" button works. */
+  llm_available: boolean;
+}
+/** Set when only an accepted suggested role matches the job's title (not one of the user's own titles). */
+export interface MatchedVia { kind: "suggested_role"; title: string }
+export interface FeedItem {
+  matched_via?: MatchedVia | null;
 }

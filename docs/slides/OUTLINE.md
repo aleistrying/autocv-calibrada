@@ -6,7 +6,7 @@ recorded Dec 8 from the auto demo). D2L submission due Wed Dec 9, 11:59 pm.
 
 The deck (`docs/slides/deck.html`), its numbers file (`NUMBERS.md`), the demo runbook (`DEMO.md`), the speaking
 scripts (`SCRIPTS.md`), the presenter view, `anim/`, `demo/`, the videos, the PowerPoint (`AutoCV_final_deck.pptx`) and the PDF
-(`AutoCV_final_deck.pdf`) are all in `docs/slides/`. The deck has 12 slides, 10:55 of speaking time inside the 12-minute slot, each animated
+(`AutoCV_final_deck.pdf`) are all in `docs/slides/`. The deck has 12 slides, 11:03 of speaking time inside the 12-minute slot, each animated
 slide built step by step from a scene in `docs/slides/anim/<name>/scene.html`. The deck holds the final on-slide text and the speaker
 notes (one short cue per build step, plus an "If asked" line); this outline says what each slide is for, who
 presents it, and where its evidence lives. Every number on a slide is traced in [`NUMBERS.md`](NUMBERS.md), and
@@ -36,13 +36,13 @@ mislead (for example "synthetic test set" on slide 8).
 | 4 | Live demo | Live demo | David, Brayan for the assistant | 5 min 15 s |
 | 5 | Hard requirements are checked first | Hard requirements first | Lili | 30 s |
 | 6 | How the assistant answers | Assistant answers | Brayan | 30 s |
-| 7 | How the AI parts score | How the AI parts score | Brayan | 25 s |
+| 7 | How the AI parts score | How the AI parts score | Brayan | 33 s |
 | 8 | Safeguards: limits, approvals, "I don't know" | Safeguards | Lili | 40 s |
 | 9 | Under the hood (with the tools we used) | Under the hood | Carlos | 45 s |
 | 10 | Problems we hit | Problems we hit | Carlos, one row per teammate | 25 s |
 | 11 | The hardest problem: a fit score a person would agree with, then "What's next: the phases" | Hardest problem, phases | Lili | 30 s |
 | 12 | Team contributions | Team contributions | Alejandro | 25 s |
-| | **Total** | | | **10 min 55 s** |
+| | **Total** | | | **11 min 03 s** |
 
 **Speakers (Dec 9):** Alejandro 1-3, 12; David 4 (Brayan for the assistant part); Brayan 6, 7; Lili 5, 8, 11; Carlos 9, 10. Each speaker's last note ends with "Over to …".
 

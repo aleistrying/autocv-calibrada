@@ -77,6 +77,14 @@ class Settings(BaseSettings):
     LLM_CACHE_DIR: str = "./var/llm_cache"
     LLM_CACHE: str = "on"  # on | off; off = the response cache is neither read nor written (X19)
     LLM_FAKE_LATENCY_MS: int = 0  # fake provider sleeps this long per call (X19); >0 also lets it be cached
+    # LLM_PROVIDER=bedrock: Amazon Bedrock Converse. LLM_MODEL is a model or inference-profile id; credentials come
+    # from the standard AWS chain (AWS_PROFILE locally, the instance role on EC2), never from .env.
+    BEDROCK_REGION: str = "ca-central-1"
+    BEDROCK_MAX_TOKENS: int = 8192  # high on purpose: reasoning models spend output tokens on thinking first
+    BEDROCK_MAX_RETRIES: int = 5  # ThrottlingException / 5xx retries with exponential backoff
+    BEDROCK_SEND_TEMPERATURE: bool = True  # off for models that reject the field; Ergo is switched off automatically
+    BEDROCK_PRICE_IN_PER_M: float = 0.0  # USD per 1M input tokens; 0 = use the built-in table in ai/llm.py
+    BEDROCK_PRICE_OUT_PER_M: float = 0.0  # USD per 1M output tokens
     JUDGE_PROVIDER: str = ""
     JUDGE_MODEL: str = ""
     PROMPT_PINS: str = ""  # e.g. "cv_extract=1,agent_system=1"; empty = latest version
@@ -84,13 +92,20 @@ class Settings(BaseSettings):
     # Optional second pass of ai.redact (X23, docs/EXPERIMENTS.md): after the rules, a tiny local Ollama model
     # lists the names they missed. off | llm. It only ever removes names, and fails open (rules output kept).
     REDACT_SECOND_PASS: str = "off"
+    REDACT_LLM_PROVIDER: str = "ollama"  # ollama (local) | bedrock (own AWS account, REDACT_LLM_MODEL = model id)
+    REDACT_BEDROCK_REGION: str = "ca-central-1"
     REDACT_LLM_MODEL: str = "qwen2.5:0.5b"
     REDACT_LLM_BASE_URL: str = ""  # empty = http://localhost:11434
-    REDACT_LLM_TIMEOUT_S: int = 30
+    REDACT_LLM_TIMEOUT_S: int = 8  # a slower answer is dropped: the rules-only result is used
     REDACT_LLM_SCOPE: str = "cv"  # cv = the whole redacted CV | lines = only lines that may hold a name (X24)
 
-    EMBED_PROVIDER: str = "fake"
+    EMBED_PROVIDER: str = "fake"  # fake | fastembed | bedrock_titan
+    EMBED_DIM: int = 0  # 0 = the embedder's own size (384); bedrock_titan accepts 256, 512 or 1024 (default 1024)
+    BEDROCK_EMBED_REGION: str = "ca-central-1"  # bedrock_titan: where Titan Text Embeddings V2 is called
+    BEDROCK_EMBED_MODEL: str = "amazon.titan-embed-text-v2:0"
     EMBED_MODEL: str = "BAAI/bge-small-en-v1.5"
+    # Persistent embedding cache (table embedding_cache): auto = on for every embedder except `fake` | on | off
+    EMBED_CACHE: Literal["auto", "on", "off"] = "auto"
 
     # Phase 1 ranks with the deterministic weighted formula. "auto" = "learned" if its artifact exists (Phase 2).
     ACTIVE_SCORER: str = "weighted"
@@ -108,6 +123,16 @@ class Settings(BaseSettings):
     SCHEDULER_ENABLED: bool = False
     INGEST_LIVE: bool = False  # fetch the public boards in ingest/sources.yaml; off = fixture only (tests, CI)
     LOCAL_POSTINGS_JSONL: str = ""  # your own postings file, outside the repo; set = the "local" source is on
+    # Per-user ingest (ingest/queries.py): the daily run builds one query per (title, place) from every user's
+    # target titles and accepted suggested roles, deduped and capped. Boards have no search parameter, so a query
+    # is a title filter on what one fetch per board returns; INGEST_QUERY_FILTER=true stores only postings that
+    # match a query (saves extraction cost; the fixture catalog stays whole while it is off).
+    INGEST_USER_QUERIES: bool = True
+    INGEST_MAX_QUERIES_PER_RUN: int = 40
+    INGEST_QUERY_FILTER: bool = False
+    # "Roles you might also fit": the taxonomy always runs; true = the refresh button may also ask the LLM
+    # (prompts/role_suggest, redacted profile only, counts against the LLM_RATE_LIMIT_* limits).
+    ROLE_SUGGEST_LLM: bool = False
     FILE_STORE_DIR: str = "./var/files"
     MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024  # pasted-job files (/v1/analyze/source)
     MAX_CV_UPLOAD_BYTES: int = 20 * 1024 * 1024  # CV upload and redact preview (design-heavy CVs with photos)

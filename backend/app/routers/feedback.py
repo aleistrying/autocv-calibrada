@@ -1,3 +1,5 @@
+"""Thumbs up/down on a match or an assistant answer."""
+
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
