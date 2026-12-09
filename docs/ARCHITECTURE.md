@@ -8,7 +8,7 @@ API also serves the React build (no Caddy). The Phase 3 AWS target is in [CLOUD_
 ```
 browser ──> Caddy ──> web (static React build)
                └────> api (FastAPI) ──> PostgreSQL + pgvector  (or SQLite without Docker)
-                        ├─ ai/      LLM provider (fake | ollama | openai_compat | cli), embeddings, agent, RAG
+                        ├─ ai/      LLM provider (fake | ollama | openai_compat | bedrock | cli), embeddings, agent, RAG
                         ├─ ml/      gates, scorers, weighted formula (a learned model is Phase 2)
                         └─ ingest/  sources -> normalize -> dedupe -> extract -> embed -> lifecycle (APScheduler)
 ```
@@ -134,7 +134,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `gaps.py`, `taxonomy.py`, `fixture_views.py` | skill gaps; alias -> canonical skills; DB-free views for evals |
 | | `qualifications.py`, `labels.py` | education levels, licence matching, language names; the one labels-CSV reader (utf-8-sig, trimmed) |
 | `ai` | `contracts.py` | `LLMRequest/Response`, `AgentAnswer`, `TOOLS`, `NO_MATCH_TEXT` |
-| | `llm.py`, `fake_llm.py`, `prompts.py` | providers (fake, native Ollama `/api/chat` with `num_ctx`, `openai_compat`, `cli`) + cache + JSON validation/retry + logging; deterministic fake; prompt loader |
+| | `llm.py`, `fake_llm.py`, `prompts.py` | providers (fake, native Ollama `/api/chat` with `num_ctx`, `openai_compat`, `bedrock` via boto3 Converse, `cli`) + cache + JSON validation/retry + logging; deterministic fake; prompt loader |
 | | `redact.py`, `extract.py` | PII removal; CV facts and job requirements |
 | | `embeddings.py`, `rag.py` | fake/fastembed; chunking, scoped vector search, RAG answer |
 | | `tools.py`, `agent.py`, `judge.py` | five tools; the tool loop + approve; LLM-as-judge |

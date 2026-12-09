@@ -134,7 +134,8 @@ All optional; the defaults run offline. Details: [docs/SETUP.md](docs/SETUP.md).
 
 | Setting | Values | Notes |
 |---|---|---|
-| `LLM_PROVIDER` | `fake` (default) · `ollama` · `openai_compat` · `cli` | plus `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY` |
+| `LLM_PROVIDER` | `fake` (default) · `ollama` · `openai_compat` · `bedrock` · `cli` | plus `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY` |
+| `BEDROCK_REGION`, `BEDROCK_MAX_TOKENS`, `BEDROCK_MAX_RETRIES` | `ca-central-1`, `8192`, `5` | `bedrock` only (Amazon Bedrock Converse; `LLM_MODEL` is a model or inference-profile id). No keys in `.env`: credentials come from the standard AWS chain (`AWS_PROFILE` locally, the instance role on EC2) |
 | `LLM_JSON_MODE`, `LLM_SEND_TEMPERATURE` | `true` (default) / `false` | `openai_compat` only; set both `false` for endpoints that reject `response_format` or `temperature` (e.g. Anthropic's) |
 | `JUDGE_PROVIDER`, `JUDGE_MODEL` | as above | a separate model for LLM-as-judge |
 | `EMBED_PROVIDER` | `fake` (default) · `fastembed` | fastembed = `BAAI/bge-small-en-v1.5` |
@@ -278,7 +279,9 @@ title that is only close, so it lands in Possible. The third would score high, b
 
 ## AI components
 
-The model is whatever `LLM_PROVIDER` / `LLM_MODEL` name (fake rules offline and in the test gate). The latest prompt
+The model is whatever `LLM_PROVIDER` / `LLM_MODEL` name (fake rules offline and in the test gate). Hosted options
+are Anthropic or any OpenAI-compatible endpoint (`openai_compat`) and Amazon Bedrock (`bedrock`, for Nova and Ergo,
+which Bedrock's OpenAI endpoints do not serve). Embeddings stay `fastembed` (384 dimensions, what the database stores). The latest prompt
 version is used unless `PROMPT_PINS` pins another; older versions stay in `prompts/` for comparison.
 
 | Component | Method | Prompt in use | Evaluated by |
