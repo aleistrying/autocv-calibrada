@@ -40,7 +40,6 @@ import time
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Protocol
 from urllib.parse import parse_qs, urljoin, urlsplit
 
 import httpx
@@ -50,7 +49,7 @@ from sqlalchemy.orm import Session
 from backend.app.config import get_settings
 from backend.app.errors import AppError
 from backend.app.models import Match, Posting, User
-from backend.app.netsafe import pick_address, pinned_url, public_ip, resolve_host
+from backend.app.netsafe import HttpResponse, PinnedGetTransport, pick_address, pinned_url, public_ip, resolve_host
 from backend.app.observability import log_event, log_http
 from backend.app.services.documents import read_docx_lines, read_pdf
 
@@ -82,22 +81,9 @@ class Intake:
 
 
 # ------------------------------------------------------------------ fetcher (injectable)
-@dataclass
-class FetchResult:
-    """One HTTP hop. `body` is at most the cap plus one chunk, so the caller can tell it was cut."""
-
-    status: int
-    headers: dict[str, str]  # lower-case names
-    body: bytes
-
-
-class Fetcher(Protocol):
-    """What intake needs from the network: resolve a host once, and GET one URL from the address that was
-    checked (`ip`), without following redirects."""
-
-    def resolve(self, host: str) -> list[str]: ...
-
-    def get(self, url: str, ip: str, max_bytes: int, timeout: float) -> FetchResult: ...
+# The response type and the transport Protocol are shared with ingest/discovery/net.py (backend.app.netsafe).
+FetchResult = HttpResponse
+Fetcher = PinnedGetTransport
 
 
 class HttpFetcher:
