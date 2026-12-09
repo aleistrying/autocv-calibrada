@@ -102,7 +102,7 @@ LOG_LEVEL=INFO                                      # DEBUG | INFO | WARNING | E
 LOG_FORMAT=text                                     # text | json, for stdout; the file is always JSON Lines
 LOG_DIR=./var/logs                                  # LOG_DIR/app.jsonl, rotated at 5 MB x 5; empty = stdout only
 
-EMBED_PROVIDER=fake                                 # fake | fastembed
+EMBED_PROVIDER=fake                                 # fake | fastembed | bedrock_titan (EMBED_DIM 256/512/1024)
 EMBED_MODEL=BAAI/bge-small-en-v1.5                  # 384 dims
 
 SLACK_WEBHOOK_URL=                                  # empty = nothing is posted; the log gets the digest's size only
@@ -119,7 +119,7 @@ use them. Every developer can switch to a real provider in their own `.env`.
 ## 3. Database (Carlos)
 
 Portable SQLAlchemy types only (`JSON`, not `ARRAY`), so the same models run on PostgreSQL and
-SQLite. Embeddings use a `Vector384` type decorator: `pgvector.Vector(384)` on PostgreSQL, a JSON
+SQLite. Embeddings use an `EmbeddingVector` type decorator: size-free `pgvector.Vector()` on PostgreSQL (each row has `embed_model` and `embed_dim`), a JSON
 list on SQLite. Every private row carries `user_id`, and routers always filter by the token's
 user. Timestamps are UTC.
 
@@ -130,8 +130,8 @@ user. Timestamps are UTC.
 | cv_documents | id, user_id, filename, mime, sha256, size_bytes, stored_path, text_chars, uploaded_at |
 | facts | id, user_id, kind (skill/education/experience/domain/language/authorization/licence), value, level int null (0-3), years float null, evidence_quote, source (cv/user/application), confirmed bool, valid_until date null, start_date date null, end_date date null, created_at, updated_at |
 | postings | id, scope (public/private), owner_user_id null, source, source_id, url, title, company, location_text, city, province, country, work_mode (onsite/hybrid/remote/unknown), salary_min, salary_max, salary_currency, salary_unit (hour/year/unknown), description, requirements JSON (§4 `Requirements`) null, quality JSON null, published_at, deadline, first_seen, last_seen, misses int, status (active/gone), content_hash; UNIQUE(source, source_id) |
-| posting_chunks | id, posting_id, idx, text, embedding Vector384 |
-| fact_embeddings | fact_id PK, user_id, embedding Vector384 |
+| posting_chunks | id, posting_id, idx, text, embedding EmbeddingVector, embed_model, embed_dim |
+| fact_embeddings | fact_id PK, user_id, embedding EmbeddingVector, embed_model, embed_dim |
 | matches | id, user_id, posting_id, result JSON (`MatchResult`), scorer_version, profile_hash, computed_at; UNIQUE(user_id, posting_id) |
 | applications | id, user_id, posting_id, status (saved/applied/interview/offer/rejected/withdrawn), notes, deadline null, created_at, updated_at; UNIQUE(user_id, posting_id) |
 | application_events | id, application_id, from_status, to_status, at |
@@ -238,7 +238,7 @@ class LLMProvider(Protocol):
 # Every call is logged to llm_calls (metadata only) and cached by hash(provider, model, prompt version, input).
 
 class Embedder(Protocol):
-    dim: int                              # 384
+    dim: int                              # 384 (fake, fastembed); 256/512/1024 (bedrock_titan)
     def embed(self, texts: list[str]) -> list[list[float]]: ...   # L2-normalized
 
 class Source(BaseModel):
