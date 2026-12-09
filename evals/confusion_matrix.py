@@ -42,7 +42,8 @@ def render(rows: list[dict]) -> str:
            "(`shown_class`): a FAIL gate or `weak` counts as `not`.", "",
            "| human \\ predicted | strong | possible | not | total |", "|---|---:|---:|---:|---:|"]
     for h in CLASSES:
-        out.append(f"| {h} | " + " | ".join(str(cm[(h, p)]) for p in CLASSES) + f" | {sum(cm[(h, p)] for p in CLASSES)} |")
+        cells = " | ".join(str(cm[(h, p)]) for p in CLASSES)
+        out.append(f"| {h} | {cells} | {sum(cm[(h, p)] for p in CLASSES)} |")
     ys = [int(r["human"] == "strong") for r in rows]
     ps = [int(r["pred"] == "strong") for r in rows]
     prf = binary_prf(ys, ps)
