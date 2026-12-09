@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The problem: job boards show everything</title>
+<script>
+/* ==== EDIT HERE: the copy of the slide. Every job below is a real posting from the Dec 6 run of 173 public
+   postings, with its real reason from the calibrated scorer (PR #70); titles shortened only to fit.
+   Provenance: docs/slides/NUMBERS.md. ==================================================================== */
+const TITLE = 'Job boards show everything. <span class="hl">You filter by hand.</span><span class="h1sub">For job seekers in Canada, especially career changers</span>';
+const BOARD = { name: "One real search", total: 173, meta: "postings" };
+/* Screening time, modelled on the same 173 postings (script outside the repo, reading_time.py): a rejected
+   posting costs page overhead (~15 s) + skimming to where its dealbreaker actually sits in the text (~550 wpm)
+   + reading that sentence; a kept one is read fully at 238 wpm (Brysbaert 2019); 15% of dealbreakers are
+   missed and read in full. Rejected ~1.4 min, kept ~4.3 min; all 173 take about 5.8 h (range 4.1-7.8 h), so
+   "about 6 h". The five rows below are all rejections, so they cost the rejected rate. */
+const MIN_PER_REJECT = 1.4;
+const ALL_LABEL = "about 6 h";
+// The time bars: one scale for both sides. Full width = all 173 read by hand (5.8 h = 348 min, the model above);
+// AutoCV's reading (the 2 Strong, about 9 min) is drawn on the same scale.
+const ALL_MIN = 348, AUTO_MIN = 9;
+// AutoCV's time for the same postings, measured on the Dec 6 run of 462 postings (49 min wall, about 6.3 s a
+// posting with Claude Haiku, run overnight in the background) and the scorer (under 1 s for all). The person
+// then reads only the 2 Strong (main 548e023), at 4.3 min each (the same reading model as the left side): about 9 min.
+const AUTO_DETAIL = "Read overnight: ~6 s a job · scored in under 1 s";
+const AUTO_LABEL = "AutoCV: 0 min waiting, about 9 min reading the 2 Strong";
+// Read by hand, each rejected for its real reason (gate FAIL or a low fit score).
+const BOARD_ROWS = [
+  { title: "Stagiaire, données",     why: "French required" },
+  { title: "Full Stack Engineer",    why: "Deadline passed" },
+  { title: "Software Developer",               why: "Master's or 7+ yrs" },
+  { title: "Data & AI Engineer",               why: "Needs 8+ years" },
+  { title: "Platform Developer",               why: "0 of 6 skills" },
+];
+// The same postings through AutoCV's hard-requirement check, in arrival order, plus the run's 2 Strong. A
+// passing job lands at the top of the feed and pushes earlier ones down, so the last one to pass ends on top.
+const FLOOD = [
+  { title: "Forward Deployed Intern · Toronto", fit: "ok", label: "Strong",
+    chips: [["ok", "Python"], ["ok", "Toronto"], ["ask", "Students only?"]] },
+  { title: "Stagiaire, données",     why: "French required" },
+  { title: "Full Stack Engineer",    why: "Deadline passed" },
+  { title: "Software Developer",               why: "Master's or 7+ yrs" },
+  { title: "Data & AI Engineer",               why: "Needs 8+ years" },
+  { title: "Platform Developer",               why: "0 of 6 skills" },
+  { title: "AI Intern, Supply Chain · Toronto", fit: "ok", label: "Strong",
+    chips: [["ok", "Python"], ["ok", "Toronto"], ["ok", "No degree asked"]] },
+];
+const EMPTY = { caption: "If nothing fits, the feed says so.", card: "No strong matches today" };
+</script>
+<!--
+  Slide 2, "The problem". Step 0: the title alone. Step 1: a job board list fills newest first, an eye reads it
+  row by row, and each row is stamped and struck through with the reason it does not fit; a counter shows
+  how many were read and how many fit (none). Step 2: the same flood goes through AutoCV's hard-requirement
+  check: rejected rows drop away with their reason, three cards land with three reasons each. Step 3: the
+  empty state the feed shows when nothing fits.
+  renderAt(ms) is a pure function of time (no transitions, timers or animation frames); ../player.js plays
+  one step per press. No sound: nothing here is a notification.
+-->
+<style>
+:root{
+  --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3; --acc:#E8A33D;
+  --ok:#17683F; --okbg:#E3F3E9; --warn:#8A5A00; --warnbg:#FCEFD6; --bad:#B42318; --badbg:#FDE7E4;
+  --hi:#FBEBD0; --pile:#F1ECE4; --shadow:0 6px 20px rgba(27,42,65,.10), 0 1px 3px rgba(27,42,65,.08);
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647; --acc:#E8A33D;
+         --ok:#5CCB92; --okbg:#13301F; --warn:#F0B95A; --warnbg:#33280F; --bad:#F28B82; --badbg:#3A1C1C;
+         --hi:#2C3350; --pile:#172036; --shadow:0 6px 20px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.3); }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#stage{position:absolute;inset:0}
+svg.ic{flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+h1{position:absolute;left:40px;top:26px;font-size:34px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+h1 .hl{background:linear-gradient(transparent 62%,var(--acc) 62%);padding:0 4px}
+h1 .h1sub{display:block;margin:2px 0 0 2px;font-size:17px;font-weight:700;color:var(--mute);letter-spacing:0;line-height:1.2}
+@media (prefers-color-scheme: dark){h1 .hl{background:linear-gradient(transparent 88%,var(--acc) 88%);padding:0 0 6px}}
+
+/* Column headers */
+.hd{position:absolute;top:100px;height:34px;display:flex;align-items:center;gap:10px;font-size:22px;font-weight:800}
+.hd .meta{font-size:18px;font-weight:600;color:var(--mute);margin-left:8px}
+.hd.bad svg{color:var(--bad)} .hd.good svg{color:var(--ok)}
+
+/* Job board list */
+#board{position:absolute;left:40px;top:146px;width:570px;height:524px;border-radius:16px;background:var(--card);
+  border:1.5px solid var(--line);box-shadow:var(--shadow)}
+.brow{position:absolute;left:56px;width:538px;height:52px;border-radius:10px;display:flex;align-items:center;
+  padding:0 12px 0 56px;font-size:20px;font-weight:700;white-space:nowrap}
+.brow .t{position:relative}
+.brow .strike{position:absolute;left:-4px;top:50%;height:2.5px;margin-top:-1px;background:var(--bad);border-radius:2px}
+.brow.sk i{display:block;height:12px;border-radius:6px;background:var(--line)}
+.stamp{position:absolute;right:12px;top:9px;height:34px;border-radius:17px;padding:0 12px;display:flex;align-items:center;
+  gap:6px;font-size:17px;font-weight:700;background:var(--badbg);color:var(--bad);border:1.5px solid var(--bad);white-space:nowrap}
+#eye{position:absolute;left:66px;width:34px;height:34px;border-radius:50%;background:var(--acc);color:#1B2A41;
+  display:flex;align-items:center;justify-content:center}
+/* Time bars on one scale (full width = all 173 by hand) */
+.tb{position:absolute;height:14px;border-radius:7px;box-sizing:border-box}
+.tbl{position:absolute;font-size:16px;font-weight:800;white-space:nowrap}
+#counter{position:absolute;left:68px;top:590px;display:flex;flex-wrap:wrap;width:520px;row-gap:6px;align-items:center;gap:10px;font-size:19px;font-weight:700;
+  color:var(--mute);white-space:nowrap}
+#counter b{color:var(--ink)} #counter .zero{color:var(--bad)}
+#counter .all{flex-basis:100%;width:max-content;max-width:max-content;padding:2px 10px;border-radius:999px;background:var(--badbg);color:var(--bad)}
+/* AutoCV's time, same counter and pill style as the manual side, under the feed */
+#acounter{position:absolute;left:672px;top:592px;display:flex;flex-direction:column;gap:6px;font-size:17px;font-weight:700;
+  color:var(--mute);white-space:nowrap}
+#acounter .row{display:flex;align-items:center;gap:8px}
+#acounter .all{width:max-content;padding:2px 10px;border-radius:999px;background:var(--okbg);color:var(--ok);font-size:19px}
+
+/* AutoCV side */
+#cap{position:absolute;left:672px;top:146px;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;
+  letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+#lane{position:absolute;left:666px;top:170px;width:578px;height:60px;border-radius:14px;border:2px dashed var(--acc)}
+.lrow{position:absolute;left:0;top:0;width:560px;height:52px;border-radius:12px;background:var(--card);border:1.5px solid var(--line);
+  display:flex;align-items:center;padding:0 12px 0 16px;font-size:20px;font-weight:700;white-space:nowrap}
+.lrow .stamp{top:7.5px}
+.card{position:absolute;left:0;top:0;width:560px;border-radius:14px;background:var(--card);border:1.5px solid var(--line);
+  box-shadow:var(--shadow);padding:0 12px 0 16px;overflow:hidden}
+.card .r1{height:50px;width:390px;display:flex;align-items:center;font-size:21px;font-weight:800;white-space:nowrap}
+.card .badge{position:absolute;right:12px;top:8px;height:34px;border-radius:17px;padding:0 12px;display:flex;align-items:center;
+  gap:6px;font-size:18px;font-weight:700}
+.badge.ok{background:var(--okbg);color:var(--ok)} .badge.warn{background:var(--warnbg);color:var(--warn)}
+.card .why{display:flex;gap:10px;margin-top:4px}
+.rchip{height:34px;border-radius:17px;padding:0 12px;display:flex;align-items:center;gap:6px;font-size:17px;font-weight:700;
+  white-space:nowrap;background:var(--pile);color:var(--ink)}
+.rchip.ok svg{color:var(--ok)}
+.rchip.ask{background:var(--warnbg);color:var(--warn);border:1.5px solid var(--warn)}
+#lanesum{position:absolute;left:666px;top:170px;width:578px;height:60px;display:flex;align-items:center;justify-content:center;
+  gap:14px;font-size:19px;font-weight:700;color:var(--mute);white-space:nowrap}
+#lanesum .bad{color:var(--bad);display:flex;align-items:center;gap:6px} #lanesum .ok{color:var(--ok);display:flex;align-items:center;gap:6px}
+#empcap{position:absolute;left:672px;top:262px;font-size:22px;font-weight:700;color:var(--mute);white-space:nowrap}
+#empty{position:absolute;left:666px;top:310px;width:578px;height:150px;border-radius:16px;border:2px dashed var(--line);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-size:24px;font-weight:800}
+#empty svg{color:var(--mute)}
+</style>
+</head>
+<body>
+<div id="stage">
+  <h1 id="title"></h1>
+  <div class="hd bad" id="hdL" style="left:44px"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" stroke-width="3"><path d="M6 6l12 12M18 6L6 18"/></svg><span id="bname"></span><span class="meta" id="bmeta"></span></div>
+  <div id="board"></div>
+  <div class="hd good" id="hdR" style="left:670px"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7"/></svg><span>AutoCV</span><span class="meta" id="ameta"></span></div>
+  <div id="cap"><svg class="ic" width="18" height="18" viewBox="0 0 24 24"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></svg>Hard-requirement check</div>
+  <div id="lane"></div>
+  <div id="lanesum"></div>
+  <div id="empcap"></div>
+  <div id="empty"><svg class="ic" width="40" height="40" viewBox="0 0 24 24" stroke-width="2"><path d="M3 13l2.6-7.2A2 2 0 0 1 7.5 4.5h9a2 2 0 0 1 1.9 1.3L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></svg><span id="emptxt"></span></div>
+</div>
+<script>
+const X_ICON = '<svg class="ic" width="16" height="16" viewBox="0 0 24 24" stroke-width="3"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const CHECK_ICON = '<svg class="ic" width="15" height="15" viewBox="0 0 24 24" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg>';
+const ASK_ICON = '<svg class="ic" width="17" height="17" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.2a3 3 0 0 1 5.7 1c0 2-2.9 2.8-2.9 2.8M12 17h.01"/></svg>';
+// The app's FitBadge icons: a checked circle for Strong, a half-filled circle for Possible.
+const FIT_ICON = {
+  ok: '<svg class="ic" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>',
+  warn: '<svg class="ic" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>'};
+const EYE = '<svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.4"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>';
+const CLOCK = '<svg class="ic" width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></svg>';
+
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const prog = (ms, a, d) => clamp((ms - a) / d);
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+// ---- Timing (ms) ----
+// Step 1: rows pour in (newest on top, pushing older ones down), then the eye reads each named row.
+const FILL0 = 300, FILLD = 110, SCAN0 = 1500, READ = 650;
+const SKEL = 2;                                     // unnamed rows under the named ones: the list goes on
+const NROWS = BOARD_ROWS.length + SKEL;
+const B1 = SCAN0 + BOARD_ROWS.length * READ + 600;
+// Step 2: one job at a time enters the check lane, gets its verdict, then drops away or lands in the feed.
+const I0 = B1 + 500, PER = 560, ENT = 200, VERD = 200, EXIT = 340, EXD = 220;
+const B2 = I0 + FLOOD.length * PER + 300;
+// Step 3: the feed's empty state.
+const B3 = B2 + 1300;
+window.DURATION_MS = B3;
+window.BEATS = [B1, B2, B3];
+
+// ---- Geometry ----
+const ROW0 = 162, ROWH = 64;                        // job board rows
+const LANE_X = 675, LANE_Y = 174;                   // a job inside the check lane
+const SLOT0 = 252, SLOTH = 130, CARD_H = 112, ROW_H = 50;
+
+const stage = document.getElementById("stage");
+const el = (cls, html) => { const d = document.createElement("div"); d.className = cls; d.innerHTML = html;
+  stage.appendChild(d); return d; };
+document.getElementById("title").innerHTML = TITLE;
+document.getElementById("bname").textContent = BOARD.name;
+document.getElementById("empcap").textContent = EMPTY.caption;
+document.getElementById("emptxt").textContent = EMPTY.card;
+
+// Job board rows: the named ones, then skeleton rows for the rest of the 50.
+const brows = BOARD_ROWS.map(r => {
+  const d = el("brow", `<span class="t">${r.title}<span class="strike"></span></span><span class="stamp">${X_ICON}${r.why}</span>`);
+  return {d, t: d.querySelector(".t"), s: d.querySelector(".strike"), st: d.querySelector(".stamp")};
+});
+for (let k = 0; k < SKEL; k++) {
+  const d = el("brow sk", `<i style="width:${[58, 44][k]}%"></i>`);
+  brows.push({d, sk: true});
+}
+const eye = el("", EYE); eye.id = "eye";
+const counter = el("", ""); counter.id = "counter";
+const tScaleL = el("tb", ""), tFillL = el("tb", ""), tEndL = el("tbl", "≈ 6 h"), tScaleR = el("tb", ""), tFillR = el("tb", ""), tEndR = el("tbl", "9 min");
+Object.assign(tScaleL.style, {left: "40px", top: "692px", width: "570px", border: "2px dashed var(--bad)"});
+Object.assign(tFillL.style, {left: "40px", top: "692px", width: "0", background: "var(--bad)"});
+Object.assign(tEndL.style, {left: "610px", top: "671px", color: "var(--bad)", transform: "translateX(-100%)"});
+Object.assign(tScaleR.style, {left: "666px", top: "692px", width: "570px", border: "2px dashed var(--line)"});
+Object.assign(tFillR.style, {left: "666px", top: "692px", width: "0", background: "var(--ok)"});
+Object.assign(tEndR.style, {left: "666px", top: "671px", color: "var(--ok)"});
+const acounter = el("", ""); acounter.id = "acounter";
+
+// The flood: a rejected job is a plain row with its reason; a passing job is a card that grows from a row.
+let passIdx = 0;
+const items = FLOOD.map((f, i) => {
+  if (f.fit) {
+    const d = el("card", `<div class="r1">${f.title}</div><span class="badge ${f.fit}">${FIT_ICON[f.fit]}${f.label}</span>
+      <div class="why">${f.chips.map(([k, t]) => `<span class="rchip ${k}">${k === "ask" ? ASK_ICON : CHECK_ICON}${t}</span>`).join("")}</div>`);
+    return {d, f, i, pass: passIdx++, badge: d.querySelector(".badge"), why: d.querySelector(".why")};
+  }
+  const d = el("lrow", `<span>${f.title}</span><span class="stamp">${X_ICON}${f.why}</span>`);
+  return {d, f, i, st: d.querySelector(".stamp")};
+});
+const passes = items.filter(o => o.f.fit);
+
+function renderAt(ms) {
+  ms = clamp(ms, 0, B3);
+  // Step 0 is the title alone.
+  document.getElementById("title").style.opacity = 1;
+
+  // ---------- Step 1: the job board ----------
+  const boardIn = easeOut(prog(ms, 0, 350));
+  const dimL = lerp(1, .5, easeOut(prog(ms, B1, 400)));     // step 2 dims the manual side, it stays for contrast
+  ["hdL", "board"].forEach(id => { const e = document.getElementById(id);
+    e.style.opacity = boardIn * dimL; e.style.transform = `translateY(${lerp(10, 0, boardIn)}px)`; });
+  const n = Math.round(BOARD.total * easeOut(prog(ms, FILL0, NROWS * FILLD + 200)));
+  document.getElementById("bmeta").textContent = `${n} ${BOARD.meta}`;
+
+  // Row k (0 = top, the newest) arrives at FILL0 + (NROWS-1-k)*FILLD; each newer arrival pushes it one row down.
+  const arrive = k => FILL0 + (NROWS - 1 - k) * FILLD;
+  brows.forEach((r, k) => {
+    let push = 0;
+    for (let j = 0; j < k; j++) push += easeOut(prog(ms, arrive(j), FILLD + 60));
+    const a = easeOut(prog(ms, arrive(k), FILLD + 60));
+    r.d.style.top = (ROW0 + push * ROWH) + "px";
+    r.d.style.opacity = a * dimL * (r.sk ? (k === NROWS - 1 ? .45 : .75) : 1);
+    r.d.style.transform = `translateY(${lerp(-18, 0, a)}px)`;
+    if (r.sk) return;
+    // Reading row k: highlight, stamp lands, the title is struck through and fades to grey.
+    const t0 = SCAN0 + k * READ;
+    const reading = ms >= t0 && ms < t0 + READ;
+    r.d.style.background = reading ? "var(--hi)" : "transparent";
+    const sp = easeOut(prog(ms, t0 + 220, 220));
+    r.st.style.opacity = sp;
+    r.st.style.transform = `scale(${lerp(1.35, 1, sp)}) rotate(${lerp(-6, 0, sp)}deg)`;
+    const strike = easeOut(prog(ms, t0 + 330, 220));
+    r.s.style.width = (strike * (r.t.offsetWidth + 8)) + "px";
+    r.t.style.color = strike > .5 ? "var(--mute)" : "var(--ink)";
+  });
+
+  // The eye: moves row to row while reading, then slides on toward the rest of the list and fades.
+  const NB = BOARD_ROWS.length;
+  let ey = ROW0 + 9;
+  for (let k = 1; k <= NB; k++) ey += easeInOut(prog(ms, SCAN0 + k * READ - 160, 160)) * ROWH;
+  eye.style.top = ey + "px";
+  eye.style.opacity = easeOut(prog(ms, SCAN0 - 200, 200)) * (1 - prog(ms, SCAN0 + NB * READ, 300));
+
+  // Counter: rows read so far, fits found so far (none).
+  const read = BOARD_ROWS.reduce((c, _, k) => c + (ms >= SCAN0 + k * READ + 220 ? 1 : 0), 0);
+  counter.innerHTML = `${CLOCK}<span>Read by hand: <b>${read} of ${BOARD.total}</b></span><span>·</span><span><b>${Math.round(read * MIN_PER_REJECT)} min</b></span><span>·</span><span>Fits: <b class="zero">0</b></span>`
+    + (read === BOARD_ROWS.length ? `<span class="all">By hand: ${ALL_LABEL} for ${BOARD.total}</span>` : "");
+  counter.style.opacity = easeOut(prog(ms, SCAN0 - 200, 300)) * dimL;
+
+  // ---------- Step 2: the same flood through the hard-requirement check ----------
+  const rIn = easeOut(prog(ms, B1 + 100, 400));
+  ["hdR", "cap", "lane"].forEach(id => { const e = document.getElementById(id);
+    e.style.opacity = rIn * (1 - easeOut(prog(ms, B2, 300)) * (id === "hdR" ? 0 : .6));
+    e.style.transform = `translateX(${lerp(14, 0, rIn)}px)`; });
+  const landed = passes.filter(o => ms >= I0 + o.i * PER + EXIT + EXD).length;
+  document.getElementById("ameta").textContent = ms < B2 + 350 ? `${landed} worth a look` : "0 worth a look";
+
+  const feedOut = easeOut(prog(ms, B2, 350));               // step 3 clears the feed for the empty state
+  items.forEach(o => {
+    const s = I0 + o.i * PER;
+    const e = easeOut(prog(ms, s, ENT));
+    const v = easeOut(prog(ms, s + VERD, 140));
+    const x = lerp(LANE_X - 50, LANE_X, e);
+    if (!o.f.fit) {
+      const out = easeOut(prog(ms, s + EXIT, EXD));
+      o.d.style.opacity = ms < s ? 0 : e * Math.pow(1 - out, 2);
+      o.d.style.transform = `translate(${x}px, ${LANE_Y + out * 18}px) rotate(${out * 2}deg)`;
+      o.st.style.opacity = v;
+      o.st.style.transform = `scale(${lerp(1.35, 1, v)})`;
+      return;
+    }
+    // A passing card drops from the lane into the top slot; later passes push it down one slot each.
+    const drop = easeInOut(prog(ms, s + EXIT, EXD));
+    let push = 0;
+    passes.forEach(p => { if (p.pass > o.pass) push += easeInOut(prog(ms, I0 + p.i * PER + EXIT, EXD)); });
+    const y = lerp(LANE_Y, SLOT0, drop) + push * SLOTH;
+    o.d.style.opacity = ms < s ? 0 : e * (1 - feedOut);
+    o.d.style.transform = `translate(${x}px, ${y + feedOut * 20}px)`;
+    o.d.style.height = lerp(ROW_H + 2, CARD_H, drop) + "px";
+    o.badge.style.opacity = v;
+    o.badge.style.transform = `scale(${lerp(1.35, 1, v)})`;
+    o.why.style.opacity = easeOut(prog(ms, s + EXIT + EXD - 40, 200));
+  });
+
+  // AutoCV's time for the same 50, once the three cards have landed; it clears with the feed at step 3.
+  acounter.innerHTML = `<span class="row">${CLOCK}<span>${AUTO_DETAIL}</span></span><span class="all">${AUTO_LABEL}</span>`;
+  acounter.style.opacity = easeOut(prog(ms, I0 + (FLOOD.length - 1) * PER + EXIT + EXD, 300)) * (1 - feedOut);
+
+  // Once the flood has passed, the lane keeps a quiet summary instead of sitting empty.
+  const nKept = passes.length, nOut = FLOOD.length - nKept;
+  const sum = document.getElementById("lanesum");
+  const sumIn = easeOut(prog(ms, I0 + (FLOOD.length - 1) * PER + EXIT + EXD, 300));
+  const swap = prog(ms, B2 + 300, 1) >= 1;                  // step 3 swaps in the empty-day summary
+  sum.innerHTML = swap
+    ? `<span>When none pass</span><span>·</span><span class="bad">${X_ICON}0 shown</span>`
+    : `<span>${FLOOD.length} checked</span><span>·</span><span class="bad">${X_ICON}${nOut} removed</span><span>·</span><span class="ok">${CHECK_ICON}${nKept} kept</span>`;
+  sum.style.opacity = sumIn * (1 - easeOut(prog(ms, B2, 300)) + easeOut(prog(ms, B2 + 300, 400)));
+
+  // ---------- Time on one scale: minutes read by hand grow as a bar; AutoCV's 9 min on the same scale ----------
+  const FULL = 570, px = m => FULL * m / ALL_MIN, mins = Math.round(read * MIN_PER_REJECT);
+  const tOn = counter.style.opacity > 0 ? +counter.style.opacity : 0;
+  tFillL.style.width = Math.max(4, px(mins)) + "px"; tFillL.style.opacity = tOn;
+  const whole = easeOut(prog(ms, B1 - 500, 450));
+  tScaleL.style.opacity = whole * tOn; tScaleL.style.width = px(mins) + (FULL - px(mins)) * whole + "px";
+  tEndL.style.opacity = whole * tOn;
+  const aBar = easeOut(prog(ms, I0 + (FLOOD.length - 1) * PER + EXIT + EXD, 450)) * (1 - feedOut);
+  tScaleR.style.opacity = aBar; tFillR.style.width = px(AUTO_MIN) * aBar + "px"; tFillR.style.opacity = aBar; tEndR.style.opacity = aBar;
+
+  // ---------- Step 3: the empty state ----------
+  const em = easeOut(prog(ms, B2 + 350, 500));
+  const cap = document.getElementById("empcap"), emp = document.getElementById("empty");
+  cap.style.opacity = em; emp.style.opacity = easeOut(prog(ms, B2 + 550, 500));
+  emp.style.transform = `translateY(${lerp(14, 0, easeOut(prog(ms, B2 + 550, 500)))}px)`;
+}
+window.renderAt = renderAt;
+renderAt(0);
+</script>
+<script src="../player.js"></script>
+</body>
+</html>

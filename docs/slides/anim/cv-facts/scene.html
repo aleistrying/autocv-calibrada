@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Your CV becomes facts you confirm</title>
+<!--
+  "Your CV becomes facts you confirm", told in seven presenter steps (window.BEATS):
+    1. the CV appears
+    2. personal data is boxed in red ("Personal data")
+    3. it is hidden: the boxes become redaction bars ("Hidden from the model")
+    4. the details that matter for jobs are outlined in amber
+    5. those details lift off the CV and go into the model, which streams JSON
+    6. the JSON comes out as fact chips; a detail the CV does not state (years of R) is null, not guessed
+    7. the user confirms each chip; the unknown one stays "?"
+
+  Pure function of time: window.renderAt(ms) sets every position and opacity from `ms` alone, so
+  docs/slides/anim/render.py can render it frame by frame and player.js can step it. No transitions,
+  timers or animation frames here. The CV is the synthetic fixture data/fixtures/cv_ana.txt, condensed; the
+  chips are its ground-truth facts in data/fixtures/facts.jsonl (levels 3 = advanced, 2 = working). All
+  personal data is invented.
+-->
+<style>
+:root{
+  --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3;
+  --acc:#E8A33D; --accsoft:rgba(232,163,61,.14);
+  --ok:#17683F; --okbg:#E3F3E9; --warn:#8A5A00; --warnbg:#FCEFD6; --bad:#B42318; --badbg:#FDE7E4;
+  --redact:#1B2A41; --redact2:#33445F; --term:#1B2A41; --termink:#E8EEF6; --termkey:#F2C27A; --termmute:#9AA7BA;
+  --shadow:0 10px 30px rgba(27,42,65,.10), 0 2px 6px rgba(27,42,65,.06);
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647;
+         --accsoft:rgba(232,163,61,.16);
+         --ok:#5CCB92; --okbg:#13301F; --warn:#F0B95A; --warnbg:#33280F; --bad:#F28B82; --badbg:#3A1C1C;
+         --redact:#C3CAD6; --redact2:#97A2B4; --term:#0B1220; --termink:#E8EEF6; --termkey:#F2C27A; --termmute:#9AA7BA;
+         --shadow:0 10px 30px rgba(0,0,0,.40), 0 2px 6px rgba(0,0,0,.30); }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#stage{position:absolute;left:0;top:0;width:1280px;height:720px}
+.abs{position:absolute}
+.mono{font-family:ui-monospace,"JetBrains Mono","DejaVu Sans Mono",Menlo,Consolas,monospace}
+
+h1{position:absolute;left:56px;top:36px;font-size:42px;font-weight:800;letter-spacing:-.015em;white-space:nowrap}
+h1 .arrow{color:var(--acc)}
+
+/* ---- CV card ---- */
+#cv{left:56px;top:118px;width:380px;height:566px;background:var(--card);border:1px solid var(--line);
+  border-radius:16px;box-shadow:var(--shadow)}
+.cvline{position:absolute;white-space:nowrap;line-height:1}
+.name{font-size:32px;font-weight:800}
+.role{font-size:22px;color:var(--mute);font-weight:600}
+.contact{font-size:20px;color:var(--mute)}
+.sec{font-size:20px;font-weight:800;letter-spacing:.08em;color:var(--mute)}
+.src{font-size:24px;font-weight:600}
+.bar{position:absolute;height:12px;border-radius:6px;background:var(--line)}
+.redact{position:absolute;border-radius:6px;width:0;background:repeating-linear-gradient(135deg,var(--redact) 0 10px,var(--redact2) 10px 20px)}
+svg.box{position:absolute;overflow:visible;pointer-events:none}
+svg.box rect{fill:none}
+.tag{position:absolute;font-size:20px;font-weight:700;border-radius:999px;padding:5px 14px 5px 10px;
+  display:flex;align-items:center;gap:8px;white-space:nowrap;border:1.5px solid}
+#tagBad{color:var(--bad);background:var(--badbg);border-color:var(--bad)}
+#tagHidden{color:var(--ok);background:var(--okbg);border-color:var(--ok)}
+#tagMatter{color:var(--warn);background:var(--warnbg);border-color:var(--acc)}
+
+/* ghosts: copies of the amber details that travel into the model */
+.ghost{position:absolute;left:0;top:0;font-size:24px;font-weight:600;white-space:nowrap;line-height:1;
+  padding:6px 8px;border:2.5px solid var(--acc);border-radius:9px;background:var(--card);color:var(--ink);
+  box-shadow:var(--shadow);transform-origin:center center;z-index:20}
+
+/* ---- the model ("machine") ---- */
+#mach{left:476px;top:134px;width:340px;height:520px;background:var(--card);border:1px solid var(--line);
+  border-radius:16px;box-shadow:var(--shadow)}
+#chipIco{left:20px;top:20px;width:72px;height:72px}
+#machTitle{left:106px;top:26px;font-size:26px;font-weight:800;white-space:nowrap}
+#status{left:106px;top:62px;font-size:20px;font-weight:700;display:flex;align-items:center;gap:8px;white-space:nowrap}
+#status .dot{width:12px;height:12px;border-radius:50%}
+#gear{left:270px;top:26px;width:48px;height:48px;color:var(--mute)}
+#prompt{left:20px;top:116px;font-size:20px;display:flex;align-items:center;gap:10px;white-space:nowrap}
+#prompt .lbl{color:var(--mute);font-weight:600}
+#prompt .val{font-weight:700;background:var(--accsoft);border:1.5px solid var(--acc);border-radius:8px;padding:3px 8px}
+#jsonLbl{left:20px;top:170px;font-size:20px;font-weight:700;color:var(--mute);white-space:nowrap}
+#term{left:20px;top:204px;width:300px;height:296px;background:var(--term);border-radius:12px;padding:14px 12px}
+.tl{position:absolute;left:12px;font-size:19.5px;line-height:1;white-space:pre;color:var(--termink)}
+.tl .q{color:var(--termmute)}
+.tl .kk{color:var(--termkey)}
+.caret{display:inline-block;width:10px;height:20px;background:var(--termink);vertical-align:-3px;margin-left:1px}
+.flow{position:absolute;width:40px;height:28px;color:var(--mute)}
+
+/* ---- fact chips ---- */
+.chip{position:absolute;left:0;top:0;width:380px;height:60px;background:var(--card);border:2px solid var(--line);
+  border-radius:14px;box-shadow:var(--shadow);display:flex;align-items:center;padding:0 16px;gap:12px;
+  white-space:nowrap;transform-origin:left center;z-index:10}
+.chip .ico{width:34px;height:34px;flex:0 0 34px}
+.chip .k{font-size:24px;font-weight:800}
+.chip .v{font-size:22px;color:var(--mute);font-weight:500}
+.chip .note{margin-left:auto;font-size:20px;font-weight:700;color:var(--warn)}
+</style>
+</head>
+<body>
+<div id="stage">
+  <h1 id="title">Your CV <span class="arrow">&rarr;</span> facts you confirm</h1>
+
+  <div id="cv" class="abs">
+    <div class="cvline name"    id="pName"  style="left:28px;top:26px">Ana Demo</div>
+    <div class="cvline role"                style="left:28px;top:64px">Data Analyst</div>
+    <div class="cvline contact" id="pMail"  style="left:28px;top:98px">ana.demo@example.com</div>
+    <div class="cvline contact" id="pPhone" style="left:232px;top:68px" data-check-skip>(613) 555-0142</div>
+    <div class="redact" id="rName"></div><div class="redact" id="rMail"></div><div class="redact" id="rPhone"></div>
+
+    <div class="tag" id="tagBad" style="left:22px;top:132px">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      Personal data
+    </div>
+    <div class="tag" id="tagHidden" style="left:22px;top:132px">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>
+      Hidden from the model
+    </div>
+
+    <div class="tag" id="tagMatter" style="left:22px;top:182px">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>
+      What matters for jobs
+    </div>
+
+    <div class="cvline sec" style="left:28px;top:234px">SKILLS</div>
+    <div class="cvline src" id="s0" style="left:28px;top:262px">SQL, Python, Excel, R (basic)</div>
+    <div class="cvline src" id="s1" style="left:28px;top:298px">25 Power BI dashboards</div>
+
+    <div class="cvline sec" style="left:28px;top:342px">EXPERIENCE</div>
+    <div class="cvline src" id="s2" style="left:28px;top:370px">Data Analyst · 4 years</div>
+    <div class="bar" style="left:28px;top:404px;width:300px"></div>
+
+    <div class="cvline sec" style="left:28px;top:430px">EDUCATION</div>
+    <div class="cvline src" id="s3" style="left:28px;top:458px">B.Sc. Statistics</div>
+
+    <div class="cvline sec" style="left:28px;top:500px">STATUS</div>
+    <div class="cvline src" id="s4" style="left:28px;top:528px">Permanent resident</div>
+  </div>
+
+  <svg class="flow abs" id="flowIn" style="left:436px;top:380px" viewBox="0 0 40 28" aria-hidden="true"><path d="M6 14h24M22 6l9 8-9 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <svg class="flow abs" id="flowOut" style="left:816px;top:380px" viewBox="0 0 40 28" aria-hidden="true"><path d="M6 14h24M22 6l9 8-9 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+
+  <div id="mach" class="abs">
+    <svg class="abs" id="chipIco" viewBox="0 0 72 72" aria-hidden="true">
+      <g stroke="var(--mute)" stroke-width="3" stroke-linecap="round">
+        <path d="M24 4v8M36 4v8M48 4v8M24 60v8M36 60v8M48 60v8M4 24h8M4 36h8M4 48h8M60 24h8M60 36h8M60 48h8"/>
+      </g>
+      <circle id="pulse" cx="36" cy="36" r="24" fill="none" stroke="var(--acc)" stroke-width="3"/>
+      <rect x="12" y="12" width="48" height="48" rx="8" fill="var(--ink)"/>
+      <text x="36" y="43.5" text-anchor="middle" font-size="20" font-weight="800" fill="var(--card)"
+            font-family="Inter,system-ui,sans-serif">LLM</text>
+    </svg>
+    <div class="abs" id="machTitle">Extractor</div>
+    <div class="abs" id="status"><span class="dot"></span><span class="txt">idle</span></div>
+    <svg class="abs" id="gear" viewBox="0 0 48 48" aria-hidden="true">
+      <g id="gearG">
+        <path fill="currentColor" d="M21 3h6l1 6 4 2 5-4 4 4-4 5 2 4 6 1v6l-6 1-2 4 4 5-4 4-5-4-4 2-1 6h-6l-1-6-4-2-5 4-4-4 4-5-2-4-6-1v-6l6-1 2-4-4-5 4-4 5 4 4-2z"/>
+        <circle cx="24" cy="24" r="7" fill="var(--card)"/>
+      </g>
+    </svg>
+    <div class="abs" id="prompt"><span class="lbl">prompt</span><span class="val mono">cv_extract v5</span></div>
+    <div class="abs" id="jsonLbl">JSON out</div>
+    <div class="abs" id="term"></div>
+  </div>
+
+  <div id="chips"></div>
+  <div id="ghosts"></div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---- the steps: each ends where the presenter's next press is waited for -----------------------
+  const T = {
+    S1: 1200,   // the CV appears
+    S2: 2700,   // personal data boxed in red
+    S3: 4000,   // hidden behind redaction bars
+    S4: 5700,   // what matters for jobs, outlined in amber
+    S5: 8500,   // the details travel into the model, JSON streams out
+    S6: 10350,  // the JSON becomes fact chips
+    S7: 12300,  // the user confirms each chip
+  };
+  window.BEATS = [T.S1, T.S2, T.S3, T.S4, T.S5, T.S6, T.S7];
+  const DURATION = T.S7;
+  window.DURATION_MS = DURATION;
+
+  // ---- easing helpers ----------------------------------------------------------------------------
+  const clamp = (x, a=0, b=1) => Math.min(b, Math.max(a, x));
+  const prog = (ms, start, dur) => clamp((ms - start) / dur);           // 0..1 over [start, start+dur]
+  const easeOut = t => 1 - Math.pow(1 - t, 3);                           // entries
+  const easeInOut = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;  // moves
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const $ = id => document.getElementById(id);
+
+  // ---- layout ------------------------------------------------------------------------------------
+  const CV_X = 56, CV_Y = 118;
+  const M_X = 476, M_Y = 134;                  // the model card
+  const CHIP_X = 856, CHIP_Y0 = 122, CHIP_STEP = 78;
+  const TERM_X = M_X + 20, TERM_Y = M_Y + 204, LINE0 = 18, LINE_H = 38;
+
+
+  // Personal data: the element, its padding for the box.
+  const PERSONAL = ["pName", "pMail", "pPhone"].map((id, i) => {
+    const el = $(id);
+    return { el, x: el.offsetLeft - 6, y: el.offsetTop - 6, w: el.offsetWidth + 12, h: el.offsetHeight + 12,
+             bar: $(["rName", "rMail", "rPhone"][i]) };
+  });
+  // What matters: the five source lines.
+  const MATTER = ["s0", "s1", "s2", "s3", "s4"].map(id => {
+    const el = $(id);
+    return { el, x: el.offsetLeft - 8, y: el.offsetTop - 7, w: el.offsetWidth + 16, h: el.offsetHeight + 14 };
+  });
+
+  // Outline boxes drawn as SVG rects, so their stroke can be "drawn" around the text.
+  const cv = $("cv");
+  function makeBox(b, color, width, dash) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "box");
+    svg.style.left = b.x + "px"; svg.style.top = b.y + "px";
+    svg.setAttribute("width", b.w); svg.setAttribute("height", b.h);
+    const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    r.setAttribute("x", 0); r.setAttribute("y", 0); r.setAttribute("width", b.w); r.setAttribute("height", b.h);
+    r.setAttribute("rx", 8); r.setAttribute("stroke", color); r.setAttribute("stroke-width", width);
+    svg.appendChild(r); cv.insertBefore(svg, cv.firstChild);  // behind the text
+    const len = 2 * (b.w + b.h);
+    r.style.strokeDasharray = len;
+    return { svg, r, len };
+  }
+  PERSONAL.forEach(p => {
+    p.box = makeBox(p, "var(--bad)", 3);
+    p.bar.style.left = p.x + "px"; p.bar.style.top = p.y + "px"; p.bar.style.height = p.h + "px";
+  });
+  MATTER.forEach(m => { m.box = makeBox(m, "var(--acc)", 3); });
+
+  // Ghosts: copies of each amber detail that lift off and travel into the model chip.
+  const ghostsEl = $("ghosts");
+  MATTER.forEach(m => {
+    const g = document.createElement("div");
+    g.className = "ghost"; g.textContent = m.el.textContent;
+    ghostsEl.appendChild(g); m.ghost = g;
+  });
+  const INTAKE_X = M_X + 20 + 36, INTAKE_Y = M_Y + 20 + 36;   // centre of the LLM chip
+
+  // JSON lines the model streams, and the fact chip each one becomes. `from` = which ghost feeds it.
+  const FACTS = [
+    {k:"Python",      v:"working",    from:0, json:[["python","2"]]},
+    {k:"SQL",         v:"advanced",   from:0, json:[["sql","3"]]},
+    {k:"Power BI",    v:"advanced",   from:1, json:[["power_bi","3"]]},
+    {k:"4 years",     v:"experience", from:2, json:[["years","4"]]},
+    {k:"B.Sc.",       v:"Statistics", from:3, json:[["education","\"bachelor\""]]},
+    {k:"Resident",    v:"permanent",  from:4, json:[["authorization","\"PR\""]]},
+    {k:"Years of R",  v:"",           from:null, unknown:true, json:[["r_years","null"]]},
+  ];
+
+  // ---- step 5 timing: machine in, ghosts travel, lines type --------------------------------------
+  const M_IN = T.S4, M_IN_DUR = 450;
+  const G_T0 = T.S4 + 300, G_STAG = 200, G_LIFT = 220, G_FLY = 650;
+  const ghostStart = i => G_T0 + i * G_STAG;
+  const ghostArrive = i => ghostStart(i) + G_LIFT + G_FLY;
+  const TYPE = 320;                       // ms to type one JSON line
+  FACTS.forEach((f, i) => {
+    if (f.from !== null) f.tType = ghostArrive(f.from) + (f.k === "SQL" ? TYPE : 30);
+  });
+  FACTS[6].tType = FACTS[5].tType + TYPE + 60;   // years of R: nothing states it, so it comes last, as null
+
+  // Terminal lines.
+  const term = $("term");
+  FACTS.forEach((f, i) => {
+    const [key, val] = f.json[0];
+    f.parts = [["q", "{"], ["kk", `"${key}"`], ["q", ":"], ["", val], ["q", "}"]];
+    f.text = f.parts.map(p => p[1]).join("");
+    const el = document.createElement("div");
+    el.className = "tl mono"; el.style.top = (LINE0 + i * LINE_H) + "px";
+    term.appendChild(el); f.line = el;
+  });
+  function typed(f, n) {   // first n characters of the line, keeping the colours
+    let out = "", left = n;
+    for (const [cls, s] of f.parts) {
+      if (left <= 0) break;
+      const piece = s.slice(0, left); left -= piece.length;
+      out += cls ? `<span class="${cls}">${piece}</span>` : piece;
+    }
+    return out;
+  }
+
+  // ---- fact chips -------------------------------------------------------------------------------
+  const CHECK = "M10 17.5 L15 22.5 L24.5 12";
+  const chipsEl = $("chips");
+  FACTS.forEach((f, i) => {
+    const c = document.createElement("div");
+    c.className = "chip";
+    c.innerHTML =
+      `<svg class="ico" viewBox="0 0 34 34" aria-hidden="true">
+         <circle class="ring" cx="17" cy="17" r="15" fill="none" stroke-width="2.5"/>
+         ${f.unknown
+           ? `<text class="qm" x="17" y="24.5" text-anchor="middle" font-size="22" font-weight="800"
+                    font-family="Inter,system-ui,sans-serif">?</text>`
+           : `<path class="tick" d="${CHECK}" fill="none" stroke-width="3.6" stroke-linecap="round"
+                    stroke-linejoin="round"/>`}
+       </svg>
+       <span class="k">${f.k}</span><span class="v">${f.v}</span>
+       ${f.unknown ? `<span class="note">not guessed</span>` : ""}`;
+    chipsEl.appendChild(c);
+    f.el = c;
+    f.ring = c.querySelector(".ring");
+    f.tick = c.querySelector(".tick");
+    f.qm = c.querySelector(".qm");
+    f.slotY = CHIP_Y0 + i * CHIP_STEP;
+    if (f.tick) { f.len = f.tick.getTotalLength(); f.tick.style.strokeDasharray = f.len; }
+  });
+  const C_T0 = T.S5 + 80, C_STAG = 180, C_FLY = 620;          // step 6: chips leave the model
+  const K_T0 = T.S6 + 100, K_STAG = 240, K_DUR = 400;         // step 7: ticks, one by one
+
+  const css = getComputedStyle(document.documentElement);
+  const v = n => css.getPropertyValue(n).trim();
+
+  // ---- the frame function ------------------------------------------------------------------------
+  window.renderAt = function(ms){
+    ms = clamp(ms, 0, DURATION);
+
+    // Step 0 is the title alone (drawn from the first frame); step 1 brings the CV in.
+    $("title").style.opacity = 1; $("title").style.transform = "none";
+    const cvIn = easeOut(prog(ms, 200, 700));
+    cv.style.opacity = cvIn; cv.style.transform = `translateY(${(1 - cvIn) * 18}px)`;
+
+    // Step 2: red boxes draw around the personal data, then the "Personal data" tag pops in.
+    PERSONAL.forEach((p, i) => {
+      const d = easeOut(prog(ms, T.S1 + 100 + i * 220, 600));
+      const gone = easeOut(prog(ms, T.S2 + 250 + i * 150, 300));   // step 3: the box gives way to the bar
+      p.box.r.style.strokeDashoffset = p.box.len * (1 - d);
+      p.box.svg.style.opacity = (d > 0 ? 1 : 0) * (1 - gone);
+      p.box.r.style.fill = v("--badbg"); p.box.r.style.fillOpacity = 0.55 * d;
+      // Step 3: a solid bar wipes over each one, left to right.
+      const w = easeOut(prog(ms, T.S2 + 100 + i * 150, 480));
+      p.bar.style.width = (w * p.w) + "px";
+    });
+    const bIn = easeOut(prog(ms, T.S1 + 850, 400));
+    const bOut = easeOut(prog(ms, T.S2 + 500, 300));
+    const tagBad = $("tagBad");
+    tagBad.style.opacity = bIn * (1 - bOut);
+    tagBad.style.transform = `translateY(${(1 - bIn) * -8 + bOut * -6}px) scale(${lerp(.92, 1, bIn)})`;
+    tagBad.style.transformOrigin = "left center";
+    // Step 3: the tag becomes the green lock badge.
+    const hIn = easeOut(prog(ms, T.S2 + 650, 450));
+    const tagHidden = $("tagHidden");
+    tagHidden.style.opacity = hIn;
+    tagHidden.style.transform = `translateY(${(1 - hIn) * 8}px)`;
+
+    // Step 4: amber outlines on what matters for jobs, top to bottom; the tag above them.
+    const mIn = easeOut(prog(ms, T.S3 + 100, 400));
+    const tagMatter = $("tagMatter");
+    tagMatter.style.opacity = mIn; tagMatter.style.transform = `translateY(${(1 - mIn) * 8}px)`;
+    MATTER.forEach((m, i) => {
+      const d = easeOut(prog(ms, T.S3 + 300 + i * 200, 550));
+      m.box.r.style.strokeDashoffset = m.box.len * (1 - d);
+      m.box.svg.style.opacity = d > 0 ? 1 : 0;
+      m.box.r.style.fill = v("--acc"); m.box.r.style.fillOpacity = 0.14 * d;
+    });
+
+    // Step 5: the model card and the flow arrows enter.
+    const mach = $("mach");
+    const mi = easeOut(prog(ms, M_IN, M_IN_DUR));
+    mach.style.opacity = mi; mach.style.transform = `translateX(${(1 - mi) * 24}px)`;
+    const fIn = easeOut(prog(ms, M_IN + 150, 350));
+    $("flowIn").style.opacity = fIn; $("flowIn").style.transform = `translateX(${(1 - fIn) * -10}px)`;
+    const fOut = easeOut(prog(ms, T.S5, 350));
+    $("flowOut").style.opacity = fOut; $("flowOut").style.transform = `translateX(${(1 - fOut) * -10}px)`;
+
+    // Busy while it works (steps 5 and 6): the gear turns, the chip pulses, the status says so.
+    const busy = ms >= G_T0 && ms < T.S6 - 200;
+    const done = ms >= T.S6 - 200;
+    const gearAngle = (clamp(ms, G_T0, T.S6 - 200) - G_T0) * 0.22;
+    $("gearG").setAttribute("transform", `rotate(${gearAngle} 24 24)`);
+    $("gear").style.color = busy ? v("--acc") : v("--mute");
+    const st = $("status");
+    st.querySelector(".txt").textContent = done ? "done" : busy ? "reading" : "ready";
+    st.style.color = done ? v("--ok") : busy ? v("--warn") : v("--mute");
+    st.querySelector(".dot").style.background = done ? v("--ok") : busy ? v("--acc") : v("--line");
+    st.querySelector(".dot").style.opacity = busy ? 0.45 + 0.55 * (0.5 + 0.5 * Math.cos((ms - G_T0) / 140)) : 1;
+    // The chip ring pulses once per detail it takes in.
+    let pulse = 0;
+    MATTER.forEach((m, i) => { const p = prog(ms, ghostArrive(i) - 40, 420); if (p > 0 && p < 1) pulse = Math.max(pulse, 1 - p); });
+    const ring = $("pulse");
+    ring.setAttribute("r", 24 + (1 - pulse) * 10 * (pulse > 0 ? 1 : 0));
+    ring.style.opacity = pulse;
+
+    // Ghost copies lift off the CV and travel into the model chip.
+    MATTER.forEach((m, i) => {
+      const g = m.ghost, t0 = ghostStart(i);
+      const lift = easeOut(prog(ms, t0, G_LIFT));
+      const fly = easeInOut(prog(ms, t0 + G_LIFT, G_FLY));
+      const x0 = CV_X + m.x, y0 = CV_Y + m.y;
+      const gw = g.offsetWidth, gh = g.offsetHeight;
+      const x = lerp(x0, INTAKE_X - gw / 2, fly), y = lerp(y0 - 8 * lift, INTAKE_Y - gh / 2, fly);
+      const sc = lerp(1 + 0.05 * lift, 0.2, fly);
+      g.style.transform = `translate(${x}px,${y}px) scale(${sc})`;
+      g.style.opacity = ms < t0 ? 0 : lift * (1 - prog(fly, 0.75, 0.25));
+    });
+
+    // JSON lines type in as each detail lands.
+    FACTS.forEach((f, i) => {
+      const p = prog(ms, f.tType, TYPE);
+      const n = Math.round(p * f.text.length);
+      const typing = p > 0 && p < 1;
+      f.line.innerHTML = typed(f, n) + (typing ? `<span class="caret"></span>` : "");
+      // Step 6: the line lights up as its chip leaves the model.
+      const out = prog(ms, C_T0 + i * C_STAG, 320);
+      f.line.style.opacity = out > 0 && out < 1 ? 1 : (p > 0 ? 0.92 : 0);
+      f.line.style.textShadow = out > 0 && out < 1 ? "0 0 10px rgba(242,194,122,.8)" : "none";
+    });
+
+    // Step 6: each line becomes a chip that leaves through the right edge into its slot.
+    FACTS.forEach((f, i) => {
+      const t0 = C_T0 + i * C_STAG;
+      const m = easeInOut(prog(ms, t0, C_FLY));
+      const x0 = M_X + 200, y0 = TERM_Y + LINE0 + i * LINE_H - 22;
+      const x = lerp(x0, CHIP_X, m), y = lerp(y0, f.slotY, m);
+      f.el.style.opacity = easeOut(prog(ms, t0, 200));
+      f.el.style.transform = `translate(${x}px,${y}px) scale(${lerp(0.5, 1, m)})`;
+
+      // Step 7: confirmation, one by one; the unknown one stays "?" and gets a nudge at the end.
+      const c = prog(ms, K_T0 + i * K_STAG, K_DUR);
+      if (f.unknown) {
+        const shown = prog(ms, t0, 1) > 0;
+        f.ring.style.stroke = v("--warn"); f.ring.style.fill = v("--warnbg");
+        f.qm.style.fill = v("--warn"); f.qm.style.opacity = shown ? 1 : 0;
+        f.el.style.borderColor = v("--warn"); f.el.style.borderStyle = "dashed";
+        const nudge = Math.sin(Math.PI * 2 * prog(ms, T.S7 - 450, 450)) * (ms < T.S7 ? 1 : 0);
+        f.el.style.transform += ` translateX(${nudge * 6}px)`;
+      } else {
+        f.ring.style.stroke = c > 0 ? v("--ok") : v("--line");
+        f.ring.style.fill = c > 0 ? v("--okbg") : "none";
+        f.tick.style.stroke = v("--ok");
+        f.tick.style.strokeDashoffset = f.len * (1 - easeOut(c));
+        f.tick.style.opacity = c > 0 ? 1 : 0;
+        f.el.style.borderColor = c > 0 ? v("--ok") : v("--line");
+      }
+    });
+  };
+
+  window.renderAt(0);
+})();
+</script>
+<script src="../player.js"></script>
+</body>
+</html>
