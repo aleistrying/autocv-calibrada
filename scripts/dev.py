@@ -21,7 +21,7 @@
     python scripts/dev.py train     train the learned scorer from data/labels
     python scripts/dev.py agree     AutoCV fit vs one person's own ratings: agree --email E --ratings PATH
     python scripts/dev.py zoo       compare ML models on the learned scorer's features (evals/model_zoo.py)
-    python scripts/dev.py shap      SHAP explainability of the trained models and the formula (ml/explain_shap.py)
+    python scripts/dev.py shap      SHAP explainability of the trained models and the formula (evals/explain_shap.py)
     python scripts/dev.py x25       learned scorer on human labels vs rule-made examples (evals/train_human.py)
     python scripts/dev.py sweep     strong threshold x skill floor: macro-F1 / false strong (evals/threshold_sweep.py)
     python scripts/dev.py crossdomain  personas x other professions' postings: false strong rate (evals/crossdomain.py)
@@ -280,7 +280,7 @@ def agree() -> None:
 
 
 def shap() -> None:
-    run([py(), "-m", "ml.explain_shap", *sys.argv[2:]])
+    run([py(), "-m", "evals.explain_shap", *sys.argv[2:]])
 
 
 def zoo() -> None:

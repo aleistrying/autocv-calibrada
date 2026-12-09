@@ -1,6 +1,6 @@
 """SHAP explainability for the trained matching models and the shipped weighted formula.
 
-    python scripts/dev.py shap            # or: python -m ml.explain_shap [--out DIR]
+    python scripts/dev.py shap            # or: python -m evals.explain_shap [--out DIR]
 
 Needs `shap` and `matplotlib` (requirements-extras.txt); the app and the tests never import this module at run time.
 

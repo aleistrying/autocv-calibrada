@@ -1,4 +1,4 @@
-"""ml/explain_shap on a tiny synthetic sample: additivity, the formula's closed form, example picking."""
+"""evals/explain_shap on a tiny synthetic sample: additivity, the formula's closed form, example picking."""
 
 import numpy as np
 import pytest
