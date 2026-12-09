@@ -33,6 +33,7 @@ import json
 import logging
 import re
 import sys
+import time
 from functools import lru_cache
 
 log = logging.getLogger(__name__)
@@ -487,15 +488,123 @@ def _ask_local_model(text: str, model: str | None = None, options: dict | None =
 
     s = get_settings()
     body = {"model": model or s.REDACT_LLM_MODEL, "stream": False, "format": "json", "think": False,
+            "keep_alive": KEEP_ALIVE,
             "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 768, **(options or {})},
             "messages": [{"role": "system", "content": SECOND_PASS_SYSTEM}, {"role": "user", "content": text}]}
-    url = (s.REDACT_LLM_BASE_URL or "http://localhost:11434").rstrip("/").removesuffix("/v1") + "/api/chat"
-    r = httpx.post(url, json=body, timeout=s.REDACT_LLM_TIMEOUT_S)
+    url = _ollama_url(s) + "/api/chat"
+    return _chat(httpx, url, body, s.REDACT_LLM_TIMEOUT_S)
+
+
+def _chat(httpx, url: str, body: dict, timeout: float) -> str:
+    r = httpx.post(url, json=body, timeout=timeout)
     if r.status_code == 400 and "think" in r.text:  # a model without a thinking switch
         body.pop("think")
-        r = httpx.post(url, json=body, timeout=s.REDACT_LLM_TIMEOUT_S)
+        r = httpx.post(url, json=body, timeout=timeout)
     r.raise_for_status()
     return r.json()["message"]["content"]
+
+
+KEEP_ALIVE = "24h"  # the local model stays loaded between CVs
+_DOWN_PAUSE_S = 20.0  # after a failure, skip the second pass this long (rules-only, no wait, no retry storm)
+_down_until = 0.0
+_bedrock_provider = None
+
+
+def _mark_down() -> None:
+    global _down_until
+    _down_until = time.monotonic() + _DOWN_PAUSE_S
+
+
+def _ollama_url(s) -> str:
+    return (s.REDACT_LLM_BASE_URL or "http://localhost:11434").rstrip("/").removesuffix("/v1")
+
+
+def _provider_name() -> str:
+    """REDACT_LLM_PROVIDER: ollama (local, default) | bedrock (the AWS account's own Bedrock). Anything else is
+    refused: the CV text is never sent to a provider the redaction was not configured for."""
+    from backend.app.config import get_settings
+
+    name = get_settings().REDACT_LLM_PROVIDER.strip().lower()
+    if name not in {"ollama", "bedrock"}:
+        log.warning("REDACT_LLM_PROVIDER=%r is not ollama or bedrock: second pass skipped", name)
+        return ""
+    return name
+
+
+def _ask_bedrock(text: str, model: str | None = None) -> str:
+    """The same prompt through ai.llm.BedrockProvider (Converse), in REDACT_BEDROCK_REGION. Credentials come from
+    the instance role; no other provider is ever tried."""
+    global _bedrock_provider
+    from ai.contracts import LLMRequest
+    from ai.llm import BedrockProvider
+    from backend.app.config import get_settings
+
+    s = get_settings()
+    want = (model or s.REDACT_LLM_MODEL, s.REDACT_BEDROCK_REGION, s.REDACT_LLM_TIMEOUT_S)
+    if _bedrock_provider is None or _bedrock_provider[0] != want:
+        _bedrock_provider = (want, BedrockProvider(want[0], want[1], want[2], max_tokens=768, max_retries=0))
+    req = LLMRequest(prompt_name="redact_second_pass", prompt_version="1",
+                     system=SECOND_PASS_SYSTEM, user=text, temperature=0.0, json_schema={"type": "object"})
+    return _bedrock_provider[1].complete(req).text
+
+
+def _ask_second_pass(text: str) -> str:
+    """The configured provider, with a short pause after a failure so a down service costs nothing per upload."""
+    if time.monotonic() < _down_until:
+        raise RuntimeError("second pass paused after a failure")
+    provider = _provider_name()
+    if not provider:
+        raise RuntimeError("no valid redaction provider configured")
+    try:
+        return _ask_bedrock(text) if provider == "bedrock" else _ask_local_model(text)
+    except Exception:
+        _mark_down()
+        raise
+
+
+def warm_second_pass() -> bool:
+    """One tiny request to the LOCAL model so the first CV does not pay the load. Never calls Bedrock (paid)."""
+    if not _second_pass_on() or _provider_name() != "ollama":
+        return False
+    import httpx
+
+    from backend.app.config import get_settings
+
+    s = get_settings()
+    body = {"model": s.REDACT_LLM_MODEL, "stream": False, "keep_alive": KEEP_ALIVE,
+            "options": {"num_predict": 1}, "messages": [{"role": "user", "content": "hi"}]}
+    try:
+        _chat(httpx, _ollama_url(s) + "/api/chat", body, max(float(s.REDACT_LLM_TIMEOUT_S), 60.0))
+        return True
+    except Exception as exc:  # noqa: BLE001
+        log.warning("redact second pass warm-up failed: %s", type(exc).__name__)
+        return False
+
+
+def redaction_mode() -> str:
+    """For /health: rules | rules+llm | rules (llm unavailable). Local: a 1 s model-list request. Bedrock: no
+    paid probe, it is unavailable only while the pause after a failed call lasts. Never sends text."""
+    if not _second_pass_on():
+        return "rules"
+    provider = _provider_name()
+    if not provider:
+        return "rules (llm unavailable)"
+    if provider == "bedrock":
+        return "rules (llm unavailable)" if time.monotonic() < _down_until else "rules+llm"
+    import httpx
+
+    from backend.app.config import get_settings
+
+    s = get_settings()
+    try:
+        r = httpx.get(_ollama_url(s) + "/api/tags", timeout=1.0)
+        r.raise_for_status()
+        names = {m.get("name", "") for m in r.json().get("models", [])}
+        want = s.REDACT_LLM_MODEL.split(":")[0]
+        ok = any(n.split(":")[0] == want for n in names)
+    except Exception:  # noqa: BLE001
+        ok = False
+    return "rules+llm" if ok else "rules (llm unavailable)"
 
 
 # ---------------------------------------------------------------- candidate lines (X24, opt-in)
@@ -571,7 +680,7 @@ def second_pass_names(text: str, ask=None, scope: str = "cv") -> tuple[str, int]
     else:
         sent = text
     try:
-        items = parse_pii_json((ask or _ask_local_model)(sent))
+        items = parse_pii_json((ask or _ask_second_pass)(sent))
     except Exception as exc:  # noqa: BLE001 - fail open on purpose: the rules already ran
         log.warning("redact second pass skipped: %s", type(exc).__name__)
         return text, 0

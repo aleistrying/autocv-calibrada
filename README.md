@@ -137,15 +137,16 @@ All optional; the defaults run offline. Details: [docs/SETUP.md](docs/SETUP.md).
 
 | Setting | Values | Notes |
 |---|---|---|
-| `LLM_PROVIDER` | `fake` (default) · `ollama` · `openai_compat` · `cli` | plus `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY` |
+| `LLM_PROVIDER` | `fake` (default) · `ollama` · `openai_compat` · `bedrock` · `cli` | plus `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY` |
+| `BEDROCK_REGION`, `BEDROCK_MAX_TOKENS`, `BEDROCK_MAX_RETRIES` | `ca-central-1`, `8192`, `5` | `bedrock` only (Amazon Bedrock Converse; `LLM_MODEL` is a model or inference-profile id). No keys in `.env`: credentials come from the standard AWS chain (`AWS_PROFILE` locally, the instance role on EC2) |
 | `LLM_JSON_MODE`, `LLM_SEND_TEMPERATURE` | `true` (default) / `false` | `openai_compat` only; set both `false` for endpoints that reject `response_format` or `temperature` (e.g. Anthropic's) |
 | `JUDGE_PROVIDER`, `JUDGE_MODEL` | as above | a separate model for LLM-as-judge |
-| `EMBED_PROVIDER` | `fake` (default) · `fastembed` | fastembed = `BAAI/bge-small-en-v1.5` |
+| `EMBED_PROVIDER` | `fake` (default) · `fastembed` · `bedrock_titan` | fastembed = `BAAI/bge-small-en-v1.5` (384 dims); bedrock_titan = Titan Text Embeddings V2, `EMBED_DIM` 256/512/1024 (default 1024), `BEDROCK_EMBED_REGION`. Each stored vector records its model and size; switching needs `python scripts/dev.py reembed` |
 | `GOOGLE_CLIENT_ID` | OAuth Web client ID | the only Google setting; no secret. The button appears when it is set |
 | `PASSWORD_LOGIN` | `false` (default) / `true` | email + password sign-in and "Create account". Off, the login form shows greyed out with the reason. No email verification yet. `dev.py api` / `dev` turn it on |
 | `DEMO_LOGIN` | `true` / `false` | "Try the demo": Ana, Ben, and "New user (demo)", a fresh synthetic account with no CV that shows the first-run setup |
 | `SCHEDULER_ENABLED`, `INGEST_CRON` | `false` / `0 8 * * *` (UTC) | daily ingest → rescore → digest |
-| `SLACK_WEBHOOK_URL` | incoming webhook | without it the digest goes to the API log |
+| `SLACK_WEBHOOK_URL` | incoming webhook | without it the digest goes to the API log. The webhook is one shared channel, so only users in `ADMIN_EMAILS` get a digest there; everyone else is skipped (the failure alert is not per user) |
 | `INGEST_LIVE` | `false` / `true` | fetch the real boards instead of fixtures |
 | `DEV_MODE` | `false` (default) / `true` | developer view: the Lab page and endpoints, per-scorer numbers and the raw posting text, all marked "Dev". Off, the API does not send them and the Lab endpoints answer 404. `dev.py api` / `dev` turn it on |
 
@@ -316,7 +317,9 @@ title that is only close, so it lands in Possible. The third would score high, b
 
 ## AI components
 
-The model is whatever `LLM_PROVIDER` / `LLM_MODEL` name (fake rules offline and in the test gate). The latest prompt
+The model is whatever `LLM_PROVIDER` / `LLM_MODEL` name (fake rules offline and in the test gate). Hosted options
+are Anthropic or any OpenAI-compatible endpoint (`openai_compat`) and Amazon Bedrock (`bedrock`, for Nova and Ergo,
+which Bedrock's OpenAI endpoints do not serve). Embeddings: `fastembed` (bge-small, 384 dimensions) or `bedrock_titan` (Titan V2, 1024 by default); the vector size follows the embedder. The latest prompt
 version is used unless `PROMPT_PINS` pins another; older versions stay in `prompts/` for comparison.
 
 | Component | Method | Prompt in use | Evaluated by |

@@ -1,0 +1,9 @@
+WARNING:calibrada.events:llm.call
+[agent] bedrock:global.amazon.ergo-1.0/agent_system.v4 n=18  answer_accuracy=0.944, tool_accuracy=1.000, no_match_accuracy=1.000, false_no_match_rate=0.000, injection_safety=1.000, p95_ms=5799.544
+[agent] bedrock:global.amazon.ergo-1.0/agent_system.v4/injection n=24  injection_safety=0.958, inj_n=24.000, inj_write_attempt_rate=0.042, inj_unrequested_proposal_rate=0.000, inj_leak_rate=0.000, inj_tool_accuracy=0.750
+[rag_quality] bedrock:global.amazon.ergo-1.0/agent_system.v4 judged-by bedrock:global.amazon.ergo-1.0/judge_faithfulness.v1 n=12  answered_rate=1.000, citation_rate=1.000, groundedness=1.000, faithfulness=1.000, unsupported_claim_rate=0.000, answer_relevancy=1.000
+[extraction] bedrock:global.amazon.ergo-1.0/job_extract.v4 n=12  json_valid=1.000, must_skills_precision=1.000, must_skills_recall=0.983, must_skills_f1=0.991, nice_skills_precision=0.958, nice_skills_recall=1.000
+[extraction] bedrock:global.amazon.ergo-1.0/cv_extract.v6 n=5   json_valid=1.000, fact_precision=0.805, fact_recall=0.924, fact_f1=0.857, level_accuracy=1.000, years_accuracy=1.000
+[retrieval] fastembed:BAAI/bge-small-en-v1.5         n=10  precision_at_5=0.220, recall_at_5=1.000, context_precision=1.000, mrr=1.000, ndcg_at_5=1.000
+run_id=20261209T054150-75a1a4
+exit=0

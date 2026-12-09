@@ -123,8 +123,8 @@ def send_failure_alert(runs: list) -> dict | None:
 
 
 def send_daily_digests(session, since=None, top: int = 5) -> list[dict]:
-    """One digest per user with their best feed items. With `since`, only postings first seen at or after it
-    (the new ones from this run), so a second run on the same day does not repeat yesterday's jobs."""
+    """One digest per admin user (ADMIN_EMAILS) with their best feed items. With `since`, only postings first seen
+    at or after it (the new ones from this run), so a second run on the same day does not repeat yesterday's jobs."""
     from sqlalchemy import select
 
     from backend.app.models import Posting, User
@@ -133,8 +133,15 @@ def send_daily_digests(session, since=None, top: int = 5) -> list[dict]:
     new_ids = None
     if since is not None:
         new_ids = set(session.scalars(select(Posting.id).where(Posting.first_seen >= since)))
+    # The webhook is one shared channel: only operators (ADMIN_EMAILS) get a digest there. Everyone else is
+    # skipped, because a digest carries a user's name and matches and must not reach people who are not that user.
+    admins = get_settings().admin_emails
     results = []
+    skipped = 0
     for user in session.scalars(select(User)):
+        if user.email.lower() not in admins:
+            skipped += 1
+            continue
         feed = get_feed(session, user, limit=top if new_ids is None else 100)
         chosen = [it for it in feed.items if new_ids is None or it.posting.id in new_ids][:top]
         items = [{"title": it.posting.title, "company": it.posting.company, "city": it.posting.city,
@@ -143,4 +150,6 @@ def send_daily_digests(session, since=None, top: int = 5) -> list[dict]:
                   "reason": it.match.reasons[0].text if it.match.reasons else ""} for it in chosen]
         payload = digest_payload(user.display_name, items, feed.checked_count)
         results.append(send(payload["text"], payload=payload))
+    if skipped:
+        log_event("slack.digest_skipped", users_count=skipped)  # a count only, never who
     return results

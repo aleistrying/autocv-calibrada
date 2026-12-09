@@ -1777,3 +1777,19 @@ skills could be strong on location, degree and pay alone.
 The fake LLM's faithfulness judge marks a claim as supported when at least half of its content words appear
 in the sources. That is enough to exercise the code in CI. The real numbers come from a real judge model; set
 `JUDGE_MODEL` (same provider) or `JUDGE_PROVIDER` + `JUDGE_MODEL` so it is a different model than the generator.
+
+
+## X25. Second pass on Bedrock (production) vs local qwen2.5:0.5b
+
+50 synthetic CVs (`python -m evals.pii_bench --arm rules_bedrock@<model>@<region>`), same scorer as X23/X24; outputs in
+`evals/runs/redaction/<arm>/summary.json`.
+
+| arm | all PII | names | must-keep damaged | ms/CV p50 / p95 | cost for 50 CVs |
+|---|---:|---:|---:|---:|---:|
+| rules only | 98% | 93% | 0/1464 | 4 / 9 | 0 |
+| rules + Nova Lite (`ca.amazon.nova-lite-v1:0`, ca-central-1) | 100% | 99% | 0/1464 | 405 / 478 | USD 0.0026 |
+| rules + Nova Micro (`amazon.nova-micro-v1:0`, us-east-1) | 99% | 97% | 8/1464 | 444 / 539 | USD 0.0013 |
+| rules + local qwen2.5:0.5b (Ollama, this laptop) | 100% | 99% | 0/1464 | ~1400 / 2962 | 0 |
+
+Decision: production uses Nova Lite in ca-central-1 (stays in Canada, fastest, no damage, no extra RAM so t3.small
+holds). Nova Micro damages must-keep text; not the default.

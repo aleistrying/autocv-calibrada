@@ -23,6 +23,35 @@ Right before presenting (after any rehearsal or test run):
       database (`var/deck-demo.db`): it signs in as Ben and leaves him extra saved jobs. If it happened, reset as
       above. (`record.py` is fine: it resets first.)
 
+## Four ways to run the demo (pick one the day before)
+
+(a) **AWS + Bedrock** (public URL, real model, no keys on the server). `infra/deploy/demo.env` as in
+`infra/deploy/README.md`, "Amazon Bedrock on the server", then:
+
+```bash
+aws sso login --sso-session source-sso
+AWS_PROFILE=factu-test infra/deploy/demo_day.sh plan
+AWS_PROFILE=factu-test infra/deploy/demo_day.sh up       # prints the URL; the Bedrock role is created and attached
+AWS_PROFILE=factu-test infra/deploy/demo_day.sh smoke    # must end "ai OK" and "smoke: PASS"
+AWS_PROFILE=factu-test infra/deploy/demo_day.sh destroy  # after the talk: type the name; verifies nothing is left
+```
+
+(b) **Local + Bedrock** (this laptop, real model; needs the network):
+
+```bash
+aws sso login --sso-session source-sso
+AWS_PROFILE=factu-test LLM_PROVIDER=bedrock LLM_MODEL=amazon.nova-micro-v1:0 BEDROCK_REGION=us-east-1 \
+  python3 docs/slides/demo/serve.py --real-ai
+```
+
+It prints `real AI: amazon.nova-micro-v1:0 (bedrock, us-east-1, ...)`. Embeddings are fastembed unless
+`EMBED_PROVIDER=bedrock_titan` is set (the seeded database follows it).
+
+(c) **Local offline fake** (no network, no keys; the safe default): `python3 docs/slides/demo/serve.py`
+
+(d) **Backup video**, if everything else fails: open `docs/slides/media/demo-ana.mp4` in any player (or press **V** in
+the deck).
+
 ## Two screens: presenter view on the laptop, deck on the projector
 
 1. Plug in the projector and set the displays to **extend**, not mirror.
