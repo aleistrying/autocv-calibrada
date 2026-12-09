@@ -3,13 +3,16 @@
 
     python3 docs/slides/demo/export_pptx_video.py [--theme light] [--fps 24] [--only 8,9] [--per-step]
 
-PowerPoint (default): one pptx slide per deck slide, 12 in all. Each slide shows the still of its step 0 (the title),
-with one full-slide MP4 per build step stacked on top, hidden at first. Each press shows the next video and plays it
-from its first frame (the previous step's end state), and the video holds its last frame, so pressing the right arrow
-in PowerPoint looks like pressing it in the HTML deck; the press after the last step goes to the next slide.
-The live-demo slide has one step that plays the backup recording (media/demo-ana.mp4); the live app is not embedded.
-Speaker notes (with the per-step cues) go to every slide. The Team slide keeps its LinkedIn and pull-request links as
-clickable areas, shown with the last step.
+PowerPoint (default): one pptx slide per deck slide, 12 in all, built so that Next always works: every press of
+Next, the right arrow, Space or a clicker goes to the next slide. There are no click animations. Each slide has the
+still of its final state as its picture, and on top of it exactly one full-slide MP4: all the slide's build steps
+joined in order (a short pause between steps; a build longer than 20 s is sped up to 14 s). The video starts by
+itself when the slide opens, plays once and stays on its last frame, which is the final state; its poster is that
+same still, so software that does not play video (Google Slides, Keynote, a PDF viewer) still shows the whole slide.
+A transparent rectangle over the video takes mouse clicks, so a click advances instead of pausing the video.
+The live-demo slide's video is its still (the four things to watch) for a few seconds, then the backup recording
+(media/demo-ana.mp4) at its real speed; the live app is not embedded. Speaker notes (with the per-step cues) go to
+every slide. The Team slide keeps its LinkedIn and pull-request links as clickable areas.
 
 --per-step: the older layout, one pptx slide per deck step whose clip starts by itself, saved as <out>_steps.pptx.
 --reuse --work DIR: skip the rendering and rebuild the files from the frames and clips of an earlier run in DIR.
@@ -211,65 +214,64 @@ else:
 # ------------------------------------------------------------------ PowerPoint
 P = "http://schemas.openxmlformats.org/presentationml/2006/main"
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+PAUSE_S = 0.6        # still time between two joined steps, so each step reads before the next starts
+TITLE_HOLD_S = 3.0   # slide 1: hold the title card (names, course, date) before the funnel plays
+DEMO_LEAD_S = 4.0    # live-demo slide: the four things to watch, before the recording starts
+MAX_S, FIT_S = 20.0, 14.0   # a joined build longer than MAX_S is sped up to FIT_S
 
 
-def appear_par(cid, spid, node_type):
-    """An entrance "Appear" effect (style.visibility -> visible), as PowerPoint writes it. Uses ids cid, cid+1."""
-    return (f'<p:par><p:cTn id="{cid}" presetID="1" presetClass="entr" presetSubtype="0" fill="hold" grpId="0" nodeType="{node_type}"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>'
-            f'<p:set><p:cBhvr><p:cTn id="{cid + 1}" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set>'
-            '</p:childTnLst></p:cTn></p:par>')
+def duration_s(mp4):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(mp4)],
+                         check=True, capture_output=True, text=True).stdout
+    return float(json.loads(out)["format"]["duration"])
 
 
-def play_par(cid, spid, dur_ms, node_type):
-    """A media "Play" command from the start of the clip. Uses ids cid, cid+1."""
-    return (f'<p:par><p:cTn id="{cid}" presetID="1" presetClass="mediacall" presetSubtype="0" fill="hold" nodeType="{node_type}"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>'
-            f'<p:cmd type="call" cmd="playFrom(0.0)"><p:cBhvr><p:cTn id="{cid + 1}" dur="{dur_ms}" fill="hold"/><p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl></p:cBhvr></p:cmd>'
-            '</p:childTnLst></p:cTn></p:par>')
+def join_build(k, group):
+    """One MP4 with every build step of deck slide k, in order: what plays by itself when the pptx slide opens."""
+    out = WORK / f"s{k:02d}-build.mp4"
+    norm = f"fps={FPS},scale=1920:1080,setsar=1,format=yuv420p"
+    inputs, parts, holds = [], [], []
+    if group[-1]["kind"] == "demo":
+        # The slide itself for a moment, then the recording at its real speed (never sped up: it is narrated live).
+        inputs = ["-loop", "1", "-framerate", str(FPS), "-t", str(DEMO_LEAD_S), "-i", str(group[0]["png"]),
+                  "-i", str(group[-1]["mp4"])]
+        parts, speed = [f"[0:v]{norm}[v0]", f"[1:v]{norm}[v1]"], 1.0
+    else:
+        clips = [st["mp4"] for st in group if st["kind"] == "video"]
+        for i, mp4 in enumerate(clips):
+            inputs += ["-i", str(mp4)]
+            hold = 0.0 if i == len(clips) - 1 else (TITLE_HOLD_S if k == 1 and i == 0 else PAUSE_S)
+            holds.append(hold)
+            parts.append(f"[{i}:v]{norm},tpad=stop_mode=clone:stop_duration={hold}[v{i}]")
+        total = sum(duration_s(c) for c in clips) + sum(holds)
+        speed = FIT_S / total if total > MAX_S else 1.0
+    n = len(parts)
+    graph = ";".join(parts) + ";" + "".join(f"[v{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=0[c];"
+    graph += f"[c]setpts=PTS*{speed:.4f},fps={FPS}[o]" if speed < 1 else "[c]null[o]"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", *inputs, "-filter_complex", graph, "-map", "[o]", "-an",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-preset", "medium",
+                    "-movflags", "+faststart", str(out)], check=True)
+    return out, speed
 
 
-def media_node(cid, spid):
-    """The per-video media node that sits after the main sequence (silent clips, frozen on their last frame)."""
-    return (f'<p:video><p:cMediaNode vol="0" mute="1"><p:cTn id="{cid}" fill="hold" display="0"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst></p:cTn>'
-            f'<p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl></p:cMediaNode></p:video>')
-
-
-def build_timing(clicks, autoplay=False):
-    """clicks: [(video spid, clip ms, [spids that appear with it])], one per click, in order.
-
-    tmRoot > mainSeq > one click par per step (outer par waits for the click, inner par holds the effects: Appear as
-    clickEffect, then Play and any extra Appear as withEffect) > media nodes after the main sequence. With autoplay the
-    single step starts with the slide (afterEffect, no Appear), for the --per-step layout.
-    """
-    cid, pars, media = 3, [], []
-    for spid, dur_ms, extra in clicks:
-        outer, inner = cid, cid + 1
-        cid += 2
-        effects = []
-        if autoplay:
-            effects.append(play_par(cid, spid, dur_ms, "afterEffect"))
-            cid += 2
-            start = '<p:cond delay="indefinite"/><p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond>'
-        else:
-            effects.append(appear_par(cid, spid, "clickEffect"))
-            effects.append(play_par(cid + 2, spid, dur_ms, "withEffect"))
-            cid += 4
-            start = '<p:cond delay="indefinite"/>'
-        for ex in extra:
-            effects.append(appear_par(cid, ex, "withEffect"))
-            cid += 2
-        pars.append(f'<p:par><p:cTn id="{outer}" fill="hold"><p:stCondLst>{start}</p:stCondLst><p:childTnLst>'
-                    f'<p:par><p:cTn id="{inner}" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>'
-                    + "".join(effects) + '</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>')
-    for spid, _, _ in clicks:
-        media.append(media_node(cid, spid))
-        cid += 1
+def autoplay_timing(spid, dur_ms):
+    """The timing PowerPoint writes for a video set to Start: Automatically, and nothing else: tmRoot > mainSeq >
+    one par that begins with the slide (onBegin of the main sequence) > Play from 0 as an afterEffect, then the
+    video's media node (muted, holds its last frame). No click effects, so every Next goes to the next slide."""
     return etree.fromstring(
         f'<p:timing xmlns:p="{P}"><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst>'
-        f'<p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>'
-        + "".join(pars) + '</p:childTnLst></p:cTn>'
+        '<p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>'
+        '<p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="indefinite"/><p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond></p:stCondLst><p:childTnLst>'
+        '<p:par><p:cTn id="4" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>'
+        '<p:par><p:cTn id="5" presetID="1" presetClass="mediacall" presetSubtype="0" fill="hold" nodeType="afterEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>'
+        f'<p:cmd type="call" cmd="playFrom(0.0)"><p:cBhvr><p:cTn id="6" dur="{dur_ms}" fill="hold"/><p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl></p:cBhvr></p:cmd>'
+        '</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>'
+        '</p:childTnLst></p:cTn>'
         '<p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>'
         '<p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq>'
-        + "".join(media) + '</p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>')
+        f'<p:video><p:cMediaNode vol="0" mute="1"><p:cTn id="7" fill="hold" display="0"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst></p:cTn>'
+        f'<p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl></p:cMediaNode></p:video>'
+        '</p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>')
 
 
 def set_timing(slide, timing):
@@ -284,9 +286,18 @@ def set_timing(slide, timing):
 
 
 def duration_ms(mp4):
-    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(mp4)],
-                         check=True, capture_output=True, text=True).stdout
-    return int(float(json.loads(out)["format"]["duration"]) * 1000)
+    return int(duration_s(mp4) * 1000)
+
+
+def click_catcher(s):
+    """A transparent full-slide rectangle above the video: a mouse click on it advances the slide (a click on the
+    video itself would pause it)."""
+    r = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, W, H)
+    r.line.fill.background()
+    r.fill.solid()
+    r.fill.fore_color.rgb = RGBColor(255, 255, 255)
+    etree.SubElement(r._element.spPr.find(f"{{{A}}}solidFill")[0], f"{{{A}}}alpha").set("val", "0")
+    r.name = "Click to advance"
 
 
 def add_links(s, k):
@@ -322,29 +333,33 @@ if a.per_step:
         else:
             s.shapes.add_picture(str(st["last"]), 0, 0, W, H)           # end state underneath
             mv = s.shapes.add_movie(str(st["mp4"]), 0, 0, W, H, poster_frame_image=str(st["png"]), mime_type="video/mp4")
-            set_timing(s, build_timing([(mv.shape_id, duration_ms(st["mp4"]), [])], autoplay=True))
+            set_timing(s, autoplay_timing(mv.shape_id, duration_ms(st["mp4"])))
+            click_catcher(s)
             n_videos += 1
         if st["kind"] != "demo" and st is [x for x in steps if x["slide"] == st["slide"]][-1]:
             add_links(s, st["slide"])
         notes(s, st)
     pptx_path = pathlib.Path(a.out + "_steps.pptx")
 else:
-    # One pptx slide per deck slide: the step-0 still, then one full-slide video per step stacked on top, each hidden
-    # until its click. Click k shows video k and plays it from 0; it holds its last frame, so the top visible video is
-    # always the latest state, and the next press after the last step leaves the slide.
+    # One pptx slide per deck slide: the final-state still, one autoplaying video of the whole build on top (poster:
+    # the same still), a transparent click catcher, then the links. No click animations.
     for k in sorted({st["slide"] for st in steps}):
         group = [st for st in steps if st["slide"] == k]
         s = prs.slides.add_slide(prs.slide_layouts[6])
-        s.shapes.add_picture(str(group[0]["png"]), 0, 0, W, H)
-        clicks = []
-        for st in group[1:]:
-            mv = s.shapes.add_movie(str(st["mp4"]), 0, 0, W, H, poster_frame_image=str(st["png"]), mime_type="video/mp4")
-            clicks.append((mv.shape_id, duration_ms(st["mp4"]), []))
-        link_ids = add_links(s, k) if group[-1]["kind"] != "demo" else []
-        if clicks:
-            clicks[-1][2].extend(link_ids)  # the links appear with the final state
-            set_timing(s, build_timing(clicks))
-        n_videos += len(clicks)
+        end_png = poster = str(final.get(k) or group[-1].get("last") or group[0]["png"])
+        if group[-1]["kind"] == "demo":
+            end_png = str(group[-1]["last"])  # the recording's last frame: the slide never snaps back when it ends
+        s.shapes.add_picture(end_png, 0, 0, W, H)
+        if any(st["kind"] in ("video", "demo") for st in group):
+            build, speed = join_build(k, group)
+            mv = s.shapes.add_movie(str(build), 0, 0, W, H, poster_frame_image=poster, mime_type="video/mp4")
+            set_timing(s, autoplay_timing(mv.shape_id, duration_ms(build)))
+            n_videos += 1
+            print(f"slide {k}: {duration_s(build):.1f} s build" + (f" (sped up x{1 / speed:.2f})" if speed < 1 else ""),
+                  flush=True)
+        click_catcher(s)
+        if group[-1]["kind"] != "demo":
+            add_links(s, k)
         notes(s, group[0])
     pptx_path = pathlib.Path(a.out + ".pptx")
 prs.save(pptx_path)

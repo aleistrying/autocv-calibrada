@@ -13,7 +13,8 @@ changes anything without your approval.
 
 **Slides and demo video:** the 12-slide deck is in [docs/slides](docs/slides/). Present it from the browser
 ([docs/slides/deck.html](docs/slides/deck.html), see [DEMO.md](docs/slides/DEMO.md)), or open the 12-slide PowerPoint
-that builds click by click with the same animations ([docs/slides/AutoCV_final_deck.pptx](docs/slides/AutoCV_final_deck.pptx));
+([docs/slides/AutoCV_final_deck.pptx](docs/slides/AutoCV_final_deck.pptx)): each slide's build plays by itself with
+the same animations, and Next always goes to the next slide;
 [docs/slides/AutoCV_final_deck.pdf](docs/slides/AutoCV_final_deck.pdf) is the static version for D2L, one page per slide.
 [SCRIPTS.md](docs/slides/SCRIPTS.md) has each presenter's lines and likely questions. The backup demo video
 (2 min 21 s) is [demo-ana.mp4](docs/slides/media/demo-ana.mp4), re-recorded Dec 8 afternoon from the auto demo

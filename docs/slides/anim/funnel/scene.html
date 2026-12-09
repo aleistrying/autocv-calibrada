@@ -123,6 +123,14 @@ html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:v
 #hook .names b{font-weight:800}
 #hook .team{font-size:18px;color:var(--mute);margin-top:4px;white-space:nowrap}
 #hook .course{font-size:18px;color:var(--mute);text-align:right;line-height:1.4;white-space:nowrap}
+/* Credits that stay on the slide once the hook has left, so the first slide always names the project, the team,
+   the course and the date (also its final state: the PDF page and the PowerPoint still). Top right, above the
+   survivor column. */
+#cred{right:88px;top:30px;text-align:right;white-space:nowrap;line-height:1.3}
+#cred .k{font-size:17px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+#cred .d{font-size:16px;color:var(--mute);font-weight:600}
+#cred .nm{font-size:21px;font-weight:700;margin-top:2px}
+#cred .c{font-size:15px;color:var(--mute)}
 #ph{left:64px;bottom:28px;font-size:20px;color:var(--mute);border:1.5px dashed var(--mute);border-radius:8px;
   padding:2px 10px;opacity:.85}
 svg.ic{flex:none}
@@ -161,8 +169,12 @@ svg.ic{flex:none}
     <p class="sub" id="hs"></p>
     <div class="byline" id="hb"><div><div class="names"><b>Ca</b>rlos · <b>Li</b>li · <b>Br</b>ayan · <b>A</b>lejandro · <b>Da</b>vid <span aria-hidden="true">→</span> <b id="calib">Calibrada</b></div>
       <div class="team">Team Latin Mafia · the name is our five names</div></div>
-      <div class="course"><b>AML-3303</b> · Lambton College<br>Software Tools &amp; Emerging Tech</div></div>
+      <div class="course"><b>AML-3303</b> · Lambton College<br>Software Tools and Emerging Technologies</div></div>
   </div>
+  <div id="cred" class="abs"><div class="k">AutoCV Calibrada · Final demo · Dec 10, 2026</div>
+    <div class="d">One CV, scored against every posting, with a reason for each.</div>
+    <div class="nm">Carlos · Lili · Brayan · Alejandro · David</div>
+    <div class="c"><b>AML-3303</b> Software Tools and Emerging Technologies · Lambton College</div></div>
   <div id="ph" class="abs">placeholder</div>
 </div>
 
@@ -390,6 +402,7 @@ svg.ic{flex:none}
     const f = easeOut(prog(ms, OFF + 200, 300));
     $("head").style.opacity = +$("head").style.opacity * f;
     $("ph").style.opacity = .85 * f;
+    $("cred").style.opacity = f;
   };
 
   // Opened directly (or with reduced motion), show the readable end state.

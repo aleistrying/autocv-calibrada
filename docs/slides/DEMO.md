@@ -128,13 +128,17 @@ demo or export both before starting):
 ## Presenting from PowerPoint instead of the browser
 
 [`AutoCV_final_deck.pptx`](AutoCV_final_deck.pptx) is the same deck as a PowerPoint with 12 slides, one per deck
-slide, for a machine that cannot run the app. Every slide opens on its title; each press (right arrow, space or a
-clicker) plays the next step as a short silent video that holds its last frame, so the slide builds up exactly like
-the HTML deck, and the press after the last step moves to the next slide. The live-demo slide plays the backup
-recording ([`media/demo-ana.mp4`](media/demo-ana.mp4), 2 min 21 s) on its one press; narrate the four things to watch
-over it (the lines are in [`SCRIPTS.md`](SCRIPTS.md)). Speaker notes, with the cue for each step, are on every slide.
-In PowerPoint use Slide Show from the start (F5) and advance with the keyboard or a clicker: a mouse click on a video
-can pause it instead of advancing. Keynote and LibreOffice may play the clips differently.
+slide, for a machine that cannot run the app. **Next always works:** the right arrow, Space, Page Down, a clicker or
+a mouse click goes to the next slide, every time; there are no click animations to step through. Instead, each
+slide's build plays by itself when the slide opens: one silent video with all its steps in order (1 to 19 s),
+which stops on the final state and stays there while you talk. Slide 1 holds its title card (project, one-line
+description, the five names, course and date) for 3 s before the funnel plays, and the names, course and date stay
+at the top right of its final state. The live-demo slide shows the four things to watch for 4 s, then the backup
+recording ([`media/demo-ana.mp4`](media/demo-ana.mp4), 2 min 21 s) at its real speed; narrate over it (the lines are
+in [`SCRIPTS.md`](SCRIPTS.md)), and press Next when you are done, even if it is still playing. Speaker notes, with the
+cue for each step, are on every slide. In PowerPoint use Slide Show from the start (F5). Software that does not play
+embedded video (Google Slides, some Keynote and LibreOffice versions) still shows each slide's final state, because
+that is the picture under the video and its poster frame.
 [`AutoCV_final_deck.pdf`](AutoCV_final_deck.pdf) is the static version for D2L, one page per deck slide in its final
 state, also the last fallback; the pull-request links on the Team page are clickable.
 
