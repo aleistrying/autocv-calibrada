@@ -69,6 +69,17 @@ script with needs IAM permission to create roles and instance profiles (`plan` p
 (IAM role and instance profile included). After `up`, switching the embedder needs `docker compose exec api python
 scripts/reembed.py` on the server (vectors record which embedder made them and are never mixed).
 
+### Redaction second pass on the server
+
+`demo_day.sh` writes `REDACT_SECOND_PASS=llm`, `REDACT_LLM_PROVIDER=bedrock`, `REDACT_LLM_MODEL=ca.amazon.nova-lite-v1:0`
+and `REDACT_BEDROCK_REGION=ca-central-1` into the server's `.env` (override the model/region in `demo.env`, e.g.
+`amazon.nova-micro-v1:0` in us-east-1, or `REDACT_SECOND_PASS=off`) and adds that model to the instance role's
+invoke-only policy. No local model, so the instance stays a **t3.small**. The raw CV text goes to Bedrock in your own
+AWS account and to nothing else; on any error or timeout (`REDACT_LLM_TIMEOUT_S`, 8 s) the rules-only result is used
+and a warning with no text is logged. `/health` shows `redaction: rules+llm` or `rules (llm unavailable)`.
+Measured on the 50 synthetic CVs: Nova Lite (ca) 100% PII / 99% names, 0 must-keep damage, p50 405 ms, about
+USD 0.00005 per CV (docs/EXPERIMENTS.md, evals/runs/redaction/).
+
 ### Cost of demo day
 
 On-demand prices in ca-central-1 (checked 2026-12-06): t3.small USD 0.0232/h, public IPv4 USD 0.005/h, gp3

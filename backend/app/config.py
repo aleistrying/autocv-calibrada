@@ -92,9 +92,11 @@ class Settings(BaseSettings):
     # Optional second pass of ai.redact (X23, docs/EXPERIMENTS.md): after the rules, a tiny local Ollama model
     # lists the names they missed. off | llm. It only ever removes names, and fails open (rules output kept).
     REDACT_SECOND_PASS: str = "off"
+    REDACT_LLM_PROVIDER: str = "ollama"  # ollama (local) | bedrock (own AWS account, REDACT_LLM_MODEL = model id)
+    REDACT_BEDROCK_REGION: str = "ca-central-1"
     REDACT_LLM_MODEL: str = "qwen2.5:0.5b"
     REDACT_LLM_BASE_URL: str = ""  # empty = http://localhost:11434
-    REDACT_LLM_TIMEOUT_S: int = 30
+    REDACT_LLM_TIMEOUT_S: int = 8  # a slower answer is dropped: the rules-only result is used
     REDACT_LLM_SCOPE: str = "cv"  # cv = the whole redacted CV | lines = only lines that may hold a name (X24)
 
     EMBED_PROVIDER: str = "fake"  # fake | fastembed | bedrock_titan

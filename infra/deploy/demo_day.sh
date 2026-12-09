@@ -159,26 +159,29 @@ env_get() { grep -m1 "^$1=" "$ENV_FILE" 2>/dev/null | cut -d'=' -f2- | sed 's/[[
 # ---------------------------------------------------------------- Amazon Bedrock: role instead of keys
 BEDROCK_ROLE="${BEDROCK_ROLE:-$NAME-bedrock}"   # role and instance profile share this name
 
-bedrock_wanted() {
+llm_bedrock_wanted() {   # the app's own LLM / judge / embeddings on Bedrock
   [ "$(env_get LLM_PROVIDER)" = bedrock ] || [ "$(env_get JUDGE_PROVIDER)" = bedrock ] \
     || [ "$(env_get EMBED_PROVIDER)" = bedrock_titan ]
 }
+bedrock_wanted() { redact_wanted || llm_bedrock_wanted; }   # + the redaction second pass (on unless set to off)
 
 iam() { aws iam "$@"; }   # IAM is global: no --region
 
 # Model ARNs the role may invoke, one per line. A geo/global inference-profile id (global.amazon.ergo-1.0) needs the
 # profile ARN in the instance's region AND the underlying foundation model in any region it routes to.
 bedrock_resource_arns() {
-  local llm judge region embed_region id base
+  local llm judge region embed_region id base rregion
   llm=$(env_get LLM_MODEL); judge=$(env_get JUDGE_MODEL)
   region=$(env_get BEDROCK_REGION); region="${region:-ca-central-1}"
   embed_region=$(env_get BEDROCK_EMBED_REGION); embed_region="${embed_region:-ca-central-1}"
-  for id in $( { [ "$(env_get LLM_PROVIDER)" = bedrock ] && echo "$llm"; [ "$(env_get JUDGE_PROVIDER)" = bedrock ] && echo "${judge:-$llm}"; } | sort -u); do
+  for id in $( { [ "$(env_get LLM_PROVIDER)" = bedrock ] && echo "$llm"; [ "$(env_get JUDGE_PROVIDER)" = bedrock ] && echo "${judge:-$llm}"; redact_wanted && echo "R:$(redact_model)"; } | sort -u); do
     [ -n "$id" ] || continue
+    rregion="$region"
+    case "$id" in R:*) id="${id#R:}"; rregion=$(redact_region) ;; esac
     base="${id#global.}"; base="${base#us.}"; base="${base#ca.}"; base="${base#eu.}"; base="${base#apac.}"
     echo "arn:aws:bedrock:*::foundation-model/$base"
     if [ "$base" != "$id" ]; then
-      echo "arn:aws:bedrock:$region:$ACCOUNT_ID:inference-profile/$id"
+      echo "arn:aws:bedrock:$rregion:$ACCOUNT_ID:inference-profile/$id"
       echo "arn:aws:bedrock:::foundation-model/$base"   # global profiles name the model without a region
     fi
   done
@@ -289,7 +292,7 @@ check_env_file() {
   if grep -q -E '^(AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN)=.' "$ENV_FILE"; then
     die "AWS keys in $ENV_FILE: never ship keys to the server. Bedrock uses the instance role (remove them)"
   fi
-  if bedrock_wanted; then
+  if llm_bedrock_wanted; then
     [ -n "$(env_get LLM_MODEL)" ] || [ "$(env_get EMBED_PROVIDER)" = bedrock_titan ] \
       || die "LLM_PROVIDER=bedrock needs LLM_MODEL in $ENV_FILE (a model or inference-profile id)"
     [ "$(env_get LLM_PROVIDER)" != bedrock ] || [ -n "$(env_get BEDROCK_REGION)" ] \
@@ -303,10 +306,22 @@ check_env_file() {
 
 # Copy of ENV_FILE with the host-dependent lines set for this IP. DEV_MODE is always false on a public
 # server: users never get the Lab or the scoring internals (ADMIN_EMAILS still open the Lab).
+# The redaction second pass on the server: Bedrock in the account's own region (Nova Lite via the ca. profile by
+# default), no local model, so a t3.small is enough. REDACT_SECOND_PASS=off in $ENV_FILE turns it off.
+redact_env() {
+  if [ "$(env_get REDACT_SECOND_PASS)" = off ]; then echo "REDACT_SECOND_PASS=off"; return; fi
+  printf 'REDACT_SECOND_PASS=llm\nREDACT_LLM_PROVIDER=bedrock\nREDACT_LLM_MODEL=%s\nREDACT_BEDROCK_REGION=%s\n' \
+    "$(redact_model)" "$(redact_region)"
+}
+redact_model() { local m; m=$(env_get REDACT_LLM_MODEL); echo "${m:-ca.amazon.nova-lite-v1:0}"; }
+redact_region() { local r; r=$(env_get REDACT_BEDROCK_REGION); echo "${r:-ca-central-1}"; }
+redact_wanted() { [ "$(env_get REDACT_SECOND_PASS)" != off ]; }
+
 render_env() {
   local host="$1" out="$2"
-  grep -v -E '^(SITE_ADDRESS|CORS_ORIGINS|DATABASE_URL|DEV_MODE)=' "$ENV_FILE" > "$out"
+  grep -v -E '^(SITE_ADDRESS|CORS_ORIGINS|DATABASE_URL|DEV_MODE|REDACT_SECOND_PASS|REDACT_LLM_PROVIDER|REDACT_LLM_MODEL|REDACT_BEDROCK_REGION|REDACT_LLM_BASE_URL)=' "$ENV_FILE" > "$out"
   printf 'SITE_ADDRESS=%s\nCORS_ORIGINS=https://%s\nDEV_MODE=false\n' "$host" "$host" >> "$out"
+  redact_env >> "$out"
 }
 
 # ---------------------------------------------------------------- user-data: swap + Docker, nothing secret
@@ -686,7 +701,7 @@ cmd_smoke() {
   local page; page=$(curl -fsS --max-time 15 "$base/" 2>/dev/null || true)
   if grep -qi '<html' <<<"$page"; then echo "  frontend OK  (HTML at /)"
   else echo "  frontend FAIL" >&2; rc=1; fi
-  if bedrock_wanted; then smoke_ai "$base" || rc=1; fi
+  if llm_bedrock_wanted; then smoke_ai "$base" || rc=1; fi
   [ "$rc" = 0 ] && echo "smoke: PASS" || echo "smoke: FAIL" >&2
   return "$rc"
 }
