@@ -1,6 +1,7 @@
 # Optional extras. Not needed for tests or CI.
 #   fastembed  -> EMBED_PROVIDER=fastembed (ONNX, no torch; downloads ~130 MB model on first use)
-#   xgboost/shap -> optional learned-scorer experiments (ml/train.py --model xgboost)
+#   xgboost    -> optional learned-scorer experiments (ml/train.py --model xgboost)
+#   shap       -> `python scripts/dev.py shap` (ml/explain_shap.py, reports in ml/reports/shap); needs matplotlib below
 -r requirements.txt
 fastembed==0.9.1
 #   mlflow -> experiment tracking: once installed, every eval/experiment command logs to the git-ignored
@@ -18,4 +19,5 @@ playwright==1.63.0
 #   pandas/matplotlib -> `python -m evals.plot_human_results` (the human-label evaluation figures in
 #                        ml/reports/figures); nothing else imports them.
 matplotlib==3.11.2
+shap==0.54.1
 pandas==3.1.2

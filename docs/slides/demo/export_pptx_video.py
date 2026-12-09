@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (PowerPoint timing XML templates are kept on one line each)
 """Export docs/slides/deck.html to a PowerPoint with the same motion, plus a static PDF.
 
     python3 docs/slides/demo/export_pptx_video.py [--theme light] [--fps 24] [--only 8,9]

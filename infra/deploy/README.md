@@ -47,6 +47,39 @@ Other settings are environment variables at the top of the script (`REGION`, `IN
 `ENV_FILE`, `GIT_REF`, `SMOKE_URL`). `up` re-opens SSH for your current IP each time, so it works from home and from school.
 On Windows use WSL.
 
+### Amazon Bedrock on the server (no keys)
+
+Set these in `infra/deploy/demo.env` (no `AWS_*` keys: the script refuses an env file that has them):
+
+```
+LLM_PROVIDER=bedrock
+LLM_MODEL=amazon.nova-micro-v1:0          # or global.amazon.ergo-1.0 (reasoning model, slower)
+BEDROCK_REGION=us-east-1                  # Nova Micro is only in us-east-1; Ergo: ca-central-1
+EMBED_PROVIDER=fastembed                  # or bedrock_titan (+ EMBED_DIM=1024), then the image needs no model download
+DEMO_LOGIN=true                           # the smoke test signs in as Ana
+```
+
+`up` then creates the IAM role and instance profile `calibrada-demo-bedrock` (tag `Project=autocv-calibrada`) whose
+only permissions are `bedrock:InvokeModel`, `InvokeModelWithResponseStream` and `Converse*` on the configured
+model or inference-profile ids (and Titan V2 when `EMBED_PROVIDER=bedrock_titan`), attaches it to the instance and
+sets the metadata hop limit to 2 so the API container can read the role's credentials. The profile you run the
+script with needs IAM permission to create roles and instance profiles (`plan` prints the ARNs the role would get).
+`smoke` then signs in as Ana and asks the assistant one question; `ai OK` proves the instance role reaches Bedrock.
+`destroy` detaches and deletes the profile and role and lists anything still tagged `Project=autocv-calibrada`
+(IAM role and instance profile included). After `up`, switching the embedder needs `docker compose exec api python
+scripts/reembed.py` on the server (vectors record which embedder made them and are never mixed).
+
+### Redaction second pass on the server
+
+`demo_day.sh` writes `REDACT_SECOND_PASS=llm`, `REDACT_LLM_PROVIDER=bedrock`, `REDACT_LLM_MODEL=ca.amazon.nova-lite-v1:0`
+and `REDACT_BEDROCK_REGION=ca-central-1` into the server's `.env` (override the model/region in `demo.env`, e.g.
+`amazon.nova-micro-v1:0` in us-east-1, or `REDACT_SECOND_PASS=off`) and adds that model to the instance role's
+invoke-only policy. No local model, so the instance stays a **t3.small**. The raw CV text goes to Bedrock in your own
+AWS account and to nothing else; on any error or timeout (`REDACT_LLM_TIMEOUT_S`, 8 s) the rules-only result is used
+and a warning with no text is logged. `/health` shows `redaction: rules+llm` or `rules (llm unavailable)`.
+Measured on the 50 synthetic CVs: Nova Lite (ca) 100% PII / 99% names, 0 must-keep damage, p50 405 ms, about
+USD 0.00005 per CV (docs/EXPERIMENTS.md, evals/runs/redaction/).
+
 ### Cost of demo day
 
 On-demand prices in ca-central-1 (checked 2026-12-06): t3.small USD 0.0232/h, public IPv4 USD 0.005/h, gp3
