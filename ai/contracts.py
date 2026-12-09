@@ -28,6 +28,7 @@ class LLMResponse(BaseModel):
     output_tokens: int | None = None
     latency_ms: int = 0
     cache_hit: bool = False
+    cost_usd: float | None = None  # only providers that know a price (bedrock) fill it
 
 
 class LLMProvider(Protocol):

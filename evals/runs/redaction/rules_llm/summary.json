@@ -1,0 +1,55 @@
+{
+ "arm": "rules_llm",
+ "load_s": 2.83,
+ "size_mb": 397.8,
+ "latency_ms_mean": 1423.3,
+ "latency_ms_p95": 2962.2,
+ "peak_rss_mb": 54.1,
+ "recall_all": [
+  315,
+  316
+ ],
+ "recall": {
+  "name": [
+   95,
+   96
+  ],
+  "email": [
+   45,
+   45
+  ],
+  "phone": [
+   58,
+   58
+  ],
+  "url": [
+   45,
+   45
+  ],
+  "handle": [
+   12,
+   12
+  ],
+  "address": [
+   30,
+   30
+  ],
+  "postal_code": [
+   13,
+   13
+  ],
+  "dob": [
+   10,
+   10
+  ],
+  "id_number": [
+   7,
+   7
+  ]
+ },
+ "keep_damaged_all": [
+  0,
+  1464
+ ],
+ "dataset": "cvs.jsonl"
+}

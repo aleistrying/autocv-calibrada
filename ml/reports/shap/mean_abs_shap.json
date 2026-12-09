@@ -1,0 +1,40 @@
+{
+  "random_forest": {
+    "weighted": 0.08195353838859244,
+    "jaccard": 0.07855542511295037,
+    "has_fail_gate": 0.05215961093731676,
+    "n_unknown_gates": 0.03430887592448604,
+    "maxsim": 0.028896461401643973,
+    "tfidf_cosine": 0.023501747310078907,
+    "dense_cosine": 0.019859003049671708,
+    "bm25": 0.017884675394985273,
+    "skill_coverage": 0.013080507582823371,
+    "hybrid_rrf": 0.010894893730634597,
+    "coverage": 0.00018639350407740504,
+    "no_must_skills": 0.0,
+    "salary_known": 0.0
+  },
+  "logistic_regression": {
+    "has_fail_gate": 1.3585656436059221,
+    "n_unknown_gates": 1.0143599717076632,
+    "bm25": 0.7406741249163278,
+    "skill_coverage": 0.5675586644158576,
+    "hybrid_rrf": 0.565319170669616,
+    "jaccard": 0.546974263702947,
+    "weighted": 0.4456108253574412,
+    "dense_cosine": 0.43644246505345435,
+    "coverage": 0.2387741952174004,
+    "tfidf_cosine": 0.21196780613378263,
+    "maxsim": 0.03725256639377789,
+    "no_must_skills": 0.0,
+    "salary_known": 0.0
+  },
+  "weighted_formula": {
+    "skills": 0.09287721772545174,
+    "location": 0.04661410701145797,
+    "domain": 0.03608395528925325,
+    "experience": 0.031211433257997863,
+    "education": 0.030459976965159827,
+    "preferences": 0.02519826669937039
+  }
+}

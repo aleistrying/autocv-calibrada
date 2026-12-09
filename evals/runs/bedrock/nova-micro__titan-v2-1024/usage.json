@@ -1,0 +1,12 @@
+{
+  "provider_calls": 135,
+  "cache_hits": 24,
+  "errors": 1,
+  "input_tokens": 211334,
+  "output_tokens": 12204,
+  "cost_usd": 0.00910525,
+  "embed_calls": 468,
+  "embed_input_tokens": 28969,
+  "embed_cost_usd": 0.0028969,
+  "wall_seconds": 128
+}

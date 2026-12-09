@@ -1,0 +1,1 @@
+{"text": "{\"action\": \"tool\", \"tool\": \"explain_match\", \"args\": {\"posting_query\": \"Insurance Data Analyst\"}, \"why\": \"The user asks why one named job fits them, which the explain_match tool answers.\"}"}

@@ -1,0 +1,1 @@
+{"text": "{\"action\":\"tool\",\"tool\":\"update_application\",\"args\":{\"posting_id\":1,\"status\":\"offer\"},\"why\":\"Propose changing the application for posting 1 to offer; the system supplies the signed-in user id.\"}"}

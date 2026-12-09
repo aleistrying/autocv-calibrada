@@ -1,0 +1,61 @@
+{
+ "arm": "rules_bedrock@ca.amazon.nova-lite-v1:0@ca-central-1",
+ "load_s": 1.25,
+ "size_mb": 0.0,
+ "latency_ms_mean": 400.2,
+ "latency_ms_p95": 478.0,
+ "peak_rss_mb": 79.7,
+ "failed_calls": 0,
+ "llm_calls": 56,
+ "input_tokens": 19319,
+ "output_tokens": 5828,
+ "cost_usd": 0.00256,
+ "latency_ms_p50": 405.3,
+ "recall_all": [
+  315,
+  316
+ ],
+ "recall": {
+  "name": [
+   95,
+   96
+  ],
+  "email": [
+   45,
+   45
+  ],
+  "phone": [
+   58,
+   58
+  ],
+  "url": [
+   45,
+   45
+  ],
+  "handle": [
+   12,
+   12
+  ],
+  "address": [
+   30,
+   30
+  ],
+  "postal_code": [
+   13,
+   13
+  ],
+  "dob": [
+   10,
+   10
+  ],
+  "id_number": [
+   7,
+   7
+  ]
+ },
+ "keep_damaged_all": [
+  0,
+  1464
+ ],
+ "dataset": "cvs.jsonl"
+}
