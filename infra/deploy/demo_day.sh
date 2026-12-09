@@ -10,6 +10,8 @@
 #   infra/deploy/demo_day.sh smoke     curl /health and the frontend on the public URL; with Bedrock in the env file
 #                                      it also asks the assistant one question (proves Bedrock answers); non-zero on failure
 #   infra/deploy/demo_day.sh test-cycle  rehearsal: up -> wait for /health -> smoke -> destroy (destroy ALWAYS runs)
+#   infra/deploy/demo_day.sh ship-db DUMP  copy a database dump (scripts/db_snapshot.py build) to the running instance,
+#                                      pg_restore --clean it into the compose Postgres in one transaction, restart the api
 #
 # The AWS profile must be explicit: AWS_PROFILE=personal infra/deploy/demo_day.sh <command>
 # (or --profile personal as the first arguments). The default profile is refused unless ALLOW_DEFAULT_PROFILE=1,
@@ -28,6 +30,7 @@
 #   KEY_FILE         ~/.ssh/<NAME>.pem (created with the key pair when missing)
 #   YES              1 = skip the confirmation prompts (create and destroy)
 #   SMOKE_URL        smoke: base URL to test instead of the instance's sslip.io URL
+#   DB_SNAPSHOT      up: a dump to ship-db as soon as compose is up (the catalog and every embedding, pre-computed)
 #
 # Why the code and .env go over SSH and not in user-data: the repository is private (the server has no
 # GitHub credentials) and user-data is readable by anyone with EC2 console access and from inside the
@@ -438,6 +441,59 @@ wait_health() {   # wait_health BASE_URL [tries of 5 s]
   return 1
 }
 
+# Active postings and cached embeddings per (model, dim), read from the compose db over SSH. Counts only.
+db_counts() {   # db_counts IP
+  remote "$1" bash -s <<'REMOTE'
+cd ~/autocv
+sudo docker compose -f infra/docker-compose.yml --env-file .env exec -T db \
+  sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tA -F " " -v ON_ERROR_STOP=0' <<'SQL' 2>/dev/null
+SELECT 'postings_active', count(*) FROM postings WHERE status = 'active';
+SELECT 'embedding_cache', embed_model || ':' || embed_dim, count(*) FROM embedding_cache GROUP BY embed_model, embed_dim;
+SQL
+REMOTE
+}
+
+# Copy DUMP to the instance and restore it into the compose Postgres. The api is stopped meanwhile (no open
+# connections during DROP), and the restore is one transaction (--single-transaction --exit-on-error): on any error
+# the old database is left as it was. --clean --if-exists makes it repeatable. On start the api migrates (a no-op
+# when the dump is at head) and seeds only what is missing, so the restored catalog and vectors are kept.
+ship_db() {   # ship_db IP DUMP
+  local pub="$1" dump="$2" rc=0
+  [ -s "$dump" ] || die "database dump not found or empty: $dump (build one with scripts/db_snapshot.py build)"
+  remote "$pub" 'cd ~/autocv && sudo docker compose -f infra/docker-compose.yml --env-file .env ps -q api | grep -q .' \
+    || die "the app is not deployed on $pub yet: run '$0 up' first (or up with DB_SNAPSHOT=$dump)"
+  say "copying $(du -h "$dump" | cut -f1) database dump to the instance"
+  remote "$pub" 'umask 077; cat > ~/autocv/db_snapshot.dump.part && mv ~/autocv/db_snapshot.dump.part ~/autocv/db_snapshot.dump' < "$dump"
+  say "restoring it into the compose Postgres (one transaction), api stopped meanwhile"
+  remote "$pub" bash -s <<'REMOTE' || rc=$?
+set -u
+cd ~/autocv
+dc() { sudo docker compose -f infra/docker-compose.yml --env-file .env "$@"; }
+for _ in $(seq 1 30); do
+  dc exec -T db sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null 2>&1 && break; sleep 2
+done
+dc stop api >/dev/null 2>&1
+rc=0
+dc exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --no-acl \
+  --single-transaction --exit-on-error' < db_snapshot.dump || rc=$?
+dc start api >/dev/null 2>&1
+exit "$rc"
+REMOTE
+  [ "$rc" = 0 ] || die "pg_restore failed (exit $rc): the database was left as it was; the api was restarted"
+  local host; host=$(sslip_host "$pub")
+  wait_health "https://$host" 40 || warn "https://$host/health not answering yet after the restore"
+  db_counts "$pub" | sed 's/^/  db  /'
+}
+
+cmd_ship_db() {
+  need_tools
+  local dump="${1:-${DB_SNAPSHOT:-}}" id pub
+  [ -n "$dump" ] || die "usage: $0 ship-db PATH_TO_DUMP"
+  id=$(instance_id); [ -n "$id" ] || die "no instance named $NAME: run '$0 up' first"
+  pub=$(instance_field "$id" PublicIpAddress); [ -n "$pub" ] || die "instance $id has no public IP (stopped?)"
+  ship_db "$pub" "$dump"
+}
+
 public_url() {
   if [ -n "${SMOKE_URL:-}" ]; then echo "${SMOKE_URL%/}"; return; fi
   local id pub
@@ -512,6 +568,7 @@ cmd_up() {
   need_tools
   command -v git >/dev/null || die "git is needed to package the code"
   check_env_file
+  if [ -n "${DB_SNAPSHOT:-}" ]; then [ -s "$DB_SNAPSHOT" ] || die "DB_SNAPSHOT=$DB_SNAPSHOT: file not found or empty"; fi
   confirm_account "create a $INSTANCE_TYPE instance, security group, key pair$([ "$USE_EIP" = 1 ] && echo ", Elastic IP")$(bedrock_wanted && echo ", IAM role + instance profile $BEDROCK_ROLE (Bedrock invoke only)") (tag Project=$PROJECT_TAG)"
   local vpc ip sg id state pub host tmp
   vpc=$(default_vpc); [ -n "$vpc" ] || die "no default VPC in $REGION"
@@ -548,6 +605,7 @@ cmd_up() {
   say "docker compose up (first build ~5-8 min on a t3.small)"
   remote "$pub" 'cd ~/autocv && sudo docker compose -f infra/docker-compose.yml --env-file .env up -d --build \
                  && sudo docker image prune -f >/dev/null'
+  if [ -n "${DB_SNAPSHOT:-}" ]; then ship_db "$pub" "$DB_SNAPSHOT"; fi
 
   say "waiting for https://$host/health (Caddy may need a minute for the certificate)"
   if wait_health "https://$host" 40; then echo "  /health OK"
@@ -691,6 +749,22 @@ smoke_ai() {
   fi
 }
 
+# Posting count and cached-embedding count, from the instance's database over SSH (skipped with SMOKE_URL).
+smoke_db() {
+  [ -z "${SMOKE_URL:-}" ] && [ -f "$KEY_FILE" ] || { echo "  db       -     counts skipped (SMOKE_URL or no SSH key)"; return 0; }
+  local id pub out postings cached
+  id=$(instance_id); pub=$([ -n "$id" ] && instance_field "$id" PublicIpAddress || true)
+  [ -n "$pub" ] || { echo "  db       -     counts skipped (no running instance)"; return 0; }
+  out=$(db_counts "$pub" || true)
+  postings=$(awk '$1 == "postings_active" {print $2}' <<<"$out")
+  cached=$(awk '$1 == "embedding_cache" {printf "%s%s=%s", sep, $2, $3; sep=", "}' <<<"$out")
+  if [ "${postings:-0}" -gt 0 ]; then
+    echo "  db       OK    $postings active postings; cached embeddings: ${cached:-none}"
+  else
+    echo "  db       FAIL  no active postings in the database" >&2; return 1
+  fi
+}
+
 cmd_smoke() {
   need_tools
   local base rc=0
@@ -707,6 +781,7 @@ cmd_smoke() {
   if grep -qi '<html' <<<"$page"; then echo "  frontend OK  (HTML at /)"
   else echo "  frontend FAIL" >&2; rc=1; fi
   if llm_bedrock_wanted; then smoke_ai "$base" || rc=1; fi
+  smoke_db || rc=1
   [ "$rc" = 0 ] && echo "smoke: PASS" || echo "smoke: FAIL" >&2
   return "$rc"
 }
@@ -749,5 +824,6 @@ case "${1:-}" in
   destroy) cmd_destroy ;;
   smoke) cmd_smoke ;;
   test-cycle) cmd_test_cycle ;;
-  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  ship-db) cmd_ship_db "${2:-}" ;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

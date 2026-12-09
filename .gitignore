@@ -25,3 +25,7 @@ mlruns/
 
 # Server env files for infra/deploy/demo_day.sh (real secrets): never committed
 infra/deploy/*.env
+
+# Database dumps for demo day (scripts/db_snapshot.py): postings and vectors, never committed
+*.dump
+*.dump.part
