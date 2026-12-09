@@ -247,6 +247,41 @@ extracting the new postings: set `canada_boards.enabled: true` in `ingest/source
 
 Every detail view says "This is fit, not a hiring probability."
 
+### SHAP
+
+SHAP values for the two trained models (random forest, logistic regression) and for the shipped weighted formula,
+fitted on the DEV labels and explained on the held-out TEST labels (151 pairs). Method, numbers and caveats:
+[ml/reports/shap/README.md](ml/reports/shap/README.md); regenerate with `python scripts/dev.py shap`
+(needs `requirements-extras.txt`).
+
+![Random forest: mean |SHAP|](ml/reports/shap/random_forest_importance.png)
+
+- **Random forest:** weighted score 0.082, skill-list overlap 0.079, failed gate 0.052 (mean |SHAP|, probability).
+- **Logistic regression:** failed gate 1.36, open questions 1.01, BM25 0.74 (log-odds).
+- **Weighted formula:** skills 0.093, location 0.047, industry 0.036. Because the formula is a sum, category i adds
+  exactly `w_i * (x_i - E[x_i])`; `shap.KernelExplainer` agrees to 2e-16.
+
+Three TEST predictions in plain words (random forest; [all models and plots](ml/reports/shap/examples.md)):
+
+- **Strong** (`legal_01`, fx-025, 1.00): overlap of skill lists 0.75 (+0.17), the weighted score 1.00 (+0.16), no
+  requirement failed (+0.09), shared keywords (+0.09).
+- **Possible** (`mechanical_04`, fx-018, 0.70): weighted score 0.69 (+0.12), no requirement failed (+0.11), shared
+  keywords (+0.07), overall similarity (+0.05).
+- **Not** (`accounting_02`, fx-007, 0.00): low weighted score (-0.06), no skill overlap (-0.06), a requirement
+  failed (-0.03).
+- **A miss** (`architecture_02`, fx-013, labelled Possible, scored 0.03): low weighted score (-0.07), a failed gate
+  (-0.05), little skill overlap (-0.04): the model followed the gate, the labellers did not.
+
+Plots: [Strong](ml/reports/shap/random_forest_example_strong.png),
+[Possible](ml/reports/shap/random_forest_example_possible.png),
+[Not](ml/reports/shap/random_forest_example_not.png),
+[miss](ml/reports/shap/random_forest_example_error.png),
+[beeswarm](ml/reports/shap/random_forest_beeswarm.png).
+
+Where SHAP can mislead: correlated features (skills, keywords and embedding similarity share credit arbitrarily);
+the background set (values are relative to the average DEV pair); it explains the model, not the employer or the
+world; gates are rules outside the score, so only the learned models show them as drivers.
+
 ### Three predictions, explained
 
 Real output of `ml.score.score_many` with the `weighted` ranker on the synthetic fixtures (Ana: data analyst,
