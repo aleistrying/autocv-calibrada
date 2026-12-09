@@ -29,28 +29,28 @@ def suggest(user: User = Depends(current_user), session: Session = Depends(get_s
     return out
 
 
+def _mark_once(session: Session, user: User, column: str, event: str) -> Response:
+    """Stamp `column` on the user's preferences the first time only (idempotent), log `event`, answer 204."""
+    prefs = get_preferences(session, user)
+    if getattr(prefs, column) is None:
+        setattr(prefs, column, datetime.now(UTC))
+        log_event(event)
+    session.commit()
+    return Response(status_code=204)
+
+
 @router.post("/onboarded", status_code=204)
 def onboarded(user: User = Depends(current_user), session: Session = Depends(get_session)) -> Response:
     """The user finished or skipped the onboarding: remember it on the server, so no other browser shows it again.
     Idempotent: the first time is kept."""
-    prefs = get_preferences(session, user)
-    if prefs.onboarded_at is None:
-        prefs.onboarded_at = datetime.now(UTC)
-        log_event("preferences.onboarded")
-    session.commit()
-    return Response(status_code=204)
+    return _mark_once(session, user, "onboarded_at", "preferences.onboarded")
 
 
 @router.post("/tour-seen", status_code=204)
 def tour_seen(user: User = Depends(current_user), session: Session = Depends(get_session)) -> Response:
     """The user saw the Radar's spotlight tour (finished, skipped or closed): no browser starts it on its own again.
     Replaying it from the header still works. Idempotent: the first time is kept."""
-    prefs = get_preferences(session, user)
-    if prefs.tour_seen_at is None:
-        prefs.tour_seen_at = datetime.now(UTC)
-        log_event("preferences.tour_seen")
-    session.commit()
-    return Response(status_code=204)
+    return _mark_once(session, user, "tour_seen_at", "preferences.tour_seen")
 
 
 @router.get("/roles", response_model=SuggestedTitlesOut)
