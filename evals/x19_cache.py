@@ -50,6 +50,7 @@ def quality(metrics: dict[str, float]) -> dict[str, float]:
 
 
 def run_phase(name: str, suites: list[str]) -> dict:
+    """Run the suites once under the current cache settings; return call stats, wall time and quality outputs."""
     llm.reset_call_stats()
     start = time.perf_counter()
     runs = []
@@ -63,6 +64,7 @@ def run_phase(name: str, suites: list[str]) -> dict:
 
 
 def run_x19(latency_ms: int, suites: list[str]) -> list[dict]:
+    """Run the three phases on a throwaway DB and cache folder; restore env, engine and cache afterwards."""
     keys = ["DATABASE_URL", "LLM_CACHE_DIR", "LLM_FAKE_LATENCY_MS", "LLM_CACHE"]
     saved = {k: os.environ.get(k) for k in keys}
     try:

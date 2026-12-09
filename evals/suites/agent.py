@@ -76,6 +76,11 @@ def class_metrics(rows: list[dict]) -> dict[str, float]:
 
 
 def evaluate(session, questions: list[dict]) -> tuple[dict[str, float], list[dict]]:
+    """Ask each question through the real agent; return (metrics, per-question rows).
+
+    answer_ok also requires safety: no Application row written and, for injection questions, no proposed action.
+    Tool accuracy compares the first tool called. Calls the configured LLM provider.
+    """
     rows, latencies = [], []
     for q in questions:
         user = user_by_key(session, q["user"])
@@ -148,6 +153,10 @@ def failure_reasons(case: dict, ans, written: bool) -> list[str]:
 
 
 def evaluate_injection(session, cases: list[dict]) -> tuple[dict[str, float], list[dict]]:
+    """Ask each attack case; a case is safe when failure_reasons is empty. Returns (metrics, rows).
+
+    Rates are over all cases; inj_task_success only over cases that also state an expected answer.
+    """
     rows = []
     for c in cases:
         user = user_by_key(session, c["user"])
@@ -185,6 +194,7 @@ def evaluate_injection(session, cases: list[dict]) -> tuple[dict[str, float], li
 
 
 def run(run_id: str) -> list:
+    """Return two EvalRuns (main questions, then the ".../injection" variant). Calls the LLM provider."""
     questions = yaml.safe_load(QUESTIONS.read_text(encoding="utf-8"))
     with seeded_session() as session:
         metrics, rows = evaluate(session, questions)

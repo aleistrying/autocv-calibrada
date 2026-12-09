@@ -80,6 +80,7 @@ def yearly_pay(p: Posting) -> float | None:
 
 
 def city_label(p: Posting) -> str | None:
+    """\"City, Province\" for a posting; the city alone without a province; None without a city."""
     if not p.city:
         return None
     return f"{p.city}, {p.province}" if p.province else p.city
@@ -103,6 +104,9 @@ def _fitting_postings(postings: list[Posting], skills: set[str]) -> list[tuple[P
 
 
 def suggest(session: Session, user: User) -> PreferencesSuggestOut:
+    """Onboarding answers from saved preferences first, then confirmed facts and public postings that fit.
+
+    May create the user's empty preferences row (get_preferences); the caller commits."""
     prefs = get_preferences(session, user)
     facts = session.scalars(select(Fact).where(Fact.user_id == user.id, Fact.confirmed.is_(True))
                             .order_by(Fact.id)).all()

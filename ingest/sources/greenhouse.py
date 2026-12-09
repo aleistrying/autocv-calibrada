@@ -23,6 +23,7 @@ class GreenhouseSource(AtsSource):
         self.name = f"greenhouse:{token}"
 
     def fetch(self) -> Iterable[RawPosting]:
+        """One request with full content; non-Canadian jobs are skipped (counted). Raw payload goes to on_payload."""
         data = self.get_json(API.format(token=self.token), {"content": "true"})
         self._keep_payload(data)
         out = []

@@ -199,6 +199,9 @@ class PlaywrightBrowser:
             args=["--force-webrtc-ip-handling-policy", "--webrtc-ip-handling-policy=disable_non_proxied_udp"])
 
     def render(self, url: str, html: bytes, fetch: Fetch, timeout_s: float) -> str | None:
+        """DOM of `url` after its JavaScript ran, or None on a Playwright error.
+        `html` (already fetched) answers the first navigation; every other request goes through `fetch`, so the
+        caller's rules apply, and the browser itself has no route out (dead proxy). Redirects are not followed."""
         from playwright.sync_api import Error as PlaywrightError
 
         if self._browser is None:

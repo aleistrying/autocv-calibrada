@@ -92,6 +92,7 @@ def render_pdf(text: str) -> bytes:
 
 
 def render_docx(text: str) -> bytes:
+    """Render plain text to a DOCX, one paragraph per line."""
     import io
 
     from docx import Document

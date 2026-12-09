@@ -38,6 +38,8 @@ def daily_job() -> None:
 
 
 def start_scheduler() -> BackgroundScheduler | None:
+    """Start the background cron (UTC) for `daily_job`, or return None when SCHEDULER_ENABLED is off.
+    max_instances=1 and coalesce=True: a slow run is never overlapped and missed ticks collapse into one."""
     s = get_settings()
     if not s.SCHEDULER_ENABLED:
         return None

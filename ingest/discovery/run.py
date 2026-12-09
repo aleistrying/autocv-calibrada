@@ -83,6 +83,8 @@ DEFAULT_QUERIES = [
 
 @dataclass
 class Limits:
+    """Per-query budget: how many employers, slug guesses and links one run may spend."""
+
     max_companies: int = 25
     slug_guesses: int = 2
     job_links: int = 5  # single-job links followed from one careers page

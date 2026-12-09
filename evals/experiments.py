@@ -95,6 +95,11 @@ def per_variant_rows(exp: Experiment, baseline: list[EvalRun], candidates: dict[
 
 
 def run_experiment(exp: Experiment) -> list[dict]:
+    """Run one registry experiment and return its delta rows.
+
+    Shells out to `python -m evals.run` per variant (within_run: one run holds all variants; env: one run per
+    variant with its env overrides), then writes reports/<id>.md and logs to MLflow. Planned experiments exit.
+    """
     if exp.status == "planned":
         raise SystemExit(f"{exp.id} is planned: implement {exp.flag or 'its flag'} first, then set status: ready")
     base_id = new_run_id()
@@ -138,6 +143,7 @@ def log_experiment(exp: Experiment, baseline_name: str, base_id: str, rows: list
 
 
 def write_report(exp: Experiment, baseline_name: str, rows: list[dict]) -> str:
+    """Render the delta table as markdown, write it to REPORTS/<id>.md, print it and return the text."""
     lines = [f"# {exp.id} — {exp.title}", "", f"Owner: {exp.owner} · baseline: **{baseline_name}** · "
              f"primary metric: **{exp.primary_metric}** · suites: {', '.join(exp.suites)}", ""]
     if exp.notes:

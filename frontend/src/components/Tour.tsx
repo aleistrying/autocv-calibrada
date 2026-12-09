@@ -75,6 +75,7 @@ function findTarget(step: Step): HTMLElement | null {
 
 const TourContext = createContext<{ start: () => void } | null>(null);
 
+/** Returns `{ start }` to (re)play the tour, e.g. from the header help menu; throws outside <TourProvider>. */
 export function useTour() {
   const ctx = useContext(TourContext);
   if (!ctx) throw new Error("useTour must be used inside <TourProvider>");

@@ -1,3 +1,5 @@
+"""Applications tracker routes; every route is scoped to the signed-in user. Rules in services/applications.py."""
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 

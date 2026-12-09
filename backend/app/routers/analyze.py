@@ -1,3 +1,5 @@
+"""Check a job: score a pasted description, link or file privately for the caller, and correct its labels."""
+
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool

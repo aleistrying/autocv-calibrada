@@ -57,6 +57,10 @@ def build_dataset(labels_path: Path) -> tuple[np.ndarray, np.ndarray, list[dict]
 
 
 def train(labels_path: Path = DEFAULT_LABELS, out_dir: Path | None = None, seed: int = 42) -> dict:
+    """Fit on a stratified 70/30 split; the "possible" threshold is the validation-F1 maximiser.
+
+    Writes the joblib artifact to out_dir and ml/reports/learned_v1.json; returns that report (no model object).
+    """
     out_dir = out_dir or get_settings().path(get_settings().ML_ARTIFACT_DIR)
     X, y, _ = build_dataset(labels_path)
     if len(set(y)) < 2:

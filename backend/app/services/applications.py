@@ -29,6 +29,7 @@ TRANSITIONS: dict[str, set[str]] = {
 
 
 def to_out(session: Session, app: Application) -> ApplicationOut:
+    """The application with its posting and its status events, oldest first."""
     posting = session.get(Posting, app.posting_id)
     events = session.scalars(select(ApplicationEvent).where(ApplicationEvent.application_id == app.id)
                              .order_by(ApplicationEvent.at, ApplicationEvent.id)).all()
@@ -56,6 +57,7 @@ def get_application(session: Session, user: User, app_id: int) -> ApplicationOut
 
 
 def _set_status(session: Session, app: Application, status: str) -> None:
+    """Move to `status` if TRANSITIONS allows (409 otherwise), recording an event; same status is a no-op."""
     if status == app.status:
         return
     if status not in TRANSITIONS.get(app.status, set()):
@@ -98,6 +100,7 @@ def create_or_update(session: Session, user: User, body: ApplicationCreate) -> A
 
 
 def patch(session: Session, user: User, app_id: int, body: ApplicationPatch) -> ApplicationOut:
+    """Update status (validated), notes and deadline of one of the user's applications; sent fields only."""
     app = _own(session, user, app_id)
     if body.status is not None:
         _set_status(session, app, body.status)

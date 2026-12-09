@@ -1,3 +1,5 @@
+"""Radar feed, job detail and skill gaps. Postings are filtered to what the user may see (public + own private)."""
+
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -27,6 +29,7 @@ def feed(posted_within_days: int | None = Query(None, ge=1, le=365), city: str |
 @router.get("/jobs/{posting_id}", response_model=JobDetailOut)
 def job_detail(posting_id: int, user: User = Depends(current_user),
                session: Session = Depends(get_session)) -> JobDetailOut:
+    """One job with the caller's match and application. 404 for a job the caller may not see."""
     posting = svc.get_visible_posting(session, user, posting_id)
     match = svc.match_for(session, user, posting)
     app = find_application(session, user, posting.id)
@@ -38,6 +41,7 @@ def job_detail(posting_id: int, user: User = Depends(current_user),
 @router.get("/skills/gaps", response_model=SkillGapsOut)
 def gaps(posting_ids: str | None = Query(None, description="Comma-separated; default = saved/applied jobs"),
          user: User = Depends(current_user), session: Session = Depends(get_session)) -> SkillGapsOut:
+    """Skills the given (or tracked) jobs ask for that the user's profile lacks."""
     if posting_ids:
         # isascii: "²" and "٣" pass isdigit() but int() refuses the first
         ids = [int(x) for x in posting_ids.split(",") if x.strip().isascii() and x.strip().isdigit()]
