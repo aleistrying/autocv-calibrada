@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from backend.app.auth import current_user
 from backend.app.config import get_settings
@@ -18,6 +19,17 @@ def analyze(body: AnalyzeIn, user: User = Depends(llm_quota), session: Session =
     """Private score for a pasted job description. Stored with scope=private: only this user can see it."""
     posting, match = analyze_private(session, user, body.text, body.title, body.company)
     return AnalyzeOut(posting=PostingDetailOut.model_validate(posting), match=match)
+
+
+def _check_source(session: Session, user: User, text, url, data, filename, fetcher: Fetcher):
+    """The blocking part of analyze_source (page fetch, LLM, embeddings), run in the threadpool with the request's
+    own session, which only this one thread touches while the coroutine awaits it."""
+    got = intake(text, url, data, filename, fetcher)
+    posting, match = analyze_private(session, user, got.text, got.title, got.company)
+    if got.url:
+        posting.url = got.url[:2000]  # the page it came from, shown as the job's link
+        session.commit()
+    return got, posting, match
 
 
 @router.post("/analyze/source", response_model=AnalyzeSourceOut, status_code=201)
@@ -40,11 +52,8 @@ async def analyze_source(
     if file is not None:
         # Read one byte past the limit so an oversized file is refused without reading all of it.
         data = await file.read(get_settings().MAX_UPLOAD_BYTES + 1)
-    got = intake(text, url, data, file.filename if file is not None else None, fetcher)
-    posting, match = analyze_private(session, user, got.text, got.title, got.company)
-    if got.url:
-        posting.url = got.url[:2000]  # the page it came from, shown as the job's link
-        session.commit()
+    filename = file.filename if file is not None else None
+    got, posting, match = await run_in_threadpool(_check_source, session, user, text, url, data, filename, fetcher)
     return AnalyzeSourceOut(posting=PostingDetailOut.model_validate(posting), match=match, source_kind=got.kind,
                             truncated=got.truncated, chars=len(got.text))
 
