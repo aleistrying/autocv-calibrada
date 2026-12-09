@@ -8,6 +8,7 @@
 <!--
   Interactive architecture diagram. Self-contained: no network, no build step.
   Open this file in any browser. Drag to move, pinch or Ctrl+scroll to zoom, click a box for details.
+  Tabs: Pipeline, States, Deploy + CI, Cloud (AWS demo deploy + Bedrock), Models (every model role x where it can run).
   Every box is a real module (paths in the side panel); every arrow is a real call or data flow.
   Colour means one thing: the component type (see the legend). Lanes are neutral.
   Edit the VIEWS object near the bottom to change boxes, arrows or text. Colours follow the OS light/dark setting.
@@ -17,7 +18,7 @@
     --hh: 96px;
     --bg: #eceff5; --dots: #cfd6e3; --lane: #f9fafc; --lane-b: #d2d8e3; --ink: #15202f; --muted: #46526a; --line: #5f6e86;
     --card: #ffffff; --border: #c3cad8; --on-tag: #ffffff; --shadow: 20,30,60; --halo: #f9fafc; --focus: #3f4bc4;
-    --ui: #3f4bc4; --api: #334155; --store: #17639f; --ml: #1f7a4f; --llm: #6d3bb8; --tool: #a3215c; --auto: #0b727b; --human: #9a5700; --step: #4b5563;
+    --ui: #3f4bc4; --api: #334155; --store: #17639f; --ml: #1f7a4f; --llm: #6d3bb8; --tool: #a3215c; --auto: #0b727b; --human: #9a5700; --step: #4b5563; --sec: #5f6b00;
     --good: #1f7a4f; --bad: #b3261e; --warn: #8a5a00; --start: #15202f;
     --seg: #ecedee; --sub: #f8f8f9; --optbg: #fdfefe; --pillbg: #eaebec; --sel: #e4e6f7;
     --llm-t: #efe9f7; --human-t: #f1e7db; --good-t: #ebf3ef; --bad-t: #f8ebeb; --warn-t: #f2ede3;
@@ -26,7 +27,7 @@
     :root {
       --bg: #0a0f19; --dots: #1a2336; --lane: #121a2a; --lane-b: #26324b; --ink: #eaeff8; --muted: #aeb9cd; --line: #8a98b2;
       --card: #1a2438; --border: #34425f; --on-tag: #0a0f19; --shadow: 0,0,0; --halo: #121a2a; --focus: #aab4ff;
-      --ui: #a5b0ff; --api: #c5d0e2; --store: #7dbcf3; --ml: #5fd6a6; --llm: #c3a6f6; --tool: #f59cc6; --auto: #55d6de; --human: #f5b85f; --step: #b7c1d2;
+      --ui: #a5b0ff; --api: #c5d0e2; --store: #7dbcf3; --ml: #5fd6a6; --llm: #c3a6f6; --tool: #f59cc6; --auto: #55d6de; --human: #f5b85f; --step: #b7c1d2; --sec: #c9d36a;
       --good: #5fd6a6; --bad: #ff9a8f; --warn: #f5b85f; --start: #eaeff8;
       --seg: #2b3447; --sub: #202a3e; --optbg: #182134; --pillbg: #2d3649; --sel: #2e3854;
       --llm-t: #2d324d; --human-t: #39393d; --good-t: #203442; --bad-t: #2f2f40; --warn-t: #32343c;
@@ -43,9 +44,9 @@
   h1 { font-size: 18px; margin: 0 6px 0 0; white-space: nowrap; letter-spacing: -.01em; }
   h1 span { color: var(--muted); font-weight: 500; }
   .seg { display: flex; background: var(--seg); border-radius: 10px; padding: 3px; }
-  .seg button { border: 0; background: transparent; padding: 6px 14px; border-radius: 8px; cursor: pointer; color: var(--muted); white-space: nowrap; min-height: 32px; font-weight: 500; }
+  .seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 8px; cursor: pointer; color: var(--muted); white-space: nowrap; min-height: 32px; font-weight: 500; }
   .seg button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(var(--shadow),.25); font-weight: 650; }
-  .chips { display: flex; gap: 6px; overflow-x: auto; max-width: 100%; padding: 2px; scrollbar-width: none; }
+  .chips { display: flex; gap: 4px; overflow-x: auto; max-width: 100%; padding: 2px; scrollbar-width: none; }
   .chips::-webkit-scrollbar { display: none; }
   .chip { border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: 14px; color: var(--muted); white-space: nowrap; min-height: 32px; }
   .chip.on { background: var(--ink); color: var(--card); border-color: var(--ink); font-weight: 600; }
@@ -105,6 +106,7 @@
 
   .k-step { --kc: var(--step); } .k-ui { --kc: var(--ui); } .k-api { --kc: var(--api); } .k-store { --kc: var(--store); } .k-ml { --kc: var(--ml); }
   .k-llm { --kc: var(--llm); } .k-tool { --kc: var(--tool); } .k-auto { --kc: var(--auto); } .k-human { --kc: var(--human); }
+  .k-sec { --kc: var(--sec); } .k-none { --kc: var(--border); }
   .k-good { --kc: var(--good); } .k-bad { --kc: var(--bad); } .k-warn { --kc: var(--warn); } .k-start { --kc: var(--start); }
   /* the two things the course grades stand out: LLM steps and the user's approval */
   .k-llm { background: var(--llm-t); border-color: color-mix(in srgb, var(--llm) 55%, var(--border)); }
@@ -112,6 +114,33 @@
   .k-good { background: var(--good-t); }
   .k-bad { background: var(--bad-t); }
   .k-warn { background: var(--warn-t); }
+  /* a matrix cell with no option: quiet, dashed, no type colour */
+  .node.k-none { background: transparent; border-style: dashed; border-left-width: 1px; box-shadow: none; cursor: default; }
+  .node.k-none .t { font-weight: 600; color: var(--muted); }
+  .node.k-none .ic { color: var(--muted); }
+  /* "provider-switchable" link on LLM and embedding boxes */
+  .node .sw { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 650; color: var(--focus); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; }
+  /* planned lane (Phase 3): dashed outline, no fill */
+  .lane.plan { background: transparent; border: 2px dashed var(--lane-b); }
+  /* column headers of the Models matrix */
+  .colh { position: absolute; z-index: 1; border-radius: 12px; background: var(--card); border: 1px solid var(--border); padding: 8px 12px; display: flex; gap: 10px; align-items: center; }
+  .colh svg { width: 26px; height: 26px; flex: none; color: var(--ink); }
+  .colh b { display: block; font-size: 17px; letter-spacing: -.01em; }
+  .colh span { display: block; font-size: 14px; color: var(--muted); }
+  /* an HTML block placed on the canvas (results table) */
+  .blk { position: absolute; z-index: 2; }
+  .blk table { border-collapse: collapse; font-size: 16px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .blk th, .blk td { padding: 8px 18px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .blk th:first-child, .blk td:first-child { text-align: left; color: var(--muted); font-weight: 550; }
+  .blk thead th { font-size: 14px; color: var(--muted); font-weight: 650; background: var(--sub); }
+  .blk thead th b { display: block; color: var(--ink); font-size: 15px; }
+  .blk tr:last-child td { border-bottom: 0; }
+  .blk td.best { font-weight: 750; color: var(--good); }
+  .blk ul.take { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 16px; line-height: 1.35; }
+  .blk ul.take li { background: var(--card); border: 1px solid var(--border); border-left: 6px solid var(--llm); border-radius: 12px; padding: 9px 14px; }
+  .blk ul.take li:last-child { border-left-color: var(--ml); }
+  #legend i.na { background: transparent !important; border: 1.5px dashed var(--muted); }
+  .blk .bnote { font-size: 15px; color: var(--muted); margin-top: 8px; line-height: 1.4; }
 
   /* API and database are slim spines that every lane plugs into */
   .node.spine { border: 0; border-radius: 14px; color: var(--on-tag); background: var(--kc); padding: 0; box-shadow: 0 2px 10px rgba(var(--shadow),.25); }
@@ -134,6 +163,7 @@
   #world.focus .node:not(.hot), #world.focus .elabel:not(.hot), #world.focus .lane .lt { opacity: .25; }
   #world.focus path.edge:not(.hot), #world.focus path.pulse:not(.hot) { opacity: .1; }
   #world.focus path.edge.hot { stroke-width: 3.2; }
+  #world.focus .colh, #world.focus .blk { opacity: .35; }
 
   #mini { position: fixed; right: 16px; bottom: 16px; width: 200px; height: 120px; background: color-mix(in srgb, var(--card) 94%, transparent);
     border: 1px solid var(--border); border-radius: 12px; z-index: 15; cursor: pointer; box-shadow: 0 2px 10px rgba(var(--shadow),.2); display: none; }
@@ -158,11 +188,17 @@
   #panel .conn { font-size: 14.5px; color: var(--muted); margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; display: grid; gap: 6px; line-height: 1.45; }
   #panel .conn a { color: var(--focus); cursor: pointer; text-decoration: underline; font-weight: 550; }
   #panel .conn em { font-style: normal; }
+  #panel .kv { display: grid; grid-template-columns: max-content 1fr; gap: 5px 12px; font-size: 14.5px; margin: 10px 0 4px; }
+  #panel .kv dt { color: var(--muted); }
+  #panel .kv dd { margin: 0; font-weight: 550; }
+  #panel .golink { display: inline-block; margin-top: 12px; color: var(--focus); font-weight: 650; text-decoration: underline; cursor: pointer; font-size: 15px; }
   #panel .x { position: absolute; right: 10px; top: 8px; width: 36px; height: 36px; border: 0; background: none; font-size: 26px; cursor: pointer; color: var(--muted); border-radius: 8px; }
 
   @media (max-width: 900px) {
     :root { --hh: 150px; }
     h1 span, .hint, .toggle { display: none; }
+    .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+    .seg button { padding: 6px 8px; font-size: 14px; }
     .chips { order: 5; flex-basis: 100%; flex-wrap: wrap; overflow: visible; }
     #legendBtn { display: inline-block; }
     .row2 { display: none; position: absolute; left: 0; right: 0; top: 100%; border-bottom: 1px solid var(--border); background: var(--card); }
@@ -184,7 +220,7 @@
       <button id="zout" title="Zoom out (−)" aria-label="Zoom out">−</button>
       <button id="pct" class="txt" title="Back to the readable start view" aria-label="Reset zoom">100%</button>
       <button id="zin" title="Zoom in (+)" aria-label="Zoom in">+</button>
-      <button id="zfit" class="txt" title="Fit the whole diagram (0)" aria-label="Fit the whole diagram">Fit all</button>
+      <button id="zfit" class="txt" title="Fit the whole diagram (0)" aria-label="Fit the whole diagram">Fit</button>
       <button id="mapBtn" class="txt" aria-pressed="false" title="Show the minimap">Map</button>
       <button id="legendBtn" class="txt" aria-pressed="false">Legend</button>
     </div>
@@ -241,12 +277,15 @@ const I = {
   send:    '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',
   star:    '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
   undo:    '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+  cloud:   '<path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z"/>',
+  lock:    '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  terminal:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/>',
 };
 const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[n] || I.rows}</svg>`;
 
 const KIND_TAG = { llm: 'LLM', human: 'You approve', api: 'API', store: 'Database' };
-const TYPE_NAME = { ui: 'Frontend', api: 'API', store: 'Database', ml: 'ML model / rules', llm: 'LLM step', tool: 'Agent tool · RAG', human: 'You approve', auto: 'Alert / automation', step: 'Plain step' };
-const EDGE_COLOR = { data: 'var(--line)', llm: 'var(--llm)', human: 'var(--human)', ml: 'var(--ml)', ui: 'var(--ui)', tool: 'var(--tool)', auto: 'var(--auto)', bad: 'var(--bad)', good: 'var(--good)', api: 'var(--api)' };
+const TYPE_NAME = { ui: 'Frontend', api: 'API', store: 'Database', ml: 'ML model / rules', llm: 'LLM step', tool: 'Agent tool · RAG', human: 'You approve', auto: 'Alert / automation', step: 'Plain step', sec: 'Access · IAM', bad: 'Not allowed', none: 'No option' };
+const EDGE_COLOR = { data: 'var(--line)', llm: 'var(--llm)', human: 'var(--human)', ml: 'var(--ml)', ui: 'var(--ui)', tool: 'var(--tool)', auto: 'var(--auto)', bad: 'var(--bad)', good: 'var(--good)', api: 'var(--api)', sec: 'var(--sec)' };
 const OWNERS = ['Alejandro', 'Carlos', 'Lili', 'Brayan', 'David'];
 const NODE_W = 200, NODE_H = 80;
 
@@ -265,46 +304,46 @@ const VIEWS = {
       {"x":12,"y":1760,"w":1456,"h":244,"n":"7","title":"Evaluation + tests → CI","note":""}
     ],
     nodes: [
-      {"id":"db","k":"store","i":"db","t":"PostgreSQL + pgvector","s":"SQLite in quick dev","o":"Carlos","d":"One database for structured rows and vectors. pgvector keeps the 384-dim embeddings next to the rows they describe, so retrieval can filter by owner and scope in the same SQL query. On a laptop the same code runs on SQLite with numpy cosine. Schema changes go through Alembic (8 migrations).","f":["backend/app/models.py","backend/app/db.py","backend/alembic/versions/","docs/diagrams/schema.md"],"lines":["users, preferences","cv_documents","facts, fact_embeddings","postings, posting_chunks (384-d vectors)","matches, rerank_cache","applications, application_events","feedback","agent_runs","llm_calls","ingest_runs","eval_runs"],"x":1360,"y":56,"w":96,"h":1934,"spine":true,"short":"PostgreSQL + pgvector","shortSub":"SQLite in quick dev","short2":"DB","labels":[293,628,844,1242,1640,1898],"linesTitle":"Tables"},
+      {"id":"db","k":"store","i":"db","t":"PostgreSQL + pgvector","s":"SQLite in quick dev","o":"Carlos","d":"One database for structured rows and vectors. pgvector keeps the embeddings next to the rows they describe (each tagged with embed_model and embed_dim: 384 for bge-small, 1024 for Titan), so retrieval can filter by owner and scope in the same SQL query. On a laptop the same code runs on SQLite with numpy cosine. Schema changes go through Alembic (9 migrations).","f":["backend/app/models.py","backend/app/db.py","backend/alembic/versions/","docs/diagrams/schema.md"],"lines":["users, preferences","cv_documents","facts, fact_embeddings","postings, posting_chunks (vectors)","matches, rerank_cache","applications, application_events","feedback","agent_runs","llm_calls","ingest_runs","eval_runs"],"x":1360,"y":56,"w":96,"h":1934,"spine":true,"short":"PostgreSQL + pgvector","shortSub":"SQLite in quick dev","short2":"DB","labels":[293,628,844,1242,1640,1898],"linesTitle":"Tables"},
       {"id":"api","k":"api","i":"server","t":"API · FastAPI","s":"REST /v1 · JWT","o":"Carlos","d":"The single backend process. Routers are thin: they parse the request, call a service in backend/app/services/ and return a schema. Every screen reaches the database only through here (the React client in frontend/src/api/client.ts is the only code that calls fetch). Sign-in: Google ID token, email + password (scrypt) or seeded demo users, all returning a JWT. LLM routes (/v1/agent/ask, /v1/analyze) are rate-limited per user. The daily scheduler also starts inside this process (lifespan in main.py). Arrows from the API to the boxes on the right are the calls its routes make.","f":["backend/app/main.py","backend/app/auth.py","backend/app/routers/","backend/app/services/","backend/app/schemas.py","backend/app/ratelimit.py"],"lines":["auth.py: /v1/auth/*, /v1/me","profile.py: /v1/profile, /cv, /facts","cv.py: /v1/cv/redact-preview","preferences.py: /v1/preferences/*","jobs.py: /v1/jobs/feed, /v1/skills/gaps","analyze.py: /v1/analyze*","applications.py: /v1/applications","agent.py: /v1/agent/ask, /approve","feedback.py: /v1/feedback","admin.py: /v1/admin/*","evals.py: /v1/evals/runs","health.py: /health"],"x":312,"y":56,"w":84,"h":1418,"spine":true,"short":"API · FastAPI","shortSub":"REST /v1 · JWT","short2":"API","labels":[293,628,844,1242],"linesTitle":"Routers and endpoints"},
       {"id":"fe_prof","k":"ui","i":"upload","t":"Profile screen","s":"upload CV · review facts","o":"David","d":"The user uploads a PDF, DOCX or text CV, can first preview exactly what will be redacted, and later reviews every extracted fact. Real calls: POST /v1/profile/cv, POST /v1/cv/redact-preview, PATCH and DELETE /v1/profile/facts/{id}.","f":["frontend/src/pages/Profile.tsx","frontend/src/pages/profile/RedactPreview.tsx","frontend/src/api/client.ts"],"x":24,"y":62,"w":200,"h":80},
-      {"id":"redact","k":"step","i":"shield","t":"Redact PII","s":"regex rules · name heuristic","o":"Alejandro","d":"PDF/DOCX is turned into text (services/documents.py), then personal data is replaced by tags before any model sees it: name, email, URL, handle, date of birth, phone, ID numbers, street address, postal code. City, province, titles, skills and dates are kept because matching needs them. An optional second pass with a small local model (REDACT_SECOND_PASS=llm) is off by default.","f":["ai/redact.py","backend/app/services/documents.py","backend/app/services/profile.py"],"x":484,"y":62,"w":200,"h":80},
-      {"id":"cvx","k":"llm","i":"spark","t":"Extract CV facts","s":"LLM · cv_extract.v6","o":"Alejandro","d":"LLM step. The redacted text goes to the configured provider (fake in tests and CI, local Ollama, an OpenAI-compatible API, or a CLI). It returns JSON facts (skill, education, experience, years, level) with an evidence quote; Pydantic validates it with one retry. Facts are saved with confirmed=false.","f":["ai/extract.py","ai/llm.py","prompts/cv_extract.v6.md"],"x":772,"y":62,"w":200,"h":80},
+      {"id":"redact","k":"step","i":"shield","t":"Redact PII","s":"regex rules · name heuristic","o":"Alejandro","d":"PDF/DOCX is turned into text (services/documents.py), then personal data is replaced by tags before any model sees it: name, email, URL, handle, date of birth, phone, ID numbers, street address, postal code. City, province, titles, skills and dates are kept because matching needs them. An optional second pass with a small local model (REDACT_SECOND_PASS=llm, qwen2.5:0.5b on Ollama) is off by default; it is local only, never a cloud model, because it reads text that may still hold the names it is looking for.","f":["ai/redact.py","backend/app/services/documents.py","backend/app/services/profile.py"],"x":484,"y":62,"w":200,"h":80},
+      {"id":"cvx","k":"llm","i":"spark","t":"Extract CV facts","s":"LLM · cv_extract.v6","o":"Alejandro","sw":"llm","d":"LLM step. The redacted text goes to the configured provider (fake in tests and CI, local Ollama, an OpenAI-compatible API, Amazon Bedrock, or a CLI; LLM_PROVIDER). It returns JSON facts (skill, education, experience, years, level) with an evidence quote; Pydantic validates it with one retry. Facts are saved with confirmed=false.","f":["ai/extract.py","ai/llm.py","prompts/cv_extract.v6.md"],"x":772,"y":62,"w":200,"h":80},
       {"id":"confirm","k":"human","i":"usercheck","t":"You confirm facts","s":"edit · add · delete","tag":"You approve","o":"David","d":"Approval point 1. Facts found in the CV are drafts. Only confirmed, unexpired facts are used for matching, so a wrong extraction cannot silently skew results. Confirming is PATCH /v1/profile/facts/{id}; removing is DELETE.","f":["frontend/src/pages/Profile.tsx","backend/app/routers/profile.py","backend/app/services/profile.py"],"x":1060,"y":62,"w":200,"h":80},
-      {"id":"fs","k":"store","i":"box","t":"File store","s":"raw CV, by user and hash","tag":"Files","o":"Carlos","d":"The uploaded file is written to FILE_STORE_DIR/<user id>/<sha256>.<ext>. The row in cv_documents keeps its path. Only redacted text leaves for a model; the raw file never does.","f":["backend/app/services/profile.py","backend/app/config.py"],"x":484,"y":166,"w":200,"h":80},
+      {"id":"fs","k":"store","i":"box","t":"File store","s":"raw CV, by user and hash","tag":"Files","o":"Carlos","d":"The uploaded file is written to FILE_STORE_DIR/&lt;user id&gt;/&lt;sha256&gt;.&lt;ext&gt;. The row in cv_documents keeps its path. Only redacted text leaves for a model; the raw file never does.","f":["backend/app/services/profile.py","backend/app/config.py"],"x":484,"y":166,"w":200,"h":80},
       {"id":"fe_radar","k":"ui","i":"radar","t":"Radar","s":"your matches + why","o":"David","d":"The main screen. Shows each matched job with its fit label, three reasons and the missing skills; filters by city, work mode and posting age; optional AI rank mode (beta). Real call: GET /v1/jobs/feed. Thumbs up/down go to POST /v1/feedback.","f":["frontend/src/pages/Radar.tsx","frontend/src/components/JobCard.tsx","frontend/src/components/MatchDetails.tsx"],"x":24,"y":320,"w":200,"h":80},
       {"id":"ranker","k":"ml","i":"trend","t":"Weighted fit label","s":"skills 40 · exp 15 · place 15 · edu 10 · field 10 · prefs 10","o":"Lili","d":"Default scorer (ACTIVE_SCORER=weighted): a fixed formula gives a fit score, blended with direction fit when the user set target titles. Thresholds: strong at 0.70 and possible at 0.45, each also needing a skill-coverage floor. Output is a fit label (strong, possible, weak), three reasons with quotes, and missing skills. Same input, same answer; cached in the matches table and recomputed when facts or preferences change.","f":["ml/score.py","ml/direction.py","ml/gaps.py","backend/app/services/jobs.py"],"x":484,"y":320,"w":200,"h":80,"ss":"6 weighted signals"},
-      {"id":"scorers","k":"ml","i":"bars","t":"Scorers","s":"skills · BM25 · TF-IDF · cosine · RRF","o":"Lili","d":"Several signals, since cosine similarity alone misses must-have skills: skill coverage (level-weighted), Jaccard, TF-IDF, BM25, dense cosine on bge-small embeddings, max-sim, hybrid RRF, plus graded preferences (title similarity, salary curve). Skill names are mapped through a taxonomy first.","f":["ml/scorers.py","ml/score.py","ml/taxonomy.py","ai/embeddings.py"],"x":772,"y":320,"w":200,"h":80,"ss":"skills · BM25 · cosine · RRF"},
+      {"id":"scorers","k":"ml","i":"bars","t":"Scorers","s":"skills · BM25 · TF-IDF · cosine · RRF","o":"Lili","d":"Several signals, since cosine similarity alone misses must-have skills: skill coverage (level-weighted), Jaccard, TF-IDF, BM25, dense cosine on the active embedder's vectors, max-sim, hybrid RRF, plus graded preferences (title similarity, salary curve). Skill names are mapped through a taxonomy first.","f":["ml/scorers.py","ml/score.py","ml/taxonomy.py","ai/embeddings.py"],"x":772,"y":320,"w":200,"h":80,"ss":"skills · BM25 · cosine · RRF"},
       {"id":"gates","k":"ml","i":"gate","t":"Hard gates","s":"PASS · FAIL · UNKNOWN","tag":"Rules","o":"Lili","d":"Plain rules, no model. Employer-side requirements always gate: education, licence, language, work authorization, experience, posting status and age. Location and work mode only FAIL when the user marked them hard. FAIL hides the job with a logged reason; UNKNOWN still shows it with a check-this badge.","f":["ml/gates.py","ml/qualifications.py","ml/contracts.py"],"x":1060,"y":320,"w":200,"h":80},
-      {"id":"rerank","k":"llm","i":"scale","t":"AI re-rank","s":"LLM · rerank_judge.v1","tag":"LLM · opt-in","opt":true,"o":"Brayan","d":"Optional beta, off by default (LLM_RERANK_ENABLED=false, and the user must pick AI rank mode). An LLM judge re-orders the top 50 jobs already shown. It never hides a job or changes its label. The reply must quote the posting, otherwise that job keeps its rules position. Results are cached in rerank_cache; the profile goes through ai/redact.py first.","f":["ai/rerank.py","backend/app/services/rerank.py","prompts/rerank_judge.v1.md"],"x":484,"y":424,"w":200,"h":80},
+      {"id":"rerank","k":"llm","i":"scale","t":"AI re-rank","s":"LLM · rerank_judge.v1","tag":"LLM · opt-in","opt":true,"sw":"llm","o":"Brayan","d":"Optional beta, off by default (LLM_RERANK_ENABLED=false, and the user must pick AI rank mode). An LLM judge re-orders the top 50 jobs already shown. It never hides a job or changes its label. The reply must quote the posting, otherwise that job keeps its rules position. Results are cached in rerank_cache; the profile goes through ai/redact.py first.","f":["ai/rerank.py","backend/app/services/rerank.py","prompts/rerank_judge.v1.md"],"x":484,"y":424,"w":200,"h":80},
       {"id":"learned","k":"ml","i":"cpu","t":"Learned scorer","s":"logistic regression · off","tag":"ML · off","opt":true,"o":"Lili","d":"Code exists but the app does not use it: ACTIVE_SCORER=weighted is the default and no artifact is committed. python scripts/dev.py train can fit it from labelled pairs into ml/artifacts/learned_v1.joblib, and ACTIVE_SCORER=auto would then use it. Per-user learned weights are Phase 2 (planned, not built); the model zoo found no trained model better than the formula on today's labels.","f":["ml/train.py","ml/features.py","evals/model_zoo.py","ml/artifacts/"],"x":772,"y":424,"w":200,"h":80},
       {"id":"ck","k":"ui","i":"paste","t":"Check a job","s":"paste · link · file","o":"David","d":"Paste a posting, give a job-board link or upload a PDF/DOCX/Markdown file, and get a verdict. Real calls: POST /v1/analyze, POST /v1/analyze/source (link or file), PATCH /v1/analyze/{id} to fix the guessed title.","f":["frontend/src/pages/CheckJob.tsx","frontend/src/components/MatchDetails.tsx"],"x":24,"y":578,"w":200,"h":80},
       {"id":"intake","k":"step","i":"doc","t":"Smart intake","s":"text · Markdown · link · file","o":"David","d":"Turns any input into plain posting text and a guessed title and company. Links are fetched only from an allowlist of job boards, with an SSRF guard and a pinned address. The result is stored as a private posting, visible only to its owner.","f":["backend/app/services/intake.py","backend/app/netsafe.py","backend/app/services/documents.py"],"x":484,"y":578,"w":200,"h":80},
-      {"id":"jx2","k":"llm","i":"spark","t":"Extract requirements","s":"LLM · job_extract.v4","o":"Alejandro","d":"LLM step, the same code the daily ingest uses. Reads the posting and returns validated JSON: must-have and nice-to-have skills, minimum education, licences, language. The private posting is also chunked and embedded so the owner's assistant can search it.","f":["ai/extract.py","prompts/job_extract.v4.md","backend/app/services/jobs.py"],"x":772,"y":578,"w":200,"h":80},
+      {"id":"jx2","k":"llm","i":"spark","t":"Extract requirements","s":"LLM · job_extract.v4","sw":"llm","hideSub":true,"o":"Alejandro","d":"LLM step, the same code the daily ingest uses. Reads the posting and returns validated JSON: must-have and nice-to-have skills, minimum education, licences, language. The private posting is also chunked and embedded so the owner's assistant can search it.","f":["ai/extract.py","prompts/job_extract.v4.md","backend/app/services/jobs.py"],"x":772,"y":578,"w":200,"h":80},
       {"id":"score2","k":"ml","i":"gate","t":"Gates + scorers","s":"same ml/score.py as the feed","o":"Lili","d":"Scores this one posting against the user's confirmed profile with the same gates, scorers and weighted formula as the daily feed, so a checked job and a feed job are judged identically. Returns gate results, fit label, reasons and gaps.","f":["ml/score.py","ml/gates.py","backend/app/services/jobs.py"],"x":1060,"y":578,"w":200,"h":80},
       {"id":"fe_apps","k":"ui","i":"list","t":"Applications","s":"saved to offer","o":"David","d":"Tracker board. Real calls: GET and POST /v1/applications, PATCH /v1/applications/{id}.","f":["frontend/src/pages/Applications.tsx"],"x":24,"y":752,"w":200,"h":80},
       {"id":"apps","k":"step","i":"history","t":"Tracker rules","s":"allowed moves · event log","o":"Carlos","d":"Enforces which status can follow which (saved, applied, interview, offer, rejected, withdrawn) and writes an application_events row for every change. The assistant's approved writes go through the same service.","f":["backend/app/services/applications.py","backend/app/routers/applications.py"],"x":484,"y":752,"w":200,"h":80},
       {"id":"fe_lab","k":"ui","i":"layout","t":"Lab","s":"dev mode / admins only","o":"David","d":"Internal console, shown only with DEV_MODE or ADMIN_EMAILS. Charts eval metrics over time (GET /v1/evals/runs), LLM call stats (/v1/admin/llm-stats) and ingest runs, and has a Run now button (POST /v1/admin/ingest/run).","f":["frontend/src/pages/Lab.tsx","backend/app/routers/evals.py","backend/app/routers/admin.py"],"x":24,"y":856,"w":200,"h":80},
       {"id":"ask","k":"ui","i":"msg","t":"Ask sheet","s":"shows tool used, why, sources","o":"David","d":"Side sheet on every screen. Each answer shows which tool ran and why, plus clickable sources that open the job; with no source it says it could not find it. A proposed change appears as an Approve / Cancel card.","f":["frontend/src/components/AssistantSheet.tsx","frontend/src/api/client.ts"],"x":24,"y":1202,"w":200,"h":80},
-      {"id":"agent","k":"llm","i":"bot","t":"Agent","s":"LLM · agent_system.v4","tag":"Agent · LLM","o":"Brayan","d":"The agent is an LLM step. A plain Python loop with prompted-JSON tool calling (works with any provider): each step the model returns either a tool and arguments with a one-line reason, or a final answer. At most 4 tool calls. Every run is saved in agent_runs (steps, tools, why, latency). Text inside postings is treated as data, and a write is only proposed when the user asked for one.","f":["ai/agent.py","prompts/agent_system.v4.md","backend/app/routers/agent.py","ai/contracts.py"],"x":484,"y":1202,"w":200,"h":80},
+      {"id":"agent","k":"llm","i":"bot","t":"Agent","s":"LLM · agent_system.v4","tag":"Agent · LLM","sw":"llm","o":"Brayan","d":"The agent is an LLM step. A plain Python loop with prompted-JSON tool calling (works with any provider): each step the model returns either a tool and arguments with a one-line reason, or a final answer. At most 4 tool calls. Every run is saved in agent_runs (steps, tools, why, latency). Text inside postings is treated as data, and a write is only proposed when the user asked for one.","f":["ai/agent.py","prompts/agent_system.v4.md","backend/app/routers/agent.py","ai/contracts.py"],"x":484,"y":1202,"w":200,"h":80},
       {"id":"t1","k":"tool","i":"search","t":"search_jobs","s":"the user's matched jobs","o":"Brayan","d":"Tool, no LLM. Returns the Radar's own list (same city and work-mode filter, at most 10) through the feed service, with fit labels and eligibility, so the assistant can never show a job the Radar would hide.","f":["ai/tools.py","backend/app/services/jobs.py"],"x":772,"y":1010,"w":200,"h":80},
       {"id":"t2","k":"tool","i":"bars","t":"explain_match","s":"gates + reasons for one job","o":"Brayan","d":"Tool, no LLM. Reads the cached match for one posting: fit, reasons with quotes, missing skills and the gates that are not PASS.","f":["ai/tools.py","backend/app/services/jobs.py"],"x":772,"y":1106,"w":200,"h":80},
       {"id":"t3","k":"tool","i":"doc","t":"search_postings","s":"RAG over posting text","tag":"Tool · RAG","o":"Brayan","d":"Tool that does the retrieval half of RAG: embeds the question, searches posting chunks the user may see, drops hits below a similarity floor, and returns the best sentence of each hit as a quote and source. The agent LLM then writes the answer from these chunks. Below the floor the result is empty, so the answer is \"no match\", not a guess.","f":["ai/tools.py","ai/rag.py"],"x":772,"y":1202,"w":200,"h":80},
       {"id":"t4","k":"tool","i":"gap","t":"skill_gaps","s":"what blocks your best jobs","o":"Brayan","d":"Tool, no LLM. Counts the missing skills that most often hold back the user's matched jobs.","f":["ai/tools.py","ml/gaps.py"],"x":772,"y":1298,"w":200,"h":80},
       {"id":"t5","k":"tool","i":"pencil","t":"update_application","s":"proposes a write only","tag":"Tool · write","o":"Brayan","d":"The only tool that changes data, and it does not change anything itself: it returns a proposed action stored on the agent run. Nothing is written until the user approves.","f":["ai/tools.py","ai/agent.py"],"x":772,"y":1394,"w":200,"h":80},
-      {"id":"rag","k":"tool","i":"layers","t":"Vector search","s":"pgvector cosine · floor","tag":"RAG","o":"Brayan","d":"Retrieval. Scope (public, or private and owned by the user; active only) is filtered inside the SQL query before ranking. On PostgreSQL ranking is pgvector cosine distance; on SQLite it is numpy. Chunks are 700 characters with 120 overlap. The floor is calibrated per embedding model (0.6 for bge-small).","f":["ai/rag.py","ai/embeddings.py","prompts/rag_answer.v1.md"],"x":1060,"y":1202,"w":200,"h":80},
+      {"id":"rag","k":"tool","i":"layers","t":"Vector search","s":"pgvector cosine · floor","tag":"RAG","o":"Brayan","d":"Retrieval. Scope (public, or private and owned by the user; active only) is filtered inside the SQL query before ranking. On PostgreSQL ranking is pgvector cosine distance; on SQLite it is numpy. Chunks are 700 characters with 120 overlap. The floor is calibrated per embedding model (0.6 for bge-small, 0.15 for Titan V2).","f":["ai/rag.py","ai/embeddings.py","prompts/rag_answer.v1.md"],"x":1060,"y":1202,"w":200,"h":80},
       {"id":"approve","k":"human","i":"usercheck","t":"You approve","s":"Approve / Cancel card","tag":"You approve","o":"David","d":"Approval point 2. The user sees what the agent wants to change and clicks Approve, which calls POST /v1/agent/approve with the run id. The server claims the run with one conditional UPDATE, so two clicks or two tabs write once. Cancel writes nothing.","f":["frontend/src/components/AssistantSheet.tsx","ai/agent.py","backend/app/routers/agent.py"],"x":1060,"y":1394,"w":200,"h":80},
       {"id":"sched","k":"auto","i":"clock","t":"Daily scheduler","s":"APScheduler · INGEST_CRON","o":"Alejandro","d":"Runs once a day inside the API process (UTC cron). Off unless SCHEDULER_ENABLED=true. One run does: ingest every source, rescore every user, alert on failed sources, send digests. Safe to run twice: ingest upserts and the digest only lists postings first seen in the run. Lab's Run now starts the same job.","f":["ingest/scheduler.py","backend/app/main.py","backend/app/config.py"],"x":24,"y":1548,"w":200,"h":80},
       {"id":"src","k":"step","i":"globe","t":"Job boards","s":"Greenhouse · Lever · Ashby · SmartRecruiters","tag":"External","o":"Alejandro","d":"Public job-board APIs listed in sources.yaml, fetched politely (1 request per second, timeout, user agent). Live fetching needs INGEST_LIVE=true; otherwise only fixtures are read, so tests and CI never touch the network. Raw payloads can be archived and replayed.","f":["ingest/sources.yaml","ingest/sources/","ingest/pipeline.py"],"x":294,"y":1548,"w":200,"h":80,"ss":"Greenhouse · Lever · +2"},
       {"id":"norm","k":"step","i":"filter","t":"Normalize + dedupe","s":"salary · place · content hash","o":"Alejandro","d":"One Posting shape for every source: HTML to text, location and province, work mode, salary range. Upserts by (source, source id); a content hash decides whether the posting changed and a repost of an old job keeps its lineage.","f":["ingest/normalize.py","ingest/dedupe.py","ingest/contracts.py"],"x":564,"y":1548,"w":200,"h":80,"ss":"salary · place · hash"},
-      {"id":"jx","k":"llm","i":"spark","t":"Extract requirements","s":"LLM · job_extract.v4","o":"Alejandro","d":"LLM step. Skills, education, licences and language as validated JSON, cached by content hash so each posting is extracted once. Transient errors (timeout, 429, 5xx) are retried. Every call is logged to llm_calls (purpose, prompt version, latency, tokens, never the text).","f":["ai/extract.py","prompts/job_extract.v4.md","ai/llm.py"],"x":834,"y":1548,"w":200,"h":80},
-      {"id":"emb","k":"ml","i":"layers","t":"Chunk + embed","s":"bge-small-en-v1.5 · 384-d","tag":"ML · embeddings","o":"Alejandro","d":"Splits each posting into chunks and embeds them with fastembed (ONNX) in production, or a deterministic hash embedder in tests. The vectors are used by the dense scorers and by the assistant's RAG search. User facts are embedded when they are saved.","f":["ai/embeddings.py","ai/rag.py","scripts/reembed.py"],"x":1104,"y":1548,"w":200,"h":80,"ss":"bge-small · 384-d"},
+      {"id":"jx","k":"llm","i":"spark","t":"Extract requirements","s":"LLM · job_extract.v4","sw":"llm","hideSub":true,"o":"Alejandro","d":"LLM step. Skills, education, licences and language as validated JSON, cached by content hash so each posting is extracted once. Transient errors (timeout, 429, 5xx) are retried. Every call is logged to llm_calls (purpose, prompt version, latency, tokens, never the text).","f":["ai/extract.py","prompts/job_extract.v4.md","ai/llm.py"],"x":834,"y":1548,"w":200,"h":80},
+      {"id":"emb","k":"ml","i":"layers","t":"Chunk + embed","s":"bge-small 384-d or Titan V2 1024-d","tag":"ML · embeddings","sw":"embed","o":"Alejandro","d":"Splits each posting into chunks and embeds them with the embedder EMBED_PROVIDER picks: fastembed bge-small (384-d, local), Amazon Titan Text Embeddings V2 on Bedrock (1024-d), or a deterministic hash embedder in tests. Each vector records its embed_model and embed_dim, and vectors from different embedders are never compared. The vectors are used by the dense scorers and by the assistant's RAG search. User facts are embedded when they are saved.","f":["ai/embeddings.py","ai/rag.py","scripts/reembed.py"],"x":1104,"y":1548,"w":200,"h":80,"ss":"fastembed or Titan"},
       {"id":"digest","k":"auto","i":"bell","t":"Digest + alerts","s":"top 5 new matches · failures","o":"Alejandro","d":"After the run, builds one digest per user from their best new feed items (only postings first seen in this run), and a failure alert listing sources that failed. Formatted as Slack Block Kit.","f":["ingest/alerts/slack.py","ingest/scheduler.py"],"x":24,"y":1652,"w":200,"h":80},
       {"id":"slack","k":"auto","i":"send","t":"Slack","s":"incoming webhook","tag":"Alert","o":"Alejandro","d":"POSTs to SLACK_WEBHOOK_URL. When it is not set the message is only logged as slack.not_configured. Slack is the only alert channel; there is no email alert.","f":["ingest/alerts/slack.py","backend/app/config.py"],"x":294,"y":1652,"w":200,"h":80},
       {"id":"life","k":"step","i":"history","t":"Lifecycle","s":"gone after 2 missed days","o":"Alejandro","d":"After a successful fetch, an active posting absent from it gets one miss per day; at 2 it becomes gone (hidden, kept for history). A failed fetch never counts as a miss, so a board outage hides nothing.","f":["ingest/lifecycle.py","ingest/contracts.py"],"x":564,"y":1652,"w":200,"h":80},
-      {"id":"data","k":"store","i":"tag","t":"Labels + fixtures","s":"synthetic only · no real CVs","tag":"Data","o":"Lili","d":"Human-labelled profile and job pairs (blind, with a rubric), fixture postings and personas, and the retrieval, extraction, agent and injection question sets. All synthetic or public.","f":["data/labels/","data/fixtures/","evals/datasets/"],"x":24,"y":1806,"w":200,"h":80},
+      {"id":"data","k":"store","i":"tag","t":"Labels + fixtures","s":"synthetic only · no real CVs","tag":"","o":"Lili","d":"Human-labelled profile and job pairs (blind, with a rubric), fixture postings and personas, and the retrieval, extraction, agent and injection question sets. All synthetic or public.","f":["data/labels/","data/fixtures/","evals/datasets/"],"x":24,"y":1806,"w":200,"h":80},
       {"id":"suites","k":"step","i":"list","t":"Eval suites","s":"matching · retrieval · extraction · agent · rag","o":"Alejandro","d":"Deterministic metrics first: precision, recall, F1, nDCG, MRR, context precision and recall, tool accuracy, injection safety, p95 latency. Run with python scripts/dev.py eval or python -m evals.run.","f":["evals/run.py","evals/suites/","evals/metrics.py"],"x":294,"y":1806,"w":200,"h":80,"ss":"matching · retrieval · +3"},
-      {"id":"judge","k":"llm","i":"scale","t":"LLM-as-judge","s":"offline only · judge_*.v1","o":"Brayan","d":"LLM step used only in evaluation, never in the app's request path. Grades what exact matching cannot: is each claim in an answer supported by its cited source (faithfulness), is the answer correct. Its agreement with human labels is measured (Cohen's kappa).","f":["ai/judge.py","prompts/judge_faithfulness.v1.md","evals/suites/judge_agreement.py"],"x":564,"y":1806,"w":200,"h":80},
+      {"id":"judge","k":"llm","i":"scale","t":"LLM-as-judge","s":"offline only · judge_*.v1","ss":"offline · judge_*.v1","sw":"llm","o":"Brayan","d":"LLM step used only in evaluation, never in the app's request path. JUDGE_PROVIDER and JUDGE_MODEL can point it at a different model from the one being graded. Grades what exact matching cannot: is each claim in an answer supported by its cited source (faithfulness), is the answer correct. Its agreement with human labels is measured (Cohen's kappa).","f":["ai/judge.py","prompts/judge_faithfulness.v1.md","evals/suites/judge_agreement.py"],"x":564,"y":1806,"w":200,"h":80},
       {"id":"hist","k":"store","i":"history","t":"Eval history","s":"runs.jsonl · eval_runs · MLflow","tag":"Data","o":"Alejandro","d":"Every run is appended with its git sha and dataset hash to evals/history/runs.jsonl, copied into the eval_runs table (which the Lab reads), and optionally logged to MLflow.","f":["evals/history.py","evals/history/runs.jsonl","evals/tracking.py"],"x":834,"y":1806,"w":200,"h":80},
       {"id":"exps","k":"step","i":"flask","t":"Experiments","s":"baseline vs variants","o":"Alejandro","d":"Each idea (scorers, embeddings, prompts, models, loop guards, caching) runs against a fixed baseline on the same data; a variant wins only if guard metrics do not get worse. Reports in docs/EXPERIMENTS.md.","f":["evals/experiments.yaml","evals/experiments.py","docs/EXPERIMENTS.md"],"x":24,"y":1910,"w":200,"h":80},
       {"id":"tests","k":"step","i":"check","t":"Tests","s":"pytest unit + integration · e2e","o":"Alejandro","d":"tests/unit and tests/integration (pytest, fake LLM and embeddings, SQLite and PostgreSQL), architecture guard tests, and Playwright end-to-end specs in tests/e2e. Gate locally with python scripts/dev.py test.","f":["tests/unit/","tests/integration/","tests/e2e/","scripts/dev.py"],"x":294,"y":1910,"w":200,"h":80},
@@ -458,8 +497,8 @@ const VIEWS = {
     label: "Deploy + CI", w: 1722, h: 564,
     legend: [["ui","Frontend"],["api","API"],["store","Database"],["llm","LLM provider"],["auto","Alert / automation"],["step","infra / CI"],"|",["solid","call"],["dashed","optional"]],
     bands: [
-      {"x":12,"y":16,"w":1134,"h":478,"title":"Runtime","note":"docker compose (infra/docker-compose.yml) or one container on Render"},
-      {"x":1170,"y":16,"w":540,"h":534,"title":"CI","note":".github/workflows/ci.yml · Actions paused: local gate is python scripts/dev.py test"}
+      {"x":12,"y":16,"w":1134,"h":478,"title":"Runtime","note":"infra/docker-compose.yml or one container on Render · AWS: Cloud tab"},
+      {"x":1170,"y":16,"w":540,"h":534,"title":"CI","note":"ci.yml · paused: local gate is scripts/dev.py test"}
     ],
     nodes: [
       {"id":"user","k":"ui","i":"globe","t":"Browser","s":"React single-page app","o":"David","d":"The React build (Vite) runs in the browser and calls /v1 on the same origin.","f":["frontend/src/main.tsx","frontend/vite.config.ts"],"x":36,"y":88,"w":200,"h":80},
@@ -469,8 +508,8 @@ const VIEWS = {
       {"id":"ddb","k":"store","i":"db","t":"db container","s":"pgvector/pgvector:pg16","o":"Carlos","d":"PostgreSQL with the pgvector extension. On the Render free test the database is an external Neon Postgres with pgvector.","f":["infra/docker-compose.yml","render.yaml"],"x":576,"y":296,"w":200,"h":80},
       {"id":"boards","k":"step","i":"globe","t":"Job boards","s":"public ATS APIs","tag":"External","o":"Alejandro","d":"Greenhouse, Lever, Ashby and SmartRecruiters public endpoints, fetched only when INGEST_LIVE=true.","f":["ingest/sources.yaml"],"x":926,"y":88,"w":200,"h":80},
       {"id":"dslack","k":"auto","i":"bell","t":"Slack","s":"incoming webhook","tag":"Alert","o":"Alejandro","d":"Daily digest and failure alerts, posted to SLACK_WEBHOOK_URL.","f":["ingest/alerts/slack.py"],"x":926,"y":192,"w":200,"h":80},
-      {"id":"llmx","k":"llm","i":"spark","t":"LLM provider","s":"fake · ollama · openai_compat · cli","o":"Brayan","d":"LLM_PROVIDER chooses the provider: fake (default, tests and CI), native Ollama (an optional compose profile), any OpenAI-compatible HTTP API, or a command-line client. JUDGE_PROVIDER can differ for evaluation.","f":["ai/llm.py","backend/app/config.py",".env.example"],"x":926,"y":296,"w":200,"h":80},
-      {"id":"embx","k":"ml","i":"layers","t":"Embedder","s":"fake · fastembed bge-small","tag":"ML","o":"Alejandro","d":"EMBED_PROVIDER chooses the embedder. The Docker image can ship the fastembed model, downloaded at build time.","f":["ai/embeddings.py","infra/Dockerfile.api"],"x":926,"y":400,"w":200,"h":80},
+      {"id":"llmx","k":"llm","i":"spark","t":"LLM provider","s":"fake · ollama · openai_compat · bedrock · cli","ss":"5 providers","sw":"llm","o":"Brayan","d":"LLM_PROVIDER chooses the provider: fake (default, tests and CI), native Ollama (an optional compose profile), any OpenAI-compatible HTTP API, Amazon Bedrock (Converse API, credentials from the AWS chain or the EC2 instance role; see the Cloud tab), or a command-line client. JUDGE_PROVIDER can differ for evaluation.","f":["ai/llm.py","backend/app/config.py",".env.example"],"x":926,"y":296,"w":200,"h":80},
+      {"id":"embx","k":"ml","i":"layers","t":"Embedder","s":"fake · fastembed · bedrock_titan","ss":"3 embedders","sw":"embed","tag":"ML","o":"Alejandro","d":"EMBED_PROVIDER chooses the embedder: fake, fastembed bge-small (384-d, runs inside the api container) or bedrock_titan (Titan V2, 1024-d). The Docker image can ship the fastembed model, downloaded at build time.","f":["ai/embeddings.py","infra/Dockerfile.api"],"x":926,"y":400,"w":200,"h":80},
       {"id":"trig","k":"step","i":"play","t":"push · pull request","s":"also manual dispatch","o":"Carlos","d":"The workflow runs on pushes to main, pull requests and manual dispatch. AGENTS.md records that Actions are currently paused for the minutes budget, so every contributor runs python scripts/dev.py test locally before pushing.","f":[".github/workflows/ci.yml","AGENTS.md"],"x":1194,"y":272,"w":200,"h":80},
       {"id":"j1","k":"step","i":"check","t":"backend-sqlite","s":"ruff · import-linter · pytest","o":"Carlos","d":"Lint, layer rules (import-linter) and the full pytest suite with the fake LLM and embeddings on SQLite.","f":[".github/workflows/ci.yml","pyproject.toml"],"x":1486,"y":88,"w":200,"h":80},
       {"id":"j2","k":"step","i":"db","t":"backend-postgres","s":"migrations · drift · seed · pytest","o":"Carlos","d":"Postgres + pgvector service: alembic upgrade head, alembic check (no drift), seed through the real pipeline, then pytest.","f":[".github/workflows/ci.yml","backend/alembic/"],"x":1486,"y":180,"w":200,"h":80},
@@ -493,7 +532,117 @@ const VIEWS = {
       {"a":"trig","b":"j4","c":"data","l":"runs","sl":"runs","nolabel":true},
       {"a":"trig","b":"j5","c":"data","l":"runs","sl":"runs","nolabel":true}
     ],
+  },
+  cloud: {
+    label: "Cloud", w: 1720, h: 828,
+    legend: [["ui","Frontend"],["api","API"],["store","Database"],["llm","LLM"],["ml","Embeddings"],["sec","Access · IAM"],["auto","Alert"],["step","Infra step"],"|",["solid","call"],["dashed","optional · planned"]],
+    bands: [
+      {"x":12,"y":16,"w":300,"h":150,"title":"Users"},
+      {"x":12,"y":180,"w":300,"h":336,"title":"Outside AWS"},
+      {"x":336,"y":16,"w":744,"h":500,"title":"AWS ca-central-1 · one EC2 t3.small","note":"Docker Compose"},
+      {"x":1104,"y":16,"w":300,"h":500,"title":"Amazon Bedrock"},
+      {"x":1428,"y":16,"w":280,"h":500,"title":"Phase 3 · planned","plan":true},
+      {"x":12,"y":540,"w":300,"h":272,"title":"Your laptop"},
+      {"x":336,"y":540,"w":1372,"h":272,"title":"Deploy · demo_day.sh","note":"runs on the laptop · plan first, destroy after"}
+    ],
+    nodes: [
+      {"id":"cbrowser","k":"ui","i":"globe","t":"Browser","s":"&lt;ip&gt;.sslip.io","o":"David","d":"Anyone with the URL. sslip.io turns the instance's Elastic IP into a hostname (203-0-113-5.sslip.io), so Caddy can get a real Let's Encrypt certificate without buying a domain. The same URL is the Google sign-in origin.","f":["infra/deploy/demo_day.sh","infra/Caddyfile"],"kv":[["URL","https://&lt;elastic-ip&gt;.sslip.io"],["Set by","SITE_ADDRESS, CORS_ORIGINS (written by the script)"]],"x":50,"y":64,"w":224,"h":80},
+      {"id":"cslack","k":"auto","i":"send","t":"Slack","s":"webhook in demo.env","tag":"Alert","o":"Alejandro","d":"Daily digest and failure alerts, posted by the api container to the incoming webhook. The URL travels inside the server's .env (from demo.env); empty means the message is only logged.","f":["ingest/alerts/slack.py","infra/deploy/demo.env (git-ignored)"],"kv":[["Setting","SLACK_WEBHOOK_URL"],["Off when","empty (logged as slack.not_configured)"]],"x":50,"y":228,"w":224,"h":80},
+      {"id":"cboards","k":"step","i":"globe","t":"Job boards","s":"INGEST_LIVE=true","tag":"External","o":"Alejandro","d":"Public Greenhouse, Lever, Ashby and SmartRecruiters APIs, fetched by the in-process scheduler only when INGEST_LIVE=true and SCHEDULER_ENABLED=true.","f":["ingest/sources.yaml","ingest/scheduler.py"],"kv":[["Settings","INGEST_LIVE, SCHEDULER_ENABLED, INGEST_CRON"]],"x":50,"y":324,"w":224,"h":80},
+      {"id":"canth","k":"llm","i":"spark","t":"Anthropic API","s":"Haiku · key in demo.env","tag":"Optional","opt":true,"o":"Brayan","d":"The alternative to Bedrock: LLM_PROVIDER=openai_compat against Anthropic's OpenAI-compatible endpoint. Unlike Bedrock this needs an API key, and that key does travel to the server inside the .env.","f":["ai/llm.py","infra/deploy/demo_day.sh"],"kv":[["Settings","LLM_PROVIDER=openai_compat, LLM_BASE_URL, LLM_MODEL, LLM_API_KEY"],["Also","LLM_JSON_MODE=false, LLM_SEND_TEMPERATURE=false"]],"go":"llm","x":50,"y":420,"w":224,"h":80},
+      {"id":"ccaddy","k":"step","i":"shield","t":"Caddy","s":"HTTPS · Let's Encrypt","o":"Carlos","d":"The front door on ports 80 and 443. Routes /v1/*, /health, /openapi.json and /docs to the api container and everything else to the web container. With a hostname in SITE_ADDRESS it obtains and renews the certificate itself.","f":["infra/Caddyfile","infra/docker-compose.yml"],"kv":[["Setting","SITE_ADDRESS (host name = HTTPS)"],["Ports","80, 443 (HTTP_PORT, HTTPS_PORT)"]],"x":360,"y":64,"w":200,"h":80},
+      {"id":"cweb","k":"ui","i":"layout","t":"web container","s":"static React build","o":"Carlos","d":"A small Caddy that serves the built frontend; unknown paths fall back to index.html for client-side routes. Assets are cached for a year.","f":["infra/Dockerfile.web","infra/Caddyfile.web"],"x":640,"y":64,"w":200,"h":80},
+      {"id":"csg","k":"sec","i":"lock","t":"Security group","s":"80/443 · SSH your IP","tag":"","o":"Alejandro","d":"80 and 443 are open to everyone; SSH (22) is open only to the laptop's current public IP, and up replaces the old SSH rule each time, so it works from home and from school. The database port is never opened (compose binds it to 127.0.0.1).","f":["infra/deploy/demo_day.sh","infra/docker-compose.yml"],"x":880,"y":64,"w":184,"h":80},
+      {"id":"capi","k":"api","i":"server","t":"api container","s":"FastAPI · fastembed","o":"Carlos","d":"Migrates, seeds and starts uvicorn. Calls Bedrock with boto3, which finds the instance role's temporary credentials itself (IMDSv2, hop limit 2 so a container can reach it). With EMBED_PROVIDER=fastembed the bge-small model runs inside this container; with bedrock_titan it calls Titan instead. DEV_MODE is always false on the server.","f":["infra/Dockerfile.api","infra/api-entrypoint.sh","ai/llm.py","ai/embeddings.py"],"kv":[["LLM","LLM_PROVIDER=bedrock, LLM_MODEL, BEDROCK_REGION"],["Embeddings","EMBED_PROVIDER, BEDROCK_EMBED_REGION, EMBED_DIM"],["Never set","AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY"]],"x":640,"y":224,"w":200,"h":80},
+      {"id":"crole","k":"sec","i":"key","t":"Instance role","s":"Bedrock invoke only","tag":"","o":"Alejandro","d":"up creates the IAM role and instance profile calibrada-demo-bedrock and attaches it to the instance. Its only permissions are bedrock:InvokeModel, InvokeModelWithResponseStream and Converse* on the configured model and inference-profile ids (and Titan V2 when it is the embedder). destroy detaches and deletes both and checks they are gone.","f":["infra/deploy/demo_day.sh","infra/deploy/README.md"],"kv":[["Name","calibrada-demo-bedrock"],["Allows","bedrock:InvokeModel, Converse*"],["Tag","Project=autocv-calibrada"]],"x":880,"y":184,"w":184,"h":80},
+      {"id":"cdb","k":"store","i":"db","t":"db container","s":"pgvector pg16","o":"Carlos","d":"PostgreSQL 16 with pgvector, data on the pg_data volume. Bound to 127.0.0.1 only, so it is reachable from the other containers and never from the internet. Vectors keep their embed_model and embed_dim, so bge-small (384) and Titan (1024) rows are never mixed.","f":["infra/docker-compose.yml","backend/app/models.py"],"kv":[["Settings","POSTGRES_PASSWORD (must be changed), POSTGRES_USER, POSTGRES_DB"]],"x":640,"y":384,"w":200,"h":80},
+      {"id":"collama","k":"llm","i":"cpu","t":"ollama","s":"compose profile · off","tag":"Optional","opt":true,"o":"Alejandro","d":"An optional compose service (docker compose --profile ollama up). Not part of the demo deploy, where the t3.small has 2 GB of memory. On a laptop it is the free, private option.","f":["infra/docker-compose.yml"],"kv":[["Settings","LLM_PROVIDER=ollama, LLM_BASE_URL=http://ollama:11434/v1"]],"x":880,"y":384,"w":184,"h":80},
+      {"id":"cnovam","k":"llm","i":"spark","t":"Nova Micro","s":"$0.035 in · $0.14 out","tag":"us-east-1","o":"Alejandro","d":"The default demo model (infra/deploy/README.md). Only offered in us-east-1, so prompts cross from the Canadian instance to Virginia. Cheap and fast; weaker on job extraction (must-skill F1 0.76 to 0.81).","f":["ai/llm.py","evals/runs/bedrock/COMPARISON.md"],"kv":[["Settings","LLM_MODEL=amazon.nova-micro-v1:0, BEDROCK_REGION=us-east-1"],["Text goes to","us-east-1"],["Cost / 1M","$0.035 in · $0.14 out"]],"go":"llm","x":1128,"y":64,"w":252,"h":80},
+      {"id":"cnoval","k":"llm","i":"spark","t":"Nova Lite","s":"$0.064 in · $0.256 out","tag":"ca. profile","opt":true,"o":"Alejandro","d":"Through the ca. cross-region inference profile, so requests stay in Canadian regions. Not measured in the 2×2. It is not in the built-in price table, so set the prices to log its cost.","f":["ai/llm.py"],"kv":[["Settings","LLM_MODEL=ca.amazon.nova-lite-v1:0, BEDROCK_REGION=ca-central-1"],["Text goes to","Canada (ca. profile)"],["Cost / 1M","$0.064 in · $0.256 out"],["Log cost","BEDROCK_PRICE_IN_PER_M, BEDROCK_PRICE_OUT_PER_M"]],"go":"llm","x":1128,"y":168,"w":252,"h":80},
+      {"id":"cergo","k":"llm","i":"spark","t":"Ergo 1.0","s":"$1.00 in · $3.00 out","tag":"global. profile","opt":true,"o":"Alejandro","d":"A reasoning model through the global. inference profile, called from ca-central-1; the profile may serve the request from any region. Best job extraction measured (F1 0.991) but about 9× the output tokens and 5.8 to 6.9 s p95. Temperature is not sent for Ergo ids.","f":["ai/llm.py","evals/runs/bedrock/COMPARISON.md"],"kv":[["Settings","LLM_MODEL=global.amazon.ergo-1.0, BEDROCK_REGION=ca-central-1"],["Text goes to","any region (global profile)"],["Cost / 1M","global $1.00 / $3.00 · regional $1.10 / $3.30"]],"go":"llm","x":1128,"y":272,"w":252,"h":80},
+      {"id":"ctitan","k":"ml","i":"layers","t":"Titan Embed V2","s":"1024-d · $0.10 / 1M","tag":"ca-central-1","opt":true,"o":"Alejandro","d":"Amazon Titan Text Embeddings V2 through invoke_model, one text per call, normalized vectors. Switching embedders on the server needs scripts/reembed.py. Retrieval tied with bge-small on the eval set; its RAG floor is 0.15.","f":["ai/embeddings.py","ai/rag.py","scripts/reembed.py"],"kv":[["Settings","EMBED_PROVIDER=bedrock_titan, EMBED_DIM=1024, BEDROCK_EMBED_REGION"],["Text goes to","ca-central-1"],["Cost / 1M","$0.10 (us-east-1 $0.02)"]],"go":"embed","x":1128,"y":376,"w":252,"h":80},
+      {"id":"pcf","k":"ui","i":"globe","t":"CloudFront + S3","s":"React build","tag":"Planned","opt":true,"plan":true,"o":"Carlos","d":"Phase 3, not built: the static frontend from S3 behind CloudFront, so the API containers only do API work.","f":["docs/CLOUD_PLAN.md"],"x":1452,"y":64,"w":232,"h":72},
+      {"id":"palb","k":"step","i":"shield","t":"Load balancer","s":"ALB · ACM HTTPS","tag":"Planned","opt":true,"plan":true,"o":"Carlos","d":"Phase 3, not built: replaces Caddy. HTTPS with an ACM certificate, health checks, drains a task before a deploy removes it.","f":["docs/CLOUD_PLAN.md"],"x":1452,"y":156,"w":232,"h":72},
+      {"id":"pecs","k":"api","i":"server","t":"ECS Fargate","s":"api + workers","tag":"Planned","opt":true,"plan":true,"o":"Carlos","d":"Phase 3, not built: today's api image as two Fargate tasks in two AZs, plus workers that scale with queue depth. Secrets come from Secrets Manager; logs and alarms go to CloudWatch.","f":["docs/CLOUD_PLAN.md"],"x":1452,"y":248,"w":232,"h":72},
+      {"id":"prds","k":"store","i":"db","t":"RDS PostgreSQL","s":"pgvector · backups","tag":"Planned","opt":true,"plan":true,"o":"Carlos","d":"Phase 3, not built: the same schema and Alembic migrations on managed PostgreSQL 16 with pgvector, 7-day point-in-time backups.","f":["docs/CLOUD_PLAN.md"],"x":1452,"y":340,"w":232,"h":72},
+      {"id":"psqs","k":"auto","i":"clock","t":"SQS + EventBridge","s":"queues · schedules","tag":"Planned","opt":true,"plan":true,"o":"Alejandro","d":"Phase 3, not built: ingest, CV extraction and digests move to queues, so a slow LLM call never holds a web request; EventBridge Scheduler replaces the in-process APScheduler. About USD 100 to 135 a month in total at small scale.","f":["docs/CLOUD_PLAN.md"],"x":1452,"y":432,"w":232,"h":72},
+      {"id":"lkeys","k":"sec","i":"key","t":"AWS SSO profile","s":"keys never shipped","o":"Alejandro","d":"The AWS CLI profile the script runs with (AWS_PROFILE is required; the default profile is refused). These credentials create and delete the instance, role and network pieces from the laptop. They never go to the server: check_env_file stops if demo.env contains AWS_* keys.","f":["infra/deploy/demo_day.sh"],"kv":[["Setting","AWS_PROFILE (or --profile NAME)"],["Guard","ALLOW_DEFAULT_PROFILE=1 to override"]],"x":36,"y":580,"w":252,"h":64},
+      {"id":"ldemo","k":"step","i":"doc","t":"demo.env","s":"becomes server .env","o":"Alejandro","d":"Git-ignored. The script copies it to the server as ~/autocv/.env over SSH (umask 077), replacing SITE_ADDRESS, CORS_ORIGINS and DEV_MODE. Checked first: JWT_SECRET random and 32+ characters, POSTGRES_PASSWORD changed, no AWS keys. Never in user-data, which anyone with EC2 console access can read.","f":["infra/deploy/demo_day.sh","infra/deploy/README.md"],"kv":[["Holds","JWT_SECRET, POSTGRES_PASSWORD, LLM_*, SLACK_WEBHOOK_URL"],["Refuses","AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY"]],"x":36,"y":656,"w":252,"h":64},
+      {"id":"lenv","k":"sec","i":"lock","t":"Your .env","s":"never shipped","o":"Alejandro","d":"The laptop's own .env for local runs. The deploy reads ENV_FILE (infra/deploy/demo.env), not this file, and git archive ships only committed files, so it never leaves the laptop.","f":[".env.example","infra/deploy/demo_day.sh"],"x":36,"y":732,"w":252,"h":64},
+      {"id":"fup","k":"step","i":"play","t":"up","s":"instance, role, IP","o":"Alejandro","d":"Creates or starts everything, tagged Project=autocv-calibrada: key pair, security group, Elastic IP, the Bedrock role, and one t3.small (Ubuntu, 20 GB gp3, user-data that only installs swap and Docker). Asks you to type yes after showing the account id. plan runs the same checks with --dry-run and creates nothing.","f":["infra/deploy/demo_day.sh"],"kv":[["Settings","REGION, INSTANCE_TYPE, DISK_GB, USE_EIP, NAME"],["Cost","about USD 0.03/h (t3.small + IPv4)"]],"x":360,"y":580,"w":200,"h":64},
+      {"id":"fship","k":"step","i":"send","t":"Ship over SSH","s":"git archive + .env","o":"Alejandro","d":"git archive GIT_REF (default HEAD) is streamed over SSH, so uncommitted changes are not sent and the server needs no GitHub access. Then demo.env goes over the same SSH connection as the server's .env.","f":["infra/deploy/demo_day.sh"],"kv":[["Settings","GIT_REF, ENV_FILE, KEY_FILE"]],"x":640,"y":580,"w":200,"h":64},
+      {"id":"fcompose","k":"step","i":"box","t":"compose up","s":"build on the instance","o":"Carlos","d":"docker compose -f infra/docker-compose.yml --env-file .env up -d --build on the instance (first build about 5 to 8 minutes), then waits for https://&lt;host&gt;/health while Caddy gets its certificate.","f":["infra/deploy/demo_day.sh","infra/docker-compose.yml"],"x":920,"y":580,"w":200,"h":64},
+      {"id":"fsmoke","k":"step","i":"check","t":"smoke","s":"health · page · AI","o":"Alejandro","d":"curl /health and the frontend on the public URL; with Bedrock configured it signs in as Ana and asks the assistant one question. ai OK proves the instance role reaches Bedrock. Non-zero exit on any failure.","f":["infra/deploy/demo_day.sh"],"kv":[["Setting","SMOKE_URL (test another URL)"]],"x":1200,"y":580,"w":200,"h":64},
+      {"id":"fdestroy","k":"step","i":"xcircle","t":"destroy","s":"by tag, then verify","o":"Alejandro","d":"Terminates the instance, deletes the role and instance profile, releases the Elastic IP, deletes the security group and key pair, all found by the Project tag, then lists anything still tagged (none = clean). down only stops the instance.","f":["infra/deploy/demo_day.sh"],"x":1480,"y":580,"w":200,"h":64},
+      {"id":"fcycle","k":"step","i":"undo","t":"test-cycle","s":"up → smoke → destroy · destroy always runs","o":"Alejandro","d":"A full rehearsal. A trap runs destroy on success, on any error and on Ctrl-C, then checks that nothing tagged Project=autocv-calibrada is left.","f":["infra/deploy/demo_day.sh","infra/deploy/README.md"],"x":1200,"y":732,"w":480,"h":64}
+    ],
+    edges: [
+      {"a":"cbrowser","b":"ccaddy","c":"ui","l":"HTTPS","sl":"HTTPS"},
+      {"a":"ccaddy","b":"cweb","c":"ui","l":"/ static","sl":"static"},
+      {"a":"ccaddy","b":"capi","c":"api","l":"/v1, /health","sl":"/v1","sa":"bottom","sb":"top"},
+      {"a":"capi","b":"cdb","c":"data","l":"SQL","sl":"SQL"},
+      {"a":"capi","b":"crole","c":"sec","l":"temporary credentials (IMDSv2)","hide":true},
+      {"a":"capi","b":"collama","c":"llm","l":"prompts","opt":true,"sa":"right","sb":"top","ya":290,"hide":true},
+      {"a":"capi","b":"cslack","c":"auto","l":"digest","sl":"digest","ya":244,"mid":420},
+      {"a":"capi","b":"cboards","c":"data","l":"GET postings","sl":"GET","ya":264,"mid":470},
+      {"a":"capi","b":"canth","c":"llm","l":"prompts","sl":"prompts","ya":284,"mid":520,"opt":true},
+      {"a":"crole","b":"cnovam","c":"llm","l":"Converse, us-east-1","hide":true},
+      {"a":"crole","b":"cnoval","c":"llm","l":"Converse, ca. profile","hide":true,"opt":true},
+      {"a":"crole","b":"cergo","c":"llm","l":"Converse, global. profile","hide":true,"opt":true},
+      {"a":"crole","b":"ctitan","c":"ml","l":"InvokeModel, ca-central-1","hide":true,"opt":true},
+      {"a":"palb","b":"pecs","c":"api","l":"HTTPS","hide":true,"opt":true},
+      {"a":"pecs","b":"prds","c":"data","l":"SQL","hide":true,"opt":true},
+      {"a":"psqs","b":"pecs","c":"auto","l":"jobs to workers","hide":true,"opt":true,"sa":"right","sb":"right","via":[[1698,468],[1698,284]]},
+      {"a":"lkeys","b":"fup","c":"sec","l":"AWS CLI","sl":"CLI"},
+      {"a":"ldemo","b":"fship","c":"data","l":"server .env","sl":".env","sa":"right","sb":"bottom"},
+      {"a":"fup","b":"fship","c":"data","l":"then","nolabel":true},
+      {"a":"fship","b":"fcompose","c":"data","l":"then","nolabel":true},
+      {"a":"fcompose","b":"fsmoke","c":"data","l":"then","nolabel":true},
+      {"a":"fsmoke","b":"fdestroy","c":"data","l":"after the talk","nolabel":true}
+    ],
+  },
+  models: {
+    label: "Models", w: 1720, h: 936,
+    legend: [["llm","LLM"],["ml","Embeddings"],["step","Fake · rules"],["bad","Never sent out"],["none","No option"]],
+    cols: [
+      {"x":36,"y":16,"w":420,"h":60,"i":"cpu","t":"Local · this machine","s":"$0 · text stays here"},
+      {"x":504,"y":16,"w":220,"h":60,"i":"globe","t":"Cloud API","s":"API key in .env"},
+      {"x":772,"y":16,"w":640,"h":60,"i":"cloud","t":"Amazon Bedrock","s":"IAM role · one region per call"},
+      {"x":1460,"y":16,"w":220,"h":60,"i":"flask","t":"Offline fake","s":"tests · CI · demo"}
+    ],
+    bands: [
+      {"x":12,"y":92,"w":1696,"h":128,"title":"LLM · extraction, agent, re-rank","note":"LLM_PROVIDER + LLM_MODEL · eval judge: JUDGE_PROVIDER, JUDGE_MODEL"},
+      {"x":12,"y":234,"w":1696,"h":128,"title":"Embeddings","note":"EMBED_PROVIDER · re-embed after a switch"},
+      {"x":12,"y":376,"w":1696,"h":128,"title":"Redaction · 2nd pass","note":"REDACT_SECOND_PASS=llm · off by default"},
+      {"x":12,"y":518,"w":1696,"h":128,"title":"Ingest discovery","note":"experiment · command line only"},
+      {"x":12,"y":660,"w":1696,"h":264,"title":"Measured · Bedrock 2×2","note":"evals/runs/bedrock/COMPARISON.md · one run each · synthetic data"}
+    ],
+    nodes: [
+      {"id":"mollama","k":"llm","i":"cpu","t":"Ollama","s":"qwen3:4b · 8b · $0","tag":"","o":"Alejandro","d":"Native Ollama chat API on this machine (or the optional compose service). Nothing leaves the laptop. qwen3:4b reached must-skill F1 0.980 and CV fact F1 0.808 in the X12 bench; reasoning is off by default because it costs minutes per call.","f":["ai/llm.py","docs/EXPERIMENTS.md"],"kv":[["Select","LLM_PROVIDER=ollama, LLM_MODEL=qwen3:4b"],["Also","LLM_BASE_URL, LLM_NUM_CTX=8192, LLM_THINK=false"],["Text goes to","this machine"],["Cost","$0"]],"x":36,"y":142,"w":200,"h":64},
+      {"id":"mcli","k":"llm","i":"terminal","t":"CLI command","s":"LLM_CLI_COMMAND","tag":"","o":"Alejandro","d":"Runs any command with the whole prompt on stdin and reads the answer from stdout. Where the text goes depends on the command: a local model stays here, claude -p goes to Anthropic.","f":["ai/llm.py"],"kv":[["Select","LLM_PROVIDER=cli, LLM_CLI_COMMAND"],["Text goes to","whatever the command calls"]],"x":256,"y":142,"w":200,"h":64},
+      {"id":"mhaiku","k":"llm","i":"spark","t":"Claude Haiku","s":"≈ $0.07 per eval run","tag":"Anthropic","o":"Brayan","d":"Through Anthropic's OpenAI-compatible endpoint. Earlier runs (older prompts, fake embeddings): answer accuracy 0.944, job must-skill F1 1.000 on 10 postings, about USD 0.07 for a whole eval run. Not re-run on the current fixtures.","f":["ai/llm.py","docs/EXPERIMENTS.md"],"kv":[["Select","LLM_PROVIDER=openai_compat, LLM_MODEL=claude-haiku-5-5"],["Also","LLM_BASE_URL, LLM_API_KEY, LLM_JSON_MODE=false, LLM_SEND_TEMPERATURE=false"],["Text goes to","Anthropic API"]],"x":504,"y":142,"w":220,"h":64},
+      {"id":"mnovam","k":"llm","i":"spark","t":"Nova Micro","s":"$0.035 in · $0.14 out","tag":"us-east-1","o":"Alejandro","d":"Cheapest and fastest measured: about USD 0.01 per eval run, p95 1.3 to 1.7 s, answer accuracy 1.000. Weaker job extraction (must-skill F1 0.76 to 0.81) and it proposed an unrequested change on one injection case.","f":["ai/llm.py","evals/runs/bedrock/COMPARISON.md"],"kv":[["Select","LLM_PROVIDER=bedrock, LLM_MODEL=amazon.nova-micro-v1:0, BEDROCK_REGION=us-east-1"],["Text goes to","us-east-1 (only region offered)"],["Cost / 1M","$0.035 in · $0.14 out"]],"x":772,"y":142,"w":200,"h":64},
+      {"id":"mnoval","k":"llm","i":"spark","t":"Nova Lite","s":"$0.064 in · $0.256 out","tag":"ca. profile","o":"Alejandro","d":"Canadian cross-region inference profile, so the text stays in Canada. Not measured yet, and not in the built-in price table: set the two price settings to log its cost.","f":["ai/llm.py"],"kv":[["Select","LLM_PROVIDER=bedrock, LLM_MODEL=ca.amazon.nova-lite-v1:0, BEDROCK_REGION=ca-central-1"],["Text goes to","Canada (ca. profile)"],["Cost / 1M","$0.064 in · $0.256 out (ca-central-1)"],["Log cost","BEDROCK_PRICE_IN_PER_M, BEDROCK_PRICE_OUT_PER_M"]],"x":992,"y":142,"w":200,"h":64},
+      {"id":"mergo","k":"llm","i":"spark","t":"Ergo 1.0","s":"$1.00 in · $3.00 out","tag":"global.","o":"Alejandro","d":"Reasoning model: best job extraction measured (must-skill F1 0.991) and clean injection results, at about USD 0.5 per eval run and 5.8 to 6.9 s p95, since it spends about 9× the output tokens thinking.","f":["ai/llm.py","evals/runs/bedrock/COMPARISON.md"],"kv":[["Select","LLM_PROVIDER=bedrock, LLM_MODEL=global.amazon.ergo-1.0, BEDROCK_REGION=ca-central-1"],["Text goes to","any region (global profile)"],["Cost / 1M","global $1.00 / $3.00 · regional $1.10 / $3.30"]],"x":1212,"y":142,"w":200,"h":64},
+      {"id":"mfake","k":"step","i":"flask","t":"fake-rules-v1","s":"deterministic · $0","tag":"","o":"Alejandro","d":"The default. Rule-based answers with the same shapes as a real model, so every code path runs in tests and CI with no network and no keys. Also what the offline demo uses.","f":["ai/llm.py","docs/slides/DEMO.md"],"kv":[["Select","LLM_PROVIDER=fake (default)"],["Text goes to","nowhere"]],"x":1460,"y":142,"w":220,"h":64},
+      {"id":"mbge","k":"ml","i":"layers","t":"bge-small","s":"fastembed · 384-d · $0","tag":"","o":"Alejandro","d":"BAAI/bge-small-en-v1.5 through fastembed (ONNX, no torch), downloaded once; the Docker image can ship it. RAG floor 0.6. Tied with Titan on the retrieval set (recall@5 1.00).","f":["ai/embeddings.py","ai/rag.py"],"kv":[["Select","EMBED_PROVIDER=fastembed, EMBED_MODEL=BAAI/bge-small-en-v1.5"],["Text goes to","this machine"],["Cost","$0"]],"x":36,"y":284,"w":200,"h":64},
+      {"id":"membnone","k":"none","i":"xcircle","t":"No option","s":"no API embedder","tag":"","d":"There is no openai_compat embedder in ai/embeddings.py: the choices are fake, fastembed and bedrock_titan.","f":["ai/embeddings.py"],"x":504,"y":284,"w":220,"h":64},
+      {"id":"mtitan","k":"ml","i":"layers","t":"Titan Embed V2","s":"1024-d · $0.10 / 1M","tag":"ca-central-1","o":"Alejandro","d":"Amazon Titan Text Embeddings V2, 256, 512 or 1024 dims (default 1024), one text per call. Its cosine scale is lower, so its RAG floor is 0.15. About USD 0.003 per eval run.","f":["ai/embeddings.py","ai/rag.py","scripts/reembed.py"],"kv":[["Select","EMBED_PROVIDER=bedrock_titan, EMBED_DIM=1024, BEDROCK_EMBED_REGION=ca-central-1"],["Text goes to","ca-central-1"],["Cost / 1M","$0.10 ca-central-1 · $0.02 us-east-1"]],"x":772,"y":284,"w":200,"h":64},
+      {"id":"mhash","k":"step","i":"flask","t":"hash embedder","s":"384-d · deterministic","tag":"","o":"Alejandro","d":"The default. Hashes words into 384 dims so tests run without downloads; no real semantic similarity.","f":["ai/embeddings.py"],"kv":[["Select","EMBED_PROVIDER=fake (default)"]],"x":1460,"y":284,"w":220,"h":64},
+      {"id":"mredact","k":"llm","i":"shield","t":"qwen2.5:0.5b","s":"Ollama · ~1.8 s per CV","tag":"","o":"Alejandro","d":"After the regex rules, a tiny local model lists person names the rules missed. The code calls Ollama's own /api/chat, so there is no cloud provider for this step.","f":["ai/redact.py","evals/pii_bench.py"],"kv":[["Select","REDACT_SECOND_PASS=llm, REDACT_LLM_MODEL=qwen2.5:0.5b"],["Also","REDACT_LLM_BASE_URL, REDACT_LLM_SCOPE=cv | lines"],["Text goes to","this machine"],["Cost","$0"]],"x":36,"y":426,"w":200,"h":64},
+      {"id":"mredactno","k":"bad","i":"xcircle","t":"Never sent out","s":"it reads the CV before the names it catches are removed","tag":"Privacy","o":"Alejandro","d":"This pass exists to catch names the rules missed, so the text it reads may still contain them. Sending it to a cloud model would send exactly the data redaction is meant to protect, which is why it only runs on a local Ollama model.","f":["ai/redact.py"],"x":504,"y":426,"w":908,"h":64},
+      {"id":"mredactoff","k":"step","i":"shield","t":"Rules only","s":"default · regex rules","tag":"","o":"Alejandro","d":"REDACT_SECOND_PASS=off (default): only the rules run. They replace name, email, URL, phone, ID numbers, address and postal code before any model sees the CV.","f":["ai/redact.py"],"kv":[["Select","REDACT_SECOND_PASS=off (default)"]],"x":1460,"y":426,"w":220,"h":64},
+      {"id":"mdisc","k":"llm","i":"cpu","t":"qwen2.5:7b","s":"Ollama · local GPU","tag":"","o":"Alejandro","d":"Company discovery proposes employers for a role in an area and classifies web pages; the model runs locally (about 4.7 GB of GPU memory). Not imported by the app.","f":["ingest/discovery/llm.py","ingest/discovery/run.py"],"kv":[["Run","python -m ingest.discovery.run"],["Text goes to","this machine"]],"x":36,"y":568,"w":200,"h":64},
+      {"id":"mdiscno","k":"none","i":"xcircle","t":"No paid API","s":"by design: local model, free web search","tag":"","d":"Discovery calls no paid API: a local model on Ollama, a free web search and the boards already in the catalog.","f":["ingest/discovery/__init__.py"],"x":504,"y":568,"w":908,"h":64},
+      {"id":"mdiscfake","k":"step","i":"flask","t":"Fake ask","s":"tests","tag":"","o":"Alejandro","d":"A fake prompt-to-text function for the discovery tests.","f":["ingest/discovery/llm.py"],"x":1460,"y":568,"w":220,"h":64}
+    ],
+    edges: [],
+    blocks: [
+      {"x":36,"y":708,"html":"<table><thead><tr><th>Measure</th><th><b>Nova Micro</b>bge-small</th><th><b>Nova Micro</b>Titan V2</th><th><b>Ergo 1.0</b>bge-small</th><th><b>Ergo 1.0</b>Titan V2</th></tr></thead><tbody><tr><td>Answer accuracy (18)</td><td class=\"best\">1.000</td><td class=\"best\">1.000</td><td>0.944</td><td class=\"best\">1.000</td></tr><tr><td>Job must-skill F1 (12)</td><td>0.811</td><td>0.762</td><td class=\"best\">0.991</td><td class=\"best\">0.991</td></tr><tr><td>Cost per eval run</td><td class=\"best\">$0.009</td><td>$0.012</td><td>$0.515</td><td>$0.503</td></tr><tr><td>p95 answer time</td><td>1.7 s</td><td class=\"best\">1.3 s</td><td>5.8 s</td><td>6.9 s</td></tr></tbody></table>"},
+      {"x":1000,"y":708,"w":680,"html":"<ul class=\"take\"><li><b>Nova Micro</b> about 50× cheaper and 4× faster; weaker job extraction.</li><li><b>Ergo 1.0</b> best extraction, about 9× the output tokens.</li><li><b>Embedders tie</b> on retrieval (recall@5 1.00); the LLM makes the difference.</li></ul><div class=\"bnote\">Bold = best in the row. Haiku and qwen3 were measured earlier on older prompts.</div>"}
+    ]
   }
+
 };
 
 /* ---------- rendering ---------- */
@@ -566,7 +715,7 @@ function loopPath(a, e) {
 
 function render(name) {
   curKey = name; current = VIEWS[name];
-  world.querySelectorAll('.node,.lane').forEach(el => el.remove());
+  world.querySelectorAll('.node,.lane,.colh,.blk').forEach(el => el.remove());
   svg.querySelectorAll('path:not(marker path),text').forEach(el => el.remove());
   nodesById = {}; edgeEls = []; selected = null; $('#panel').classList.remove('open');
   svg.setAttribute('width', current.w); svg.setAttribute('height', current.h);
@@ -577,9 +726,23 @@ function render(name) {
 
   for (const b of current.bands) {
     const el = document.createElement('div');
-    el.className = 'lane';
+    el.className = 'lane' + (b.plan ? ' plan' : '');
     Object.assign(el.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' });
     el.innerHTML = `<div class="lt"><b>${b.n ? `<span class="num">${b.n}</span>` : ''}${b.title}</b>${b.note && !b.noteR ? `<span>${b.note}</span>` : ''}</div>${b.note && b.noteR ? `<div class="note-r">${b.note}</div>` : ''}`;
+    world.appendChild(el);
+  }
+  for (const c of current.cols || []) {
+    const el = document.createElement('div');
+    el.className = 'colh';
+    Object.assign(el.style, { left: c.x + 'px', top: c.y + 'px', width: c.w + 'px', height: c.h + 'px' });
+    el.innerHTML = `${icon(c.i)}<div><b>${c.t}</b><span>${c.s}</span></div>`;
+    world.appendChild(el);
+  }
+  for (const bl of current.blocks || []) {
+    const el = document.createElement('div');
+    el.className = 'blk';
+    Object.assign(el.style, { left: bl.x + 'px', top: bl.y + 'px', width: bl.w ? bl.w + 'px' : 'auto' });
+    el.innerHTML = bl.html;
     world.appendChild(el);
   }
   for (const n of current.nodes) {
@@ -596,7 +759,7 @@ function render(name) {
     } else {
       const tagText = n.tag !== undefined ? n.tag : KIND_TAG[n.k];
       const tag = tagText ? `<span class="tag">${tagText}</span>` : '';
-      el.innerHTML = `${tag}<div class="th"><span class="ic">${icon(n.i)}</span><div class="t${/^\S{15,}$/.test(n.t) ? ' tl' : ''}">${n.t}</div></div>${n.ss || n.s ? `<div class="s">${n.ss || n.s}</div>` : ''}`;
+      el.innerHTML = `${tag}<div class="th"><span class="ic">${icon(n.i)}</span><div class="t${/^\S{15,}$/.test(n.t) ? ' tl' : ''}">${n.t}</div></div>${(n.ss || n.s) && !n.hideSub ? `<div class="s">${n.ss || n.s}</div>` : ''}${n.sw ? '<span class="sw" data-tab="models">Any provider · Models ›</span>' : ''}`;
     }
     n.el = el; world.appendChild(el);
   }
@@ -605,7 +768,7 @@ function render(name) {
     let d, pts = null, lab = null;
     if (e.loop) { const lp = loopPath(a, e); d = lp.d; lab = { x: lp.lab[0], y: lp.lab[1], anchor: 'middle', room: 200 }; }
     else {
-      pts = polyline(e).pts; d = roundedPolyline(pts);
+      pts = polyline(e).pts; d = roundedPolyline(pts); e.pts = pts;
       let best = -1, bi = 1, bestH = -1, bh = 0;
       for (let i = 1; i < pts.length; i++) {
         const L = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]), h = Math.abs(pts[i][1] - pts[i - 1][1]) < 1;
@@ -643,7 +806,7 @@ function render(name) {
     if (it === '|') return '<span class="sep"></span>';
     const [k, tx] = it;
     if (k in dash) return `<span class="lk"><svg viewBox="0 0 30 8" aria-hidden="true"><path d="M0 4H30" stroke="var(--line)" stroke-width="2.2" fill="none" stroke-dasharray="${dash[k]}"/></svg>${tx}</span>`;
-    return `<span class="lk"><i style="background:var(--${k})"></i>${tx}</span>`;
+    return `<span class="lk"><i style="background:var(--${k})"${k === 'none' ? ' class="na"' : ''}></i>${tx}</span>`;
   }).join('');
   applyOwner(); drawMini(); startView();
 }
@@ -683,10 +846,12 @@ function select(id) {
   $('#pbody').innerHTML = `
     <h2>${n.t}</h2>
     ${n.s ? `<div class="sub">${n.s}</div>` : ''}
-    <div class="meta">${type ? `<span class="pill type">${type}</span>` : ''}${n.tag && n.tag !== type ? `<span class="pill">${n.tag}</span>` : ''}${n.opt ? '<span class="pill">optional · off by default</span>' : ''}${n.o ? `<span class="pill">owner: ${n.o}</span>` : ''}</div>
+    <div class="meta">${type ? `<span class="pill type">${type}</span>` : ''}${n.tag && n.tag !== type ? `<span class="pill">${n.tag}</span>` : ''}${n.plan ? '<span class="pill">planned · not built</span>' : n.opt ? '<span class="pill">optional · off by default</span>' : ''}${n.o ? `<span class="pill">owner: ${n.o}</span>` : ''}</div>
     <p>${n.d || ''}</p>
+    ${n.kv ? `<dl class="kv">${n.kv.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}
     ${n.lines ? `<h3>${n.linesTitle || 'Contents'}</h3><ul>${n.lines.map(l => `<li>${l}</li>`).join('')}</ul>` : ''}
     ${n.f ? `<h3>Code</h3><div class="files">${n.f.map(f => `<code>${f}</code>`).join('')}</div>` : ''}
+    ${n.sw || n.go ? `<a class="golink" href="#models">${(n.sw || n.go) === 'embed' ? 'Every embedder' : 'Every LLM option'}: where it runs, cost, privacy ›</a>` : ''}
     <div class="conn">${ins.length ? `<div>← from ${ins.map(e => link(nodesById[e.a]) + lab(e)).join(', ')}</div>` : ''}${outs.length ? `<div>→ to ${outs.map(e => link(nodesById[e.b]) + lab(e)).join(', ')}</div>` : ''}</div>`;
   $('#panel').classList.add('open');
 }
@@ -737,7 +902,7 @@ const pointers = new Map(); let drag = null, pinch0 = null;
 viewport.addEventListener('pointerdown', ev => {
   pointers.set(ev.pointerId, ev);
   viewport.setPointerCapture(ev.pointerId);
-  if (pointers.size === 1) drag = { x: ev.clientX, y: ev.clientY, vx: view.x, vy: view.y, moved: false, target: ev.target.closest('.node') };
+  if (pointers.size === 1) drag = { x: ev.clientX, y: ev.clientY, vx: view.x, vy: view.y, moved: false, target: ev.target.closest('.node'), sw: !!ev.target.closest('.sw') };
   if (pointers.size === 2) { const [p, q] = [...pointers.values()]; pinch0 = { d: Math.hypot(p.clientX - q.clientX, p.clientY - q.clientY), k: view.k }; drag = null; }
 });
 viewport.addEventListener('pointermove', ev => {
@@ -755,7 +920,10 @@ viewport.addEventListener('pointermove', ev => {
 function endPointer(ev) {
   pointers.delete(ev.pointerId);
   if (pointers.size < 2) pinch0 = null;
-  if (drag && !drag.moved && pointers.size === 0) select(drag.target ? drag.target.dataset.id : null);
+  if (drag && !drag.moved && pointers.size === 0) {
+    if (drag.sw) location.hash = 'models';
+    else select(drag.target ? drag.target.dataset.id : null);
+  }
   if (pointers.size === 0) { drag = null; viewport.classList.remove('dragging'); }
 }
 viewport.addEventListener('pointerup', endPointer);
