@@ -3,8 +3,8 @@
 Every embedding the app asks for is looked up here first and written back after a miss, so a database can be
 built once with a paid embedder (Titan) and copied to the demo server whole. Rows hold no text, only its hash.
 
-Revision ID: 0010_embedding_cache
-Revises: 0009_embedding_model_dim
+Revision ID: 0011_embedding_cache
+Revises: 0010_suggested_titles
 Create Date: 2026-12-09 18:00:00
 """
 from collections.abc import Sequence
@@ -14,8 +14,8 @@ from alembic import op
 
 from backend.app.db import EmbeddingVector, UTCDateTime
 
-revision: str = '0010_embedding_cache'
-down_revision: str | None = '0009_embedding_model_dim'
+revision: str = '0011_embedding_cache'
+down_revision: str | None = '0010_suggested_titles'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

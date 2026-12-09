@@ -133,7 +133,7 @@ user. Timestamps are UTC.
 | postings | id, scope (public/private), owner_user_id null, source, source_id, url, title, company, location_text, city, province, country, work_mode (onsite/hybrid/remote/unknown), salary_min, salary_max, salary_currency, salary_unit (hour/year/unknown), description, requirements JSON (§4 `Requirements`) null, quality JSON null, published_at, deadline, first_seen, last_seen, misses int, status (active/gone), content_hash; UNIQUE(source, source_id) |
 | posting_chunks | id, posting_id, idx, text, embedding EmbeddingVector, embed_model, embed_dim |
 | fact_embeddings | fact_id PK, user_id, embedding EmbeddingVector, embed_model, embed_dim |
-| embedding_cache | (embed_model, embed_dim, text_sha256) PK, embedding EmbeddingVector, created_at: every vector the app computed, keyed by the sha256 of the normalized text (no text stored); migration 0010_embedding_cache |
+| embedding_cache | (embed_model, embed_dim, text_sha256) PK, embedding EmbeddingVector, created_at: every vector the app computed, keyed by the sha256 of the normalized text (no text stored); migration 0011_embedding_cache |
 | matches | id, user_id, posting_id, result JSON (`MatchResult`), scorer_version, profile_hash, computed_at; UNIQUE(user_id, posting_id) |
 | applications | id, user_id, posting_id, status (saved/applied/interview/offer/rejected/withdrawn), notes, deadline null, created_at, updated_at; UNIQUE(user_id, posting_id) |
 | application_events | id, application_id, from_status, to_status, at |
