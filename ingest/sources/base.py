@@ -40,6 +40,7 @@ class AtsSource:
         raise NotImplementedError
 
     def health(self) -> dict:
+        """{"source", "ok", "jobs"} on success, {"source", "ok": False, "error"} (truncated) on any failure."""
         try:
             return {"source": self.name, "ok": True, "jobs": self._health_jobs()}
         except Exception as e:  # noqa: BLE001 - health must report, not raise

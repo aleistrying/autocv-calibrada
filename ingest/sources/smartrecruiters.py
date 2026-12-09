@@ -75,6 +75,7 @@ class SmartRecruitersSource(AtsSource):
         return {"postings": [self.get_json(f"{base}/{item['id']}", None) for item in items]}
 
     def fetch(self) -> Iterable[RawPosting]:
+        """Postings from `_collect` (a list request plus one detail request per posting); non-Canadian ones skipped."""
         data = self._collect()
         self._keep_payload(data)
         out = []

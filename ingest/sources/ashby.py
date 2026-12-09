@@ -51,6 +51,7 @@ class AshbySource(AtsSource):
         self.name = f"ashby:{org}"
 
     def fetch(self) -> Iterable[RawPosting]:
+        """One request; unlisted jobs and non-Canadian ones are skipped. workplaceType becomes raw["work_mode"]."""
         data = self.get_json(API.format(org=self.org), {"includeCompensation": "true"})
         self._keep_payload(data)
         out = []

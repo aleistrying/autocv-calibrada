@@ -275,6 +275,7 @@ def run_ingest(session: Session, sources: list[SourceAdapter] | None = None, now
 
 
 def check(spec: str) -> dict:
+    """`kind:token` -> health of that one board plus a live fetch count. Network reads only; nothing is stored."""
     kind, _, token = spec.partition(":")
     adapter = {"greenhouse": GreenhouseSource, "lever": LeverSource, "ashby": AshbySource,
                "smartrecruiters": SmartRecruitersSource}[kind](token)
