@@ -3,15 +3,17 @@
     python -m evals.mlflow_backfill                       # the repo's history (EVAL_HISTORY_PATH)
     python -m evals.mlflow_backfill PATH [PATH ...]       # other histories in the same format, e.g. a local run
 
-Each line becomes one MLflow run in "calibrada-<suite>", like a live run, with its original time as the start
-time, tagged `backfilled_from=<file name>`. A line already in MLflow (same run id, suite, variant and time,
-whether it was logged live or backfilled before) is skipped, so running this twice imports nothing new.
+Each line becomes one MLflow run in "calibrada-<suite>", like a live run. Its start time is the import time (time
+is never faked); the original date is the tag `source_date`, with `source` and `backfilled=true`.
+A line already in MLflow (same run id, suite, variant and time, whether logged live or backfilled before)
+is skipped, so running this twice imports nothing new.
 The store is the one evals/tracking.py picks (MLFLOW_TRACKING_URI, else the local git-ignored mlruns/).
 """
 
 from __future__ import annotations
 
 import argparse
+import time
 from pathlib import Path
 
 from backend.app.shared import read_jsonl
@@ -60,8 +62,10 @@ def backfill(paths: list[Path]) -> dict[str, dict[str, int]]:
             key = history_key(run)
             if key in seen[exp_id]:
                 continue
-            ms = int(run.created_at.timestamp() * 1000)
-            tags = {"history_key": key, "backfilled_from": path.name}
+            ms = int(time.time() * 1000)  # the import time: the original date is a tag, never the start time
+            tags = {"history_key": key, "backfilled_from": path.name, "backfilled": "true",
+                    "source": f"{path.name} (run {run.run_id})", "source_date": run.created_at.date().isoformat(),
+                    "source_key": key}
             if run.notes:
                 tags["notes"] = run.notes[:500]
             created = client.create_run(exp_id, start_time=ms, run_name=run.variant[:250],

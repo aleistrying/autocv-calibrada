@@ -32,6 +32,7 @@ from pathlib import Path
 
 from backend.app.config import REPO_ROOT
 from backend.app.shared import read_jsonl
+from evals.tracking import log_markdown_report
 from ingest.contracts import Requirements
 from ml.contracts import FactView, PostingView, ProfileView
 
@@ -237,7 +238,9 @@ def main(argv: list[str] | None = None) -> None:
     postings = args.postings or base / ("postings_extracted.jsonl" if args.data else "postings.jsonl")
     personas = args.personas or base / "personas.jsonl"
     pairs, scorer = run(postings, personas)
-    print(to_markdown(pairs, scorer, args.worst))
+    report = to_markdown(pairs, scorer, args.worst)
+    print(report)
+    log_markdown_report("calibrada-crossdomain", scorer, report, {"scorer": scorer, "postings": postings.name})
     if args.json_out:
         args.json_out.write_text(json.dumps({
             "scorer": scorer, "postings": str(postings.name), "fit": fit_stats(pairs),

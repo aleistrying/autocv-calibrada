@@ -194,7 +194,10 @@ suites on every PR with the fake providers until the free Actions minutes ran ou
 paused, and `python scripts/dev.py test` runs locally before every merge.
 `python -m evals.report` prints the latest run per variant with the change vs the previous one. With
 `mlflow` installed (`requirements-extras.txt`) every eval command also logs to a local MLflow store:
-`mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db`. What each metric means and how it is computed:
+`mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db`. Results live in MLflow (docs/EXPERIMENTS.md is the
+write-up of the decisions): new runs arrive automatically, older ones with `python scripts/mlflow_backfill.py`
+(`runs.jsonl` plus the tables of docs/EXPERIMENTS.md; start time = import time, original date = tag `source_date`,
+all tagged `backfilled=true`). The store is git-ignored. What each metric means and how it is computed:
 [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md#metrics-glossary).
 
 The fake-provider column proves the pipeline and the metrics run end to end; it says nothing about model

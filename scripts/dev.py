@@ -25,7 +25,7 @@
     python scripts/dev.py sweep     strong threshold x skill floor: macro-F1 / false strong (evals/threshold_sweep.py)
     python scripts/dev.py crossdomain  personas x other professions' postings: false strong rate (evals/crossdomain.py)
     python scripts/dev.py grid      every label setting x weights, cross-validated; CSV outside the repo
-    python scripts/dev.py backfill  import eval histories (runs.jsonl format) into the local MLflow store
+    python scripts/dev.py backfill  import runs.jsonl history + docs/EXPERIMENTS.md tables into MLflow
 """
 
 from __future__ import annotations
@@ -299,7 +299,7 @@ def grid() -> None:
 
 
 def backfill() -> None:
-    run([py(), "-m", "evals.mlflow_backfill", *sys.argv[2:]])
+    run([py(), "scripts/mlflow_backfill.py", *sys.argv[2:]])
 
 
 def train() -> None:

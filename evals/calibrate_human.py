@@ -14,6 +14,7 @@ from evals.suites.matching import (
     shown_class,
     split_rows,
 )
+from evals.tracking import log_run
 from ml import score, scorers
 from ml.fixture_views import (
     REFERENCE_NOW,
@@ -415,6 +416,9 @@ def main():
 
     print("\nBEST DEV CONFIGURATION")
     print(best)
+    log_run("calibrada-calibrate-human", "best-dev",
+            {k: v for k, v in best.items() if not isinstance(v, int | float)} | {"configurations": len(results)},
+            {k: v for k, v in best.items() if isinstance(v, int | float) and not isinstance(v, bool)})
 
     print(f"\nResults saved to: {OUTPUT}")
 
