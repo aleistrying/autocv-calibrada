@@ -33,6 +33,7 @@ flowchart TB
 
   subgraph ING["① Daily ingest · scheduled job"]
     direction LR
+    QRY["per-user queries<br/>target titles + accepted roles"] -.->|filter| NRM
     SRC["Greenhouse · Lever · Ashby<br/>SmartRecruiters · fixtures"] --> NRM["normalize · dedupe<br/>gone after 2 misses"]
     NRM --> JX{{"LLM: job_extract<br/>must / nice skills, education, licences"}}
     JX --> EMB["chunk + embed<br/>bge-small"]
@@ -43,10 +44,12 @@ flowchart TB
     direction LR
     CVU["CV upload"] --> RED["redact PII"] --> CX{{"LLM: cv_extract"}} --> OK1[/"✋ user confirms facts"/]
     OK1 --> ONB[/"preferences onboarding<br/>prefilled: /v1/preferences/suggest"/]
+    OK1 --> ROL[/"roles you might also fit<br/>role taxonomy · optional LLM"/]
   end
   FE --> CVU
   OK1 --> DB
   ONB --> DB
+  ROL --> DB
 
   subgraph MAT["③ Matching · the core"]
     direction LR
@@ -111,6 +114,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `services/profile.py` | preferences, facts, CV upload -> text -> redaction -> extraction |
 | | `services/fact_dates.py`, `services/fact_order.py` | fact dates read from the evidence quote; the Profile's fact order |
 | | `services/preferences_suggest.py` | prefilled onboarding answers from saved prefs, facts and the catalog |
+| | `services/roles.py` | "Roles you might also fit": `suggested_titles` per user (taxonomy top-up, LLM refresh, accept / dismiss) |
 | | `services/intake.py` | Check a job's smart input: text/Markdown/link/file -> posting text + guessed title and company; link fetch from allowlisted job boards only, with the SSRF guard and a pinned address |
 | | `services/applications.py` | tracker with transition rules + event log |
 | | `services/rerank.py` | AI re-rank (beta, opt-in): server switch, usage limit, `rerank_cache`, applies the AI order to the feed |
@@ -125,6 +129,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `canada.py` (+ `scripts/fetch_canada.py`) | catalog size by board, province, city, work mode and profession group; fetch and normalize only, no DB, no LLM |
 | | `normalize.py`, `dedupe.py`, `lifecycle.py` | HTML->text, location/mode/salary; content-hash dedupe + reposts; 2 misses -> gone |
 | | `pipeline.py`, `scheduler.py`, `alerts/slack.py` | orchestration + CLI; daily job; digest |
+| | `queries.py` | per-user query plan for the daily run: all users' titles + accepted suggested roles x places, deduped, capped round-robin; title + place filter |
 | `ml` | `contracts.py` | `Gate`, `MatchResult`, `ProfileView`, `PostingView`, `Scorer` |
 | | `gates.py` | PASS / FAIL / UNKNOWN per requirement |
 | | `scorers.py` | skill_coverage, jaccard, tfidf_cosine, bm25, dense_cosine, maxsim, hybrid_rrf, weighted; graded preferences (title similarity, salary curve) |
@@ -172,6 +177,7 @@ row's module (or add a row in the same PR). One implementation per concern.
 | Database session, `EmbeddingVector`, `UTCDateTime` | `backend/app/db.py` | |
 | HTML -> text, location / province / work mode, salary, content hash | `ingest/normalize.py` | intake and discovery still have their own HTML parsers (KNOWN_ISSUES) |
 | Skill aliases -> canonical skill | `ml/taxonomy.py` | |
+| Title words, "posting title matches a target title", adjacent roles | `ml/roles.py` (`title_matches`, `title_key`, `covered`, `suggest_roles`) | `services/preferences_suggest.title_matches` is the same function, re-imported |
 | Degree ranks, licences | `ml/qualifications.py` | |
 | Hourly pay -> yearly | `ml/scorers.py` (`per_year`, `HOURS_PER_YEAR`) | max vs midpoint is still per caller (KNOWN_ISSUES) |
 | Fit labels, thresholds, skill floor | `ml/score.py` (`DEFAULT_THRESHOLDS`, `SKILL_FLOOR`) | evals import them, never copy the numbers |
@@ -230,6 +236,17 @@ chain), it is retried once after all the others, with `LLM_RETRY_TIMEOUT_S` when
 `LLM_TIMEOUT_S`). Permanent errors (invalid JSON after the LLM layer's own retry, validation, bad data) are not
 retried. `ingest_runs.counts` adds `retried`, `recovered` and `retry_failed`; `errors` counts the postings not
 stored. Logs carry posting ids and error types only. A posting that still fails is picked up by the next run.
+
+**Per-user ingest** `ingest.scheduler.run_daily`: before the sources run, `ingest.queries.plan_for` builds one query
+per (title, place) from every user's target titles and accepted suggested roles (dismissed ones never), deduped
+across users and capped at `INGEST_MAX_QUERIES_PER_RUN`, round-robin so the cap never leaves a user out. The boards
+have no search parameter and ask for light use, so each is still fetched once; with `INGEST_QUERY_FILTER=true`
+a posting is stored only when its title has every word of a query title and its place fits (the user's city,
+remote, or none stated). Skipped postings count as seen, so the lifecycle never marks them gone
+(`counts.skipped_off_query`). Postings are stored once (the usual dedupe), every user is rescored, and the run
+result reports, per user id, how many new postings matched that user's queries (counts only, never titles).
+In the feed, a job whose title matches an accepted suggested role and none of the user's own titles carries
+`matched_via {kind: "suggested_role", title}`.
 
 **Scoring** `ml.score.score_many(profile, candidates)`: gates (`ml/gates.py`) → every scorer
 (corpus scorers fitted on the candidate set) → active scorer (`ACTIVE_SCORER`, default `weighted`; `auto` picks

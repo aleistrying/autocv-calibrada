@@ -64,6 +64,8 @@ flowchart LR
 | Ingest + extraction | `ingest/pipeline.py`, `ai/extract.py` | daily at `INGEST_CRON` (UTC) when `SCHEDULER_ENABLED=true`, or "Run now" (`POST /v1/admin/ingest/run`) |
 | CV facts | `services/profile.py` → `ai/redact.py` → `cv_extract` | on upload; only confirmed facts reach matching |
 | Gates + scoring | `ml/gates.py`, `ml/score.py` | after each ingest (rescore) and when the profile changes |
+| Roles you might also fit | `ml/roles.py` (role map `data/taxonomy/roles.csv`), `services/roles.py`, optional `ai/roles.py` → `role_suggest` | Profile → Preferences: 3-6 adjacent titles from confirmed skills and past roles; Add (joins matching and the daily search) or Not for me (never again). The LLM refresh is opt-in (`ROLE_SUGGEST_LLM`) and sees the redacted profile only |
+| Per-user queries | `ingest/queries.py`, `ingest/scheduler.py` | every daily run: one query per (title, place) from all users' target titles + accepted roles, deduped, capped (`INGEST_MAX_QUERIES_PER_RUN`); jobs found only through an accepted role say "via suggested role: X" in the feed |
 | Feed + digest | `services/jobs.py`, `ingest/alerts/slack.py` | feed on request; digest after each daily run, new matches only |
 | Eval loop | `evals/run.py`, `evals/suites/` | on demand, locally before every push (GitHub Actions is paused; `.github/workflows/ci.yml` is kept for later) |
 
@@ -146,6 +148,8 @@ All optional; the defaults run offline. Details: [docs/SETUP.md](docs/SETUP.md).
 | `PASSWORD_LOGIN` | `false` (default) / `true` | email + password sign-in and "Create account". Off, the login form shows greyed out with the reason. No email verification yet. `dev.py api` / `dev` turn it on |
 | `DEMO_LOGIN` | `true` / `false` | "Try the demo": Ana, Ben, and "New user (demo)", a fresh synthetic account with no CV that shows the first-run setup |
 | `SCHEDULER_ENABLED`, `INGEST_CRON` | `false` / `0 8 * * *` (UTC) | daily ingest → rescore → digest |
+| `INGEST_USER_QUERIES`, `INGEST_MAX_QUERIES_PER_RUN`, `INGEST_QUERY_FILTER` | `true` / `40` / `false` | per-user queries in the daily run; the filter stores only postings that match a query (saves extraction cost) |
+| `ROLE_SUGGEST_LLM` | `false` (default) / `true` | "Ask AI for more" on suggested roles (one AI request, redacted profile, taxonomy fallback) |
 | `SLACK_WEBHOOK_URL` | incoming webhook | without it the digest goes to the API log. The webhook is one shared channel, so only users in `ADMIN_EMAILS` get a digest there; everyone else is skipped (the failure alert is not per user) |
 | `INGEST_LIVE` | `false` / `true` | fetch the real boards instead of fixtures |
 | `DEV_MODE` | `false` (default) / `true` | developer view: the Lab page and endpoints, per-scorer numbers and the raw posting text, all marked "Dev". Off, the API does not send them and the Lab endpoints answer 404. `dev.py api` / `dev` turn it on |
