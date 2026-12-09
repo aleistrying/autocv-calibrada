@@ -1,0 +1,201 @@
+{
+  "n_dev": 189,
+  "n_test": 151,
+  "features": [
+    "skill_coverage",
+    "jaccard",
+    "tfidf_cosine",
+    "bm25",
+    "dense_cosine",
+    "maxsim",
+    "hybrid_rrf",
+    "weighted",
+    "coverage",
+    "n_unknown_gates",
+    "has_fail_gate",
+    "no_must_skills",
+    "salary_known"
+  ],
+  "models": {
+    "random_forest": {
+      "unit": "probability",
+      "base_value": 0.2451213427798668,
+      "mean_abs_shap": {
+        "weighted": 0.08195353838859244,
+        "jaccard": 0.07855542511295037,
+        "has_fail_gate": 0.05215961093731676,
+        "n_unknown_gates": 0.03430887592448604,
+        "maxsim": 0.028896461401643973,
+        "tfidf_cosine": 0.023501747310078907,
+        "dense_cosine": 0.019859003049671708,
+        "bm25": 0.017884675394985273,
+        "skill_coverage": 0.013080507582823371,
+        "hybrid_rrf": 0.010894893730634597,
+        "coverage": 0.00018639350407740504,
+        "no_must_skills": 0.0,
+        "salary_known": 0.0
+      },
+      "test_pr_auc": 0.7844233400358485,
+      "examples": {
+        "strong": {
+          "row": 75,
+          "user": "legal_01",
+          "posting": "fx-025",
+          "true_label": "strong",
+          "score": 0.9959559055734938
+        },
+        "possible": {
+          "row": 104,
+          "user": "mechanical_04",
+          "posting": "fx-018",
+          "true_label": "possible",
+          "score": 0.6982973770809138
+        },
+        "not": {
+          "row": 5,
+          "user": "accounting_02",
+          "posting": "fx-007",
+          "true_label": "not",
+          "score": 0.0
+        },
+        "error": {
+          "row": 24,
+          "user": "architecture_02",
+          "posting": "fx-013",
+          "true_label": "possible",
+          "score": 0.03128571428571428
+        }
+      },
+      "plots": [
+        "random_forest_importance.png",
+        "random_forest_beeswarm.png",
+        "random_forest_example_strong.png",
+        "random_forest_example_possible.png",
+        "random_forest_example_not.png",
+        "random_forest_example_error.png"
+      ],
+      "additivity_max_abs_error": 0.000976188543215184
+    },
+    "logistic_regression": {
+      "unit": "log-odds",
+      "base_value": -2.043144848153442,
+      "mean_abs_shap": {
+        "has_fail_gate": 1.3585656436059221,
+        "n_unknown_gates": 1.0143599717076632,
+        "bm25": 0.7406741249163278,
+        "skill_coverage": 0.5675586644158576,
+        "hybrid_rrf": 0.565319170669616,
+        "jaccard": 0.546974263702947,
+        "weighted": 0.4456108253574412,
+        "dense_cosine": 0.43644246505345435,
+        "coverage": 0.2387741952174004,
+        "tfidf_cosine": 0.21196780613378263,
+        "maxsim": 0.03725256639377789,
+        "no_must_skills": 0.0,
+        "salary_known": 0.0
+      },
+      "test_pr_auc": 0.7689468168778715,
+      "examples": {
+        "strong": {
+          "row": 75,
+          "user": "legal_01",
+          "posting": "fx-025",
+          "true_label": "strong",
+          "score": 0.9963798523290895
+        },
+        "possible": {
+          "row": 104,
+          "user": "mechanical_04",
+          "posting": "fx-018",
+          "true_label": "possible",
+          "score": 0.7593773188815267
+        },
+        "not": {
+          "row": 5,
+          "user": "accounting_02",
+          "posting": "fx-007",
+          "true_label": "not",
+          "score": 0.00022126994636523565
+        },
+        "error": {
+          "row": 24,
+          "user": "architecture_02",
+          "posting": "fx-013",
+          "true_label": "possible",
+          "score": 0.0028360700652910265
+        }
+      },
+      "plots": [
+        "logistic_regression_importance.png",
+        "logistic_regression_beeswarm.png",
+        "logistic_regression_example_strong.png",
+        "logistic_regression_example_possible.png",
+        "logistic_regression_example_not.png",
+        "logistic_regression_example_error.png"
+      ],
+      "additivity_max_abs_error": 1.7763568394002505e-15
+    },
+    "weighted_formula": {
+      "unit": "fit",
+      "base_value": 0.3415677694386934,
+      "mean_abs_shap": {
+        "skills": 0.09287721772545174,
+        "location": 0.04661410701145797,
+        "domain": 0.03608395528925325,
+        "experience": 0.031211433257997863,
+        "education": 0.030459976965159827,
+        "preferences": 0.02519826669937039
+      },
+      "test_pr_auc": 0.7320297635939563,
+      "examples": {
+        "strong": {
+          "row": 75,
+          "user": "legal_01",
+          "posting": "fx-025",
+          "true_label": "strong",
+          "score": 1.0
+        },
+        "possible": {
+          "row": 104,
+          "user": "mechanical_04",
+          "posting": "fx-018",
+          "true_label": "possible",
+          "score": 0.6175
+        },
+        "not": {
+          "row": 5,
+          "user": "accounting_02",
+          "posting": "fx-007",
+          "true_label": "not",
+          "score": 0.21163043478260868
+        },
+        "error": {
+          "row": 24,
+          "user": "architecture_02",
+          "posting": "fx-013",
+          "true_label": "possible",
+          "score": 0.25875
+        }
+      },
+      "plots": [
+        "weighted_formula_importance.png",
+        "weighted_formula_beeswarm.png",
+        "weighted_formula_example_strong.png",
+        "weighted_formula_example_possible.png",
+        "weighted_formula_example_not.png",
+        "weighted_formula_example_error.png"
+      ],
+      "additivity_max_abs_error": 2.220446049250313e-16,
+      "closed_form_vs_kernel_max_abs_diff": 2.220446049250313e-16,
+      "kernel_background": 30,
+      "weights": {
+        "skills": 0.4,
+        "experience": 0.15,
+        "location": 0.15,
+        "education": 0.1,
+        "domain": 0.1,
+        "preferences": 0.1
+      }
+    }
+  }
+}
