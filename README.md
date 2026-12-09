@@ -246,7 +246,7 @@ user, and what we built against it, is the first row of [Known limits](#known-li
 `python scripts/dev.py eval` runs every suite and records results for the Lab page. GitHub Actions ran the same
 suites on every PR with the fake providers until the free Actions minutes ran out on Dec 7, and `python scripts/dev.py test`
 runs locally before every merge. The repo is public now, and the workflow (`.github/workflows/ci.yml`, unchanged) runs on
-every push to main and on every PR; we have not checked a run since the switch.
+every push to main and on every PR; CI checks are reported on each pull request.
 `python -m evals.report` prints the latest run per variant with the change vs the previous one. With
 `mlflow` installed (`requirements-extras.txt`) every eval command also logs to a local MLflow store:
 `mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db`. Results live in MLflow (docs/EXPERIMENTS.md is the
