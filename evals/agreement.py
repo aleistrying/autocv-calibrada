@@ -18,6 +18,7 @@ import argparse
 import csv
 import json
 import math
+import re
 from pathlib import Path
 
 from sqlalchemy import select
@@ -67,9 +68,18 @@ def spearman(x: list[float], y: list[float]) -> float | None:
 
 
 # ------------------------------------------------------------------ inputs
+# A rating, optionally followed by a note the person typed after it: "5", "4,5", "1.5 interest-only".
+_LEADING_NUMBER = re.compile(r"^(\d+(?:[.,]\d+)?)(?:\s+\S.*)?$")
+
+
 def _number(cell: str) -> float | None:
+    """The rating in a cell: a plain number, a comma decimal, or a number with a trailing note; None for text.
+    A cell like "5 interest-only" used to count as text, so that posting silently left the table."""
+    match = _LEADING_NUMBER.match(cell)
+    if not match:
+        return None
     try:
-        return float(cell)
+        return float(match.group(1).replace(",", "."))
     except ValueError:
         return None
 
@@ -105,7 +115,9 @@ def load_ratings(path: str | Path, only: list[str] | None = None
                 if value is not None and not RATINGS[0] <= value <= RATINGS[-1]:
                     raise ValueError(f"rating {c}={value} for {pid} is outside 1..5")
                 values[c] = value
-            ratings[pid] = values
+            # The same posting on two rows keeps the first rating it has per column (a blank never erases one).
+            earlier = ratings.get(pid, {})
+            ratings[pid] = {c: earlier[c] if earlier.get(c) is not None else v for c, v in values.items()}
     return ratings, columns
 
 
@@ -149,6 +161,7 @@ def agreement(matches: dict[str, tuple[float, str]], ratings: dict[str, dict[str
         rho = spearman([fit for (fit, _), _ in pairs], [float(r) for _, r in pairs])
         per_column[col] = {
             "n": len(pairs),
+            "unrated": len(joined) - len(pairs),  # joined postings with no rating in this column: counted, not lost
             "spearman": None if rho is None else round(rho, 4),
             "table": table,
             "strong": sum(table["strong"].values()),
@@ -160,11 +173,11 @@ def agreement(matches: dict[str, tuple[float, str]], ratings: dict[str, dict[str
 def to_markdown(report: dict) -> str:
     """Compact markdown: one summary table, then one label x rating table per column."""
     lines = [f"Joined postings: {report['joined']} (rated ids not found in the DB: {report['unknown_ids']})", "",
-             "| rating column | n | Spearman | strong | false strong (rated <= 2) |",
-             "|---|---|---|---|---|"]
+             "| rating column | n | unrated | Spearman | strong | false strong (rated <= 2) |",
+             "|---|---|---|---|---|---|"]
     for col, c in report["columns"].items():
         rho = "n/a" if c["spearman"] is None else f"{c['spearman']:.3f}"
-        lines.append(f"| {col} | {c['n']} | {rho} | {c['strong']} | {c['false_strong']} |")
+        lines.append(f"| {col} | {c['n']} | {c['unrated']} | {rho} | {c['strong']} | {c['false_strong']} |")
     for col, c in report["columns"].items():
         lines += ["", f"{col}: label x rating", "", "| label | 1 | 2 | 3 | 4 | 5 |", "|---|---|---|---|---|---|"]
         for label in LABELS:
@@ -177,7 +190,8 @@ def log_agreement(report: dict, text: str) -> bool:
     are personal and never logged; the table holds only counts and labels."""
     metrics: dict[str, float] = {"joined": report["joined"], "unknown_ids": report["unknown_ids"]}
     for col, c in report["columns"].items():
-        metrics |= {f"{col}.n": c["n"], f"{col}.strong": c["strong"], f"{col}.false_strong": c["false_strong"]}
+        metrics |= {f"{col}.n": c["n"], f"{col}.unrated": c["unrated"], f"{col}.strong": c["strong"],
+                    f"{col}.false_strong": c["false_strong"]}
         if c["spearman"] is not None:
             metrics[f"{col}.spearman"] = c["spearman"]
     params = {"rating_columns": ",".join(report["columns"]), "false_strong_max": FALSE_STRONG_MAX}
