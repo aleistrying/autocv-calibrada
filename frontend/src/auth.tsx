@@ -69,6 +69,7 @@ export function isSeededDemo(user: User): boolean {
   return user.is_demo && user.auth_provider !== "guest";
 }
 
+/** Current auth state; throws outside <AuthProvider>. */
 export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");

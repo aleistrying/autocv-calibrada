@@ -7,6 +7,7 @@ import type * as T from "./types";
 
 const TOKEN_KEY = "calibrada.token";
 
+/** The JWT in localStorage; request() reads it for the Authorization header, auth.tsx sets and clears it. */
 export const tokenStore = {
   get: () => localStorage.getItem(TOKEN_KEY),
   set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
