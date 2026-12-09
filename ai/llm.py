@@ -91,6 +91,31 @@ def _log_provider_http(name: str, base_url: str, response, start: float, error: 
              (time.perf_counter() - start) * 1000, error)
 
 
+def _post_json(name: str, base_url: str, url: str, body: dict, timeout: float,
+               headers: dict | None = None) -> tuple[dict, float]:
+    """POST `body` as JSON and return (parsed reply, time the call started). Every failure becomes an LLMError that
+    carries no reply body: error bodies can echo the request (prompt text) back, and they end up in llm_calls."""
+    start = time.perf_counter()
+    r = None
+    try:
+        if headers is None:
+            r = httpx.post(url, json=body, timeout=timeout)
+        else:
+            r = httpx.post(url, json=body, headers=headers, timeout=timeout)
+        _log_provider_http(name, base_url, r, start)
+        r.raise_for_status()
+        data = r.json()
+    except httpx.HTTPStatusError as e:
+        raise LLMError(f"{name}: HTTP {e.response.status_code}") from e  # status only, never the body
+    except httpx.HTTPError as e:
+        if r is None:
+            _log_provider_http(name, base_url, None, start, e)
+        raise LLMError(f"{name}: {type(e).__name__}: {str(e)[:120]}") from e  # e.g. connection refused
+    except ValueError as e:
+        raise LLMError(f"{name}: reply is not JSON") from e
+    return data, start
+
+
 class FakeProvider:
     """Deterministic provider for tests/CI. Routes by prompt name to rule-based answers (ai/fake_llm.py).
 
@@ -147,23 +172,8 @@ class OpenAICompatProvider:
         if req.json_schema is not None and self.json_mode:
             body["response_format"] = {"type": "json_object"}
         headers = {"Authorization": f"Bearer {self.api_key or 'none'}"}
-        start = time.perf_counter()
-        r = None
-        try:
-            r = httpx.post(f"{self.base_url}/chat/completions", json=body, headers=headers,
-                           timeout=self.timeout_s)
-            _log_provider_http(self.name, self.base_url, r, start)
-            r.raise_for_status()
-            data = r.json()
-        except httpx.HTTPStatusError as e:
-            # Status only: error bodies can echo the request (prompt text) back, and they end up in llm_calls.
-            raise LLMError(f"{self.name}: HTTP {e.response.status_code}") from e
-        except httpx.HTTPError as e:
-            if r is None:
-                _log_provider_http(self.name, self.base_url, None, start, e)
-            raise LLMError(f"{self.name}: {type(e).__name__}: {str(e)[:120]}") from e  # e.g. connection refused
-        except ValueError as e:
-            raise LLMError(f"{self.name}: reply is not JSON") from e
+        data, start = _post_json(self.name, self.base_url, f"{self.base_url}/chat/completions", body, self.timeout_s,
+                                 headers)
         try:
             text = data["choices"][0]["message"].get("content") or ""
         except (KeyError, IndexError, TypeError, AttributeError) as e:
@@ -210,21 +220,7 @@ class OllamaProvider(OpenAICompatProvider):
             body["format"] = "json"
         if self.think != "auto":
             body["think"] = self.think == "true"
-        start = time.perf_counter()
-        r = None
-        try:
-            r = httpx.post(f"{self.base_url}/api/chat", json=body, timeout=self.timeout_s)
-            _log_provider_http(self.name, self.base_url, r, start)
-            r.raise_for_status()
-            data = r.json()
-        except httpx.HTTPStatusError as e:
-            raise LLMError(f"{self.name}: HTTP {e.response.status_code}") from e  # status only, never the body
-        except httpx.HTTPError as e:
-            if r is None:
-                _log_provider_http(self.name, self.base_url, None, start, e)
-            raise LLMError(f"{self.name}: {type(e).__name__}: {str(e)[:120]}") from e
-        except ValueError as e:
-            raise LLMError(f"{self.name}: reply is not JSON") from e
+        data, start = _post_json(self.name, self.base_url, f"{self.base_url}/api/chat", body, self.timeout_s)
         try:
             text = data["message"].get("content") or ""
         except (KeyError, TypeError, AttributeError) as e:

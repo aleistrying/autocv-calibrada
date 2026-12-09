@@ -12,7 +12,27 @@ from __future__ import annotations
 
 import ipaddress
 import socket
+from dataclasses import dataclass
+from typing import Protocol
 from urllib.parse import urlsplit, urlunsplit
+
+
+@dataclass
+class HttpResponse:
+    """One HTTP hop. `body` is at most the cap plus one chunk, so the caller can tell it was cut."""
+
+    status: int
+    headers: dict[str, str]  # lower-case names
+    body: bytes
+
+
+class PinnedGetTransport(Protocol):
+    """What both outbound callers need from the network: resolve a host once, and GET one URL from the address
+    that was checked (`ip`), without following redirects."""
+
+    def resolve(self, host: str) -> list[str]: ...
+
+    def get(self, url: str, ip: str, max_bytes: int, timeout: float) -> HttpResponse: ...
 
 
 def resolve_host(host: str) -> list[str]:

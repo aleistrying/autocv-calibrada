@@ -29,12 +29,18 @@ import time
 import urllib.robotparser
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Protocol
 from urllib.parse import urlencode, urljoin, urlsplit
 
 import httpx
 
-from backend.app.netsafe import pick_address, pinned_url, public_ip, resolve_host  # same rules as link intake
+from backend.app.netsafe import (  # same rules as link intake
+    HttpResponse,
+    PinnedGetTransport,
+    pick_address,
+    pinned_url,
+    public_ip,
+    resolve_host,
+)
 
 USER_AGENT = "AutoCV-Calibrada-discovery/0.1 (student research project; obeys robots.txt)"
 ROBOTS_AGENT = "AutoCV-Calibrada-discovery"
@@ -75,22 +81,13 @@ def bot_check(status: int, body: bytes) -> str | None:
     return " ".join(m.group(0).lower().replace("<title>", "").split())[:40]
 
 
-@dataclass
-class Response:
-    """One HTTP answer, headers lower-cased; `body` is at most the cap plus one chunk."""
+# The response type and the transport Protocol are shared with Check-a-link intake (backend.app.netsafe).
+Response = HttpResponse
+Transport = PinnedGetTransport
 
-    status: int
-    headers: dict[str, str]
-    body: bytes
-
-
-class Transport(Protocol):
-    def resolve(self, host: str) -> list[str]: ...
-
-    def get(self, url: str, ip: str, max_bytes: int, timeout: float) -> Response: ...
-
-    # optional: POST (the Workday JSON endpoint, a rendered page's data calls); transports without it can't POST
-    # def post(self, url, ip, body: bytes, content_type: str, max_bytes, timeout) -> Response
+# Optional on a transport: POST (the Workday JSON endpoint, a rendered page's data calls); transports without it
+# can't POST.
+#     def post(self, url, ip, body: bytes, content_type: str, max_bytes, timeout) -> Response
 
 
 class PinnedTransport:
