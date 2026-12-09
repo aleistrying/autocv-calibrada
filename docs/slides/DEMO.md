@@ -32,9 +32,15 @@ Right before presenting (after any rehearsal or test run):
 aws sso login --sso-session source-sso
 AWS_PROFILE=factu-test infra/deploy/demo_day.sh plan
 AWS_PROFILE=factu-test infra/deploy/demo_day.sh up       # prints the URL; the Bedrock role is created and attached
+AWS_PROFILE=factu-test infra/deploy/demo_day.sh ship-db ~/autocv-local/demo_snapshot.dump   # pre-built catalog + vectors
 AWS_PROFILE=factu-test infra/deploy/demo_day.sh smoke    # must end "ai OK" and "smoke: PASS"
 AWS_PROFILE=factu-test infra/deploy/demo_day.sh destroy  # after the talk: type the name; verifies nothing is left
 ```
+
+The dump comes from `AWS_PROFILE=factu-test python scripts/db_snapshot.py build --out
+~/autocv-local/demo_snapshot.dump --local-postings ~/autocv-local/my_postings.jsonl`, run on the laptop the day before:
+every posting and fact is embedded with Titan once there, so the server only embeds the assistant's questions
+(`infra/deploy/README.md`, "A pre-built database"). `smoke` then also prints the posting and cached-embedding counts.
 
 (b) **Local + Bedrock** (this laptop, real model; needs the network):
 

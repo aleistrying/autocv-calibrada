@@ -12,6 +12,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ai.embedding_cache import embed_cached
 from ai.embeddings import embed_key
 from ai.rag import visible_clause
 from backend.app.errors import AppError
@@ -35,7 +36,7 @@ from ingest.contracts import Requirements
 from ml.contracts import FactView, MatchResult, PostingView, ProfileView
 from ml.roles import title_key, title_matches
 from ml.score import LABEL_RULES_VERSION, active_scorer_name, load_learned, score_many
-from ml.scorers import per_year
+from ml.scorers import embedding_texts, per_year
 
 SORTS = {"fit", "date", "salary"}
 
@@ -150,6 +151,12 @@ def saved_posting_ids(session: Session, user: User) -> list[int]:
 
 
 # ------------------------------------------------------------------ scoring cache
+def warm_embeddings(session: Session, profile: ProfileView, views: list[PostingView]) -> None:
+    """Load every vector the scorers will need in one batch (embedding_cache table; the embedder only for misses),
+    so scoring reads stored posting vectors from memory instead of embedding postings one call at a time."""
+    embed_cached(session, embedding_texts(profile, views))
+
+
 def rescore_user(session: Session, user: User, force: bool = False) -> int:
     """Recompute matches for every visible active posting when the profile or catalog changed."""
     profile = profile_view(session, user)
@@ -161,7 +168,9 @@ def rescore_user(session: Session, user: User, force: bool = False) -> int:
     if not stale:
         return 0
     start = time.perf_counter()
-    results = score_many(profile, [posting_view(p) for p in postings])
+    views = [posting_view(p) for p in postings]
+    warm_embeddings(session, profile, views)
+    results = score_many(profile, views)
     now = datetime.now(UTC)
     for r in results:
         m = existing.get(r.posting_id)
@@ -206,7 +215,9 @@ def match_for(session: Session, user: User, posting: Posting) -> MatchResult:
 
 def score_one(session: Session, user: User, posting: Posting, context: list[PostingView]) -> MatchResult:
     others = [c for c in context if c.id != posting.id]
-    return score_many(profile_view(session, user), others + [posting_view(posting)])[-1]
+    profile, views = profile_view(session, user), others + [posting_view(posting)]
+    warm_embeddings(session, profile, views)
+    return score_many(profile, views)[-1]
 
 
 # ------------------------------------------------------------------ feed

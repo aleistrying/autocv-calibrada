@@ -51,7 +51,11 @@ value in `.env.example` and a line in CONTRACTS §2 in the same PR.
     inline prompts.
   - `evals/pii_bench.py`: benchmarks that local second pass the same way `ai/redact.py` calls it.
 - **Embeddings** go through `ai/embeddings.py` (`get_embedder`, `embed_one`, `cosine`); nothing else imports
-  `fastembed` or `sentence_transformers`.
+  `fastembed` or `sentence_transformers`. One entry point turns text into vectors: code with a session calls
+  `ai.embedding_cache.embed_cached(session, texts)` (memo, then the `embedding_cache` table, then the embedder for
+  the misses only, written back); `ml/` calls `embed_one`, whose memo the service warms first
+  (`services/jobs.warm_embeddings`). Never `get_embedder().embed(...)` directly: it skips the cache and, with Titan,
+  pays again for every text.
 - **Prompts** live only in `prompts/<name>.v<N>.md` with a YAML header, loaded by `ai/prompts.load` (CONTRACTS §7).
   A prompt with eval runs recorded against it is never edited in place: add `<name>.v<N+1>.md` and a
   `prompts/CHANGELOG.md` line, so the Lab can compare versions.

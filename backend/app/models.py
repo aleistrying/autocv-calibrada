@@ -177,6 +177,18 @@ class FactEmbedding(Base):
     embed_dim: Mapped[int] = mapped_column(Integer, default=384, server_default="384")
 
 
+class EmbeddingCacheEntry(Base):
+    """One embedded text, keyed by the embedder that made it and the sha256 of the normalized text
+    (ai/embedding_cache.py). Holds no text, only its hash and vector; 384-dim and 1024-dim rows never mix."""
+
+    __tablename__ = "embedding_cache"
+    embed_model: Mapped[str] = mapped_column(String(120), primary_key=True)
+    embed_dim: Mapped[int] = mapped_column(Integer, primary_key=True)
+    text_sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
+    embedding: Mapped[list] = mapped_column(EmbeddingVector)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
 class Match(Base):
     __tablename__ = "matches"
     __table_args__ = (UniqueConstraint("user_id", "posting_id", name="uq_matches_user_posting"),)

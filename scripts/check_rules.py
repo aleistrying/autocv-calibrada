@@ -47,6 +47,7 @@ PROMPT_CALLS = {"load_prompt", "complete_json", "build_request"}
 # (rule, path) -> why the exception is deliberate. Keep each reason one line; remove the row when it is fixed.
 ALLOWLIST: dict[tuple[str, str], str] = {
     ("env", "scripts/dev.py"): "dev launcher: reads the shell env to build child-process env before Settings exist",
+    ("env", "scripts/db_snapshot.py"): "snapshot builder: builds child-process env (DATABASE_URL, AWS_PROFILE)",
     ("env", "evals/x19_cache.py"): "saves and restores env vars around an experiment phase (write-then-restore)",
     ("llm-client", "ai/redact.py"): "local-only redaction second pass: must never go to the cloud provider",
     ("llm-client", "ingest/discovery/llm.py"): "company-discovery CLI experiment, local Ollama only, not app code",

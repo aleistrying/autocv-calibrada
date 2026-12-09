@@ -35,6 +35,7 @@ AWS_PROFILE=personal infra/deploy/demo_day.sh smoke        # curl /health and th
 AWS_PROFILE=personal infra/deploy/demo_day.sh status       # state, URL, estimated cost since the last start
 AWS_PROFILE=personal infra/deploy/demo_day.sh down         # stop: no compute charge; disk and Elastic IP still billed
 AWS_PROFILE=personal infra/deploy/demo_day.sh destroy      # after the presentation: type the name; deletes and verifies
+AWS_PROFILE=personal infra/deploy/demo_day.sh ship-db ~/autocv-local/demo_snapshot.dump   # restore a pre-built database
 ```
 
 `test-cycle` has a trap: destroy runs on success, on any error and on Ctrl-C, then it verifies that nothing tagged
@@ -44,8 +45,30 @@ prints `FATAL: destroy did not finish cleanly`, run `destroy` by hand. Everythin
 resources by the `Project` tag, so it also removes strays from an interrupted run.
 
 Other settings are environment variables at the top of the script (`REGION`, `INSTANCE_TYPE`, `USE_EIP=0`,
-`ENV_FILE`, `GIT_REF`, `SMOKE_URL`). `up` re-opens SSH for your current IP each time, so it works from home and from school.
+`ENV_FILE`, `GIT_REF`, `SMOKE_URL`, `DB_SNAPSHOT`). `up` re-opens SSH for your current IP each time, so it works from home and from school.
 On Windows use WSL.
+
+### A pre-built database: embeddings paid for once, on the laptop
+
+With `EMBED_PROVIDER=bedrock_titan` every new text is one Titan call. The app keeps every vector it computes in the
+`embedding_cache` table (key: model, size, sha256 of the text; no text stored), so build the database once on the
+laptop with the server's embedder and copy it over whole; the server then embeds only the assistant's questions.
+
+```bash
+# 1. Build: throwaway pgvector container, migrations, demo users + fixtures, your postings, rescore, pg_dump -Fc.
+#    Embedder and LLM settings are read by name from demo.env, so the vectors match the server's (Titan 1024).
+AWS_PROFILE=<bedrock profile> python scripts/db_snapshot.py build --out ~/autocv-local/demo_snapshot.dump \
+    --local-postings ~/autocv-local/my_postings.jsonl          # or LOCAL_POSTINGS_JSONL; --llm fake = no LLM calls
+# 2. Ship: copy over SSH, pg_restore --clean in one transaction (on error nothing changes), restart the api.
+AWS_PROFILE=personal infra/deploy/demo_day.sh ship-db ~/autocv-local/demo_snapshot.dump
+#    or in one go:  DB_SNAPSHOT=~/autocv-local/demo_snapshot.dump AWS_PROFILE=personal infra/deploy/demo_day.sh up
+```
+
+Re-running `build` reuses the previous dump's cached vectors, so only new postings are embedded (and the LLM's disk
+cache skips repeated extractions). `smoke` prints the active postings and the cached embeddings per model, e.g.
+`amazon.titan-embed-text-v2:0:1024=1873`. Rebuild within a day or two of the demo: fixture dates are set relative
+to the build day. The dump holds postings and vectors only (no secrets), is git-ignored (`*.dump`) and must stay
+outside the repository. `EMBED_CACHE=auto` (on for every embedder except `fake`) controls the table.
 
 ### Amazon Bedrock on the server (no keys)
 
@@ -113,7 +136,7 @@ Left running by mistake for a month it would be about USD 22. The LLM key is sep
    JavaScript origins > add the printed `https://<ip-with-dashes>.sslip.io`. With the Elastic IP it never changes.
 7. **Demo users are seeded** on the first start (`SEED_ON_START=true`): Ana and Ben and the fixture catalog. For
    the real catalog, set `INGEST_LIVE=true` and press "Run now" in the Lab once (slow on a free LLM key), or
-   restore a dump on the server: `cd autocv && sudo docker compose -f infra/docker-compose.yml exec -T db psql -U calibrada calibrada < dump.sql`.
+   ship a pre-built database: `demo_day.sh ship-db <dump>` (section "A pre-built database" above).
 8. **Smoke test** from your laptop:
    ```bash
    H=https://<ip-with-dashes>.sslip.io

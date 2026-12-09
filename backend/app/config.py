@@ -104,6 +104,8 @@ class Settings(BaseSettings):
     BEDROCK_EMBED_REGION: str = "ca-central-1"  # bedrock_titan: where Titan Text Embeddings V2 is called
     BEDROCK_EMBED_MODEL: str = "amazon.titan-embed-text-v2:0"
     EMBED_MODEL: str = "BAAI/bge-small-en-v1.5"
+    # Persistent embedding cache (table embedding_cache): auto = on for every embedder except `fake` | on | off
+    EMBED_CACHE: Literal["auto", "on", "off"] = "auto"
 
     # Phase 1 ranks with the deterministic weighted formula. "auto" = "learned" if its artifact exists (Phase 2).
     ACTIVE_SCORER: str = "weighted"

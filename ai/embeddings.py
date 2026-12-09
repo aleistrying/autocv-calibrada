@@ -5,15 +5,27 @@ Every embedder has a `model` id and a `dim`. Stored vectors carry both (`embed_m
 vectors from different models or sizes are never compared: `check_same_space` / `cosine` raise
 `EmbeddingMismatch`, and searches only read rows of the active (model, dim). Switching embedders is explicit:
 `python scripts/dev.py reembed`.
+
+`embed_texts` is the one way to turn texts into vectors: an in-process memo keyed by (model, dim, sha256 of the
+normalized text), then an optional persistent store (ai/embedding_cache.py, the `embedding_cache` table), then the
+embedder for the misses only, in one batch. Code with a database session calls `ai.embedding_cache.embed_cached`;
+pure scoring code (ml/) calls `embed_one`, which reads the memo the services warm from the database first.
 """
 
 import hashlib
 import json
 import math
 import re
+import threading
 import time
+import unicodedata
+from array import array
+from collections import OrderedDict
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from functools import lru_cache
+from typing import Protocol
 
 from backend.app.config import get_settings
 
@@ -32,6 +44,8 @@ class EmbeddingMismatch(ValueError):
 
 # Process-wide totals of what Titan was asked, so an eval run can report tokens and cost.
 embed_stats = {"calls": 0, "input_tokens": 0}
+# Process-wide totals of where `embed_texts` found its vectors (memo, persistent store) or had to embed (misses).
+cache_stats = {"memo_hits": 0, "store_hits": 0, "misses": 0}
 _TOKEN = re.compile(r"[a-z0-9+#&]+(?:[./-][a-z0-9+#&]+)*")
 STOPWORDS = set("""a an and are as at be by can could did do does for from has have how i in is it its me my of on
 or our please should tell that the their them there these this to us was we what when where which who why will with
@@ -183,10 +197,118 @@ def get_embedder():
     return FakeEmbedder()
 
 
-@lru_cache(maxsize=4096)
+def normalize_text(text: str) -> str:
+    """The text that is embedded and hashed: Unicode NFC, Windows line ends as \\n, outer whitespace stripped."""
+    return unicodedata.normalize("NFC", text).replace("\r\n", "\n").strip()
+
+
+def text_key(text: str) -> str:
+    """sha256 (hex) of the normalized text: the cache key next to (embed_model, embed_dim)."""
+    return hashlib.sha256(normalize_text(text).encode("utf-8")).hexdigest()
+
+
+class VectorStore(Protocol):
+    """A persistent cache of vectors by (model, dim, text_key). ai/embedding_cache.DbVectorStore is the real one."""
+
+    def get_many(self, model: str, dim: int, keys: list[str]) -> dict[str, list[float]]: ...
+
+    def put_many(self, model: str, dim: int, vectors: dict[str, list[float]]) -> None: ...
+
+
+MEMO_SIZE = 16384  # vectors kept per process (8 KB each at 1024 dims: at most ~128 MB; a scoring warm-up must fit)
+_memo: OrderedDict[tuple[str, int, str], array] = OrderedDict()
+_memo_lock = threading.Lock()
+
+
+def _memo_get(key: tuple[str, int, str]) -> array | None:
+    with _memo_lock:
+        vec = _memo.get(key)
+        if vec is not None:
+            _memo.move_to_end(key)
+        return vec
+
+
+def _memo_put(key: tuple[str, int, str], vec: list[float]) -> None:
+    with _memo_lock:
+        _memo[key] = array("d", vec)
+        _memo.move_to_end(key)
+        while len(_memo) > MEMO_SIZE:
+            _memo.popitem(last=False)
+
+
+def clear_memo() -> None:
+    """Forget the in-process vectors (tests; a switch of embedder needs nothing: the key holds model and dim)."""
+    with _memo_lock:
+        _memo.clear()
+
+
+@dataclass
+class CacheReport:
+    """What one `embed_texts` call found where: memo, persistent store, or embedder (misses)."""
+
+    requested: int = 0
+    unique: int = 0
+    memo_hits: int = 0
+    store_hits: int = 0
+    misses: int = 0
+    stored: int = 0
+    seconds: float = 0.0
+    notes: list[str] = field(default_factory=list)
+
+
+def embed_texts(texts: list[str], embedder=None, store: VectorStore | None = None,
+                report: Callable[[CacheReport], None] | None = None) -> list[list[float]]:
+    """Vectors for `texts`, in order. Memo, then `store` (batch lookup), then the embedder for the misses only
+    (deduplicated, one batch call: fastembed batches, Titan runs them in parallel), then the misses are written to
+    the memo and the store. A vector of the wrong size is refused (EmbeddingMismatch), never cached."""
+    start = time.perf_counter()
+    e = embedder or get_embedder()
+    model, dim = e.model, e.dim
+    normalized = [normalize_text(t) for t in texts]
+    keys = [hashlib.sha256(n.encode("utf-8")).hexdigest() for n in normalized]
+    found: dict[str, list[float]] = {}
+    rep = CacheReport(requested=len(texts), unique=len(set(keys)))
+    for k in dict.fromkeys(keys):
+        vec = _memo_get((model, dim, k))
+        if vec is not None:
+            found[k] = list(vec)
+    rep.memo_hits = len(found)
+    if store is not None:
+        wanted = [k for k in dict.fromkeys(keys) if k not in found]
+        if wanted:
+            from_store = {k: v for k, v in store.get_many(model, dim, wanted).items() if len(v) == dim}
+            rep.store_hits = len(from_store)
+            for k, v in from_store.items():
+                found[k] = v
+                _memo_put((model, dim, k), v)
+    todo = {k: n for k, n in zip(keys, normalized, strict=True) if k not in found}
+    if todo:
+        vectors = e.embed(list(todo.values()))
+        fresh: dict[str, list[float]] = {}
+        for k, v in zip(todo, vectors, strict=True):
+            v = [float(x) for x in v]
+            if len(v) != dim:
+                raise EmbeddingMismatch(f"{model} returned {len(v)} dims, expected {dim}")
+            fresh[k] = v
+            _memo_put((model, dim, k), v)
+        found.update(fresh)
+        rep.misses = len(fresh)
+        if store is not None:
+            store.put_many(model, dim, fresh)
+            rep.stored = len(fresh)
+    rep.seconds = time.perf_counter() - start
+    cache_stats["memo_hits"] += rep.memo_hits
+    cache_stats["store_hits"] += rep.store_hits
+    cache_stats["misses"] += rep.misses
+    if report is not None:
+        report(rep)
+    return [found[k] for k in keys]
+
+
 def embed_one(text: str) -> tuple[float, ...]:
-    """Cached single-text embedding (skills and short phrases are embedded many times)."""
-    return tuple(get_embedder().embed([text])[0])
+    """One text's vector through the memo (no database: ml/ is pure). Skills and short phrases are asked for many
+    times; services warm the memo from the persistent cache before scoring (ai/embedding_cache.py)."""
+    return tuple(embed_texts([text])[0])
 
 
 def cosine(a, b) -> float:

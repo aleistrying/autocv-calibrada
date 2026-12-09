@@ -316,6 +316,26 @@ def fact_vectors(profile: ProfileView) -> list[list[float]]:
     ]
 
 
+def embedding_texts(profile: ProfileView, postings: list[PostingView]) -> list[str]:
+    """Every text the embedding scorers below will ask `embed_one` for when scoring `postings` for `profile`, so a
+    service can fetch them in one batch (from the persistent cache, embedding only the misses) before scoring.
+    Must follow posting_vector, fact_vectors, DenseCosineScorer, MaxSimScorer and title_cosine; a text missed here
+    is still embedded on demand, one call at a time."""
+    texts = [profile_text(profile)]
+    texts += [f.value for f in profile.facts if is_scoring_fact(f) and not f.embedding]
+    targets = [" ".join(title_words(t)) for t in profile.target_titles]
+    for p in postings:
+        if not p.chunk_embeddings:
+            texts.append(posting_text(p)[:4000])
+        reqs = ([s for s in p.requirements.must_skills if not is_soft(s)]
+                or [s for s in p.requirements.nice_skills if not is_soft(s)])
+        texts += [r.lower() for r in reqs]
+        if targets:
+            texts.append(" ".join(title_words(p.title)))
+    texts += targets
+    return [t for t in dict.fromkeys(texts) if t]
+
+
 # ------------------------------------------------------------------ simple scorers
 class SkillCoverageScorer:
     """Must-have coverage with taxonomy aliases (0..1). No must skills listed -> nice coverage, else 0.5."""
