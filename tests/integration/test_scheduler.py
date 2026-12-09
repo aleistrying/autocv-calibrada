@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import func, select
 
 import ingest.alerts.slack as slack
+from backend.app.config import get_settings
 from backend.app.models import Posting
 from ingest.scheduler import run_daily
 from ingest.sources.fixture import FixtureSource
@@ -24,7 +25,9 @@ class BrokenSource:
 
 @pytest.fixture
 def sent(monkeypatch):
-    """Capture every Slack message instead of logging it."""
+    """Capture every Slack message instead of logging it. Ana is the operator; Ben is not."""
+    monkeypatch.setenv("ADMIN_EMAILS", "ana.demo@example.com")
+    get_settings.cache_clear()
     messages: list[str] = []
     def capture(text, payload=None):
         messages.append(text)
@@ -100,3 +103,17 @@ def test_a_new_strong_match_appears_in_the_digest_once(seeded, sent):
     run_daily(seeded, [source])  # same posting again: unchanged, so not repeated
     ana_digest = next(m for m in sent if m.startswith("AutoCV Calibrada for Ana"))
     assert "no strong matches today" in ana_digest
+
+
+def test_a_non_admin_user_never_gets_a_digest_on_the_shared_webhook(seeded, sent):
+    run_daily(seeded, [FixtureSource(), BrokenSource()])
+    digests = [m for m in sent if m.startswith("AutoCV Calibrada for")]
+    assert len(digests) == 1 and digests[0].startswith("AutoCV Calibrada for Ana")
+    assert not any("Ben" in m for m in sent)  # Ben's name and matches never reach the channel
+    assert any(m.startswith("AutoCV Calibrada ingest:") for m in sent)  # the failure alert still goes out
+
+
+def test_no_admins_means_no_digests(seeded, sent, monkeypatch):
+    monkeypatch.setenv("ADMIN_EMAILS", "")
+    get_settings.cache_clear()
+    assert slack.send_daily_digests(seeded) == [] and sent == []

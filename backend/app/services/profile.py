@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import UploadFile
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from ai.embeddings import embed_key, get_embedder
 from backend.app.config import get_settings
@@ -280,7 +281,8 @@ async def _read_cv_file(file: UploadFile, ext: str, log: dict) -> tuple[bytes, s
     magic_ok = data.startswith(b"%PDF") if ext == ".pdf" else data.startswith(b"PK")
     if not magic_ok:
         raise AppError(415, "unsupported_type", "The file content doesn't match its extension.")
-    text, pages = extract_text(data, ext)
+    # PDF/DOCX parsing is CPU work: off the event loop.
+    text, pages = await run_in_threadpool(extract_text, data, ext)
     log.update(pages=pages, text_chars=len(text))
     if not text.strip():
         raise AppError(422, "no_text", "We found no text. Is it a scanned image? Try a text-based PDF or DOCX.")
@@ -306,6 +308,12 @@ def redact_preview(text: str) -> RedactPreviewOut:
                             segments=[RedactSegment(text=t, tag=g) for t, g in segments] if segments else None)
 
 
+def _save_cv_facts(session: Session, user: User, new: list[FactCreate]) -> list[Fact]:
+    rows = create_facts(session, user, new, source="cv", confirmed=False)  # embeds each fact
+    session.commit()
+    return rows
+
+
 async def upload_cv(session: Session, user: User, file: UploadFile) -> CVUploadOut:
     """Validate (type, size, empty, pages), store, extract text, redact, extract facts (unconfirmed).
 
@@ -324,15 +332,16 @@ async def upload_cv(session: Session, user: User, file: UploadFile) -> CVUploadO
                          sha256=sha, size_bytes=len(data), stored_path=str(stored), text_chars=len(text))
         session.add(doc)
         session.flush()
-        drafts, redactions = extract_facts(text, session=session)
+        # The LLM call and embeddings block: run them in the threadpool. The request's own session is passed in and
+        # used by one thread at a time (this coroutine awaits it), never shared concurrently.
+        drafts, redactions = await run_in_threadpool(extract_facts, text, session=session)
         log.update(document_id=doc.id, redaction_counts=redactions, facts_found_count=len(drafts))
         existing = {(f.kind, f.value.lower()) for f in session.scalars(select(Fact).where(Fact.user_id == user.id))}
         # The model's drafts meet the API's own limits: a blank value is skipped, a long quote is cut to the limit.
         new = [FactCreate(kind=d.kind, value=d.value, level=d.level, years=d.years,
                           evidence_quote=d.evidence_quote[:MAX_EVIDENCE_QUOTE_CHARS] if d.evidence_quote else None)
                for d in drafts if d.value.strip() and (d.kind, d.value.lower()) not in existing]
-        rows = create_facts(session, user, new, source="cv", confirmed=False)
-        session.commit()
+        rows = await run_in_threadpool(_save_cv_facts, session, user, new)
         log["facts_new_count"] = len(rows)
     return CVUploadOut(document=CVDocumentOut.model_validate(doc), facts=[FactOut.model_validate(f) for f in rows],
                        redactions=redactions)
