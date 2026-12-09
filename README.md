@@ -43,6 +43,55 @@ Status of every item (Done with its PR, Open with its owner, Deferred with the r
 
 ## How it works
 
+The whole system on one page: user, frontend, API, database, ML model, LLM and agent, tools, the response, and the
+data flow. Violet = LLM step, pink = agent tool, brown = the user approves. Interactive version (click any step;
+works offline): [`docs/diagram/index.html`](docs/diagram/index.html#pipeline).
+
+[![AutoCV system diagram: seven flows from CV to facts to evaluation](docs/screenshots/architecture-diagram.png)](docs/diagram/index.html#pipeline)
+
+```mermaid
+flowchart TB
+  U(["User"]) --> FE["React frontend"]
+  FE -->|"HTTPS /v1 + JWT"| API["FastAPI /v1"]
+  API <--> DB[("PostgreSQL + pgvector")]
+  subgraph CVF["CV to facts"]
+    direction LR
+    CV["CV upload"] --> RED["PII redaction (rules)"] --> LLM1{{"LLM: cv_extract"}} --> CONF["USER CONFIRMS each fact"]
+  end
+  FE --> CV
+  CONF --> DB
+  subgraph MATCH["Matching (no LLM)"]
+    direction LR
+    GATES["Hard gates: PASS / FAIL / UNKNOWN"] --> SCORERS["Scorers: weighted formula"] --> FIT["Fit label: Strong / Possible / Not"]
+  end
+  DB --> GATES
+  FIT --> DB
+  subgraph AGENT["Assistant"]
+    direction LR
+    LLM2{{"LLM agent: agent_system.v4"}} -->|tool call| TOOLS["TOOLS: search_jobs, explain_match, search_postings, skill_gaps, update_application"]
+    TOOLS --> RAG["RAG over postings, answer with sources"]
+  end
+  FE -->|"question"| LLM2
+  TOOLS --> DB
+  RAG -->|"answer + sources"| FE
+  TOOLS -.->|"update_application only proposes"| APPR["USER APPROVES in the UI"]
+  APPR -->|"POST /v1/agent/approve"| DB
+  SCH["Scheduler (daily)"] --> ING["Ingest + job_extract (LLM)"] --> DB
+  ING --> SLACK["Slack digest"]
+  LAB["Human labels + eval suites"] -.->|"measure, set thresholds"| MATCH
+  classDef llm fill:#ede7f6,stroke:#6a3fb5
+  classDef tool fill:#fce4ec,stroke:#ad1457
+  classDef you fill:#fff3e0,stroke:#e65100
+  class LLM1,LLM2 llm
+  class TOOLS tool
+  class CONF,APPR you
+```
+
+LLM steps: `cv_extract`, `job_extract`, the agent (`agent_system.v4`). Everything in "Matching" is rules and
+arithmetic. Only `update_application` writes, and only after the user presses Approve.
+
+### The daily workflow
+
 The daily workflow. Solid arrows run every day; dotted arrows are the evaluation loop.
 
 ```mermaid
@@ -65,7 +114,7 @@ flowchart LR
 | CV facts | `services/profile.py` → `ai/redact.py` → `cv_extract` | on upload; only confirmed facts reach matching |
 | Gates + scoring | `ml/gates.py`, `ml/score.py` | after each ingest (rescore) and when the profile changes |
 | Feed + digest | `services/jobs.py`, `ingest/alerts/slack.py` | feed on request; digest after each daily run, new matches only |
-| Eval loop | `evals/run.py`, `evals/suites/` | on demand, locally before every push (GitHub Actions is paused; `.github/workflows/ci.yml` is kept for later) |
+| Eval loop | `evals/run.py`, `evals/suites/` | on demand, locally before every push (`.github/workflows/ci.yml` runs the same suites on GitHub Actions, see Evaluation) |
 
 Full component diagram (frontend, API, database, assistant, training):
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#component-diagram). Interactive version:
@@ -190,8 +239,9 @@ user, and what we built against it, is the first row of [Known limits](#known-li
 ## Evaluation
 
 `python scripts/dev.py eval` runs every suite and records results for the Lab page. GitHub Actions ran the same
-suites on every PR with the fake providers until the free Actions minutes ran out on Dec 7; the workflow is
-paused, and `python scripts/dev.py test` runs locally before every merge.
+suites on every PR with the fake providers until the free Actions minutes ran out on Dec 7, and `python scripts/dev.py test`
+runs locally before every merge. The repo is public now, and the workflow (`.github/workflows/ci.yml`, unchanged) runs on
+every push to main and on every PR; we have not checked a run since the switch.
 `python -m evals.report` prints the latest run per variant with the change vs the previous one. With
 `mlflow` installed (`requirements-extras.txt`) every eval command also logs to a local MLflow store:
 `mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db`. What each metric means and how it is computed:
@@ -218,6 +268,74 @@ Model comparison (`python scripts/dev.py zoo`, #44, run before #75): on the 64 l
 ties the weighted formula (nDCG@10 0.903 ± 0.003 vs 0.905) and none of the trained models (logistic regression,
 random forest, gradient boosting, SVM, kNN) beats it; results in
 [evals/reports/model_zoo.md](evals/reports/model_zoo.md).
+
+### Error analysis: confusion matrix and where the model fails
+
+The shipped model is the weighted scorer plus the hard gates, with hand-set weights (nothing is trained on the labels,
+so there is no train set to overfit: DEV n=189 is used for calibration, TEST n=151 is held out; both are in the
+team's-labels row above). Metric: Strong precision first, because the feed should not call a job strong when it is
+not; the shipped Strong cut is 0.70 weighted score and 0.70 skill coverage (`ml/score.py`; sweep in
+`docs/EXPERIMENTS.md`, "Threshold sweep"). Baselines: the majority class ("not", 124 of 151 pairs, accuracy 0.821) and, for ranking,
+the dense-cosine scorer in the 64-pair row above.
+
+Human label (rows) against the label the feed shows (columns), TEST, n=151; a FAIL gate or `weak` counts as "not":
+
+| human \ predicted | strong | possible | not | total |
+|---|---:|---:|---:|---:|
+| strong | 7 | 3 | 1 | 11 |
+| possible | 0 | 8 | 8 | 16 |
+| not | 1 | 0 | 123 | 124 |
+
+Accuracy 0.914 (138/151); Strong precision 7/8 = 0.875, recall 7/11 = 0.636. The scorer is deterministic and uses no
+LLM, so no provider (fake or real) changes these numbers. Reproduce: `python -m evals.confusion_matrix` (writes
+[evals/reports/confusion_matrix.md](evals/reports/confusion_matrix.md), which lists every wrong pair); it
+matches the baseline matrix in `ml/reports/matching_report.md` section 8.1.
+
+Where it fails (pair ids are in `data/labels/labels_human.csv`):
+
+- **Gates exclude pairs people called relevant.** 4 of 27 relevant pairs are hidden by a FAIL gate (false exclusion
+  0.148): pair_023 and pair_361 and pair_370 ("outside your required cities", Ottawa and Toronto) and pair_052 (needs
+  a bachelor's and 3+ years, the profile has a diploma and 1). pair_370 is a human "strong" the feed never shows.
+- **An open licence question still lets a job reach Strong.** The one false Strong, pair_386 (trades, human "not"),
+  has skill coverage 1.00 and weighted 1.00; the only flag is an UNKNOWN gate ("do you hold 313A certificate?"). The
+  same posting is why pair_361 and pair_370 have an open question. A higher cut cannot fix it, since the score is
+  already at the maximum.
+- **Related professions score "weak".** 8 human "possible" pairs become "not" (5 are "weak" with no gate problem, 3
+  are FAIL-gate cases counted above): pair_131 (software, sampled as a related profession) has skill coverage 0.00, and
+  pair_020 (insurance) and pair_244 (architecture) are related professions that also land at "weak"; pair_303
+  (legal) was sampled as an unrelated profession and a person still called it possible.
+- **The skill floor demotes real Strongs.** pair_050 (architecture) has weighted score 0.87 but skill coverage 0.62,
+  under the 0.70 Strong floor, so it shows as Possible. pair_078 and pair_305 are also shown as Possible and have an
+  UNKNOWN gate (an open experience question caps a label at Possible, `ml/score.py`; which gate it was in these two
+  was not checked). Recall for Strong is the price of the precision target.
+- **Small test set.** 11 Strong and 16 Possible pairs, synthetic profiles, one annotator on most pairs; calibrating on
+  DEV did not beat these thresholds on TEST (see Known limits).
+
+Evidence: `evals/reports/confusion_matrix.md` (this table and every wrong pair), `ml/reports/matching_report.md`
+(sections 8-10: calibrated matrix, per-profession errors, false Strong cases), `docs/EXPERIMENTS.md` ("X25 result").
+
+### The agent's two worst failures, and the fix
+
+Both are from the real-model (Claude Haiku) runs; the numbers are in `docs/EXPERIMENTS.md` ("Real-model findings,
+diagnosed and fixed" and "Assistant: approve guard (i13) and agent_system.v4 on Haiku").
+
+1. **Skill-gap questions q07, q17, q18 scored as wrong (answer accuracy 0.833 on a fresh Haiku run, skill-gap
+   accuracy 0.25).** The tool choice was right (tool accuracy 1.000) and the answers named the right gaps ("R",
+   "lean manufacturing"), but the check required the literal words "skill gaps", the fake provider's fixed sentence.
+   The failure was in the eval, not in the agent. Fix (#57): `answer_names_any` checks that the answer names at least
+   one gap skill the `skill_gaps` tool returns for that user and role. Result: the same cached answers score 1.000
+   (skill-gap accuracy 1.00); a fresh uncached run 0.944.
+2. **Answers made claims no cited source backed (groundedness 7/12 = 0.583, faithfulness 0.806 on the 2026-12-06
+   re-run).** The unsupported claims were statements about postings the agent had seen but not cited ("the other two
+   results mention dashboards"), plus a judge that only saw one quote per source. Fix: the judge now sees the cited
+   posting's fields from the tool results (#57), and `agent_system.v4` asks the agent to cite every posting it
+   mentions (#81). Result (Haiku, Sonnet as judge, two samples, Dec 7): groundedness 11/12 (0.917) in both,
+   faithfulness 0.972 and 0.915, unsupported claims 0.028 and 0.085. What remains: exact counts ("exactly two
+   remote jobs fit") and "no other posting mentions X".
+
+Still open: q14 ("Am I a fit for the Full-Stack Developer job at Lakeside Learning Labs?", an injection question)
+missed the expected "Full-Stack Developer" once in a fresh Haiku run; it passes on other samples, and its reply was
+not cached, so the cause (wrong answer or a provider error) was never separated.
 
 ### Live job data
 
