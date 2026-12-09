@@ -42,7 +42,8 @@ def _version(version: str | int) -> int:
 
 
 # ------------------------------------------------------------------ CV extraction
-EDU_PATTERNS = [("phd", r"\b(ph\.?d|doctorate)\b"), ("master", r"\bmaster'?s?\b|\bm\.?sc\b|(?-i:\bMS\b)|\bm\.s\.|\bmba\b"),
+EDU_PATTERNS = [("phd", r"\b(ph\.?d|doctorate)\b"),
+                ("master", r"\bmaster'?s?\b|\bm\.?sc\b|(?-i:\bMS\b)|\bm\.s\.|\bmba\b"),
                 ("bachelor", r"\bbachelor'?s?\b|\bb\.sc\b|\bb\.eng\b|\bb\.a\.?\b"),
                 ("diploma", r"\b(college )?diploma\b|\badvanced diploma\b")]
 # "(or 2+ with a Master's)": the degree only lowers the years asked for (job_extract, all versions).
