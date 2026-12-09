@@ -595,7 +595,14 @@ cmd_up() {
 
   wait_ssh "$pub"
   say "waiting for user-data (swap + Docker, first boot only: ~2 min)"
-  remote "$pub" 'sudo cloud-init status --wait >/dev/null; test -f /var/lib/calibrada-docker-ready'
+  # cloud-init can report "degraded" (exit 2) while our script still finishes, so wait for the marker file itself
+  # (up to 10 min) and, if it never appears, print the tail of the boot log instead of failing silently.
+  if ! remote "$pub" 'sudo cloud-init status --wait >/dev/null 2>&1; for _ in $(seq 1 120); do
+                        test -f /var/lib/calibrada-docker-ready && exit 0; sleep 5; done; exit 1'; then
+    warn "user-data did not finish; last lines of /var/log/cloud-init-output.log:"
+    remote "$pub" 'sudo tail -n 25 /var/log/cloud-init-output.log' >&2 || true
+    die "first-boot setup failed on $pub (see the log above)"
+  fi
 
   say "shipping $GIT_REF and $ENV_FILE"
   git -C "$REPO_ROOT" archive --format=tar "$GIT_REF" | remote "$pub" 'mkdir -p ~/autocv && tar -x -C ~/autocv'
