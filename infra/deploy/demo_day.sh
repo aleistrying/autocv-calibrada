@@ -697,6 +697,11 @@ cmd_smoke() {
   base=$(public_url) || die "no running instance with a public IP (set SMOKE_URL to test another URL)"
   say "smoke test $base"
   if h=$(curl -fsS --max-time 15 "$base/health"); then echo "  /health  OK  $h" | cut -c1-200
+    local red; red=$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("redaction","-"))' <<<"$h" 2>/dev/null || echo "-")
+    if redact_wanted; then
+      if [ "$red" = "rules+llm" ]; then echo "  redaction OK  $red ($(redact_model), $(redact_region))"
+      else echo "  redaction FAIL  server reports '$red', expected rules+llm" >&2; rc=1; fi
+    else echo "  redaction     $red (second pass off)"; fi
   else echo "  /health  FAIL" >&2; rc=1; fi
   local page; page=$(curl -fsS --max-time 15 "$base/" 2>/dev/null || true)
   if grep -qi '<html' <<<"$page"; then echo "  frontend OK  (HTML at /)"
