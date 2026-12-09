@@ -10,11 +10,12 @@ from ingest.contracts import Requirements
 GateStatus = Literal["PASS", "FAIL", "UNKNOWN"]
 GATE_NAMES = ("location", "work_mode", "education", "licence", "language", "authorization",
               "posted_window", "status", "experience")
+OPTIONAL_GATE_NAMES = ("term",)  # present only on the postings they apply to (co-op / internship term and program)
 
 
 class Gate(BaseModel):
     name: Literal["location", "work_mode", "education", "licence", "language", "authorization",
-                  "posted_window", "status", "experience"]
+                  "posted_window", "status", "experience", "term"]
     status: GateStatus
     reason: str
     posting_quote: str | None = None
@@ -95,6 +96,13 @@ class ProfileView(BaseModel):
     # relocate_to lists "City, PR", province codes ("AB") or "Canada" where a job passes like one of `locations`.
     open_to_relocate: bool = False
     relocate_to: list[str] = []
+    # Co-op / internship fit (ml/gates.py gate_term). All optional; empty / None means "unknown" and is flagged as an
+    # open question, never as a penalty: terms the user can start ("Summer 2027"), the work-term length in months
+    # they can do, whether they go back to studies after it, and their current program of study.
+    available_terms: list[str] = []
+    available_months: int | None = None
+    returning_to_studies: bool | None = None
+    program: str | None = None
 
     def facts_of(self, kind: str) -> list[FactView]:
         return [f for f in self.facts if f.kind == kind]

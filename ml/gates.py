@@ -947,12 +947,99 @@ def gate_authorization(profile: ProfileView, posting: PostingView) -> Gate:
     )
 
 
+# ------------------------------------------------------------------ co-op / internship term and program
+# A specific work term ("Summer 2027"), a work-term length ("8-month", "12-16 month"), "must be returning to
+# studies" and "enrolled in the X program" are checked against the optional profile fields (ProfileView
+# available_terms, available_months, returning_to_studies, program). Unknown or different gives UNKNOWN: an open
+# question shown to the user, never a FAIL and never silently ignored. A term only counts on a co-op/intern posting.
+TERM_COOP = re.compile(r"\b(co-?op|intern(ship)?s?|work term|placement)\b", re.I)
+TERM_NAME = re.compile(r"\b(winter|spring|summer|fall|autumn)\s+(20\d\d)\b", re.I)
+_TERM_WORD = r"(?:co-?op|intern\w*|work term|term|placement|contract)"
+_MONTHS = r"(\d{1,2})(?:\s*(?:-|to|–)\s*(\d{1,2}))?"
+# "8-month co-op", "12-16 month internship" / "work term of 8 months", "internship lasts 4 months": only a number of
+# months tied to the term counts, not "6 months of experience" or "within 12 months".
+TERM_MONTHS = re.compile(rf"\b{_MONTHS}[\s-]*months?\b(?=[^.]{{0,12}}\b{_TERM_WORD}\b)|"
+                         rf"\b{_TERM_WORD}\b[^.]{{0,20}}?\b{_MONTHS}[\s-]*months?\b", re.I)
+TERM_RETURNING = re.compile(r"\b(must be|should be|are|be) returning (?:to )?(?:school|studies|full[- ]time studies)\b|"
+                            r"\breturning (?:student|to (?:school|studies))\b", re.I)
+TERM_PROGRAM = re.compile(r"\b(?:enrolled|enroll?ed|registered) in (?:an? |the )?(?P<name>[A-Z][\w &/,.'-]{2,60}?) "
+                          r"(?:program|programme|degree)\b")
+PROGRAM_STOP = {"program", "programme", "degree", "bachelor", "master", "masters", "of", "in", "and", "the", "a", "an",
+                "science", "arts", "bsc", "msc", "an accredited", "university", "college"}
+
+
+def _term_key(term: str) -> str:
+    season, year = term.lower().split()
+    return f"{'fall' if season == 'autumn' else season} {year}"
+
+
+def _program_words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z]+", text.lower()) if w not in PROGRAM_STOP and len(w) > 2}
+
+
+def gate_term(profile: ProfileView, posting: PostingView) -> Gate | None:
+    """Co-op / internship term, work-term length, returning-student and program requirements vs the profile.
+    None when the posting asks for none of them: the gate only appears where it applies, so every other posting
+    keeps its nine gates."""
+    text = f"{posting.title}\n{posting.description}"
+    coop = bool(TERM_COOP.search(text))
+    open_reasons: list[str] = []
+    quote: str | None = None
+
+    terms = {_term_key(m.group(0)): m.group(0).title() for m in TERM_NAME.finditer(text)} if coop else {}
+    if terms:
+        quote = next(iter(terms.values()))
+        wanted = " or ".join(terms.values())
+        mine = {_term_key(t) for t in profile.available_terms if TERM_NAME.search(t)}
+        if not profile.available_terms:
+            open_reasons.append(f"Asks for {wanted}; add the terms you can work to check.")
+        elif not mine & set(terms):
+            open_reasons.append(f"Asks for {wanted}; you listed {', '.join(profile.available_terms)}.")
+
+    months = TERM_MONTHS.search(text) if coop else None
+    if months:
+        nums = [int(g) for g in months.groups() if g]
+        low, high = nums[0], nums[-1]
+        quote = quote or months.group(0)
+        asked = f"{low}-{high}" if high != low else f"{low}"
+        if profile.available_months is None:
+            open_reasons.append(f"A {asked}-month work term; add how long you can work to check.")
+        elif not low <= profile.available_months <= high:
+            open_reasons.append(f"A {asked}-month work term; you listed {profile.available_months} months.")
+
+    returning = TERM_RETURNING.search(text)
+    if returning:
+        quote = quote or returning.group(0)
+        if profile.returning_to_studies is None:
+            open_reasons.append("Asks you to be returning to studies; say whether you will.")
+        elif not profile.returning_to_studies:
+            open_reasons.append("Asks you to be returning to studies; your profile says you won't.")
+
+    program = TERM_PROGRAM.search(text)
+    if program:
+        quote = quote or program.group(0)
+        name = program.group("name").strip()
+        if not profile.program:
+            open_reasons.append(f"Asks for enrolment in {name}; add your program to check.")
+        elif not _program_words(name) & _program_words(profile.program):
+            open_reasons.append(f"Asks for enrolment in {name}; your program is {profile.program}.")
+
+    if open_reasons:
+        return Gate(name="term", status="UNKNOWN", reason=open_reasons[0], posting_quote=quote)
+    if quote:
+        return Gate(name="term", status="PASS", reason="The term, length and program asked for fit your profile.",
+                    posting_quote=quote)
+    return None
+
+
 def evaluate_gates(profile: ProfileView, posting: PostingView, now: datetime | None = None) -> list[Gate]:
     now = now or datetime.now(UTC)
-    return [gate_location(profile, posting), gate_work_mode(profile, posting),
-            gate_education(profile, posting, now.date()),
-            gate_licence(profile, posting), gate_language(profile, posting), gate_authorization(profile, posting),
-            gate_posted_window(profile, posting, now), gate_status(posting, now), gate_experience(profile, posting)]
+    gates = [gate_location(profile, posting), gate_work_mode(profile, posting),
+             gate_education(profile, posting, now.date()),
+             gate_licence(profile, posting), gate_language(profile, posting), gate_authorization(profile, posting),
+             gate_posted_window(profile, posting, now), gate_status(posting, now), gate_experience(profile, posting)]
+    term = gate_term(profile, posting)
+    return gates + [term] if term else gates
 
 
 def eligibility(gates: list[Gate]) -> GateStatus:

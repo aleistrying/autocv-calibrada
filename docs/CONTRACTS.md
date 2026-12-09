@@ -187,7 +187,7 @@ GateStatus = Literal["PASS", "FAIL", "UNKNOWN"]
 
 class Gate(BaseModel):
     name: Literal["location","work_mode","education","licence","language","authorization","posted_window","status",
-                  "experience"]           # "experience" added by fix/ml-scoring-realism (additive)
+                  "experience","term"]    # "experience" added by fix/ml-scoring-realism; "term" (optional, only on co-op/intern postings that ask for a term or program) by fix/posting-checker-bugs
     status: GateStatus; reason: str; posting_quote: str | None = None
 
 class Reason(BaseModel):
