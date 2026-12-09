@@ -502,6 +502,15 @@ def test_eligibility(statuses, expected):
     assert eligibility(gates) == expected
 
 
+def test_deadline_today_is_open_through_the_end_of_the_day():
+    """A deadline dated today stays open even when its stored time of day (midnight) is already behind us."""
+    late = datetime(2026, 12, 9, 23, 30, tzinfo=UTC)
+    midnight = datetime(2026, 12, 9, 0, 0, tzinfo=UTC)
+    assert gate_status(_posting(deadline=midnight), late).status == "PASS"
+    assert gate_status(_posting(deadline=midnight.replace(tzinfo=None)), late).status == "PASS"
+    assert gate_status(_posting(deadline=midnight - timedelta(days=1)), late).status == "FAIL"
+
+
 @pytest.mark.parametrize(
     "status, deadline, expected",
     [

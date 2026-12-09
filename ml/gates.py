@@ -123,11 +123,17 @@ def user_years(profile: ProfileView) -> float | None:
     return max(years) if years else None
 
 
+def _deadline_date(deadline: datetime) -> date:
+    """The calendar day a deadline falls on, in the deadline's own timezone (naive = UTC). A deadline is a day,
+    not an instant: one stored as midnight still accepts applications until the end of that day."""
+    return as_utc(deadline).date()
+
+
 def gate_status(posting: PostingView, now: datetime) -> Gate:
     deadline = posting.deadline
     if posting.status == "gone":
         return Gate(name="status", status="FAIL", reason="This posting is closed.")
-    if deadline is not None and as_utc(deadline) < now:
+    if deadline is not None and _deadline_date(deadline) < as_utc(now).astimezone(as_utc(deadline).tzinfo).date():
         return Gate(name="status", status="FAIL", reason="The application deadline has passed.")
     return Gate(name="status", status="PASS", reason="The posting is open.")
 
