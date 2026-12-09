@@ -205,8 +205,11 @@ def _ingest_one(session: Session, raw: RawPosting, now: datetime, counts: Ingest
 
 
 def run_source(session: Session, adapter: SourceAdapter, now: datetime | None = None,
-               run: IngestRun | None = None) -> IngestRun:
+               run: IngestRun | None = None, keep: Callable[[RawPosting], bool] | None = None) -> IngestRun:
     """Ingest one source. A failed fetch marks the run failed and never counts as a miss.
+
+    `keep` (the per-user query filter, ingest/queries.py) skips postings it rejects: not stored, but still seen,
+    so the lifecycle never marks them gone.
 
     Postings that fail with a transient error are retried once after the others (see the module docstring).
     Logs carry the posting id and the error type only, never the error text (it can quote the posting).
@@ -232,6 +235,9 @@ def run_source(session: Session, adapter: SourceAdapter, now: datetime | None = 
     to_retry: list[RawPosting] = []
     for raw in raws:
         seen.add(raw.source_id)
+        if keep is not None and not keep(raw):
+            counts.skipped_off_query += 1
+            continue
         try:
             _ingest_one(session, raw, now, counts)
         except Exception as e:  # noqa: BLE001 - one bad posting must not stop the run
@@ -263,9 +269,10 @@ def run_source(session: Session, adapter: SourceAdapter, now: datetime | None = 
 
 
 def run_ingest(session: Session, sources: list[SourceAdapter] | None = None, now: datetime | None = None,
-               rescore: bool = True) -> list[IngestRun]:
-    """Run every source, then rescore all users so feeds reflect the new catalog."""
-    runs = [run_source(session, a, now) for a in (sources if sources is not None else load_sources())]
+               rescore: bool = True, keep: Callable[[RawPosting], bool] | None = None) -> list[IngestRun]:
+    """Run every source (with `keep`, only postings it accepts are stored), then rescore all users so feeds
+    reflect the new catalog."""
+    runs = [run_source(session, a, now, keep=keep) for a in (sources if sources is not None else load_sources())]
     if rescore:
         from backend.app.services.jobs import rescore_all
 

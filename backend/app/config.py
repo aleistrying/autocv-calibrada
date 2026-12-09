@@ -121,6 +121,13 @@ class Settings(BaseSettings):
     SCHEDULER_ENABLED: bool = False
     INGEST_LIVE: bool = False  # fetch the public boards in ingest/sources.yaml; off = fixture only (tests, CI)
     LOCAL_POSTINGS_JSONL: str = ""  # your own postings file, outside the repo; set = the "local" source is on
+    # Per-user ingest (ingest/queries.py): the daily run builds one query per (title, place) from every user's
+    # target titles and accepted suggested roles, deduped and capped. Boards have no search parameter, so a query
+    # is a title filter on what one fetch per board returns; INGEST_QUERY_FILTER=true stores only postings that
+    # match a query (saves extraction cost; the fixture catalog stays whole while it is off).
+    INGEST_USER_QUERIES: bool = True
+    INGEST_MAX_QUERIES_PER_RUN: int = 40
+    INGEST_QUERY_FILTER: bool = False
     # "Roles you might also fit": the taxonomy always runs; true = the refresh button may also ask the LLM
     # (prompts/role_suggest, redacted profile only, counts against the LLM_RATE_LIMIT_* limits).
     ROLE_SUGGEST_LLM: bool = False
