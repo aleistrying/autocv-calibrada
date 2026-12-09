@@ -1,12 +1,15 @@
 """Generate candidate-posting pairs for blind human evaluation."""
 
 import csv
-import json
 import random
+import sys
 from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))  # run as a script, the repo root is not on sys.path yet
+
+from backend.app.shared import read_jsonl  # noqa: E402 - needs the repo root on sys.path first
 
 LABELS_DIR = ROOT / "data" / "labels"
 FIXTURES_DIR = ROOT / "data" / "fixtures"
@@ -14,20 +17,6 @@ FIXTURES_DIR = ROOT / "data" / "fixtures"
 RANDOM_SEED = 42
 PAIRS_PER_PROFILE = 8
 EXPECTED_PAIRS = 400
-
-def read_jsonl(file_path):
-    """Read records from a JSON Lines file."""
-
-    records = []
-
-    with open(file_path, encoding="utf-8") as file:
-
-        for line in file:
-
-            if line.strip():
-                records.append(json.loads(line))
-
-    return records
 
 def load_postings():
     """Load job postings without marked duplicates."""
