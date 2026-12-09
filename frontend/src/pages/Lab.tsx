@@ -100,6 +100,7 @@ export function Lab() {
           <SuiteSection key={suite} suite={suite} runs={bySuite[suite]} />
         ))}
         <LlmStats />
+        <SlackDigest />
         <IngestRuns />
       </div>
     </>
@@ -253,6 +254,36 @@ function LlmStats() {
           </div>
         </>
       )}
+    </Card>
+  );
+}
+
+function SlackDigest() {
+  const send = useMutation({ mutationFn: api.sendDigest });
+  return (
+    <Card>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Slack digest</h2>
+        <Button onClick={() => send.mutate()} disabled={send.isPending}>
+          <Icon name="refresh" size={16} />
+          {send.isPending ? "Sending…" : "Send my Slack digest now"}
+        </Button>
+      </div>
+      <p className="text-sm text-ink-muted">Sends today's digest for the signed-in account only, once every 30 seconds.</p>
+      <div role="status" className="mt-2 text-sm">
+        {send.data && (
+          <>
+            <p>
+              <Icon name="circleCheck" size={16} className="mr-1 inline text-ok" />
+              {send.data.sent
+                ? `Sent to Slack: ${send.data.jobs} ${send.data.jobs === 1 ? "job" : "jobs"}.`
+                : "Not sent: Slack is not configured or refused it. Preview below."}
+            </p>
+            <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded-lg bg-sunken p-2 font-mono text-xs">{send.data.preview}</pre>
+          </>
+        )}
+      </div>
+      <ErrorBox error={send.error} />
     </Card>
   );
 }
