@@ -1,6 +1,6 @@
 # SHAP explainability
 
-Regenerate: `pip install -r requirements-extras.txt && python scripts/dev.py shap` (code: `ml/explain_shap.py`).
+Regenerate: `pip install -r requirements-extras.txt && python scripts/dev.py shap` (code: `evals/explain_shap.py`).
 
 ## Method and data
 
