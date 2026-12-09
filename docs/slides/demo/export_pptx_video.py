@@ -99,9 +99,22 @@ with sync_playwright() as p:
             continue
         base = WORK / f"s{k:02d}"
         if m["demo"]:
-            # The live app is not embedded: one slide plays the recorded demo from the first step to the last.
-            steps.append(dict(slide=k, title=m["title"], notes=m["notes"], kind="demo", mp4=DEMO_MP4, png=DEMO_PNG))
-            final[k] = DEMO_PNG
+            # The live app is not embedded. Step 0 is the slide itself (title, the four things to watch, the app frame),
+            # a still, so the four cards are not lost; the next pptx slide plays the recorded demo, and its last frame is
+            # the picture underneath so the slide never snaps back to the poster when the video ends.
+            pg.evaluate(f"location.hash = '#{k}'")
+            pg.clock.run_for(600)
+            pg.wait_for_timeout(500)
+            png0 = base.with_name(base.name + "-0.png")
+            base.parent.mkdir(parents=True, exist_ok=True)
+            pg.screenshot(path=str(png0), clip=CLIP, animations="allow")
+            demo_last = WORK / "demo-last.png"
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-sseof", "-0.1", "-i", str(DEMO_MP4), "-update", "1",
+                            "-frames:v", "1", str(demo_last)], check=True)
+            steps.append(dict(slide=k, title=m["title"], notes=m["notes"], kind="still", png=png0))
+            steps.append(dict(slide=k, title=m["title"], notes=m["notes"], kind="demo", mp4=DEMO_MP4, png=DEMO_PNG,
+                              last=demo_last))
+            final[k] = png0
             print(f"slide {k}: demo video", flush=True)
             continue
         pg.evaluate(f"location.hash = '#{k}'")
@@ -208,7 +221,7 @@ for st in steps:
     if st["kind"] == "still":
         s.shapes.add_picture(str(st["png"]), 0, 0, W, H)
     else:
-        if st["kind"] == "video":
+        if st["kind"] in ("video", "demo"):
             s.shapes.add_picture(str(st["last"]), 0, 0, W, H)           # end state underneath
         mv = s.shapes.add_movie(str(st["mp4"]), 0, 0, W, H, poster_frame_image=str(st["png"]), mime_type="video/mp4")
         old = s._element.find(f"{{{P}}}timing")
