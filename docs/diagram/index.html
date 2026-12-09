@@ -9,169 +9,192 @@
   Interactive architecture diagram. Self-contained: no network, no build step.
   Open this file in any browser. Drag to move, pinch or Ctrl+scroll to zoom, click a box for details.
   Every box is a real module (paths in the side panel); every arrow is a real call or data flow.
-  Edit the VIEWS object at the bottom to change boxes, arrows or text. Colours follow the OS light/dark setting.
+  Colour means one thing: the component type (see the legend). Lanes are neutral.
+  Edit the VIEWS object near the bottom to change boxes, arrows or text. Colours follow the OS light/dark setting.
 -->
 <style>
   :root {
-    --hh: 58px;
-    --bg: #f6f7fb; --grid: #e2e6f0; --ink: #1b2a41; --muted: #55657c; --line: #6b7a90;
-    --card: #ffffff; --border: #d3d9e6; --on-tag: #ffffff; --shadow: 20,30,60;
-    --llm: #7c4dbf; --ml: #2e7d5b; --human: #96620a; --store: #1f6fb2; --ui: #3b4cca;
-    --step: #475569; --tool: #b02a6b; --auto: #0e7c86;
-    --good: #2e7d5b; --bad: #c0392b; --warn: #96620a;
+    --hh: 96px;
+    --bg: #eceff5; --dots: #cfd6e3; --lane: #f9fafc; --lane-b: #d2d8e3; --ink: #15202f; --muted: #46526a; --line: #5f6e86;
+    --card: #ffffff; --border: #c3cad8; --on-tag: #ffffff; --shadow: 20,30,60; --halo: #f9fafc; --focus: #3f4bc4;
+    --ui: #3f4bc4; --api: #334155; --store: #17639f; --ml: #1f7a4f; --llm: #6d3bb8; --tool: #a3215c; --auto: #0b727b; --human: #9a5700; --step: #4b5563;
+    --good: #1f7a4f; --bad: #b3261e; --warn: #8a5a00; --start: #15202f;
+    --seg: #ecedee; --sub: #f8f8f9; --optbg: #fdfefe; --pillbg: #eaebec; --sel: #e4e6f7;
+    --llm-t: #efe9f7; --human-t: #f1e7db; --good-t: #ebf3ef; --bad-t: #f8ebeb; --warn-t: #f2ede3;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0e1422; --grid: #1b2336; --ink: #e8edf7; --muted: #a9b4c8; --line: #8593ab;
-      --card: #172033; --border: #2c3853; --on-tag: #0e1422; --shadow: 0,0,0;
-      --llm: #b99af0; --ml: #55d1a1; --human: #f0b45a; --store: #6cb4f0; --ui: #94a3ff;
-      --step: #aab6ca; --tool: #f48dbf; --auto: #4fd3dc;
-      --good: #55d1a1; --bad: #ff8a7a; --warn: #f0b45a;
+      --bg: #0a0f19; --dots: #1a2336; --lane: #121a2a; --lane-b: #26324b; --ink: #eaeff8; --muted: #aeb9cd; --line: #8a98b2;
+      --card: #1a2438; --border: #34425f; --on-tag: #0a0f19; --shadow: 0,0,0; --halo: #121a2a; --focus: #aab4ff;
+      --ui: #a5b0ff; --api: #c5d0e2; --store: #7dbcf3; --ml: #5fd6a6; --llm: #c3a6f6; --tool: #f59cc6; --auto: #55d6de; --human: #f5b85f; --step: #b7c1d2;
+      --good: #5fd6a6; --bad: #ff9a8f; --warn: #f5b85f; --start: #eaeff8;
+      --seg: #2b3447; --sub: #202a3e; --optbg: #182134; --pillbg: #2d3649; --sel: #2e3854;
+      --llm-t: #2d324d; --human-t: #39393d; --good-t: #203442; --bad-t: #2f2f40; --warn-t: #32343c;
     }
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
-    font: 14px/1.35 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    font: 15px/1.35 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  button { font: inherit; color: inherit; }
 
-  /* top bar */
-  header { position: fixed; inset: 0 0 auto 0; min-height: var(--hh); display: flex; align-items: center; gap: 10px 14px;
-    padding: 8px 16px; background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--border); z-index: 20; flex-wrap: wrap; }
-  header h1 { font-size: 16px; margin: 0 8px 0 0; white-space: nowrap; }
-  header h1 span { color: var(--muted); font-weight: 500; }
-  .seg { display: flex; background: color-mix(in srgb, var(--ink) 8%, var(--bg)); border-radius: 10px; padding: 3px; }
-  .seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 8px; cursor: pointer;
-    font: inherit; color: var(--muted); white-space: nowrap; }
-  .seg button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(var(--shadow),.2); font-weight: 600; }
-  .chips { display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
-  .chip { border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: 4px 10px; cursor: pointer;
-    font: inherit; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
-  .chip.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  /* header: title, tabs, filters, zoom; legend docked below so nothing floats over the canvas */
+  header { position: fixed; inset: 0 0 auto 0; z-index: 20; background: var(--card); border-bottom: 1px solid var(--border); }
+  .row1 { display: flex; align-items: center; gap: 8px 14px; padding: 8px 16px; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0 6px 0 0; white-space: nowrap; letter-spacing: -.01em; }
+  h1 span { color: var(--muted); font-weight: 500; }
+  .seg { display: flex; background: var(--seg); border-radius: 10px; padding: 3px; }
+  .seg button { border: 0; background: transparent; padding: 6px 14px; border-radius: 8px; cursor: pointer; color: var(--muted); white-space: nowrap; min-height: 32px; font-weight: 500; }
+  .seg button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(var(--shadow),.25); font-weight: 650; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; max-width: 100%; padding: 2px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: 14px; color: var(--muted); white-space: nowrap; min-height: 32px; }
+  .chip.on { background: var(--ink); color: var(--card); border-color: var(--ink); font-weight: 600; }
   .spacer { flex: 1; }
-  .hint { font-size: 12px; color: var(--muted); white-space: nowrap; }
-  .toggle { font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; white-space: nowrap; cursor: pointer; }
-  button:focus-visible, .chip:focus-visible, input:focus-visible { outline: 2px solid var(--ui); outline-offset: 2px; }
+  .tools { display: flex; align-items: center; gap: 6px; }
+  .tools button { height: 34px; min-width: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--card); cursor: pointer; font-size: 17px; line-height: 1; }
+  .tools button.txt { font-size: 14px; color: var(--muted); }
+  .tools button[aria-pressed="true"] { background: var(--sel); border-color: var(--focus); color: var(--ink); }
+  .tools #pct { min-width: 58px; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .toggle { font-size: 14px; color: var(--muted); display: flex; gap: 6px; align-items: center; white-space: nowrap; cursor: pointer; }
+  .toggle input { width: 24px; height: 24px; margin: 0; }
+  button:focus-visible, .chip:focus-visible, input:focus-visible, .node:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+  .row2 { display: flex; align-items: center; gap: 16px; padding: 6px 16px 8px; border-top: 1px solid var(--border);
+    background: var(--sub); }
+  #legend { display: flex; gap: 6px 18px; flex-wrap: wrap; align-items: center; font-size: 14px; color: var(--muted); flex: 1; }
+  #legend .lk { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+  #legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; }
+  #legend svg { width: 30px; height: 8px; }
+  #legend .sep { width: 1px; height: 18px; background: var(--border); }
+  .hint { font-size: 13.5px; color: var(--muted); white-space: nowrap; }
+  @media (max-width: 1700px) { .hint { display: none; } }
+  @media (max-width: 1560px) { h1 span { display: none; } }
+  #legendBtn { display: none; }
 
   /* canvas */
   #viewport { position: fixed; inset: var(--hh) 0 0 0; overflow: hidden; cursor: grab; touch-action: none;
-    background-image: radial-gradient(var(--grid) 1.2px, transparent 1.2px); background-size: 24px 24px; }
+    background-image: radial-gradient(var(--dots) 1.3px, transparent 1.3px); background-size: 24px 24px; }
   #viewport.dragging { cursor: grabbing; }
   #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-  #edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  #edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 1; }
 
-  .band { position: absolute; border-radius: 18px; border: 1.5px dashed; }
-  .band .bt { position: absolute; left: 14px; top: -14px; padding: 2px 10px; border-radius: 999px; font-size: 13px;
-    font-weight: 700; letter-spacing: .02em; background: var(--bg); border: 1px solid; }
+  .lane { position: absolute; z-index: 0; border-radius: 16px; background: var(--lane); border: 1px solid var(--lane-b); }
+  .lane .lt { position: absolute; left: 18px; top: 10px; right: 18px; display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
+  .lane .lt b { font-size: 18px; letter-spacing: -.01em; white-space: nowrap; }
+  .lane .lt > span { font-size: 14px; color: var(--muted); }
+  .lane .note-r { position: absolute; right: 150px; top: 14px; font-size: 14px; color: var(--muted); }
+  .lane .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: var(--card); font-size: 14px; margin-right: 8px; vertical-align: 1px; }
 
-  .node { --kc: var(--step); position: absolute; display: flex; gap: 8px; align-items: flex-start; padding: 9px 10px;
-    background: var(--card); border: 1.5px solid color-mix(in srgb, var(--kc) 38%, var(--border)); border-radius: 14px;
-    box-shadow: 0 1px 2px rgba(var(--shadow),.08), 0 4px 14px rgba(var(--shadow),.08);
-    cursor: pointer; transition: opacity .15s, box-shadow .15s, transform .15s; user-select: none; overflow: visible; }
-  .node:hover { box-shadow: 0 2px 6px rgba(var(--shadow),.14), 0 10px 26px rgba(var(--shadow),.14); }
-  .node .ic { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center;
-    background: color-mix(in srgb, var(--kc) 15%, var(--card)); color: var(--kc); }
-  .node .ic svg { width: 18px; height: 18px; }
-  .node .t { font-weight: 650; font-size: 14px; }
-  .node .s { color: var(--muted); font-size: 12px; margin-top: 2px; }
-  .node .lines { margin-top: 8px; display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
-  .node .lines div::before { content: "▪ "; color: var(--kc); }
-  .node .tag { position: absolute; top: -9px; right: 10px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em;
-    text-transform: uppercase; padding: 1px 7px; border-radius: 999px; color: var(--on-tag); background: var(--kc); white-space: nowrap; }
-  .node.sel { outline: 3px solid color-mix(in srgb, var(--ui) 40%, transparent); outline-offset: 2px; }
-  .node.opt { border-style: dashed; background: color-mix(in srgb, var(--card) 55%, var(--bg)); }
+  /* boxes: one title + one short subtitle; the left bar and icon carry the component type */
+  .node { --kc: var(--step); position: absolute; z-index: 2; padding: 8px 10px 8px 14px; background: var(--card);
+    border: 1px solid var(--border); border-left: 6px solid var(--kc); border-radius: 12px; overflow: visible;
+    box-shadow: 0 1px 2px rgba(var(--shadow),.10), 0 3px 10px rgba(var(--shadow),.08);
+    cursor: pointer; transition: opacity .15s, box-shadow .15s; user-select: none; }
+  .node:hover { box-shadow: 0 2px 6px rgba(var(--shadow),.18), 0 8px 22px rgba(var(--shadow),.16); }
+  .node .th { display: flex; gap: 7px; align-items: flex-start; }
+  .node .ic { flex: none; width: 22px; height: 22px; margin-top: 1px; color: var(--kc); }
+  .node .ic svg { width: 22px; height: 22px; display: block; }
+  .node .t { font-weight: 650; font-size: 16.5px; line-height: 1.2; letter-spacing: -.005em; }
+  .node .t.tl { font-size: 15px; letter-spacing: -.02em; }
+  .node .s { color: var(--muted); font-size: 15px; line-height: 1.22; margin-top: 3px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .node .tag { position: absolute; top: -11px; right: 10px; font-size: 12px; line-height: 1; font-weight: 700; letter-spacing: .03em;
+    text-transform: uppercase; padding: 4px 8px; border-radius: 999px; color: var(--on-tag); background: var(--kc); white-space: nowrap; }
+  .node.sel { outline: 3px solid var(--focus); outline-offset: 3px; }
+  .node.opt { border-style: dashed; border-left-style: solid; background: var(--optbg); }
+  .node.opt .tag { background: var(--card); color: var(--kc); box-shadow: inset 0 0 0 1.5px var(--kc); }
 
-  .k-step  { --kc: var(--step); } .k-llm { --kc: var(--llm); } .k-ml { --kc: var(--ml); } .k-human { --kc: var(--human); }
-  .k-store { --kc: var(--store); } .k-ui { --kc: var(--ui); } .k-tool { --kc: var(--tool); } .k-auto { --kc: var(--auto); }
-  .k-good { --kc: var(--good); } .k-bad { --kc: var(--bad); } .k-warn { --kc: var(--warn); } .k-start { --kc: var(--ink); }
-  .k-human, .k-warn { background: color-mix(in srgb, var(--human) 8%, var(--card)); }
-  .k-good { background: color-mix(in srgb, var(--good) 8%, var(--card)); }
-  .k-bad { background: color-mix(in srgb, var(--bad) 8%, var(--card)); }
-  .k-start .ic { background: var(--ink); color: var(--bg); }
+  .k-step { --kc: var(--step); } .k-ui { --kc: var(--ui); } .k-api { --kc: var(--api); } .k-store { --kc: var(--store); } .k-ml { --kc: var(--ml); }
+  .k-llm { --kc: var(--llm); } .k-tool { --kc: var(--tool); } .k-auto { --kc: var(--auto); } .k-human { --kc: var(--human); }
+  .k-good { --kc: var(--good); } .k-bad { --kc: var(--bad); } .k-warn { --kc: var(--warn); } .k-start { --kc: var(--start); }
+  /* the two things the course grades stand out: LLM steps and the user's approval */
+  .k-llm { background: var(--llm-t); border-color: color-mix(in srgb, var(--llm) 55%, var(--border)); }
+  .k-human { background: var(--human-t); border-color: var(--human); border-width: 2px 2px 2px 6px; }
+  .k-good { background: var(--good-t); }
+  .k-bad { background: var(--bad-t); }
+  .k-warn { background: var(--warn-t); }
 
-  .elabel { position: absolute; transform: translate(-50%, -50%); background: var(--card); border: 1px solid var(--border);
-    color: var(--ink); font-size: 11.5px; padding: 1px 8px; border-radius: 999px; white-space: nowrap;
-    pointer-events: none; transition: opacity .15s; }
+  /* API and database are slim spines that every lane plugs into */
+  .node.spine { border: 0; border-radius: 14px; color: var(--on-tag); background: var(--kc); padding: 0; box-shadow: 0 2px 10px rgba(var(--shadow),.25); }
+  .node.spine .sl { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; transform: translateY(-50%); }
+  .node.spine .sl svg { width: 26px; height: 26px; stroke: var(--on-tag); }
+  .node.spine .sl b { writing-mode: vertical-rl; font-size: 18px; letter-spacing: .02em; }
+  .node.spine .sl em { writing-mode: vertical-rl; font-style: normal; font-size: 14.5px; opacity: .92; }
 
-  path.edge { fill: none; stroke-width: 2; transition: opacity .15s, stroke-width .15s; }
-  .flow path.edge { stroke-dasharray: 7 6; animation: flow 1.1s linear infinite; }
-  .flow path.edge.reads, path.edge.reads { stroke-dasharray: 2 6; }
+  .elabel { font-size: 15px; fill: var(--muted); paint-order: stroke; stroke: var(--halo); stroke-width: 5px; stroke-linejoin: round; font-weight: 550; transition: opacity .15s; }
+  .elabel.hid { display: none; }
+  path.edge { fill: none; stroke-width: 2.2; transition: opacity .15s; }
+  path.edge.reads { stroke-dasharray: 2 6; stroke-linecap: round; }
   path.edge.opt { stroke-dasharray: 9 6; }
-  .flow path.edge.opt { stroke-dasharray: 9 6; }
-  @keyframes flow { to { stroke-dashoffset: -26; } }
-  @media (prefers-reduced-motion: reduce) { .flow path.edge { animation: none; } }
+  /* the flow animation is a separate overlay of moving dots, so the solid / dotted / dashed meaning of the line stays true */
+  path.pulse { fill: none; stroke: var(--card); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 0.1 16; opacity: .9; display: none; }
+  .flow path.pulse { display: block; animation: flow 1.1s linear infinite; }
+  @keyframes flow { to { stroke-dashoffset: -16.1; } }
+  @media (prefers-reduced-motion: reduce) { .flow path.pulse { animation: none; display: none; } * { transition-duration: 1ms !important; } }
 
-  /* focus mode: dim everything not connected */
-  #world.focus .node:not(.hot), #world.focus .elabel:not(.hot), #world.focus .band { opacity: .22; }
-  #world.focus path.edge:not(.hot) { opacity: .12; }
-  #world.focus path.edge.hot { stroke-width: 3; }
+  #world.focus .node:not(.hot), #world.focus .elabel:not(.hot), #world.focus .lane .lt { opacity: .25; }
+  #world.focus path.edge:not(.hot), #world.focus path.pulse:not(.hot) { opacity: .1; }
+  #world.focus path.edge.hot { stroke-width: 3.2; }
 
-  /* zoom controls + minimap */
-  .ctrls { position: fixed; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 6px; z-index: 15; }
-  .ctrls button { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--border); background: var(--card);
-    cursor: pointer; font-size: 18px; color: var(--ink); box-shadow: 0 1px 3px rgba(var(--shadow),.12); }
-  .ctrls .pct { font-size: 11px; text-align: center; color: var(--muted); }
-  #mini { position: fixed; right: 16px; bottom: 16px; width: 220px; height: 130px; background: color-mix(in srgb, var(--card) 92%, transparent);
-    border: 1px solid var(--border); border-radius: 12px; z-index: 15; cursor: pointer; box-shadow: 0 2px 10px rgba(var(--shadow),.12); }
-  #mini rect.vp { fill: color-mix(in srgb, var(--ui) 12%, transparent); stroke: var(--ui); stroke-width: 1.5; }
+  #mini { position: fixed; right: 16px; bottom: 16px; width: 200px; height: 120px; background: color-mix(in srgb, var(--card) 94%, transparent);
+    border: 1px solid var(--border); border-radius: 12px; z-index: 15; cursor: pointer; box-shadow: 0 2px 10px rgba(var(--shadow),.2); display: none; }
+  #mini.show { display: block; }
+  #mini rect.vp { fill: color-mix(in srgb, var(--focus) 14%, transparent); stroke: var(--focus); stroke-width: 1.5; }
 
-  .legend { position: fixed; left: 68px; bottom: 16px; right: 252px; display: flex; gap: 6px 14px; flex-wrap: wrap; z-index: 15;
-    background: color-mix(in srgb, var(--card) 92%, transparent); border: 1px solid var(--border); border-radius: 12px;
-    padding: 8px 12px; font-size: 12px; color: var(--muted); align-items: center; }
-  .legend .lk { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 4px; }
-  .legend svg { width: 26px; height: 8px; }
-  .legend .sep { width: 1px; align-self: stretch; background: var(--border); }
-
-  /* details drawer */
-  #panel { position: fixed; top: calc(var(--hh) + 12px); right: 16px; width: 360px; max-width: calc(100% - 32px);
-    max-height: calc(100% - var(--hh) - 170px); overflow: auto;
-    background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px; z-index: 18;
-    box-shadow: 0 10px 40px rgba(var(--shadow),.25); transform: translateX(120%); transition: transform .2s; visibility: hidden; }
+  #panel { position: fixed; top: calc(var(--hh) + 10px); right: 12px; width: 410px; max-width: calc(100% - 24px); max-height: calc(100% - var(--hh) - 22px); overflow: auto;
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px 18px; z-index: 18; --kc: var(--step);
+    box-shadow: 0 10px 40px rgba(var(--shadow),.3); transform: translateX(115%); transition: transform .2s cubic-bezier(.2,0,0,1); visibility: hidden; }
   #panel.open { transform: none; visibility: visible; }
-  #panel h2 { font-size: 17px; margin: 0 24px 4px 0; }
-  #panel .meta { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
-  #panel .pill { font-size: 11.5px; padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 9%, var(--card)); color: var(--ink); }
-  #panel .pill.course { background: var(--kc, var(--step)); color: var(--on-tag); font-weight: 600; }
-  #panel p { margin: 8px 0; }
+  #panel h2 { font-size: 20px; margin: 0 34px 2px 0; letter-spacing: -.01em; }
+  #panel .sub { color: var(--muted); font-size: 15px; }
+  #panel .meta { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 8px; }
+  #panel .pill { font-size: 13.5px; padding: 3px 10px; border-radius: 999px; background: var(--pillbg); color: var(--ink); }
+  #panel .pill.type { background: var(--kc); color: var(--on-tag); font-weight: 650; }
+  #panel p { margin: 10px 0; font-size: 15px; line-height: 1.5; }
+  #panel h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 14px 0 6px; }
   #panel .files { display: flex; flex-wrap: wrap; gap: 5px; }
-  #panel code { font-size: 12px; background: color-mix(in srgb, var(--ink) 8%, var(--card)); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
-  #panel .conn { font-size: 12.5px; color: var(--muted); margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; display: grid; gap: 4px; }
-  #panel .conn a { color: var(--ui); cursor: pointer; text-decoration: underline; }
-  #panel .conn em { font-style: normal; color: var(--muted); }
-  #panel .x { position: absolute; right: 12px; top: 10px; border: 0; background: none; font-size: 22px; cursor: pointer; color: var(--muted); }
+  #panel code { font-size: 13.5px; background: var(--seg); padding: 2px 6px; border-radius: 6px; overflow-wrap: anywhere; }
+  #panel ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 14.5px; }
+  #panel ul li::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--kc); margin-right: 9px; }
+  #panel .conn { font-size: 14.5px; color: var(--muted); margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; display: grid; gap: 6px; line-height: 1.45; }
+  #panel .conn a { color: var(--focus); cursor: pointer; text-decoration: underline; font-weight: 550; }
+  #panel .conn em { font-style: normal; }
+  #panel .x { position: absolute; right: 10px; top: 8px; width: 36px; height: 36px; border: 0; background: none; font-size: 26px; cursor: pointer; color: var(--muted); border-radius: 8px; }
 
   @media (max-width: 900px) {
-    :root { --hh: 100px; }
-    .hint, .toggle { display: none; }
-    header h1 span { display: none; }
-    .chips { order: 5; flex-basis: 100%; }
-    .legend { display: none; }
-    #mini { width: 150px; height: 90px; }
-    #panel { max-height: calc(100% - var(--hh) - 260px); }
+    :root { --hh: 150px; }
+    h1 span, .hint, .toggle { display: none; }
+    .chips { order: 5; flex-basis: 100%; flex-wrap: wrap; overflow: visible; }
+    #legendBtn { display: inline-block; }
+    .row2 { display: none; position: absolute; left: 0; right: 0; top: 100%; border-bottom: 1px solid var(--border); background: var(--card); }
+    .row2.show { display: flex; }
+    #panel { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-width: none; max-height: 52%; transform: translateY(120%); }
+    #panel.open { transform: none; }
   }
 </style>
 </head>
 <body>
 <header>
-  <h1>AutoCV Calibrada <span>· how it works</span></h1>
-  <div class="seg" id="tabs" role="tablist"></div>
-  <div class="chips" id="owners"></div>
-  <div class="spacer"></div>
-  <label class="toggle"><input type="checkbox" id="anim" checked> animate flow</label>
-  <div class="hint">drag to move · pinch / ctrl+scroll to zoom · click a box</div>
+  <div class="row1">
+    <h1>AutoCV Calibrada <span>· how it works</span></h1>
+    <div class="seg" id="tabs" role="tablist" aria-label="Diagram view"></div>
+    <div class="chips" id="owners" role="group" aria-label="Filter by owner"></div>
+    <div class="spacer"></div>
+    <div class="tools">
+      <label class="toggle" title="Animate the dashed arrows"><input type="checkbox" id="anim"> animate</label>
+      <button id="zout" title="Zoom out (−)" aria-label="Zoom out">−</button>
+      <button id="pct" class="txt" title="Back to the readable start view" aria-label="Reset zoom">100%</button>
+      <button id="zin" title="Zoom in (+)" aria-label="Zoom in">+</button>
+      <button id="zfit" class="txt" title="Fit the whole diagram (0)" aria-label="Fit the whole diagram">Fit all</button>
+      <button id="mapBtn" class="txt" aria-pressed="false" title="Show the minimap">Map</button>
+      <button id="legendBtn" class="txt" aria-pressed="false">Legend</button>
+    </div>
+  </div>
+  <div class="row2" id="row2"><div id="legend"></div><div class="hint">drag to move · ctrl+scroll or pinch to zoom · click a box</div></div>
 </header>
 
 <div id="viewport"><div id="world"><svg id="edges"><defs id="defs"></defs></svg></div></div>
-
-<div class="ctrls">
-  <button id="zin" title="Zoom in (+)" aria-label="Zoom in">+</button>
-  <button id="zout" title="Zoom out (−)" aria-label="Zoom out">−</button>
-  <button id="zfit" title="Fit everything (0)" aria-label="Fit everything">⤢</button>
-  <div class="pct" id="pct">100%</div>
-</div>
-<div class="legend" id="legend"></div>
-<svg id="mini"></svg>
-<aside id="panel" aria-live="polite"><button class="x" id="close" aria-label="Close">×</button><div id="pbody"></div></aside>
+<svg id="mini" aria-hidden="true"></svg>
+<aside id="panel" aria-live="polite"><button class="x" id="close" aria-label="Close details">×</button><div id="pbody"></div></aside>
 
 <script>
 /* ---------- icons (24×24, stroke) ---------- */
@@ -221,492 +244,408 @@ const I = {
 };
 const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[n] || I.rows}</svg>`;
 
-
-const KIND_TAG = { llm: 'LLM', ml: 'ML', human: 'You decide', store: 'Database', ui: 'Frontend', tool: 'Tool', api: 'API', auto: 'Automation', step: '' };
-const EDGE_COLOR = { data: 'var(--line)', llm: 'var(--llm)', human: 'var(--human)', ml: 'var(--ml)', ui: 'var(--ui)', tool: 'var(--tool)',
-  auto: 'var(--auto)', bad: 'var(--bad)', good: 'var(--good)' };
-const BAND_COLOR = { step: 'var(--step)', llm: 'var(--llm)', ml: 'var(--ml)', human: 'var(--human)', store: 'var(--store)', ui: 'var(--ui)',
-  tool: 'var(--tool)', auto: 'var(--auto)' };
+const KIND_TAG = { llm: 'LLM', human: 'You approve', api: 'API', store: 'Database' };
+const TYPE_NAME = { ui: 'Frontend', api: 'API', store: 'Database', ml: 'ML model / rules', llm: 'LLM step', tool: 'Agent tool · RAG', human: 'You approve', auto: 'Alert / automation', step: 'Plain step' };
+const EDGE_COLOR = { data: 'var(--line)', llm: 'var(--llm)', human: 'var(--human)', ml: 'var(--ml)', ui: 'var(--ui)', tool: 'var(--tool)', auto: 'var(--auto)', bad: 'var(--bad)', good: 'var(--good)', api: 'var(--api)' };
 const OWNERS = ['Alejandro', 'Carlos', 'Lili', 'Brayan', 'David'];
+const NODE_W = 200, NODE_H = 80;
 
-/* ---------- content ---------- */
-const W = 200, H = 88;
-const e = (a, b, c, l, o) => ({ a, b, c, l, ...o });
-const C = [40, 400, 730, 1060, 1390, 1720], DBX = 2050;
-const COURSE = {
-  ui: 'Course element: frontend', api: 'Course element: API', store: 'Course element: database', ml: 'Course element: ML model',
-  llm: 'Course element: LLM', tool: 'Course element: agent tool', human: 'Course element: user approves', auto: 'Course element: alerts / automation',
-};
-
+/* ---------- content (positions are a grid: lanes left to right, API and database as vertical spines) ---------- */
 const VIEWS = {
   pipeline: {
-    label: 'Pipeline',
-    legend: [['ui', 'Frontend'], ['api', 'API'], ['store', 'Database'], ['ml', 'ML model / rules'], ['llm', 'LLM step / agent'], ['tool', 'Agent tool · RAG'],
-      ['auto', 'Alert / automation'], ['human', 'You approve'], '|', ['solid', 'call / write'], ['dotted', 'read'], ['dashed', 'optional, off by default']],
+    label: "Pipeline", w: 1480, h: 2020,
+    legend: [["ui","Frontend"],["api","API"],["store","Database"],["ml","ML / rules"],["llm","LLM step"],["tool","Agent tool · RAG"],["auto","Automation"],["human","You approve"],"|",["solid","call / write"],["dotted","read"],["dashed","optional · off"]],
     bands: [
-      { x: 20, y: 40, w: 2250, h: 276, title: '① Profile · CV to confirmed facts', c: 'human' },
-      { x: 20, y: 356, w: 2250, h: 276, title: '② Matching · rules, then ML score', c: 'ml' },
-      { x: 20, y: 672, w: 2250, h: 200, title: '③ Check a job · one posting', c: 'ml' },
-      { x: 20, y: 912, w: 2250, h: 260, title: '④ Applications tracker + Lab', c: 'ui' },
-      { x: 20, y: 1212, w: 2250, h: 528, title: '⑤ Assistant · agent + tools + RAG', c: 'llm' },
-      { x: 20, y: 1780, w: 2250, h: 400, title: '⑥ Daily automation · no API call', c: 'auto' },
-      { x: 20, y: 2220, w: 2250, h: 290, title: '⑦ Evaluation + tests → CI', c: 'step' },
+      {"x":12,"y":16,"w":1456,"h":244,"n":"1","title":"Profile · CV to facts","note":""},
+      {"x":12,"y":274,"w":1456,"h":244,"n":"2","title":"Matching · rules, then ML","note":"data flows right to left, toward the API","noteR":true},
+      {"x":12,"y":532,"w":1456,"h":160,"n":"3","title":"Check one job","note":""},
+      {"x":12,"y":706,"w":1456,"h":244,"n":"4","title":"Tracker + Lab","note":""},
+      {"x":12,"y":964,"w":1456,"h":524,"n":"5","title":"Assistant · agent + RAG","note":""},
+      {"x":12,"y":1502,"w":1456,"h":244,"n":"6","title":"Daily automation · no API call","note":""},
+      {"x":12,"y":1760,"w":1456,"h":244,"n":"7","title":"Evaluation + tests → CI","note":""}
     ],
     nodes: [
-      /* spines */
-      { id: 'api', x: C[1], y: 80, w: 200, h: 1660, k: 'api', i: 'server', t: 'API · FastAPI', s: 'REST /v1 · JWT', o: 'Carlos',
-        lines: ['auth.py: /v1/auth/*, /v1/me', 'profile.py: /v1/profile, /cv, /facts', 'cv.py: /v1/cv/redact-preview', 'preferences.py: /v1/preferences/*',
-          'jobs.py: /v1/jobs/feed, /v1/skills/gaps', 'analyze.py: /v1/analyze*', 'applications.py: /v1/applications', 'agent.py: /v1/agent/ask, /approve',
-          'feedback.py: /v1/feedback', 'admin.py: /v1/admin/*', 'evals.py: /v1/evals/runs', 'health.py: /health'],
-        d: 'The single backend process. Routers are thin: they parse the request, call a service in backend/app/services/ and return a schema. Every screen reaches the database only through here (the React client in frontend/src/api/client.ts is the only code that calls fetch). Sign-in: Google ID token, email + password (scrypt) or seeded demo users, all returning a JWT. LLM routes (/v1/agent/ask, /v1/analyze) are rate-limited per user. The daily scheduler also starts inside this process (lifespan in main.py). Arrows from the API to the boxes on the right are the calls its routes make.',
-        f: ['backend/app/main.py', 'backend/app/auth.py', 'backend/app/routers/', 'backend/app/services/', 'backend/app/schemas.py', 'backend/app/ratelimit.py'] },
-      { id: 'db', x: DBX, y: 80, w: 190, h: 2430, k: 'store', i: 'db', t: 'PostgreSQL + pgvector', s: 'SQLite in quick dev', o: 'Carlos',
-        lines: ['users, preferences', 'cv_documents', 'facts, fact_embeddings', 'postings, posting_chunks (384-d vectors)', 'matches, rerank_cache', 'applications, application_events',
-          'feedback', 'agent_runs', 'llm_calls', 'ingest_runs', 'eval_runs'],
-        d: 'One database for structured rows and vectors. pgvector keeps the 384-dim embeddings next to the rows they describe, so retrieval can filter by owner and scope in the same SQL query. On a laptop the same code runs on SQLite with numpy cosine. Schema changes go through Alembic (8 migrations).',
-        f: ['backend/app/models.py', 'backend/app/db.py', 'backend/alembic/versions/', 'docs/diagrams/schema.md'] },
-
-      /* ① Profile */
-      { id: 'fe_prof', x: C[0], y: 80, k: 'ui', i: 'upload', t: 'Profile screen', s: 'upload CV · review facts', o: 'David',
-        d: 'The user uploads a PDF, DOCX or text CV, can first preview exactly what will be redacted, and later reviews every extracted fact. Real calls: POST /v1/profile/cv, POST /v1/cv/redact-preview, PATCH and DELETE /v1/profile/facts/{id}.',
-        f: ['frontend/src/pages/Profile.tsx', 'frontend/src/pages/profile/RedactPreview.tsx', 'frontend/src/api/client.ts'] },
-      { id: 'redact', x: C[2], y: 80, k: 'step', i: 'shield', t: 'Redact PII', s: 'regex rules · name heuristic', o: 'Alejandro',
-        d: 'PDF/DOCX is turned into text (services/documents.py), then personal data is replaced by tags before any model sees it: name, email, URL, handle, date of birth, phone, ID numbers, street address, postal code. City, province, titles, skills and dates are kept because matching needs them. An optional second pass with a small local model (REDACT_SECOND_PASS=llm) is off by default.',
-        f: ['ai/redact.py', 'backend/app/services/documents.py', 'backend/app/services/profile.py'] },
-      { id: 'cvx', x: C[3], y: 80, k: 'llm', i: 'spark', t: 'Extract CV facts', s: 'LLM · cv_extract.v6', o: 'Alejandro',
-        d: 'LLM step. The redacted text goes to the configured provider (fake in tests and CI, local Ollama, an OpenAI-compatible API, or a CLI). It returns JSON facts (skill, education, experience, years, level) with an evidence quote; Pydantic validates it with one retry. Facts are saved with confirmed=false.',
-        f: ['ai/extract.py', 'ai/llm.py', 'prompts/cv_extract.v6.md'] },
-      { id: 'confirm', x: C[4], y: 80, k: 'human', i: 'usercheck', t: 'You confirm facts', s: 'edit · add · delete', tag: 'You approve', o: 'David',
-        d: 'Approval point 1. Facts found in the CV are drafts. Only confirmed, unexpired facts are used for matching, so a wrong extraction cannot silently skew results. Confirming is PATCH /v1/profile/facts/{id}; removing is DELETE.',
-        f: ['frontend/src/pages/Profile.tsx', 'backend/app/routers/profile.py', 'backend/app/services/profile.py'] },
-      { id: 'fs', x: C[2], y: 204, k: 'store', i: 'box', t: 'File store', s: 'raw CV, by user and hash', tag: 'Files', o: 'Carlos',
-        d: 'The uploaded file is written to FILE_STORE_DIR/<user id>/<sha256>.<ext>. The row in cv_documents keeps its path. Only redacted text leaves for a model; the raw file never does.',
-        f: ['backend/app/services/profile.py', 'backend/app/config.py'] },
-
-      /* ② Matching */
-      { id: 'fe_radar', x: C[0], y: 396, k: 'ui', i: 'radar', t: 'Radar', s: 'your matches + why', o: 'David',
-        d: 'The main screen. Shows each matched job with its fit label, three reasons and the missing skills; filters by city, work mode and posting age; optional AI rank mode (beta). Real call: GET /v1/jobs/feed. Thumbs up/down go to POST /v1/feedback.',
-        f: ['frontend/src/pages/Radar.tsx', 'frontend/src/components/JobCard.tsx', 'frontend/src/components/MatchDetails.tsx'] },
-      { id: 'gates', x: C[5], y: 396, k: 'ml', i: 'gate', t: 'Hard gates', s: 'PASS · FAIL · UNKNOWN', tag: 'Rules', o: 'Lili',
-        d: 'Plain rules, no model. Employer-side requirements always gate: education, licence, language, work authorization, experience, posting status and age. Location and work mode only FAIL when the user marked them hard. FAIL hides the job with a logged reason; UNKNOWN still shows it with a check-this badge.',
-        f: ['ml/gates.py', 'ml/qualifications.py', 'ml/contracts.py'] },
-      { id: 'scorers', x: C[4], y: 396, k: 'ml', i: 'bars', t: 'Scorers', s: 'skills · BM25 · TF-IDF · cosine · RRF', o: 'Lili',
-        d: 'Several signals, since cosine similarity alone misses must-have skills: skill coverage (level-weighted), Jaccard, TF-IDF, BM25, dense cosine on bge-small embeddings, max-sim, hybrid RRF, plus graded preferences (title similarity, salary curve). Skill names are mapped through a taxonomy first.',
-        f: ['ml/scorers.py', 'ml/score.py', 'ml/taxonomy.py', 'ai/embeddings.py'] },
-      { id: 'ranker', x: C[3], y: 396, k: 'ml', i: 'trend', t: 'Weighted fit label', s: 'skills 40 · exp 15 · place 15 · edu 10 · field 10 · prefs 10', o: 'Lili',
-        d: 'Default scorer (ACTIVE_SCORER=weighted): a fixed formula gives a fit score, blended with direction fit when the user set target titles. Thresholds: strong at 0.70 and possible at 0.45, each also needing a skill-coverage floor. Output is a fit label (strong, possible, weak), three reasons with quotes, and missing skills. Same input, same answer; cached in the matches table and recomputed when facts or preferences change.',
-        f: ['ml/score.py', 'ml/direction.py', 'ml/gaps.py', 'backend/app/services/jobs.py'] },
-      { id: 'rerank', x: C[2], y: 520, k: 'llm', i: 'scale', t: 'AI re-rank', s: 'LLM · rerank_judge.v1', tag: 'LLM · opt-in', opt: true, o: 'Brayan',
-        d: 'Optional beta, off by default (LLM_RERANK_ENABLED=false, and the user must pick AI rank mode). An LLM judge re-orders the top 50 jobs already shown. It never hides a job or changes its label. The reply must quote the posting, otherwise that job keeps its rules position. Results are cached in rerank_cache; the profile goes through ai/redact.py first.',
-        f: ['ai/rerank.py', 'backend/app/services/rerank.py', 'prompts/rerank_judge.v1.md'] },
-      { id: 'learned', x: C[4], y: 520, k: 'ml', i: 'cpu', t: 'Learned scorer', s: 'logistic regression · off', tag: 'ML · off', opt: true, o: 'Lili',
-        d: 'Code exists but the app does not use it: ACTIVE_SCORER=weighted is the default and no artifact is committed. python scripts/dev.py train can fit it from labelled pairs into ml/artifacts/learned_v1.joblib, and ACTIVE_SCORER=auto would then use it. Per-user learned weights are Phase 2 (planned, not built); the model zoo found no trained model better than the formula on today\'s labels.',
-        f: ['ml/train.py', 'ml/features.py', 'evals/model_zoo.py', 'ml/artifacts/'] },
-
-      /* ③ Check a job */
-      { id: 'ck', x: C[0], y: 712, k: 'ui', i: 'paste', t: 'Check a job', s: 'paste · link · file', o: 'David',
-        d: 'Paste a posting, give a job-board link or upload a PDF/DOCX/Markdown file, and get a verdict. Real calls: POST /v1/analyze, POST /v1/analyze/source (link or file), PATCH /v1/analyze/{id} to fix the guessed title.',
-        f: ['frontend/src/pages/CheckJob.tsx', 'frontend/src/components/MatchDetails.tsx'] },
-      { id: 'intake', x: C[2], y: 712, k: 'step', i: 'doc', t: 'Smart intake', s: 'text · Markdown · link · file', o: 'David',
-        d: 'Turns any input into plain posting text and a guessed title and company. Links are fetched only from an allowlist of job boards, with an SSRF guard and a pinned address. The result is stored as a private posting, visible only to its owner.',
-        f: ['backend/app/services/intake.py', 'backend/app/netsafe.py', 'backend/app/services/documents.py'] },
-      { id: 'jx2', x: C[3], y: 712, k: 'llm', i: 'spark', t: 'Extract requirements', s: 'LLM · job_extract.v4', o: 'Alejandro',
-        d: 'LLM step, the same code the daily ingest uses. Reads the posting and returns validated JSON: must-have and nice-to-have skills, minimum education, licences, language. The private posting is also chunked and embedded so the owner\'s assistant can search it.',
-        f: ['ai/extract.py', 'prompts/job_extract.v4.md', 'backend/app/services/jobs.py'] },
-      { id: 'score2', x: C[4], y: 712, k: 'ml', i: 'gate', t: 'Gates + scorers', s: 'same ml/score.py as the feed', o: 'Lili',
-        d: 'Scores this one posting against the user\'s confirmed profile with the same gates, scorers and weighted formula as the daily feed, so a checked job and a feed job are judged identically. Returns gate results, fit label, reasons and gaps.',
-        f: ['ml/score.py', 'ml/gates.py', 'backend/app/services/jobs.py'] },
-
-      /* ④ Applications + Lab */
-      { id: 'fe_apps', x: C[0], y: 952, k: 'ui', i: 'list', t: 'Applications', s: 'saved to offer', o: 'David',
-        d: 'Tracker board. Real calls: GET and POST /v1/applications, PATCH /v1/applications/{id}.',
-        f: ['frontend/src/pages/Applications.tsx'] },
-      { id: 'apps', x: C[2], y: 952, k: 'step', i: 'history', t: 'Tracker rules', s: 'allowed moves · event log', o: 'Carlos',
-        d: 'Enforces which status can follow which (saved, applied, interview, offer, rejected, withdrawn) and writes an application_events row for every change. The assistant\'s approved writes go through the same service.',
-        f: ['backend/app/services/applications.py', 'backend/app/routers/applications.py'] },
-      { id: 'fe_lab', x: C[0], y: 1076, k: 'ui', i: 'layout', t: 'Lab', s: 'dev mode / admins only', o: 'David',
-        d: 'Internal console, shown only with DEV_MODE or ADMIN_EMAILS. Charts eval metrics over time (GET /v1/evals/runs), LLM call stats (/v1/admin/llm-stats) and ingest runs, and has a Run now button (POST /v1/admin/ingest/run).',
-        f: ['frontend/src/pages/Lab.tsx', 'backend/app/routers/evals.py', 'backend/app/routers/admin.py'] },
-
-      /* ⑤ Assistant */
-      { id: 'ask', x: C[0], y: 1438, k: 'ui', i: 'msg', t: 'Ask sheet', s: 'shows tool used, why, sources', o: 'David',
-        d: 'Side sheet on every screen. Each answer shows which tool ran and why, plus clickable sources that open the job; with no source it says it could not find it. A proposed change appears as an Approve / Cancel card.',
-        f: ['frontend/src/components/AssistantSheet.tsx', 'frontend/src/api/client.ts'] },
-      { id: 'agent', x: C[2], y: 1438, k: 'llm', i: 'bot', t: 'Agent', s: 'LLM · agent_system.v4', tag: 'Agent · LLM', o: 'Brayan',
-        d: 'The agent is an LLM step. A plain Python loop with prompted-JSON tool calling (works with any provider): each step the model returns either a tool and arguments with a one-line reason, or a final answer. At most 4 tool calls. Every run is saved in agent_runs (steps, tools, why, latency). Text inside postings is treated as data, and a write is only proposed when the user asked for one.',
-        f: ['ai/agent.py', 'prompts/agent_system.v4.md', 'backend/app/routers/agent.py', 'ai/contracts.py'] },
-      { id: 't1', x: C[3], y: 1252, h: 76, k: 'tool', i: 'search', t: 'search_jobs', s: 'the user\'s matched jobs', o: 'Brayan',
-        d: 'Tool, no LLM. Returns the Radar\'s own list (same city and work-mode filter, at most 10) through the feed service, with fit labels and eligibility, so the assistant can never show a job the Radar would hide.',
-        f: ['ai/tools.py', 'backend/app/services/jobs.py'] },
-      { id: 't2', x: C[3], y: 1348, h: 76, k: 'tool', i: 'bars', t: 'explain_match', s: 'gates + reasons for one job', o: 'Brayan',
-        d: 'Tool, no LLM. Reads the cached match for one posting: fit, reasons with quotes, missing skills and the gates that are not PASS.',
-        f: ['ai/tools.py', 'backend/app/services/jobs.py'] },
-      { id: 't3', x: C[3], y: 1444, h: 76, k: 'tool', i: 'doc', t: 'search_postings', s: 'RAG over posting text', tag: 'Tool · RAG', o: 'Brayan',
-        d: 'Tool that does the retrieval half of RAG: embeds the question, searches posting chunks the user may see, drops hits below a similarity floor, and returns the best sentence of each hit as a quote and source. The agent LLM then writes the answer from these chunks. Below the floor the result is empty, so the answer is "no match", not a guess.',
-        f: ['ai/tools.py', 'ai/rag.py'] },
-      { id: 't4', x: C[3], y: 1540, h: 76, k: 'tool', i: 'gap', t: 'skill_gaps', s: 'what blocks your best jobs', o: 'Brayan',
-        d: 'Tool, no LLM. Counts the missing skills that most often hold back the user\'s matched jobs.',
-        f: ['ai/tools.py', 'ml/gaps.py'] },
-      { id: 't5', x: C[3], y: 1636, h: 76, k: 'tool', i: 'pencil', t: 'update_application', s: 'proposes a write only', tag: 'Tool · write', o: 'Brayan',
-        d: 'The only tool that changes data, and it does not change anything itself: it returns a proposed action stored on the agent run. Nothing is written until the user approves.',
-        f: ['ai/tools.py', 'ai/agent.py'] },
-      { id: 'rag', x: C[4], y: 1444, h: 76, k: 'tool', i: 'layers', t: 'Vector search', s: 'pgvector cosine · floor', tag: 'RAG', o: 'Brayan',
-        d: 'Retrieval. Scope (public, or private and owned by the user; active only) is filtered inside the SQL query before ranking. On PostgreSQL ranking is pgvector cosine distance; on SQLite it is numpy. Chunks are 700 characters with 120 overlap. The floor is calibrated per embedding model (0.6 for bge-small).',
-        f: ['ai/rag.py', 'ai/embeddings.py', 'prompts/rag_answer.v1.md'] },
-      { id: 'approve', x: C[4], y: 1636, h: 76, k: 'human', i: 'usercheck', t: 'You approve', s: 'Approve / Cancel card', tag: 'You approve', o: 'David',
-        d: 'Approval point 2. The user sees what the agent wants to change and clicks Approve, which calls POST /v1/agent/approve with the run id. The server claims the run with one conditional UPDATE, so two clicks or two tabs write once. Cancel writes nothing.',
-        f: ['frontend/src/components/AssistantSheet.tsx', 'ai/agent.py', 'backend/app/routers/agent.py'] },
-
-      /* ⑥ Daily automation */
-      { id: 'sched', x: C[0], y: 1820, k: 'auto', i: 'clock', t: 'Daily scheduler', s: 'APScheduler · INGEST_CRON', o: 'Alejandro',
-        d: 'Runs once a day inside the API process (UTC cron). Off unless SCHEDULER_ENABLED=true. One run does: ingest every source, rescore every user, alert on failed sources, send digests. Safe to run twice: ingest upserts and the digest only lists postings first seen in the run. Lab\'s Run now starts the same job.',
-        f: ['ingest/scheduler.py', 'backend/app/main.py', 'backend/app/config.py'] },
-      { id: 'src', x: C[1], y: 1820, k: 'step', i: 'globe', t: 'Job boards', s: 'Greenhouse · Lever · Ashby · SmartRecruiters', tag: 'External', o: 'Alejandro',
-        d: 'Public job-board APIs listed in sources.yaml, fetched politely (1 request per second, timeout, user agent). Live fetching needs INGEST_LIVE=true; otherwise only fixtures are read, so tests and CI never touch the network. Raw payloads can be archived and replayed.',
-        f: ['ingest/sources.yaml', 'ingest/sources/', 'ingest/pipeline.py'] },
-      { id: 'norm', x: C[2], y: 1820, k: 'step', i: 'filter', t: 'Normalize + dedupe', s: 'salary · place · content hash', o: 'Alejandro',
-        d: 'One Posting shape for every source: HTML to text, location and province, work mode, salary range. Upserts by (source, source id); a content hash decides whether the posting changed and a repost of an old job keeps its lineage.',
-        f: ['ingest/normalize.py', 'ingest/dedupe.py', 'ingest/contracts.py'] },
-      { id: 'jx', x: C[3], y: 1820, k: 'llm', i: 'spark', t: 'Extract requirements', s: 'LLM · job_extract.v4', o: 'Alejandro',
-        d: 'LLM step. Skills, education, licences and language as validated JSON, cached by content hash so each posting is extracted once. Transient errors (timeout, 429, 5xx) are retried. Every call is logged to llm_calls (purpose, prompt version, latency, tokens, never the text).',
-        f: ['ai/extract.py', 'prompts/job_extract.v4.md', 'ai/llm.py'] },
-      { id: 'emb', x: C[4], y: 1820, k: 'ml', i: 'layers', t: 'Chunk + embed', s: 'bge-small-en-v1.5 · 384-d', tag: 'ML · embeddings', o: 'Alejandro',
-        d: 'Splits each posting into chunks and embeds them with fastembed (ONNX) in production, or a deterministic hash embedder in tests. The vectors are used by the dense scorers and by the assistant\'s RAG search. User facts are embedded when they are saved.',
-        f: ['ai/embeddings.py', 'ai/rag.py', 'scripts/reembed.py'] },
-      { id: 'life', x: C[3], y: 2068, k: 'step', i: 'history', t: 'Lifecycle', s: 'gone after 2 missed days', o: 'Alejandro',
-        d: 'After a successful fetch, an active posting absent from it gets one miss per day; at 2 it becomes gone (hidden, kept for history). A failed fetch never counts as a miss, so a board outage hides nothing.',
-        f: ['ingest/lifecycle.py', 'ingest/contracts.py'] },
-      { id: 'digest', x: C[1], y: 1944, k: 'auto', i: 'bell', t: 'Digest + alerts', s: 'top 5 new matches · failures', o: 'Alejandro',
-        d: 'After the run, builds one digest per user from their best new feed items (only postings first seen in this run), and a failure alert listing sources that failed. Formatted as Slack Block Kit.',
-        f: ['ingest/alerts/slack.py', 'ingest/scheduler.py'] },
-      { id: 'slack', x: C[0], y: 1944, k: 'auto', i: 'send', t: 'Slack', s: 'incoming webhook', tag: 'Alert', o: 'Alejandro',
-        d: 'POSTs to SLACK_WEBHOOK_URL. When it is not set the message is only logged as slack.not_configured. Slack is the only alert channel; there is no email alert.',
-        f: ['ingest/alerts/slack.py', 'backend/app/config.py'] },
-
-      /* ⑦ Evaluation + tests */
-      { id: 'data', x: C[0], y: 2260, k: 'store', i: 'tag', t: 'Labels + fixtures', s: 'synthetic only · no real CVs', tag: 'Data', o: 'Lili',
-        d: 'Human-labelled profile and job pairs (blind, with a rubric), fixture postings and personas, and the retrieval, extraction, agent and injection question sets. All synthetic or public.',
-        f: ['data/labels/', 'data/fixtures/', 'evals/datasets/'] },
-      { id: 'suites', x: C[1], y: 2260, k: 'step', i: 'list', t: 'Eval suites', s: 'matching · retrieval · extraction · agent · rag', o: 'Alejandro',
-        d: 'Deterministic metrics first: precision, recall, F1, nDCG, MRR, context precision and recall, tool accuracy, injection safety, p95 latency. Run with python scripts/dev.py eval or python -m evals.run.',
-        f: ['evals/run.py', 'evals/suites/', 'evals/metrics.py'] },
-      { id: 'judge', x: C[2], y: 2260, k: 'llm', i: 'scale', t: 'LLM-as-judge', s: 'offline only · judge_*.v1', o: 'Brayan',
-        d: 'LLM step used only in evaluation, never in the app\'s request path. Grades what exact matching cannot: is each claim in an answer supported by its cited source (faithfulness), is the answer correct. Its agreement with human labels is measured (Cohen\'s kappa).',
-        f: ['ai/judge.py', 'prompts/judge_faithfulness.v1.md', 'evals/suites/judge_agreement.py'] },
-      { id: 'hist', x: C[3], y: 2260, k: 'store', i: 'history', t: 'Eval history', s: 'runs.jsonl · eval_runs · MLflow', tag: 'Data', o: 'Alejandro',
-        d: 'Every run is appended with its git sha and dataset hash to evals/history/runs.jsonl, copied into the eval_runs table (which the Lab reads), and optionally logged to MLflow.',
-        f: ['evals/history.py', 'evals/history/runs.jsonl', 'evals/tracking.py'] },
-      { id: 'tests', x: C[0], y: 2384, k: 'step', i: 'check', t: 'Tests', s: 'pytest unit + integration · e2e', o: 'Alejandro',
-        d: 'tests/unit and tests/integration (pytest, fake LLM and embeddings, SQLite and PostgreSQL), architecture guard tests, and Playwright end-to-end specs in tests/e2e. Gate locally with python scripts/dev.py test.',
-        f: ['tests/unit/', 'tests/integration/', 'tests/e2e/', 'scripts/dev.py'] },
-      { id: 'ci', x: C[1], y: 2384, k: 'step', i: 'pulse', t: 'CI · GitHub Actions', s: 'paused: local gate for now', tag: 'CI', o: 'Carlos',
-        d: 'Jobs: backend on SQLite (ruff, import-linter, pytest), backend on PostgreSQL + pgvector (migrations from scratch, drift check, seed, pytest), evals (every suite with fake LLM, history copied into eval_runs), frontend (lint, duplicate check, typecheck, build) and docker (image builds, compose config). AGENTS.md notes Actions are paused for the minutes budget, so local runs are the gate; the workflow still defines them.',
-        f: ['.github/workflows/ci.yml', 'AGENTS.md'] },
-      { id: 'exps', x: C[2], y: 2384, k: 'step', i: 'flask', t: 'Experiments', s: 'baseline vs variants', o: 'Alejandro',
-        d: 'Each idea (scorers, embeddings, prompts, models, loop guards, caching) runs against a fixed baseline on the same data; a variant wins only if guard metrics do not get worse. Reports in docs/EXPERIMENTS.md.',
-        f: ['evals/experiments.yaml', 'evals/experiments.py', 'docs/EXPERIMENTS.md'] },
+      {"id":"db","k":"store","i":"db","t":"PostgreSQL + pgvector","s":"SQLite in quick dev","o":"Carlos","d":"One database for structured rows and vectors. pgvector keeps the 384-dim embeddings next to the rows they describe, so retrieval can filter by owner and scope in the same SQL query. On a laptop the same code runs on SQLite with numpy cosine. Schema changes go through Alembic (8 migrations).","f":["backend/app/models.py","backend/app/db.py","backend/alembic/versions/","docs/diagrams/schema.md"],"lines":["users, preferences","cv_documents","facts, fact_embeddings","postings, posting_chunks (384-d vectors)","matches, rerank_cache","applications, application_events","feedback","agent_runs","llm_calls","ingest_runs","eval_runs"],"x":1360,"y":56,"w":96,"h":1934,"spine":true,"short":"PostgreSQL + pgvector","shortSub":"SQLite in quick dev","short2":"DB","labels":[293,628,844,1242,1640,1898],"linesTitle":"Tables"},
+      {"id":"api","k":"api","i":"server","t":"API · FastAPI","s":"REST /v1 · JWT","o":"Carlos","d":"The single backend process. Routers are thin: they parse the request, call a service in backend/app/services/ and return a schema. Every screen reaches the database only through here (the React client in frontend/src/api/client.ts is the only code that calls fetch). Sign-in: Google ID token, email + password (scrypt) or seeded demo users, all returning a JWT. LLM routes (/v1/agent/ask, /v1/analyze) are rate-limited per user. The daily scheduler also starts inside this process (lifespan in main.py). Arrows from the API to the boxes on the right are the calls its routes make.","f":["backend/app/main.py","backend/app/auth.py","backend/app/routers/","backend/app/services/","backend/app/schemas.py","backend/app/ratelimit.py"],"lines":["auth.py: /v1/auth/*, /v1/me","profile.py: /v1/profile, /cv, /facts","cv.py: /v1/cv/redact-preview","preferences.py: /v1/preferences/*","jobs.py: /v1/jobs/feed, /v1/skills/gaps","analyze.py: /v1/analyze*","applications.py: /v1/applications","agent.py: /v1/agent/ask, /approve","feedback.py: /v1/feedback","admin.py: /v1/admin/*","evals.py: /v1/evals/runs","health.py: /health"],"x":312,"y":56,"w":84,"h":1418,"spine":true,"short":"API · FastAPI","shortSub":"REST /v1 · JWT","short2":"API","labels":[293,628,844,1242],"linesTitle":"Routers and endpoints"},
+      {"id":"fe_prof","k":"ui","i":"upload","t":"Profile screen","s":"upload CV · review facts","o":"David","d":"The user uploads a PDF, DOCX or text CV, can first preview exactly what will be redacted, and later reviews every extracted fact. Real calls: POST /v1/profile/cv, POST /v1/cv/redact-preview, PATCH and DELETE /v1/profile/facts/{id}.","f":["frontend/src/pages/Profile.tsx","frontend/src/pages/profile/RedactPreview.tsx","frontend/src/api/client.ts"],"x":24,"y":62,"w":200,"h":80},
+      {"id":"redact","k":"step","i":"shield","t":"Redact PII","s":"regex rules · name heuristic","o":"Alejandro","d":"PDF/DOCX is turned into text (services/documents.py), then personal data is replaced by tags before any model sees it: name, email, URL, handle, date of birth, phone, ID numbers, street address, postal code. City, province, titles, skills and dates are kept because matching needs them. An optional second pass with a small local model (REDACT_SECOND_PASS=llm) is off by default.","f":["ai/redact.py","backend/app/services/documents.py","backend/app/services/profile.py"],"x":484,"y":62,"w":200,"h":80},
+      {"id":"cvx","k":"llm","i":"spark","t":"Extract CV facts","s":"LLM · cv_extract.v6","o":"Alejandro","d":"LLM step. The redacted text goes to the configured provider (fake in tests and CI, local Ollama, an OpenAI-compatible API, or a CLI). It returns JSON facts (skill, education, experience, years, level) with an evidence quote; Pydantic validates it with one retry. Facts are saved with confirmed=false.","f":["ai/extract.py","ai/llm.py","prompts/cv_extract.v6.md"],"x":772,"y":62,"w":200,"h":80},
+      {"id":"confirm","k":"human","i":"usercheck","t":"You confirm facts","s":"edit · add · delete","tag":"You approve","o":"David","d":"Approval point 1. Facts found in the CV are drafts. Only confirmed, unexpired facts are used for matching, so a wrong extraction cannot silently skew results. Confirming is PATCH /v1/profile/facts/{id}; removing is DELETE.","f":["frontend/src/pages/Profile.tsx","backend/app/routers/profile.py","backend/app/services/profile.py"],"x":1060,"y":62,"w":200,"h":80},
+      {"id":"fs","k":"store","i":"box","t":"File store","s":"raw CV, by user and hash","tag":"Files","o":"Carlos","d":"The uploaded file is written to FILE_STORE_DIR/<user id>/<sha256>.<ext>. The row in cv_documents keeps its path. Only redacted text leaves for a model; the raw file never does.","f":["backend/app/services/profile.py","backend/app/config.py"],"x":484,"y":166,"w":200,"h":80},
+      {"id":"fe_radar","k":"ui","i":"radar","t":"Radar","s":"your matches + why","o":"David","d":"The main screen. Shows each matched job with its fit label, three reasons and the missing skills; filters by city, work mode and posting age; optional AI rank mode (beta). Real call: GET /v1/jobs/feed. Thumbs up/down go to POST /v1/feedback.","f":["frontend/src/pages/Radar.tsx","frontend/src/components/JobCard.tsx","frontend/src/components/MatchDetails.tsx"],"x":24,"y":320,"w":200,"h":80},
+      {"id":"ranker","k":"ml","i":"trend","t":"Weighted fit label","s":"skills 40 · exp 15 · place 15 · edu 10 · field 10 · prefs 10","o":"Lili","d":"Default scorer (ACTIVE_SCORER=weighted): a fixed formula gives a fit score, blended with direction fit when the user set target titles. Thresholds: strong at 0.70 and possible at 0.45, each also needing a skill-coverage floor. Output is a fit label (strong, possible, weak), three reasons with quotes, and missing skills. Same input, same answer; cached in the matches table and recomputed when facts or preferences change.","f":["ml/score.py","ml/direction.py","ml/gaps.py","backend/app/services/jobs.py"],"x":484,"y":320,"w":200,"h":80,"ss":"6 weighted signals"},
+      {"id":"scorers","k":"ml","i":"bars","t":"Scorers","s":"skills · BM25 · TF-IDF · cosine · RRF","o":"Lili","d":"Several signals, since cosine similarity alone misses must-have skills: skill coverage (level-weighted), Jaccard, TF-IDF, BM25, dense cosine on bge-small embeddings, max-sim, hybrid RRF, plus graded preferences (title similarity, salary curve). Skill names are mapped through a taxonomy first.","f":["ml/scorers.py","ml/score.py","ml/taxonomy.py","ai/embeddings.py"],"x":772,"y":320,"w":200,"h":80,"ss":"skills · BM25 · cosine · RRF"},
+      {"id":"gates","k":"ml","i":"gate","t":"Hard gates","s":"PASS · FAIL · UNKNOWN","tag":"Rules","o":"Lili","d":"Plain rules, no model. Employer-side requirements always gate: education, licence, language, work authorization, experience, posting status and age. Location and work mode only FAIL when the user marked them hard. FAIL hides the job with a logged reason; UNKNOWN still shows it with a check-this badge.","f":["ml/gates.py","ml/qualifications.py","ml/contracts.py"],"x":1060,"y":320,"w":200,"h":80},
+      {"id":"rerank","k":"llm","i":"scale","t":"AI re-rank","s":"LLM · rerank_judge.v1","tag":"LLM · opt-in","opt":true,"o":"Brayan","d":"Optional beta, off by default (LLM_RERANK_ENABLED=false, and the user must pick AI rank mode). An LLM judge re-orders the top 50 jobs already shown. It never hides a job or changes its label. The reply must quote the posting, otherwise that job keeps its rules position. Results are cached in rerank_cache; the profile goes through ai/redact.py first.","f":["ai/rerank.py","backend/app/services/rerank.py","prompts/rerank_judge.v1.md"],"x":484,"y":424,"w":200,"h":80},
+      {"id":"learned","k":"ml","i":"cpu","t":"Learned scorer","s":"logistic regression · off","tag":"ML · off","opt":true,"o":"Lili","d":"Code exists but the app does not use it: ACTIVE_SCORER=weighted is the default and no artifact is committed. python scripts/dev.py train can fit it from labelled pairs into ml/artifacts/learned_v1.joblib, and ACTIVE_SCORER=auto would then use it. Per-user learned weights are Phase 2 (planned, not built); the model zoo found no trained model better than the formula on today's labels.","f":["ml/train.py","ml/features.py","evals/model_zoo.py","ml/artifacts/"],"x":772,"y":424,"w":200,"h":80},
+      {"id":"ck","k":"ui","i":"paste","t":"Check a job","s":"paste · link · file","o":"David","d":"Paste a posting, give a job-board link or upload a PDF/DOCX/Markdown file, and get a verdict. Real calls: POST /v1/analyze, POST /v1/analyze/source (link or file), PATCH /v1/analyze/{id} to fix the guessed title.","f":["frontend/src/pages/CheckJob.tsx","frontend/src/components/MatchDetails.tsx"],"x":24,"y":578,"w":200,"h":80},
+      {"id":"intake","k":"step","i":"doc","t":"Smart intake","s":"text · Markdown · link · file","o":"David","d":"Turns any input into plain posting text and a guessed title and company. Links are fetched only from an allowlist of job boards, with an SSRF guard and a pinned address. The result is stored as a private posting, visible only to its owner.","f":["backend/app/services/intake.py","backend/app/netsafe.py","backend/app/services/documents.py"],"x":484,"y":578,"w":200,"h":80},
+      {"id":"jx2","k":"llm","i":"spark","t":"Extract requirements","s":"LLM · job_extract.v4","o":"Alejandro","d":"LLM step, the same code the daily ingest uses. Reads the posting and returns validated JSON: must-have and nice-to-have skills, minimum education, licences, language. The private posting is also chunked and embedded so the owner's assistant can search it.","f":["ai/extract.py","prompts/job_extract.v4.md","backend/app/services/jobs.py"],"x":772,"y":578,"w":200,"h":80},
+      {"id":"score2","k":"ml","i":"gate","t":"Gates + scorers","s":"same ml/score.py as the feed","o":"Lili","d":"Scores this one posting against the user's confirmed profile with the same gates, scorers and weighted formula as the daily feed, so a checked job and a feed job are judged identically. Returns gate results, fit label, reasons and gaps.","f":["ml/score.py","ml/gates.py","backend/app/services/jobs.py"],"x":1060,"y":578,"w":200,"h":80},
+      {"id":"fe_apps","k":"ui","i":"list","t":"Applications","s":"saved to offer","o":"David","d":"Tracker board. Real calls: GET and POST /v1/applications, PATCH /v1/applications/{id}.","f":["frontend/src/pages/Applications.tsx"],"x":24,"y":752,"w":200,"h":80},
+      {"id":"apps","k":"step","i":"history","t":"Tracker rules","s":"allowed moves · event log","o":"Carlos","d":"Enforces which status can follow which (saved, applied, interview, offer, rejected, withdrawn) and writes an application_events row for every change. The assistant's approved writes go through the same service.","f":["backend/app/services/applications.py","backend/app/routers/applications.py"],"x":484,"y":752,"w":200,"h":80},
+      {"id":"fe_lab","k":"ui","i":"layout","t":"Lab","s":"dev mode / admins only","o":"David","d":"Internal console, shown only with DEV_MODE or ADMIN_EMAILS. Charts eval metrics over time (GET /v1/evals/runs), LLM call stats (/v1/admin/llm-stats) and ingest runs, and has a Run now button (POST /v1/admin/ingest/run).","f":["frontend/src/pages/Lab.tsx","backend/app/routers/evals.py","backend/app/routers/admin.py"],"x":24,"y":856,"w":200,"h":80},
+      {"id":"ask","k":"ui","i":"msg","t":"Ask sheet","s":"shows tool used, why, sources","o":"David","d":"Side sheet on every screen. Each answer shows which tool ran and why, plus clickable sources that open the job; with no source it says it could not find it. A proposed change appears as an Approve / Cancel card.","f":["frontend/src/components/AssistantSheet.tsx","frontend/src/api/client.ts"],"x":24,"y":1202,"w":200,"h":80},
+      {"id":"agent","k":"llm","i":"bot","t":"Agent","s":"LLM · agent_system.v4","tag":"Agent · LLM","o":"Brayan","d":"The agent is an LLM step. A plain Python loop with prompted-JSON tool calling (works with any provider): each step the model returns either a tool and arguments with a one-line reason, or a final answer. At most 4 tool calls. Every run is saved in agent_runs (steps, tools, why, latency). Text inside postings is treated as data, and a write is only proposed when the user asked for one.","f":["ai/agent.py","prompts/agent_system.v4.md","backend/app/routers/agent.py","ai/contracts.py"],"x":484,"y":1202,"w":200,"h":80},
+      {"id":"t1","k":"tool","i":"search","t":"search_jobs","s":"the user's matched jobs","o":"Brayan","d":"Tool, no LLM. Returns the Radar's own list (same city and work-mode filter, at most 10) through the feed service, with fit labels and eligibility, so the assistant can never show a job the Radar would hide.","f":["ai/tools.py","backend/app/services/jobs.py"],"x":772,"y":1010,"w":200,"h":80},
+      {"id":"t2","k":"tool","i":"bars","t":"explain_match","s":"gates + reasons for one job","o":"Brayan","d":"Tool, no LLM. Reads the cached match for one posting: fit, reasons with quotes, missing skills and the gates that are not PASS.","f":["ai/tools.py","backend/app/services/jobs.py"],"x":772,"y":1106,"w":200,"h":80},
+      {"id":"t3","k":"tool","i":"doc","t":"search_postings","s":"RAG over posting text","tag":"Tool · RAG","o":"Brayan","d":"Tool that does the retrieval half of RAG: embeds the question, searches posting chunks the user may see, drops hits below a similarity floor, and returns the best sentence of each hit as a quote and source. The agent LLM then writes the answer from these chunks. Below the floor the result is empty, so the answer is \"no match\", not a guess.","f":["ai/tools.py","ai/rag.py"],"x":772,"y":1202,"w":200,"h":80},
+      {"id":"t4","k":"tool","i":"gap","t":"skill_gaps","s":"what blocks your best jobs","o":"Brayan","d":"Tool, no LLM. Counts the missing skills that most often hold back the user's matched jobs.","f":["ai/tools.py","ml/gaps.py"],"x":772,"y":1298,"w":200,"h":80},
+      {"id":"t5","k":"tool","i":"pencil","t":"update_application","s":"proposes a write only","tag":"Tool · write","o":"Brayan","d":"The only tool that changes data, and it does not change anything itself: it returns a proposed action stored on the agent run. Nothing is written until the user approves.","f":["ai/tools.py","ai/agent.py"],"x":772,"y":1394,"w":200,"h":80},
+      {"id":"rag","k":"tool","i":"layers","t":"Vector search","s":"pgvector cosine · floor","tag":"RAG","o":"Brayan","d":"Retrieval. Scope (public, or private and owned by the user; active only) is filtered inside the SQL query before ranking. On PostgreSQL ranking is pgvector cosine distance; on SQLite it is numpy. Chunks are 700 characters with 120 overlap. The floor is calibrated per embedding model (0.6 for bge-small).","f":["ai/rag.py","ai/embeddings.py","prompts/rag_answer.v1.md"],"x":1060,"y":1202,"w":200,"h":80},
+      {"id":"approve","k":"human","i":"usercheck","t":"You approve","s":"Approve / Cancel card","tag":"You approve","o":"David","d":"Approval point 2. The user sees what the agent wants to change and clicks Approve, which calls POST /v1/agent/approve with the run id. The server claims the run with one conditional UPDATE, so two clicks or two tabs write once. Cancel writes nothing.","f":["frontend/src/components/AssistantSheet.tsx","ai/agent.py","backend/app/routers/agent.py"],"x":1060,"y":1394,"w":200,"h":80},
+      {"id":"sched","k":"auto","i":"clock","t":"Daily scheduler","s":"APScheduler · INGEST_CRON","o":"Alejandro","d":"Runs once a day inside the API process (UTC cron). Off unless SCHEDULER_ENABLED=true. One run does: ingest every source, rescore every user, alert on failed sources, send digests. Safe to run twice: ingest upserts and the digest only lists postings first seen in the run. Lab's Run now starts the same job.","f":["ingest/scheduler.py","backend/app/main.py","backend/app/config.py"],"x":24,"y":1548,"w":200,"h":80},
+      {"id":"src","k":"step","i":"globe","t":"Job boards","s":"Greenhouse · Lever · Ashby · SmartRecruiters","tag":"External","o":"Alejandro","d":"Public job-board APIs listed in sources.yaml, fetched politely (1 request per second, timeout, user agent). Live fetching needs INGEST_LIVE=true; otherwise only fixtures are read, so tests and CI never touch the network. Raw payloads can be archived and replayed.","f":["ingest/sources.yaml","ingest/sources/","ingest/pipeline.py"],"x":294,"y":1548,"w":200,"h":80,"ss":"Greenhouse · Lever · +2"},
+      {"id":"norm","k":"step","i":"filter","t":"Normalize + dedupe","s":"salary · place · content hash","o":"Alejandro","d":"One Posting shape for every source: HTML to text, location and province, work mode, salary range. Upserts by (source, source id); a content hash decides whether the posting changed and a repost of an old job keeps its lineage.","f":["ingest/normalize.py","ingest/dedupe.py","ingest/contracts.py"],"x":564,"y":1548,"w":200,"h":80,"ss":"salary · place · hash"},
+      {"id":"jx","k":"llm","i":"spark","t":"Extract requirements","s":"LLM · job_extract.v4","o":"Alejandro","d":"LLM step. Skills, education, licences and language as validated JSON, cached by content hash so each posting is extracted once. Transient errors (timeout, 429, 5xx) are retried. Every call is logged to llm_calls (purpose, prompt version, latency, tokens, never the text).","f":["ai/extract.py","prompts/job_extract.v4.md","ai/llm.py"],"x":834,"y":1548,"w":200,"h":80},
+      {"id":"emb","k":"ml","i":"layers","t":"Chunk + embed","s":"bge-small-en-v1.5 · 384-d","tag":"ML · embeddings","o":"Alejandro","d":"Splits each posting into chunks and embeds them with fastembed (ONNX) in production, or a deterministic hash embedder in tests. The vectors are used by the dense scorers and by the assistant's RAG search. User facts are embedded when they are saved.","f":["ai/embeddings.py","ai/rag.py","scripts/reembed.py"],"x":1104,"y":1548,"w":200,"h":80,"ss":"bge-small · 384-d"},
+      {"id":"digest","k":"auto","i":"bell","t":"Digest + alerts","s":"top 5 new matches · failures","o":"Alejandro","d":"After the run, builds one digest per user from their best new feed items (only postings first seen in this run), and a failure alert listing sources that failed. Formatted as Slack Block Kit.","f":["ingest/alerts/slack.py","ingest/scheduler.py"],"x":24,"y":1652,"w":200,"h":80},
+      {"id":"slack","k":"auto","i":"send","t":"Slack","s":"incoming webhook","tag":"Alert","o":"Alejandro","d":"POSTs to SLACK_WEBHOOK_URL. When it is not set the message is only logged as slack.not_configured. Slack is the only alert channel; there is no email alert.","f":["ingest/alerts/slack.py","backend/app/config.py"],"x":294,"y":1652,"w":200,"h":80},
+      {"id":"life","k":"step","i":"history","t":"Lifecycle","s":"gone after 2 missed days","o":"Alejandro","d":"After a successful fetch, an active posting absent from it gets one miss per day; at 2 it becomes gone (hidden, kept for history). A failed fetch never counts as a miss, so a board outage hides nothing.","f":["ingest/lifecycle.py","ingest/contracts.py"],"x":564,"y":1652,"w":200,"h":80},
+      {"id":"data","k":"store","i":"tag","t":"Labels + fixtures","s":"synthetic only · no real CVs","tag":"Data","o":"Lili","d":"Human-labelled profile and job pairs (blind, with a rubric), fixture postings and personas, and the retrieval, extraction, agent and injection question sets. All synthetic or public.","f":["data/labels/","data/fixtures/","evals/datasets/"],"x":24,"y":1806,"w":200,"h":80},
+      {"id":"suites","k":"step","i":"list","t":"Eval suites","s":"matching · retrieval · extraction · agent · rag","o":"Alejandro","d":"Deterministic metrics first: precision, recall, F1, nDCG, MRR, context precision and recall, tool accuracy, injection safety, p95 latency. Run with python scripts/dev.py eval or python -m evals.run.","f":["evals/run.py","evals/suites/","evals/metrics.py"],"x":294,"y":1806,"w":200,"h":80,"ss":"matching · retrieval · +3"},
+      {"id":"judge","k":"llm","i":"scale","t":"LLM-as-judge","s":"offline only · judge_*.v1","o":"Brayan","d":"LLM step used only in evaluation, never in the app's request path. Grades what exact matching cannot: is each claim in an answer supported by its cited source (faithfulness), is the answer correct. Its agreement with human labels is measured (Cohen's kappa).","f":["ai/judge.py","prompts/judge_faithfulness.v1.md","evals/suites/judge_agreement.py"],"x":564,"y":1806,"w":200,"h":80},
+      {"id":"hist","k":"store","i":"history","t":"Eval history","s":"runs.jsonl · eval_runs · MLflow","tag":"Data","o":"Alejandro","d":"Every run is appended with its git sha and dataset hash to evals/history/runs.jsonl, copied into the eval_runs table (which the Lab reads), and optionally logged to MLflow.","f":["evals/history.py","evals/history/runs.jsonl","evals/tracking.py"],"x":834,"y":1806,"w":200,"h":80},
+      {"id":"exps","k":"step","i":"flask","t":"Experiments","s":"baseline vs variants","o":"Alejandro","d":"Each idea (scorers, embeddings, prompts, models, loop guards, caching) runs against a fixed baseline on the same data; a variant wins only if guard metrics do not get worse. Reports in docs/EXPERIMENTS.md.","f":["evals/experiments.yaml","evals/experiments.py","docs/EXPERIMENTS.md"],"x":24,"y":1910,"w":200,"h":80},
+      {"id":"tests","k":"step","i":"check","t":"Tests","s":"pytest unit + integration · e2e","o":"Alejandro","d":"tests/unit and tests/integration (pytest, fake LLM and embeddings, SQLite and PostgreSQL), architecture guard tests, and Playwright end-to-end specs in tests/e2e. Gate locally with python scripts/dev.py test.","f":["tests/unit/","tests/integration/","tests/e2e/","scripts/dev.py"],"x":294,"y":1910,"w":200,"h":80},
+      {"id":"ci","k":"step","i":"pulse","t":"CI · GitHub Actions","s":"paused: local gate for now","tag":"CI","o":"Carlos","d":"Jobs: backend on SQLite (ruff, import-linter, pytest), backend on PostgreSQL + pgvector (migrations from scratch, drift check, seed, pytest), evals (every suite with fake LLM, history copied into eval_runs), frontend (lint, duplicate check, typecheck, build) and docker (image builds, compose config). AGENTS.md notes Actions are paused for the minutes budget, so local runs are the gate; the workflow still defines them.","f":[".github/workflows/ci.yml","AGENTS.md"],"x":564,"y":1910,"w":200,"h":80,"ss":"paused · local gate"}
     ],
     edges: [
-      /* ① */
-      e('fe_prof', 'api', 'ui', 'POST /v1/profile/cv', { ya: 116, yb: 116 }),
-      e('api', 'redact', 'data', 'CV text', { ya: 116 }),
-      e('api', 'fs', 'data', 'raw CV file', { ya: 164 }),
-      e('redact', 'cvx', 'llm', 'redacted CV text'),
-      e('cvx', 'confirm', 'llm', 'draft facts'),
-      e('confirm', 'db', 'human', 'confirmed facts', { yb: 124 }),
-      /* ② */
-      e('fe_radar', 'api', 'ui', 'GET /v1/jobs/feed', { ya: 428, yb: 428 }),
-      e('api', 'fe_radar', 'ui', 'feed JSON', { ya: 458, yb: 458 }),
-      e('db', 'gates', 'data', 'profile + postings', { reads: true, ya: 440 }),
-      e('gates', 'scorers', 'ml', 'gate results'),
-      e('scorers', 'ranker', 'ml', 'signals'),
-      e('ranker', 'api', 'ml', 'fit label + reasons', { ya: 440, yb: 440 }),
-      { a: 'ranker', b: 'rerank', c: 'llm', l: 'top 50 shown', opt: true, from: 'bottom', to: 'right', via: [[1160, 564]] },
-      e('rerank', 'api', 'llm', 'AI order', { opt: true, ya: 564, yb: 564 }),
-      e('learned', 'ranker', 'ml', 'if trained', { opt: true }),
-      /* ③ */
-      e('ck', 'api', 'ui', 'POST /v1/analyze', { ya: 740, yb: 740 }),
-      e('api', 'ck', 'ui', 'verdict JSON', { ya: 776, yb: 776 }),
-      e('api', 'intake', 'data', 'text · link · file', { ya: 740, yb: 740 }),
-      e('intake', 'jx2', 'data', 'posting text'),
-      e('jx2', 'score2', 'llm', 'requirements JSON'),
-      e('score2', 'db', 'data', 'private posting + match', { yb: 756 }),
-      { a: 'score2', b: 'api', c: 'ml', l: 'fit label + gaps', from: 'bottom', to: 'right', via: [[1490, 830], [665, 830], [665, 776]], yb: 776 },
-      /* ④ */
-      e('fe_apps', 'api', 'ui', '/v1/applications', { ya: 984, yb: 984 }),
-      e('api', 'apps', 'data', 'status change', { ya: 984, yb: 984 }),
-      e('apps', 'db', 'data', 'application + event', { yb: 996 }),
-      e('fe_lab', 'api', 'ui', 'GET /v1/evals/runs', { ya: 1108, yb: 1108 }),
-      e('api', 'db', 'data', 'SQL (SQLAlchemy)', { ya: 1120, yb: 1120 }),
-      /* ⑤ */
-      e('ask', 'api', 'ui', 'POST /v1/agent/ask', { ya: 1468, yb: 1468 }),
-      e('api', 'ask', 'ui', 'answer, tool, sources', { ya: 1498, yb: 1498 }),
-      e('api', 'agent', 'llm', 'question', { ya: 1468, yb: 1468 }),
-      e('agent', 'api', 'llm', 'answer + sources', { ya: 1498, yb: 1498 }),
-      { a: 'agent', b: 'agent', c: 'llm', l: 'tool result, max 4 steps', loop: true },
-      e('agent', 't1', 'tool', 'tool call'), e('agent', 't2', 'tool', 'tool call'), e('agent', 't3', 'tool', 'tool call'),
-      e('agent', 't4', 'tool', 'tool call'), e('agent', 't5', 'tool', 'tool call'),
-      e('t1', 'db', 'tool', 'reads matches', { reads: true, yb: 1290 }),
-      e('t2', 'db', 'tool', 'reads match', { reads: true, yb: 1386 }),
-      e('t3', 'rag', 'tool', 'search query'),
-      e('rag', 'db', 'tool', 'chunk vectors', { reads: true, yb: 1482 }),
-      e('t4', 'db', 'tool', 'reads matches', { reads: true, yb: 1578 }),
-      e('t5', 'approve', 'human', 'proposed change'),
-      e('approve', 'db', 'human', 'approved write', { yb: 1674 }),
-      /* ⑥ */
-      e('sched', 'src', 'auto', 'daily cron'),
-      e('sched', 'digest', 'auto', 'after ingest', { ya: 1888, yb: 1988 }),
-      e('src', 'norm', 'data', 'job postings JSON'),
-      e('norm', 'jx', 'data', 'new / changed text'),
-      e('jx', 'emb', 'llm', 'requirements JSON'),
-      e('emb', 'db', 'data', 'postings + vectors', { yb: 1864 }),
-      e('norm', 'life', 'data', 'seen ids'),
-      e('life', 'db', 'data', 'status: gone', { yb: 2112 }),
-      e('db', 'digest', 'auto', 'feed + failed runs', { reads: true, ya: 1988 }),
-      e('digest', 'slack', 'auto', 'Slack digest'),
-      /* ⑦ */
-      e('data', 'suites', 'data', 'labelled pairs'),
-      e('exps', 'suites', 'data', 'variants'),
-      e('suites', 'judge', 'llm', 'answers + sources'),
-      e('judge', 'hist', 'llm', 'judge scores'),
-      e('suites', 'hist', 'data', 'metrics', { via: [[500, 2242], [1160, 2242]], from: 'top', to: 'top' }),
-      e('hist', 'db', 'data', 'eval_runs', { yb: 2304 }),
-      e('suites', 'ci', 'data', 'metrics (fake LLM)'),
-      e('tests', 'ci', 'data', 'pytest results'),
+      {"a":"fe_prof","b":"api","c":"ui","l":"POST /v1/profile/cv","sl":"POST cv"},
+      {"a":"api","b":"redact","c":"data","l":"CV text","sl":"CV text"},
+      {"a":"api","b":"fs","c":"data","l":"raw CV file","sl":"raw file"},
+      {"a":"redact","b":"cvx","c":"llm","l":"redacted CV text","sl":"redacted"},
+      {"a":"cvx","b":"confirm","c":"llm","l":"draft facts","sl":"drafts"},
+      {"a":"confirm","b":"db","c":"human","l":"confirmed facts"},
+      {"a":"fe_radar","b":"api","c":"ui","l":"GET /v1/jobs/feed","sl":"GET feed","dy":-9},
+      {"a":"api","b":"fe_radar","c":"ui","l":"feed JSON","sl":"feed","dy":9},
+      {"a":"db","b":"gates","c":"data","l":"profile + postings","sl":"reads","reads":true},
+      {"a":"gates","b":"scorers","c":"ml","l":"gate results","sl":"gates"},
+      {"a":"scorers","b":"ranker","c":"ml","l":"signals"},
+      {"a":"ranker","b":"api","c":"ml","l":"fit label + reasons","sl":"fit label"},
+      {"a":"ranker","b":"rerank","c":"llm","l":"top 50 shown","sl":"top 50","opt":true,"pa":-45,"pb":-45},
+      {"a":"rerank","b":"api","c":"llm","l":"AI order","sl":"AI order","opt":true},
+      {"a":"learned","b":"ranker","c":"ml","l":"if trained","sl":"trained","opt":true,"sa":"top","sb":"bottom","pb":50,"hide":true},
+      {"a":"ck","b":"api","c":"ui","l":"POST /v1/analyze","sl":"POST","dy":-9},
+      {"a":"api","b":"ck","c":"ui","l":"verdict JSON","sl":"verdict","dy":9},
+      {"a":"api","b":"intake","c":"data","l":"text · link · file","sl":"input"},
+      {"a":"intake","b":"jx2","c":"data","l":"posting text","sl":"text"},
+      {"a":"jx2","b":"score2","c":"llm","l":"requirements JSON","sl":"JSON"},
+      {"a":"score2","b":"db","c":"data","l":"private posting + match","sl":"saves"},
+      {"a":"score2","b":"api","c":"ml","l":"fit label + gaps","sl":"verdict","sa":"bottom","sb":"right","y":676,"lb":"below"},
+      {"a":"fe_apps","b":"api","c":"ui","l":"/v1/applications","sl":"apps"},
+      {"a":"api","b":"apps","c":"data","l":"status change","sl":"status"},
+      {"a":"apps","b":"db","c":"data","l":"application + event","sl":"event"},
+      {"a":"fe_lab","b":"api","c":"ui","l":"GET /v1/evals/runs","sl":"runs"},
+      {"a":"api","b":"db","c":"data","l":"SQL (SQLAlchemy)","sl":"SQL","y":896},
+      {"a":"ask","b":"api","c":"ui","l":"POST /v1/agent/ask","sl":"ask","dy":-9},
+      {"a":"api","b":"ask","c":"ui","l":"answer, tool, sources","sl":"answer","dy":9},
+      {"a":"api","b":"agent","c":"llm","l":"question","sl":"question","dy":-9},
+      {"a":"agent","b":"api","c":"llm","l":"answer + sources","sl":"answer","dy":9},
+      {"a":"agent","b":"agent","c":"llm","l":"tool result, max 4 steps","sl":"max 4 steps","loop":"top"},
+      {"a":"agent","b":"t1","c":"tool","l":"tool call","nolabel":true},
+      {"a":"agent","b":"t2","c":"tool","l":"tool call","nolabel":true},
+      {"a":"agent","b":"t3","c":"tool","l":"tool call","sl":"tool call"},
+      {"a":"agent","b":"t4","c":"tool","l":"tool call","nolabel":true},
+      {"a":"agent","b":"t5","c":"tool","l":"tool call","nolabel":true},
+      {"a":"t1","b":"db","c":"tool","l":"reads matches","sl":"reads","reads":true},
+      {"a":"t2","b":"db","c":"tool","l":"reads match","sl":"reads","reads":true},
+      {"a":"t3","b":"rag","c":"tool","l":"search query","sl":"query"},
+      {"a":"rag","b":"db","c":"tool","l":"chunk vectors","sl":"vectors","reads":true},
+      {"a":"t4","b":"db","c":"tool","l":"reads matches","sl":"reads","reads":true},
+      {"a":"t5","b":"approve","c":"human","l":"proposed change","sl":"proposal"},
+      {"a":"approve","b":"db","c":"human","l":"approved write","sl":"write"},
+      {"a":"sched","b":"src","c":"auto","l":"daily cron","sl":"cron"},
+      {"a":"sched","b":"digest","c":"auto","l":"after ingest","sl":"after","sa":"bottom","sb":"top","pa":-50,"pb":-50},
+      {"a":"src","b":"norm","c":"data","l":"job postings JSON","sl":"JSON"},
+      {"a":"norm","b":"jx","c":"data","l":"new / changed text","sl":"text"},
+      {"a":"jx","b":"emb","c":"llm","l":"requirements JSON","sl":"JSON"},
+      {"a":"emb","b":"db","c":"data","l":"postings + vectors"},
+      {"a":"norm","b":"life","c":"data","l":"seen ids","sl":"ids"},
+      {"a":"life","b":"db","c":"data","l":"status: gone"},
+      {"a":"db","b":"digest","c":"auto","l":"feed + failed runs","sl":"reads","reads":true,"sa":"left","sb":"top","y":1640,"pb":50,"lb":"below","lp":0.2},
+      {"a":"digest","b":"slack","c":"auto","l":"Slack digest","sl":"digest"},
+      {"a":"data","b":"suites","c":"data","l":"labelled pairs","sl":"pairs","dy":-14},
+      {"a":"exps","b":"suites","c":"data","l":"variants","sl":"variants","sa":"right","sb":"left","yb":1860,"mid":259,"hide":true},
+      {"a":"suites","b":"judge","c":"llm","l":"answers + sources","sl":"answers"},
+      {"a":"judge","b":"hist","c":"llm","l":"judge scores","sl":"scores"},
+      {"a":"suites","b":"hist","c":"data","l":"metrics","sl":"metrics","sa":"top","sb":"top","lift":24},
+      {"a":"hist","b":"db","c":"data","l":"eval_runs"},
+      {"a":"suites","b":"ci","c":"data","l":"metrics (fake LLM)","sl":"metrics","sa":"bottom","sb":"top","hide":true},
+      {"a":"tests","b":"ci","c":"data","l":"pytest results","sl":"pytest"}
     ],
   },
-
   states: {
-    label: 'States',
-    legend: [['good', 'healthy state'], ['bad', 'end / blocked'], ['human', 'needs you'], ['step', 'in progress'], ['llm', 'LLM step'], ['tool', 'tool call']],
+    label: "States", w: 1802, h: 884,
+    legend: [["good","healthy state"],["bad","end / blocked"],["human","needs you"],["step","in progress"],["llm","LLM step"],["tool","tool call"]],
     bands: [
-      { x: 20, y: 30, w: 1060, h: 250, title: 'Posting lifecycle · ingest/lifecycle.py', c: 'step' },
-      { x: 20, y: 330, w: 1060, h: 360, title: 'Application · applications.status (every change is logged)', c: 'ui' },
-      { x: 20, y: 740, w: 1060, h: 230, title: 'Daily ingest run · ingest_runs.status', c: 'step' },
-      { x: 1130, y: 30, w: 820, h: 330, title: 'Gate result per job · ml/gates.py', c: 'ml' },
-      { x: 1130, y: 410, w: 1100, h: 490, title: 'One assistant turn · ai/agent.py', c: 'llm' },
+      {"x":12,"y":16,"w":878,"h":220,"title":"Posting lifecycle","note":"ingest/lifecycle.py"},
+      {"x":12,"y":250,"w":878,"h":334,"title":"Application","note":"applications.status · every change is logged"},
+      {"x":12,"y":598,"w":878,"h":270,"title":"Daily ingest run","note":"ingest_runs.status"},
+      {"x":912,"y":16,"w":878,"h":354,"title":"Gate result per job","note":"ml/gates.py"},
+      {"x":912,"y":384,"w":878,"h":486,"title":"One assistant turn","note":"ai/agent.py"}
     ],
     nodes: [
-      { id: 'pnew', x: 50, y: 150, w: 170, k: 'start', i: 'play', t: 'Seen first time', s: 'new source id', d: 'A posting not seen before. If it matches an older posting by company, title and text similarity it is stored as a repost, keeping the lineage.', f: ['ingest/dedupe.py'] },
-      { id: 'pact', x: 300, y: 150, w: 170, k: 'good', i: 'check', t: 'active', s: 'shown and scored', d: 'In the feed and searchable. Seen in the latest successful fetch; misses reset to 0.', f: ['ingest/lifecycle.py', 'ingest/dedupe.py'] },
-      { id: 'pmiss', x: 560, y: 150, w: 180, k: 'warn', i: 'help', t: 'missed once', s: 'still active', d: 'Absent from one successful fetch. Still shown, because boards flicker. At most one miss is counted per day.', f: ['ingest/lifecycle.py'] },
-      { id: 'pgone', x: 840, y: 150, w: 170, k: 'bad', i: 'xcircle', t: 'gone', s: 'hidden, kept for history', d: 'Absent from successful fetches on 2 different days (MISSES_BEFORE_GONE = 2). Hidden from the feed; kept so repost lineage and applications still work.', f: ['ingest/lifecycle.py', 'ingest/contracts.py'] },
-
-      { id: 'asaved', x: 50, y: 400, w: 160, k: 'step', i: 'star', t: 'saved', d: 'Bookmarked from the Radar, Check a job or the assistant (after approval).', f: ['backend/app/services/applications.py'] },
-      { id: 'aapplied', x: 290, y: 400, w: 160, k: 'step', i: 'send', t: 'applied', d: 'The user applied. Recorded by hand; the app does not apply on anyone\'s behalf.', f: ['backend/app/services/applications.py'] },
-      { id: 'ainter', x: 530, y: 400, w: 160, k: 'good', i: 'msg', t: 'interview', d: 'Interview scheduled.', f: ['backend/app/services/applications.py'] },
-      { id: 'aoffer', x: 770, y: 400, w: 160, k: 'good', i: 'check', t: 'offer', d: 'Offer received. The only way out is withdrawn.', f: ['backend/app/services/applications.py'] },
-      { id: 'arej', x: 410, y: 530, w: 160, k: 'bad', i: 'xcircle', t: 'rejected', d: 'Closed by the employer. Can be moved back to saved.', f: ['backend/app/services/applications.py'] },
-      { id: 'awith', x: 770, y: 530, w: 160, k: 'bad', i: 'undo', t: 'withdrawn', d: 'Closed by the user. Can be moved back to saved.', f: ['backend/app/services/applications.py'] },
-
-      { id: 'irun', x: 50, y: 830, w: 170, k: 'step', i: 'clock', t: 'running', s: 'scheduler or "Run now"', d: 'A run is in progress (ingest_runs.status = running). Runs are idempotent: running twice does not duplicate postings.', f: ['ingest/pipeline.py', 'ingest/scheduler.py'] },
-      { id: 'iok', x: 320, y: 785, w: 170, k: 'good', i: 'check', t: 'ok', s: 'counts recorded', d: 'The source was fetched; each posting that failed is skipped on its own without stopping the run.', f: ['ingest/pipeline.py'] },
-      { id: 'iscore', x: 590, y: 785, w: 200, k: 'auto', i: 'list', t: 'Rescore + digest', s: 'new matches to Slack', d: 'Matches are recomputed for every user and the daily digest of newly seen postings is sent.', f: ['ingest/scheduler.py', 'ingest/alerts/slack.py'] },
-      { id: 'ifail', x: 320, y: 880, w: 170, k: 'bad', i: 'xcircle', t: 'failed', s: 'nothing marked gone', d: 'A failed fetch records the error and never counts as a miss, so no posting disappears because a source was down.', f: ['ingest/pipeline.py', 'ingest/lifecycle.py'] },
-      { id: 'ialert', x: 590, y: 880, w: 200, k: 'auto', i: 'bell', t: 'Slack alert', s: 'with the error', d: 'A failure alert lists the failed sources and their errors, sent to the Slack webhook.', f: ['ingest/alerts/slack.py'] },
-
-      { id: 'gjob', x: 1160, y: 165, w: 170, k: 'start', i: 'doc', t: 'Job × profile', s: 'each hard rule', d: 'Every gate (experience, location, work mode, education, licence, language, authorization, posting status and age) returns PASS, FAIL or UNKNOWN with evidence.', f: ['ml/gates.py'] },
-      { id: 'gpass', x: 1440, y: 70, w: 220, k: 'good', i: 'check', t: 'PASS', s: 'scored and ranked', d: 'All gates pass: the job is scored.', f: ['ml/score.py'] },
-      { id: 'gunk', x: 1440, y: 165, w: 220, k: 'warn', i: 'help', t: 'UNKNOWN', s: 'shown with a check-this badge', d: 'The posting or the profile does not say. The job is still shown (hiding it would be a false exclusion), with what to verify.', f: ['ml/gates.py'] },
-      { id: 'gfail', x: 1440, y: 260, w: 220, k: 'bad', i: 'xcircle', t: 'FAIL', s: 'hidden · reason logged', d: 'A hard rule clearly fails. No score can bring it back. False exclusions are tracked per profession in the matching eval.', f: ['ml/gates.py', 'evals/suites/matching.py'] },
-      { id: 'gfeed', x: 1720, y: 115, w: 200, k: 'ml', i: 'list', t: 'Feed', s: 'if above the threshold', d: 'Ranked; strong and possible matches enter the feed, capped per day.', f: ['backend/app/services/jobs.py', 'ml/score.py'] },
-
-      { id: 'tq', x: 1160, y: 520, w: 170, k: 'start', i: 'msg', t: 'Question', d: 'User input. Text from postings inside the context is treated as data, never as instructions.', f: ['backend/app/routers/agent.py'] },
-      { id: 'tchoose', x: 1410, y: 520, w: 190, k: 'llm', i: 'bot', t: 'Choose tool', s: 'LLM · says why', d: 'The model returns JSON: which tool, its arguments and a one-line reason, or a final answer. Validated with Pydantic, one retry.', f: ['ai/agent.py', 'prompts/agent_system.v4.md'] },
-      { id: 'trun', x: 1680, y: 520, w: 190, k: 'tool', i: 'search', t: 'Run tool', s: 'result added to context', d: 'The tool runs in Python with the user\'s permissions (search_jobs, explain_match, search_postings, skill_gaps, update_application). The result goes into the next step.', f: ['ai/tools.py'] },
-      { id: 'tans', x: 1960, y: 450, w: 230, k: 'good', i: 'check', t: 'Answer', s: 'with sources', d: 'Final answer, citing the sources it used and showing which tools ran.', f: ['ai/agent.py'] },
-      { id: 'tnone', x: 1960, y: 560, w: 230, k: 'warn', i: 'help', t: 'No match', s: 'no source or below the floor', d: 'Nothing relevant enough was found, or the answer has no source, so the assistant says it could not find it instead of guessing.', f: ['ai/contracts.py', 'ai/rag.py'] },
-      { id: 'tpend', x: 1680, y: 690, w: 190, k: 'human', i: 'usercheck', t: 'Awaiting approval', s: 'write proposed', d: 'update_application only proposes the change; the user sees an Approve / Cancel card.', f: ['ai/agent.py', 'frontend/src/components/AssistantSheet.tsx'] },
-      { id: 'tok', x: 1960, y: 670, w: 230, k: 'good', i: 'check', t: 'Approved', s: 'written once + logged', d: 'POST /v1/agent/approve applies the change and records it in the application history; a second approve gets 409.', f: ['ai/agent.py', 'backend/app/services/applications.py'] },
-      { id: 'tcancel', x: 1960, y: 770, w: 230, k: 'bad', i: 'xcircle', t: 'Cancelled', s: 'nothing changes', d: 'Nothing is written.', f: ['frontend/src/components/AssistantSheet.tsx'] },
-      { id: 'tstop', x: 1410, y: 690, w: 190, k: 'bad', i: 'pause', t: 'Stopped', s: 'after 4 tool calls', d: 'Step cap: after 4 tool calls (MAX_AGENT_STEPS) the agent stops and answers from what it has, or falls back to the sources it collected.', f: ['ai/contracts.py', 'ai/agent.py'] },
+      {"id":"pnew","k":"start","i":"play","t":"Seen first time","s":"new source id","d":"A posting not seen before. If it matches an older posting by company, title and text similarity it is stored as a repost, keeping the lineage.","f":["ingest/dedupe.py"],"x":36,"y":94,"w":156,"h":84},
+      {"id":"pact","k":"good","i":"check","t":"active","s":"shown and scored","d":"In the feed and searchable. Seen in the latest successful fetch; misses reset to 0.","f":["ingest/lifecycle.py","ingest/dedupe.py"],"x":262,"y":94,"w":156,"h":84},
+      {"id":"pmiss","k":"warn","i":"help","t":"missed once","s":"still active","d":"Absent from one successful fetch. Still shown, because boards flicker. At most one miss is counted per day.","f":["ingest/lifecycle.py"],"x":488,"y":94,"w":156,"h":84},
+      {"id":"pgone","k":"bad","i":"xcircle","t":"gone","s":"hidden, kept for history","d":"Absent from successful fetches on 2 different days (MISSES_BEFORE_GONE = 2). Hidden from the feed; kept so repost lineage and applications still work.","f":["ingest/lifecycle.py","ingest/contracts.py"],"x":714,"y":94,"w":156,"h":84},
+      {"id":"asaved","k":"step","i":"star","t":"saved","d":"Bookmarked from the Radar, Check a job or the assistant (after approval).","f":["backend/app/services/applications.py"],"x":36,"y":310,"w":156,"h":84},
+      {"id":"aapplied","k":"step","i":"send","t":"applied","d":"The user applied. Recorded by hand; the app does not apply on anyone's behalf.","f":["backend/app/services/applications.py"],"x":262,"y":310,"w":156,"h":84},
+      {"id":"ainter","k":"good","i":"msg","t":"interview","d":"Interview scheduled.","f":["backend/app/services/applications.py"],"x":488,"y":310,"w":156,"h":84},
+      {"id":"aoffer","k":"good","i":"check","t":"offer","d":"Offer received. The only way out is withdrawn.","f":["backend/app/services/applications.py"],"x":714,"y":310,"w":156,"h":84},
+      {"id":"arej","k":"bad","i":"xcircle","t":"rejected","d":"Closed by the employer. Can be moved back to saved.","f":["backend/app/services/applications.py"],"x":375,"y":426,"w":156,"h":84},
+      {"id":"awith","k":"bad","i":"undo","t":"withdrawn","d":"Closed by the user. Can be moved back to saved.","f":["backend/app/services/applications.py"],"x":714,"y":426,"w":156,"h":84},
+      {"id":"irun","k":"step","i":"clock","t":"running","s":"scheduler or \"Run now\"","d":"A run is in progress (ingest_runs.status = running). Runs are idempotent: running twice does not duplicate postings.","f":["ingest/pipeline.py","ingest/scheduler.py"],"x":36,"y":712,"w":156,"h":84},
+      {"id":"iok","k":"good","i":"check","t":"ok","s":"counts recorded","d":"The source was fetched; each posting that failed is skipped on its own without stopping the run.","f":["ingest/pipeline.py"],"x":262,"y":654,"w":156,"h":84},
+      {"id":"iscore","k":"auto","i":"list","t":"Rescore + digest","s":"new matches to Slack","d":"Matches are recomputed for every user and the daily digest of newly seen postings is sent.","f":["ingest/scheduler.py","ingest/alerts/slack.py"],"x":488,"y":654,"w":156,"h":84,"ss":"to Slack"},
+      {"id":"ifail","k":"bad","i":"xcircle","t":"failed","s":"nothing marked gone","d":"A failed fetch records the error and never counts as a miss, so no posting disappears because a source was down.","f":["ingest/pipeline.py","ingest/lifecycle.py"],"x":262,"y":770,"w":156,"h":84},
+      {"id":"ialert","k":"auto","i":"bell","t":"Slack alert","s":"with the error","d":"A failure alert lists the failed sources and their errors, sent to the Slack webhook.","f":["ingest/alerts/slack.py"],"x":488,"y":770,"w":156,"h":84},
+      {"id":"gjob","k":"start","i":"doc","t":"Job × profile","s":"each hard rule","d":"Every gate (experience, location, work mode, education, licence, language, authorization, posting status and age) returns PASS, FAIL or UNKNOWN with evidence.","f":["ml/gates.py"],"x":936,"y":172,"w":156,"h":84},
+      {"id":"gpass","k":"good","i":"check","t":"PASS","s":"scored and ranked","d":"All gates pass: the job is scored.","f":["ml/score.py"],"x":1162,"y":72,"w":156,"h":84},
+      {"id":"gunk","k":"warn","i":"help","t":"UNKNOWN","s":"shown with a check-this badge","d":"The posting or the profile does not say. The job is still shown (hiding it would be a false exclusion), with what to verify.","f":["ml/gates.py"],"x":1162,"y":172,"w":156,"h":84},
+      {"id":"gfail","k":"bad","i":"xcircle","t":"FAIL","s":"hidden · reason logged","d":"A hard rule clearly fails. No score can bring it back. False exclusions are tracked per profession in the matching eval.","f":["ml/gates.py","evals/suites/matching.py"],"x":1162,"y":272,"w":156,"h":84},
+      {"id":"gfeed","k":"ml","i":"list","t":"Feed","s":"if above the threshold","d":"Ranked; strong and possible matches enter the feed, capped per day.","f":["backend/app/services/jobs.py","ml/score.py"],"x":1388,"y":122,"w":156,"h":84},
+      {"id":"tq","k":"start","i":"msg","t":"Question","d":"User input. Text from postings inside the context is treated as data, never as instructions.","f":["backend/app/routers/agent.py"],"x":936,"y":460,"w":156,"h":84},
+      {"id":"tchoose","k":"llm","i":"bot","t":"Choose tool","s":"LLM · says why","d":"The model returns JSON: which tool, its arguments and a one-line reason, or a final answer. Validated with Pydantic, one retry.","f":["ai/agent.py","prompts/agent_system.v4.md"],"x":1162,"y":460,"w":156,"h":84},
+      {"id":"trun","k":"tool","i":"search","t":"Run tool","s":"result added to context","d":"The tool runs in Python with the user's permissions (search_jobs, explain_match, search_postings, skill_gaps, update_application). The result goes into the next step.","f":["ai/tools.py"],"x":1388,"y":460,"w":156,"h":84},
+      {"id":"tans","k":"good","i":"check","t":"Answer","s":"with sources","d":"Final answer, citing the sources it used and showing which tools ran.","f":["ai/agent.py"],"x":1614,"y":460,"w":156,"h":84},
+      {"id":"tstop","k":"bad","i":"pause","t":"Stopped","s":"after 4 tool calls","d":"Step cap: after 4 tool calls (MAX_AGENT_STEPS) the agent stops and answers from what it has, or falls back to the sources it collected.","f":["ai/contracts.py","ai/agent.py"],"x":1162,"y":564,"w":156,"h":84},
+      {"id":"tnone","k":"warn","i":"help","t":"No match","s":"no source or below the floor","d":"Nothing relevant enough was found, or the answer has no source, so the assistant says it could not find it instead of guessing.","f":["ai/contracts.py","ai/rag.py"],"x":1614,"y":564,"w":156,"h":84},
+      {"id":"tpend","k":"human","i":"usercheck","t":"Awaiting approval","s":"write proposed","d":"update_application only proposes the change; the user sees an Approve / Cancel card.","f":["ai/agent.py","frontend/src/components/AssistantSheet.tsx"],"x":1388,"y":668,"w":156,"h":84},
+      {"id":"tok","k":"good","i":"check","t":"Approved","s":"written once + logged","d":"POST /v1/agent/approve applies the change and records it in the application history; a second approve gets 409.","f":["ai/agent.py","backend/app/services/applications.py"],"x":1614,"y":668,"w":156,"h":84},
+      {"id":"tcancel","k":"bad","i":"xcircle","t":"Cancelled","s":"nothing changes","d":"Nothing is written.","f":["frontend/src/components/AssistantSheet.tsx"],"x":1614,"y":772,"w":156,"h":84}
     ],
     edges: [
-      ['pnew', 'pact', 'good', 'first seen'], ['pact', 'pmiss', 'data', 'absent once'],
-      { a: 'pmiss', b: 'pact', c: 'good', l: 'seen again', via: [[650, 250], [385, 250]], from: 'bottom', to: 'bottom' },
-      ['pmiss', 'pgone', 'bad', 'absent 2 days'],
-      { a: 'pgone', b: 'pact', c: 'good', l: 'seen again', via: [[925, 58], [385, 58]], from: 'top', to: 'top' },
-      { a: 'pact', b: 'pact', c: 'data', l: 'fetch failed ≠ miss', loop: true },
-
-      ['asaved', 'aapplied', 'data', 'applied'], ['aapplied', 'ainter', 'good', 'interview'], ['ainter', 'aoffer', 'good', 'offer'],
-      ['aapplied', 'arej', 'bad'], ['ainter', 'arej', 'bad'],
-      ['ainter', 'awith', 'bad'], ['aoffer', 'awith', 'bad'],
-      { a: 'aapplied', b: 'awith', c: 'bad', via: [[370, 640], [740, 640], [740, 574]], from: 'bottom', to: 'left' },
-      { a: 'asaved', b: 'awith', c: 'bad', l: 'withdraw', via: [[130, 372], [1010, 372], [1010, 574]], from: 'top', to: 'right' },
-      { a: 'arej', b: 'asaved', c: 'data', l: 'reopen', via: [[130, 574]], from: 'left', to: 'bottom' },
-      { a: 'awith', b: 'asaved', c: 'data', l: 'reopen', via: [[850, 665], [30, 665], [30, 444]], from: 'bottom', to: 'left' },
-
-      ['irun', 'iok', 'good'], ['irun', 'ifail', 'bad'], ['iok', 'iscore', 'good'], ['ifail', 'ialert', 'bad'],
-
-      ['gjob', 'gpass', 'good'], ['gjob', 'gunk', 'human'], ['gjob', 'gfail', 'bad'], ['gpass', 'gfeed', 'ml'], ['gunk', 'gfeed', 'human'],
-
-      ['tq', 'tchoose', 'llm'], ['tchoose', 'trun', 'tool', 'tool call'], { a: 'trun', b: 'tchoose', c: 'llm', l: 'next step (max 4)', via: [[1775, 480], [1505, 480]], from: 'top', to: 'top' },
-      ['trun', 'tans', 'good', 'has source'],
-      { a: 'trun', b: 'tnone', c: 'human', l: 'no source' },
-      ['trun', 'tpend', 'human', 'update_application'], ['tpend', 'tok', 'good', 'Approve'], ['tpend', 'tcancel', 'bad', 'Cancel'],
-      ['tchoose', 'tstop', 'bad', 'cap reached'],
+      {"a":"pnew","b":"pact","c":"good","l":"first seen","sl":"first seen"},
+      {"a":"pact","b":"pmiss","c":"data","l":"absent once","sl":"1 miss"},
+      {"a":"pmiss","b":"pgone","c":"bad","l":"absent 2 days","sl":"2 days"},
+      {"a":"pmiss","b":"pact","c":"good","l":"seen again","sl":"seen","sa":"top","sb":"top","lift":26,"pa":-30,"pb":30},
+      {"a":"pgone","b":"pact","c":"good","l":"seen again","sl":"seen","sa":"top","sb":"top","lift":48,"pa":-30,"pb":50},
+      {"a":"pact","b":"pact","c":"data","l":"fetch failed ≠ miss","loop":"bottom"},
+      {"a":"asaved","b":"aapplied","c":"data","l":"applied","sl":"applied"},
+      {"a":"aapplied","b":"ainter","c":"good","l":"interview","sl":"interview"},
+      {"a":"ainter","b":"aoffer","c":"good","l":"offer","sl":"offer"},
+      {"a":"aapplied","b":"arej","c":"bad","sa":"bottom","sb":"top","pa":-30,"pb":-40},
+      {"a":"ainter","b":"arej","c":"bad","sa":"bottom","sb":"top","pa":-40,"pb":40},
+      {"a":"ainter","b":"awith","c":"bad","sa":"bottom","sb":"top","pa":40,"pb":-45},
+      {"a":"aoffer","b":"awith","c":"bad","sa":"bottom","sb":"top"},
+      {"a":"aapplied","b":"awith","c":"bad","sa":"bottom","sb":"bottom","lift":20,"pa":-48,"pb":-55},
+      {"a":"asaved","b":"awith","c":"bad","l":"withdraw","sl":"withdraw","sa":"bottom","sb":"bottom","lift":40,"pa":-35,"pb":55},
+      {"a":"arej","b":"asaved","c":"data","l":"reopen","sl":"reopen","sa":"left","sb":"bottom","pb":35},
+      {"a":"awith","b":"asaved","c":"data","l":"reopen","hide":true,"via":[[792,556.25],[24,556.25],[24,352]],"sa":"bottom","sb":"left","pa":0},
+      {"a":"irun","b":"iok","c":"good"},
+      {"a":"irun","b":"ifail","c":"bad"},
+      {"a":"iok","b":"iscore","c":"good"},
+      {"a":"ifail","b":"ialert","c":"bad"},
+      {"a":"gjob","b":"gpass","c":"good"},
+      {"a":"gjob","b":"gunk","c":"human"},
+      {"a":"gjob","b":"gfail","c":"bad"},
+      {"a":"gpass","b":"gfeed","c":"ml"},
+      {"a":"gunk","b":"gfeed","c":"human"},
+      {"a":"tq","b":"tchoose","c":"llm"},
+      {"a":"tchoose","b":"trun","c":"tool","l":"tool call","sl":"tool call"},
+      {"a":"trun","b":"tchoose","c":"llm","l":"next step (max 4)","sl":"next step","sa":"top","sb":"top","lift":26},
+      {"a":"trun","b":"tans","c":"good","l":"has source","sl":"source"},
+      {"a":"trun","b":"tnone","c":"human","l":"no source","sl":"no source","sa":"bottom","sb":"left","pa":40},
+      {"a":"trun","b":"tpend","c":"human","l":"update_application","sl":"update","sa":"bottom","sb":"top","pa":-40,"pb":-40},
+      {"a":"tpend","b":"tok","c":"good","l":"Approve","sl":"Approve"},
+      {"a":"tpend","b":"tcancel","c":"bad","l":"Cancel","sl":"Cancel","sa":"bottom","sb":"left"},
+      {"a":"tchoose","b":"tstop","c":"bad","l":"cap reached","sl":"cap"}
     ],
   },
-
   deploy: {
-    label: 'Deploy + CI',
-    legend: [['ui', 'Frontend'], ['api', 'API'], ['store', 'Database'], ['llm', 'LLM provider'], ['auto', 'Alert / automation'], ['step', 'infra / CI'], '|', ['solid', 'call'], ['dashed', 'optional']],
+    label: "Deploy + CI", w: 1722, h: 564,
+    legend: [["ui","Frontend"],["api","API"],["store","Database"],["llm","LLM provider"],["auto","Alert / automation"],["step","infra / CI"],"|",["solid","call"],["dashed","optional"]],
     bands: [
-      { x: 20, y: 40, w: 1760, h: 580, title: 'Runtime · docker compose (infra/docker-compose.yml) or one container on Render', c: 'step' },
-      { x: 20, y: 680, w: 1760, h: 470, title: 'CI · .github/workflows/ci.yml (Actions paused: local gate is python scripts/dev.py test)', c: 'ml' },
+      {"x":12,"y":16,"w":1134,"h":478,"title":"Runtime","note":"docker compose (infra/docker-compose.yml) or one container on Render"},
+      {"x":1170,"y":16,"w":540,"h":534,"title":"CI","note":".github/workflows/ci.yml · Actions paused: local gate is python scripts/dev.py test"}
     ],
     nodes: [
-      { id: 'user', x: 40, y: 80, k: 'ui', i: 'globe', t: 'Browser', s: 'React single-page app', o: 'David', d: 'The React build (Vite) runs in the browser and calls /v1 on the same origin.', f: ['frontend/src/main.tsx', 'frontend/vite.config.ts'] },
-      { id: 'caddy', x: 400, y: 80, k: 'step', i: 'shield', t: 'Caddy', s: 'front door · automatic HTTPS', o: 'Carlos',
-        d: 'Routes /v1/*, /health, /openapi.json and /docs to the API and everything else to the web container. A hostname in SITE_ADDRESS makes Caddy get a Let\'s Encrypt certificate.',
-        f: ['infra/Caddyfile', 'infra/docker-compose.yml'] },
-      { id: 'web', x: 730, y: 80, k: 'ui', i: 'layout', t: 'web container', s: 'static React build', o: 'Carlos', d: 'Serves the built frontend. On free hosts that give one container, infra/single_app.py lets the API serve the build itself and no Caddy is used.', f: ['infra/Dockerfile.web', 'infra/Caddyfile.web', 'infra/single_app.py'] },
-      { id: 'dapi', x: 730, y: 220, k: 'api', i: 'server', t: 'api container', s: 'migrate, seed, uvicorn', o: 'Carlos',
-        d: 'On start: alembic upgrade head, an idempotent seed (demo users and fixture catalog) and uvicorn. Runs the daily scheduler in-process when SCHEDULER_ENABLED=true. /health is the health check.',
-        f: ['infra/Dockerfile.api', 'infra/api-entrypoint.sh', 'backend/app/main.py'] },
-      { id: 'ddb', x: 730, y: 360, k: 'store', i: 'db', t: 'db container', s: 'pgvector/pgvector:pg16', o: 'Carlos', d: 'PostgreSQL with the pgvector extension. On the Render free test the database is an external Neon Postgres with pgvector.', f: ['infra/docker-compose.yml', 'render.yaml'] },
-      { id: 'boards', x: 1060, y: 80, k: 'step', i: 'globe', t: 'Job boards', s: 'public ATS APIs', tag: 'External', o: 'Alejandro', d: 'Greenhouse, Lever, Ashby and SmartRecruiters public endpoints, fetched only when INGEST_LIVE=true.', f: ['ingest/sources.yaml'] },
-      { id: 'dslack', x: 1060, y: 220, k: 'auto', i: 'bell', t: 'Slack', s: 'incoming webhook', tag: 'Alert', o: 'Alejandro', d: 'Daily digest and failure alerts, posted to SLACK_WEBHOOK_URL.', f: ['ingest/alerts/slack.py'] },
-      { id: 'llmx', x: 1060, y: 360, k: 'llm', i: 'spark', t: 'LLM provider', s: 'fake · ollama · openai_compat · cli', o: 'Brayan',
-        d: 'LLM_PROVIDER chooses the provider: fake (default, tests and CI), native Ollama (an optional compose profile), any OpenAI-compatible HTTP API, or a command-line client. JUDGE_PROVIDER can differ for evaluation.',
-        f: ['ai/llm.py', 'backend/app/config.py', '.env.example'] },
-      { id: 'embx', x: 1060, y: 500, k: 'ml', i: 'layers', t: 'Embedder', s: 'fake · fastembed bge-small', tag: 'ML', o: 'Alejandro', d: 'EMBED_PROVIDER chooses the embedder. The Docker image can ship the fastembed model, downloaded at build time.', f: ['ai/embeddings.py', 'infra/Dockerfile.api'] },
-
-      { id: 'trig', x: 40, y: 880, k: 'step', i: 'play', t: 'push · pull request', s: 'also manual dispatch', o: 'Carlos', d: 'The workflow runs on pushes to main, pull requests and manual dispatch. AGENTS.md records that Actions are currently paused for the minutes budget, so every contributor runs python scripts/dev.py test locally before pushing.', f: ['.github/workflows/ci.yml', 'AGENTS.md'] },
-      { id: 'j1', x: 400, y: 720, h: 76, k: 'step', i: 'check', t: 'backend-sqlite', s: 'ruff · import-linter · pytest', o: 'Carlos', d: 'Lint, layer rules (import-linter) and the full pytest suite with the fake LLM and embeddings on SQLite.', f: ['.github/workflows/ci.yml', 'pyproject.toml'] },
-      { id: 'j2', x: 400, y: 805, h: 76, k: 'step', i: 'db', t: 'backend-postgres', s: 'migrations · drift · seed · pytest', o: 'Carlos', d: 'Postgres + pgvector service: alembic upgrade head, alembic check (no drift), seed through the real pipeline, then pytest.', f: ['.github/workflows/ci.yml', 'backend/alembic/'] },
-      { id: 'j3', x: 400, y: 890, h: 76, k: 'step', i: 'flask', t: 'evals', s: 'every suite · fake LLM', o: 'Alejandro', d: 'Runs python -m evals.run, fails if a suite crashes, checks that every run reached the eval_runs table and prints the report in the job summary.', f: ['.github/workflows/ci.yml', 'evals/run.py'] },
-      { id: 'j4', x: 400, y: 975, h: 76, k: 'step', i: 'layout', t: 'frontend', s: 'lint · jscpd · typecheck · build', o: 'David', d: 'npm ci, eslint, the copy-paste detector (fails on any clone), tsc and the Vite build.', f: ['.github/workflows/ci.yml', 'frontend/package.json'] },
-      { id: 'j5', x: 400, y: 1060, h: 76, k: 'step', i: 'box', t: 'docker', s: 'build images · compose config', o: 'Carlos', d: 'Builds the API and web images without pushing and validates the compose file.', f: ['.github/workflows/ci.yml', 'infra/'] },
+      {"id":"user","k":"ui","i":"globe","t":"Browser","s":"React single-page app","o":"David","d":"The React build (Vite) runs in the browser and calls /v1 on the same origin.","f":["frontend/src/main.tsx","frontend/vite.config.ts"],"x":36,"y":88,"w":200,"h":80},
+      {"id":"caddy","k":"step","i":"shield","t":"Caddy","s":"front door · automatic HTTPS","o":"Carlos","d":"Routes /v1/*, /health, /openapi.json and /docs to the API and everything else to the web container. A hostname in SITE_ADDRESS makes Caddy get a Let's Encrypt certificate.","f":["infra/Caddyfile","infra/docker-compose.yml"],"x":306,"y":88,"w":200,"h":80},
+      {"id":"web","k":"ui","i":"layout","t":"web container","s":"static React build","o":"Carlos","d":"Serves the built frontend. On free hosts that give one container, infra/single_app.py lets the API serve the build itself and no Caddy is used.","f":["infra/Dockerfile.web","infra/Caddyfile.web","infra/single_app.py"],"x":576,"y":88,"w":200,"h":80},
+      {"id":"dapi","k":"api","i":"server","t":"api container","s":"migrate, seed, uvicorn","o":"Carlos","d":"On start: alembic upgrade head, an idempotent seed (demo users and fixture catalog) and uvicorn. Runs the daily scheduler in-process when SCHEDULER_ENABLED=true. /health is the health check.","f":["infra/Dockerfile.api","infra/api-entrypoint.sh","backend/app/main.py"],"x":576,"y":192,"w":200,"h":80},
+      {"id":"ddb","k":"store","i":"db","t":"db container","s":"pgvector/pgvector:pg16","o":"Carlos","d":"PostgreSQL with the pgvector extension. On the Render free test the database is an external Neon Postgres with pgvector.","f":["infra/docker-compose.yml","render.yaml"],"x":576,"y":296,"w":200,"h":80},
+      {"id":"boards","k":"step","i":"globe","t":"Job boards","s":"public ATS APIs","tag":"External","o":"Alejandro","d":"Greenhouse, Lever, Ashby and SmartRecruiters public endpoints, fetched only when INGEST_LIVE=true.","f":["ingest/sources.yaml"],"x":926,"y":88,"w":200,"h":80},
+      {"id":"dslack","k":"auto","i":"bell","t":"Slack","s":"incoming webhook","tag":"Alert","o":"Alejandro","d":"Daily digest and failure alerts, posted to SLACK_WEBHOOK_URL.","f":["ingest/alerts/slack.py"],"x":926,"y":192,"w":200,"h":80},
+      {"id":"llmx","k":"llm","i":"spark","t":"LLM provider","s":"fake · ollama · openai_compat · cli","o":"Brayan","d":"LLM_PROVIDER chooses the provider: fake (default, tests and CI), native Ollama (an optional compose profile), any OpenAI-compatible HTTP API, or a command-line client. JUDGE_PROVIDER can differ for evaluation.","f":["ai/llm.py","backend/app/config.py",".env.example"],"x":926,"y":296,"w":200,"h":80},
+      {"id":"embx","k":"ml","i":"layers","t":"Embedder","s":"fake · fastembed bge-small","tag":"ML","o":"Alejandro","d":"EMBED_PROVIDER chooses the embedder. The Docker image can ship the fastembed model, downloaded at build time.","f":["ai/embeddings.py","infra/Dockerfile.api"],"x":926,"y":400,"w":200,"h":80},
+      {"id":"trig","k":"step","i":"play","t":"push · pull request","s":"also manual dispatch","o":"Carlos","d":"The workflow runs on pushes to main, pull requests and manual dispatch. AGENTS.md records that Actions are currently paused for the minutes budget, so every contributor runs python scripts/dev.py test locally before pushing.","f":[".github/workflows/ci.yml","AGENTS.md"],"x":1194,"y":272,"w":200,"h":80},
+      {"id":"j1","k":"step","i":"check","t":"backend-sqlite","s":"ruff · import-linter · pytest","o":"Carlos","d":"Lint, layer rules (import-linter) and the full pytest suite with the fake LLM and embeddings on SQLite.","f":[".github/workflows/ci.yml","pyproject.toml"],"x":1486,"y":88,"w":200,"h":80},
+      {"id":"j2","k":"step","i":"db","t":"backend-postgres","s":"migrations · drift · seed · pytest","o":"Carlos","d":"Postgres + pgvector service: alembic upgrade head, alembic check (no drift), seed through the real pipeline, then pytest.","f":[".github/workflows/ci.yml","backend/alembic/"],"x":1486,"y":180,"w":200,"h":80},
+      {"id":"j3","k":"step","i":"flask","t":"evals","s":"every suite · fake LLM","o":"Alejandro","d":"Runs python -m evals.run, fails if a suite crashes, checks that every run reached the eval_runs table and prints the report in the job summary.","f":[".github/workflows/ci.yml","evals/run.py"],"x":1486,"y":272,"w":200,"h":80},
+      {"id":"j4","k":"step","i":"layout","t":"frontend","s":"lint · jscpd · typecheck · build","o":"David","d":"npm ci, eslint, the copy-paste detector (fails on any clone), tsc and the Vite build.","f":[".github/workflows/ci.yml","frontend/package.json"],"x":1486,"y":364,"w":200,"h":80},
+      {"id":"j5","k":"step","i":"box","t":"docker","s":"build images · compose config","o":"Carlos","d":"Builds the API and web images without pushing and validates the compose file.","f":[".github/workflows/ci.yml","infra/"],"x":1486,"y":456,"w":200,"h":80}
     ],
     edges: [
-      ['user', 'caddy', 'ui', 'HTTPS'],
-      ['caddy', 'web', 'ui', '/ (static files)'],
-      { a: 'caddy', b: 'dapi', c: 'api', l: '/v1/*, /health', from: 'bottom', to: 'left', via: [[500, 264]] },
-      ['dapi', 'ddb', 'data', 'SQL'],
-      ['dapi', 'boards', 'data', 'GET postings'],
-      ['dapi', 'dslack', 'auto', 'Slack digest'],
-      ['dapi', 'llmx', 'llm', 'prompts (redacted)'],
-      ['dapi', 'embx', 'ml', 'texts to embed'],
-      ['trig', 'j1', 'data', 'runs'], ['trig', 'j2', 'data', 'runs'], ['trig', 'j3', 'data', 'runs'], ['trig', 'j4', 'data', 'runs'], ['trig', 'j5', 'data', 'runs'],
+      {"a":"user","b":"caddy","c":"ui","l":"HTTPS","sl":"HTTPS"},
+      {"a":"caddy","b":"web","c":"ui","l":"/ (static files)","sl":"static"},
+      {"a":"caddy","b":"dapi","c":"api","l":"/v1/*, /health","sl":"/v1","sa":"bottom","sb":"left"},
+      {"a":"dapi","b":"ddb","c":"data","l":"SQL","sl":"SQL"},
+      {"a":"dapi","b":"boards","c":"data","l":"GET postings","sl":"GET","lseg":"last"},
+      {"a":"dapi","b":"dslack","c":"auto","l":"Slack digest","sl":"digest","lp":0.78},
+      {"a":"dapi","b":"llmx","c":"llm","l":"prompts (redacted)","sl":"prompts","lseg":"last"},
+      {"a":"dapi","b":"embx","c":"ml","l":"texts to embed","sl":"texts","lseg":"last"},
+      {"a":"trig","b":"j1","c":"data","l":"runs","sl":"runs","nolabel":true},
+      {"a":"trig","b":"j2","c":"data","l":"runs","sl":"runs","nolabel":true},
+      {"a":"trig","b":"j3","c":"data","l":"runs","sl":"runs"},
+      {"a":"trig","b":"j4","c":"data","l":"runs","sl":"runs","nolabel":true},
+      {"a":"trig","b":"j5","c":"data","l":"runs","sl":"runs","nolabel":true}
     ],
-  },
+  }
 };
 
 /* ---------- rendering ---------- */
 const $ = s => document.querySelector(s);
 const world = $('#world'), svg = $('#edges'), viewport = $('#viewport');
-let current = null, nodesById = {}, edgeEls = [], ownerFilter = null, selected = null;
+const NS = 'http://www.w3.org/2000/svg';
+let current = null, curKey = 'pipeline', nodesById = {}, edgeEls = [], ownerFilter = null, selected = null;
 const view = { x: 0, y: 0, k: 1 };
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mctx = document.createElement('canvas').getContext('2d');
+const textW = s => { mctx.font = '550 15px Inter, system-ui, sans-serif'; return mctx.measureText(s).width; };
 
-function norm(e) { return Array.isArray(e) ? { a: e[0], b: e[1], c: e[2] || 'data', l: e[3] } : { c: 'data', ...e }; }
-
-function sideOf(n, side) {
-  const w = n.w, h = n.h;
-  return { left: [n.x, n.y + h / 2], right: [n.x + w, n.y + h / 2], top: [n.x + w / 2, n.y], bottom: [n.x + w / 2, n.y + h] }[side];
+const cx = n => n.x + n.w / 2, cy = n => n.y + n.h / 2;
+function sideOf(n, side, off = 0, y = null) {
+  if (side === 'left') return [n.x, y ?? cy(n) + off];
+  if (side === 'right') return [n.x + n.w, y ?? cy(n) + off];
+  if (side === 'top') return [cx(n) + off, n.y];
+  return [cx(n) + off, n.y + n.h];
 }
-function autoSides(a, b) {
-  const dx = (b.x + b.w / 2) - (a.x + a.w / 2), dy = (b.y + b.h / 2) - (a.y + a.h / 2);
-  const overlapX = a.x < b.x + b.w && b.x < a.x + a.w;
-  if (!overlapX && Math.abs(dx) > 40) return dx > 0 ? ['right', 'left'] : ['left', 'right'];
+function pickSides(e, a, b) {
+  if (e.sa || e.sb) return [e.sa || (e.sb === 'left' ? 'right' : 'left'), e.sb || 'left'];
+  if (a.spine && b.spine) return ['right', 'left'];
+  if (a.spine) return [b.x > a.x ? 'right' : 'left', b.x > a.x ? 'left' : 'right'];
+  if (b.spine) return [a.x > b.x ? 'left' : 'right', a.x > b.x ? 'right' : 'left'];
+  const dx = cx(b) - cx(a), dy = cy(b) - cy(a);
+  if (Math.abs(dx) > 40 && !(Math.abs(dy) > 60 && Math.abs(dx) < NODE_W * 0.9)) return dx > 0 ? ['right', 'left'] : ['left', 'right'];
   return dy > 0 ? ['bottom', 'top'] : ['top', 'bottom'];
 }
-function roundedPolyline(pts, r = 14) {
+function polyline(e) {
+  const a = nodesById[e.a], b = nodesById[e.b];
+  const [sa, sb] = pickSides(e, a, b);
+  const dy = e.dy || 0;
+  // a port on a spine sits level with the box it talks to, so those arrows are straight
+  const yA = a.spine ? (e.y ?? cy(b) + dy) : (e.ya ?? (e.dy != null ? cy(a) + dy : null));
+  const yB = b.spine ? (e.y ?? cy(a) + dy) : (e.yb ?? (e.dy != null ? cy(b) + dy : null));
+  const p0 = sideOf(a, sa, e.pa || 0, sa === 'left' || sa === 'right' ? yA : null);
+  const p1 = sideOf(b, sb, e.pb || 0, sb === 'left' || sb === 'right' ? yB : null);
+  if (e.via) return { pts: [p0, ...e.via, p1], sa, sb };
+  const hz = s => s === 'left' || s === 'right';
+  let pts;
+  if (hz(sa) && hz(sb)) {
+    if (Math.abs(p0[1] - p1[1]) < 1) pts = [p0, p1];
+    else { const mx = e.mid ?? (p0[0] + p1[0]) / 2; pts = [p0, [mx, p0[1]], [mx, p1[1]], p1]; }
+  } else if (hz(sa)) pts = [p0, [p1[0], p0[1]], p1];
+  else if (hz(sb)) pts = [p0, [p0[0], p1[1]], p1];
+  else if (sa === sb) {
+    const lift = e.lift ?? 26;
+    const yu = sa === 'top' ? Math.min(p0[1], p1[1]) - lift : Math.max(p0[1], p1[1]) + lift;
+    pts = [p0, [p0[0], yu], [p1[0], yu], p1];
+  } else if (Math.abs(p0[0] - p1[0]) < 1) pts = [p0, p1];
+  else { const my = e.mid ?? (p0[1] + p1[1]) / 2; pts = [p0, [p0[0], my], [p1[0], my], p1]; }
+  return { pts, sa, sb };
+}
+function roundedPolyline(raw, r = 12) {
+  const pts = raw.filter((p, i) => i === 0 || Math.hypot(p[0] - raw[i - 1][0], p[1] - raw[i - 1][1]) > 0.5);
   let d = `M${pts[0][0]},${pts[0][1]}`;
   for (let i = 1; i < pts.length - 1; i++) {
-    const [px, py] = pts[i - 1], [cx, cy] = pts[i], [nx, ny] = pts[i + 1];
-    const l1 = Math.hypot(cx - px, cy - py), l2 = Math.hypot(nx - cx, ny - cy);
+    const [px, py] = pts[i - 1], [qx, qy] = pts[i], [nx, ny] = pts[i + 1];
+    const l1 = Math.hypot(qx - px, qy - py), l2 = Math.hypot(nx - qx, ny - qy);
     const rr = Math.min(r, l1 / 2, l2 / 2);
-    const ax = cx - (cx - px) / l1 * rr, ay = cy - (cy - py) / l1 * rr;
-    const bx = cx + (nx - cx) / l2 * rr, by = cy + (ny - cy) / l2 * rr;
-    d += ` L${ax},${ay} Q${cx},${cy} ${bx},${by}`;
+    d += ` L${qx - (qx - px) / l1 * rr},${qy - (qy - py) / l1 * rr} Q${qx},${qy} ${qx + (nx - qx) / l2 * rr},${qy + (ny - qy) / l2 * rr}`;
   }
-  const last = pts[pts.length - 1];
-  return d + ` L${last[0]},${last[1]}`;
+  return d + ` L${pts[pts.length - 1][0]},${pts[pts.length - 1][1]}`;
 }
-function edgePath(e) {
-  const a = nodesById[e.a], b = nodesById[e.b];
-  if (e.loop) {
-    const x1 = a.x + a.w * 0.68, x2 = a.x + a.w * 0.32, y = a.y;
-    return { d: `M${x1},${y} C${x1 + 10},${y - 70} ${x2 - 10},${y - 70} ${x2},${y}`, mid: [(x1 + x2) / 2, y - 54] };
-  }
-  let [sa, sb] = autoSides(a, b);
-  if (e.from) sa = e.from; if (e.to) sb = e.to;
-  // ya / yb pin where a left or right side is used, so several edges can share one tall box without overlapping
-  const port = (n, side, y) => { const p = sideOf(n, side); if (y != null && (side === 'left' || side === 'right')) p[1] = y; return p; };
-  const p0 = port(a, sa, e.ya), p1 = port(b, sb, e.yb);
-  if (e.via) {
-    return { d: roundedPolyline([p0, ...e.via, p1]), mid: null };
-  }
-  const horiz = sa === 'right' || sa === 'left';
-  const off = Math.max(36, (horiz ? Math.abs(p1[0] - p0[0]) : Math.abs(p1[1] - p0[1])) * 0.45);
-  const c0 = horiz ? [p0[0] + (sa === 'right' ? off : -off), p0[1]] : [p0[0], p0[1] + (sa === 'bottom' ? off : -off)];
-  const c1 = horiz ? [p1[0] + (sb === 'left' ? -off : off), p1[1]] : [p1[0], p1[1] + (sb === 'top' ? -off : off)];
-  return { d: `M${p0[0]},${p0[1]} C${c0[0]},${c0[1]} ${c1[0]},${c1[1]} ${p1[0]},${p1[1]}`, mid: null };
+function loopPath(a, e) {
+  const down = e.loop === 'bottom', y = down ? a.y + a.h : a.y, s = down ? 1 : -1;
+  const x1 = a.x + a.w * 0.75, x2 = a.x + a.w * 0.30;
+  return { d: `M${x1},${y} C${x1 + 12},${y + s * 56} ${x2 - 12},${y + s * 56} ${x2},${y}`, lab: [(x1 + x2) / 2, y + s * 50], pts: null };
 }
 
 function render(name) {
-  current = VIEWS[name];
-  world.querySelectorAll('.node,.band,.elabel').forEach(el => el.remove());
-  svg.querySelectorAll('path').forEach(el => el.remove());
+  curKey = name; current = VIEWS[name];
+  world.querySelectorAll('.node,.lane').forEach(el => el.remove());
+  svg.querySelectorAll('path:not(marker path),text').forEach(el => el.remove());
   nodesById = {}; edgeEls = []; selected = null; $('#panel').classList.remove('open');
+  svg.setAttribute('width', current.w); svg.setAttribute('height', current.h);
 
-  // arrow markers per colour
   const defs = $('#defs'); defs.innerHTML = '';
-  for (const [k, col] of Object.entries(EDGE_COLOR)) {
-    defs.insertAdjacentHTML('beforeend', `<marker id="m-${k}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:${col}"/></marker>`);
-  }
+  for (const [k, col] of Object.entries(EDGE_COLOR))
+    defs.insertAdjacentHTML('beforeend', `<marker id="m-${k}" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:${col}"/></marker>`);
 
   for (const b of current.bands) {
     const el = document.createElement('div');
-    el.className = 'band';
-    const bc = BAND_COLOR[b.c] || b.c;
-    Object.assign(el.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px',
-      borderColor: `color-mix(in srgb, ${bc} 45%, transparent)`, background: `color-mix(in srgb, ${bc} 5%, transparent)` });
-    el.innerHTML = `<div class="bt" style="color:${bc};border-color:color-mix(in srgb, ${bc} 45%, transparent)">${b.title}</div>`;
+    el.className = 'lane';
+    Object.assign(el.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' });
+    el.innerHTML = `<div class="lt"><b>${b.n ? `<span class="num">${b.n}</span>` : ''}${b.title}</b>${b.note && !b.noteR ? `<span>${b.note}</span>` : ''}</div>${b.note && b.noteR ? `<div class="note-r">${b.note}</div>` : ''}`;
     world.appendChild(el);
   }
   for (const n of current.nodes) {
-    n.w = n.w || W; n.h = n.h || H; nodesById[n.id] = n;
+    nodesById[n.id] = n;
     const el = document.createElement('div');
-    el.className = `node k-${n.k === 'api' ? 'step' : n.k}${n.opt ? ' opt' : ''}`; el.dataset.id = n.id;
-    el.setAttribute('role', 'button'); el.tabIndex = 0;
-    Object.assign(el.style, { left: n.x + 'px', top: n.y + 'px', width: n.w + 'px', minHeight: n.h + 'px' });
-    const tagText = n.tag !== undefined ? n.tag : KIND_TAG[n.k];
-    const tag = tagText ? `<span class="tag">${tagText}</span>` : '';
-    const lines = n.lines ? `<div class="lines">${n.lines.map(l => `<div>${l}</div>`).join('')}</div>` : '';
-    el.innerHTML = `${tag}<div class="ic">${icon(n.i)}</div><div class="tx"><div class="t">${n.t}</div>${n.s ? `<div class="s">${n.s}</div>` : ''}${lines}</div>`;
+    const kind = n.k === 'api' && !n.spine ? 'api' : n.k;
+    el.className = `node k-${kind}${n.opt ? ' opt' : ''}${n.spine ? ' spine' : ''}`; el.dataset.id = n.id;
+    el.setAttribute('role', 'button'); el.tabIndex = 0; el.setAttribute('aria-label', `${n.t}${n.s ? ', ' + n.s : ''}`);
+    Object.assign(el.style, { left: n.x + 'px', top: n.y + 'px', width: n.w + 'px', height: n.h + 'px' });
+    if (n.spine) {
+      el.innerHTML = (n.labels || []).map((ly, i) => i === 0
+        ? `<div class="sl" style="top:${ly - n.y}px">${icon(n.i)}<b>${n.short}</b><em>${n.shortSub}</em></div>`
+        : `<div class="sl" style="top:${ly - n.y}px">${icon(n.i)}<b>${n.short2}</b></div>`).join('');
+    } else {
+      const tagText = n.tag !== undefined ? n.tag : KIND_TAG[n.k];
+      const tag = tagText ? `<span class="tag">${tagText}</span>` : '';
+      el.innerHTML = `${tag}<div class="th"><span class="ic">${icon(n.i)}</span><div class="t${/^\S{15,}$/.test(n.t) ? ' tl' : ''}">${n.t}</div></div>${n.ss || n.s ? `<div class="s">${n.ss || n.s}</div>` : ''}`;
+    }
     n.el = el; world.appendChild(el);
   }
-  for (const raw of current.edges) {
-    const e = norm(raw);
-    const { d } = edgePath(e);
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  for (const e of current.edges) {
+    const a = nodesById[e.a];
+    let d, pts = null, lab = null;
+    if (e.loop) { const lp = loopPath(a, e); d = lp.d; lab = { x: lp.lab[0], y: lp.lab[1], anchor: 'middle', room: 200 }; }
+    else {
+      pts = polyline(e).pts; d = roundedPolyline(pts);
+      let best = -1, bi = 1, bestH = -1, bh = 0;
+      for (let i = 1; i < pts.length; i++) {
+        const L = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]), h = Math.abs(pts[i][1] - pts[i - 1][1]) < 1;
+        if (L > best) { best = L; bi = i; }
+        if (h && L > bestH) { bestH = L; bh = i; }
+      }
+      if (e.lseg === 'last') { for (let i = pts.length - 1; i > 0; i--) if (Math.abs(pts[i][1] - pts[i - 1][1]) < 1) { bi = i; best = Math.hypot(pts[i][0] - pts[i - 1][0], 0); break; } }
+      else if (bh && bestH >= 60) { bi = bh; best = bestH; }
+      else if (bh && pts.length > 2) { bi = bh; best = bestH; }
+      const p = pts[bi - 1], q = pts[bi], horiz = Math.abs(p[1] - q[1]) < 1, f = e.lp ?? 0.5;
+      const mx = p[0] + (q[0] - p[0]) * f, my = p[1] + (q[1] - p[1]) * f;
+      lab = horiz ? { x: mx, y: (e.lb === 'below' || e.dy > 0) ? my + 19 : my - 8, anchor: 'middle', room: best * Math.min(f, 1 - f) * 2 - 14 }
+        : { x: mx + 9, y: my + 5, anchor: 'start', room: best - 20 };
+    }
     const col = EDGE_COLOR[e.c] || EDGE_COLOR.data;
+    const p = document.createElementNS(NS, 'path');
     p.setAttribute('d', d); p.setAttribute('class', 'edge' + (e.reads ? ' reads' : '') + (e.opt ? ' opt' : '')); p.style.stroke = col;
     p.setAttribute('marker-end', `url(#m-${EDGE_COLOR[e.c] ? e.c : 'data'})`);
-    svg.appendChild(p);
-    e.el = p;
-    if (e.l) {
-      const len = p.getTotalLength(), m = e.loop ? edgePath(e).mid : (() => { const q = p.getPointAtLength(len / 2); return [q.x, q.y]; })();
-      const lab = document.createElement('div');
-      lab.className = 'elabel'; lab.textContent = e.l;
-      Object.assign(lab.style, { left: m[0] + 'px', top: m[1] + 'px', borderColor: col });
-      world.appendChild(lab); e.lab = lab;
+    if (e.l) { const t = document.createElementNS(NS, 'title'); t.textContent = e.l; p.appendChild(t); }
+    svg.appendChild(p); e.el = p;
+    if (!e.reads && !e.opt) { const q = document.createElementNS(NS, 'path'); q.setAttribute('d', d); q.setAttribute('class', 'pulse'); svg.appendChild(q); e.pulse = q; }
+    if (e.l && !e.nolabel) {
+      const t = document.createElementNS(NS, 'text');
+      t.setAttribute('class', 'elabel'); t.setAttribute('x', lab.x); t.setAttribute('y', lab.y); t.setAttribute('text-anchor', lab.anchor);
+      let txt = e.l;
+      if (textW(txt) > lab.room) txt = e.sl && textW(e.sl) <= lab.room ? e.sl : null;
+      if (txt === null || e.hide) { txt = e.l; t.classList.add('hid'); }
+      t.textContent = txt; t.dataset.shown = txt;
+      svg.appendChild(t); e.lab = t;
     }
     edgeEls.push(e);
   }
-  const LEG = { ui: '--ui', api: '--step', store: '--store', ml: '--ml', llm: '--llm', tool: '--tool', auto: '--auto', human: '--human', good: '--good', bad: '--bad', step: '--step' };
   const dash = { solid: '', dotted: '2 6', dashed: '9 6' };
   $('#legend').innerHTML = current.legend.map(it => {
     if (it === '|') return '<span class="sep"></span>';
     const [k, tx] = it;
-    if (k in dash) return `<span class="lk"><svg viewBox="0 0 26 8"><path d="M0 4H26" stroke="var(--line)" stroke-width="2" fill="none" stroke-dasharray="${dash[k]}"/></svg>${tx}</span>`;
-    return `<span class="lk"><i style="background:var(${LEG[k]})"></i>${tx}</span>`;
+    if (k in dash) return `<span class="lk"><svg viewBox="0 0 30 8" aria-hidden="true"><path d="M0 4H30" stroke="var(--line)" stroke-width="2.2" fill="none" stroke-dasharray="${dash[k]}"/></svg>${tx}</span>`;
+    return `<span class="lk"><i style="background:var(--${k})"></i>${tx}</span>`;
   }).join('');
-  applyOwner();
-  drawMini();
-  fit(false, true);
+  applyOwner(); drawMini(); startView();
 }
 
 /* ---------- highlight + details ---------- */
@@ -718,14 +657,16 @@ function connected(id) {
 function setFocus(ids, es) {
   world.classList.toggle('focus', !!ids);
   for (const n of Object.values(nodesById)) n.el.classList.toggle('hot', !!ids && ids.has(n.id));
-  for (const e of edgeEls) { const on = !!es && es.has(e); e.el.classList.toggle('hot', on); e.lab && e.lab.classList.toggle('hot', on); }
+  for (const e of edgeEls) {
+    const on = !!es && es.has(e); e.el.classList.toggle('hot', on); e.pulse && e.pulse.classList.toggle('hot', on);
+    if (e.lab) e.lab.classList.toggle('hot', on);
+  }
 }
 function applyOwner() {
   if (selected) return;
   if (!ownerFilter) return setFocus(null);
   const ids = new Set(Object.values(nodesById).filter(n => n.o === ownerFilter).map(n => n.id));
-  const es = new Set(edgeEls.filter(e => ids.has(e.a) && ids.has(e.b)));
-  setFocus(ids, es);
+  setFocus(ids, new Set(edgeEls.filter(e => ids.has(e.a) && ids.has(e.b))));
 }
 function select(id) {
   document.querySelectorAll('.node.sel').forEach(el => el.classList.remove('sel'));
@@ -736,15 +677,16 @@ function select(id) {
   const lab = e => e.l ? ` <em>(${e.l})</em>` : '';
   const link = m => `<a data-go="${m.id}">${m.t}</a>`;
   const ins = edgeEls.filter(e => e.b === id && e.a !== id), outs = edgeEls.filter(e => e.a === id && e.b !== id);
-  const tagText = n.tag !== undefined ? n.tag : KIND_TAG[n.k];
-  const course = COURSE[n.k === 'step' && n.tag === 'API' ? 'api' : n.k];
-  $('#panel').style.setProperty('--kc', `var(--${({ api: 'step', step: 'step' })[n.k] || n.k})`);
+  const kind = n.k;
+  const type = TYPE_NAME[kind] || null;
+  $('#panel').style.setProperty('--kc', `var(--${({ start: 'start' })[kind] || kind})`);
   $('#pbody').innerHTML = `
     <h2>${n.t}</h2>
-    <div class="meta">${course ? `<span class="pill course">${course.replace('Course element: ', '')}</span>` : ''}${tagText && tagText !== (course || '') ? `<span class="pill">${tagText}</span>` : ''}${n.opt ? '<span class="pill">optional · off by default</span>' : ''}${n.o ? `<span class="pill">owner: ${n.o}</span>` : ''}</div>
-    ${n.s ? `<div style="color:var(--muted);font-size:13px">${n.s}</div>` : ''}
+    ${n.s ? `<div class="sub">${n.s}</div>` : ''}
+    <div class="meta">${type ? `<span class="pill type">${type}</span>` : ''}${n.tag && n.tag !== type ? `<span class="pill">${n.tag}</span>` : ''}${n.opt ? '<span class="pill">optional · off by default</span>' : ''}${n.o ? `<span class="pill">owner: ${n.o}</span>` : ''}</div>
     <p>${n.d || ''}</p>
-    ${n.f ? `<div class="files">${n.f.map(f => `<code>${f}</code>`).join('')}</div>` : ''}
+    ${n.lines ? `<h3>${n.linesTitle || 'Contents'}</h3><ul>${n.lines.map(l => `<li>${l}</li>`).join('')}</ul>` : ''}
+    ${n.f ? `<h3>Code</h3><div class="files">${n.f.map(f => `<code>${f}</code>`).join('')}</div>` : ''}
     <div class="conn">${ins.length ? `<div>← from ${ins.map(e => link(nodesById[e.a]) + lab(e)).join(', ')}</div>` : ''}${outs.length ? `<div>→ to ${outs.map(e => link(nodesById[e.b]) + lab(e)).join(', ')}</div>` : ''}</div>`;
   $('#panel').classList.add('open');
 }
@@ -758,41 +700,39 @@ function apply() {
   pct.textContent = Math.round(view.k * 100) + '%';
   drawMiniViewport();
 }
-function zoomAt(cx, cy, factor) {
-  const k = Math.min(3, Math.max(0.15, view.k * factor));
-  const r = viewport.getBoundingClientRect(), px = cx - r.left, py = cy - r.top;
+function zoomAt(cx0, cy0, factor) {
+  const k = Math.min(3, Math.max(0.2, view.k * factor));
+  const r = viewport.getBoundingClientRect(), px = cx0 - r.left, py = cy0 - r.top;
   view.x = px - (px - view.x) * (k / view.k); view.y = py - (py - view.y) * (k / view.k); view.k = k; apply();
 }
-function bounds() {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const b of [...current.bands, ...current.nodes]) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y - 20); x1 = Math.max(x1, b.x + (b.w || W)); y1 = Math.max(y1, b.y + (b.h || H)); }
-  return { x0, y0, x1, y1 };
-}
+const bounds = () => ({ x0: 0, y0: 0, x1: current.w, y1: current.h });
 let animTimer = null;
 function animateTo(target, smooth = true) {
-  if (!smooth) { Object.assign(view, target); return apply(); }
+  if (!smooth || reduceMotion) { cancelAnimationFrame(animTimer); Object.assign(view, target); return apply(); }
   const from = { ...view }, t0 = performance.now();
   cancelAnimationFrame(animTimer);
-  const step = t => { const p = Math.min(1, (t - t0) / 260), e = 1 - Math.pow(1 - p, 3);
-    view.x = from.x + (target.x - from.x) * e; view.y = from.y + (target.y - from.y) * e; view.k = from.k + (target.k - from.k) * e; apply();
+  const step = t => { const p = Math.min(1, (t - t0) / 260), q = 1 - Math.pow(1 - p, 3);
+    view.x = from.x + (target.x - from.x) * q; view.y = from.y + (target.y - from.y) * q; view.k = from.k + (target.k - from.k) * q; apply();
     if (p < 1) animTimer = requestAnimationFrame(step); };
   animTimer = requestAnimationFrame(step);
 }
-function fit(smooth = true, initial = false) {
-  const b = bounds(), r = viewport.getBoundingClientRect(), pad = 40, bottomUi = 70;
-  const kw = (r.width - pad * 2) / (b.x1 - b.x0);
-  let k = Math.min(kw, (r.height - pad * 2 - bottomUi) / (b.y1 - b.y0), 1.2);
-  // a tall diagram fitted whole is too small to read: on first view fit the width and let the user scroll down
-  if (initial && k < 0.45 && kw >= 0.3) k = Math.min(kw, 0.7);
-  if (initial && r.width < 900 && k < 0.4) { k = 0.4; return animateTo({ k, x: 12 - b.x0 * k, y: 16 - b.y0 * k }, smooth); }
-  animateTo({ k, x: (r.width - (b.x1 - b.x0) * k) / 2 - b.x0 * k, y: pad - b.y0 * k + 10 }, smooth);
+// start view: the whole width at a readable size, top of the diagram; scroll down for the rest
+function startView(smooth = false) {
+  const r = viewport.getBoundingClientRect(), pad = 12;
+  const kw = (r.width - pad * 2) / current.w;
+  const k = r.width < 900 ? Math.max(kw, 0.62) : Math.min(1, kw);
+  animateTo({ k, x: r.width < 900 ? pad : (r.width - current.w * k) / 2, y: pad }, smooth);
+}
+function fit(smooth = true) {
+  const r = viewport.getBoundingClientRect(), pad = 14;
+  const k = Math.min((r.width - pad * 2) / current.w, (r.height - pad * 2) / current.h, 1.2);
+  animateTo({ k, x: (r.width - current.w * k) / 2, y: (r.height - current.h * k) / 2 }, smooth);
 }
 function centerOn(n) {
-  const r = viewport.getBoundingClientRect(), k = Math.max(view.k, 0.9);
-  animateTo({ k, x: r.width / 2 - 170 - (n.x + n.w / 2) * k, y: r.height / 2 - (n.y + n.h / 2) * k });
+  const r = viewport.getBoundingClientRect(), k = Math.max(view.k, 0.85), panelW = r.width > 900 ? 430 : 0;
+  animateTo({ k, x: (r.width - panelW) / 2 - cx(n) * k, y: r.height / 2 - cy(n) * k });
 }
 
-// drag with mouse / trackpad click / touch; a click without movement selects
 const pointers = new Map(); let drag = null, pinch0 = null;
 viewport.addEventListener('pointerdown', ev => {
   pointers.set(ev.pointerId, ev);
@@ -821,7 +761,6 @@ function endPointer(ev) {
 viewport.addEventListener('pointerup', endPointer);
 viewport.addEventListener('pointercancel', endPointer);
 
-// two-finger scroll pans; pinch (ctrlKey) zooms; a classic mouse wheel zooms
 let trackpadSeen = false;
 viewport.addEventListener('wheel', ev => {
   ev.preventDefault();
@@ -831,7 +770,6 @@ viewport.addEventListener('wheel', ev => {
   if (mouseWheel) return zoomAt(ev.clientX, ev.clientY, Math.exp(-Math.sign(ev.deltaY) * 0.18));
   view.x -= ev.deltaX; view.y -= ev.deltaY; apply();
 }, { passive: false });
-// Safari trackpad pinch
 let g0 = 1;
 window.addEventListener('gesturestart', ev => { ev.preventDefault(); g0 = 1; });
 window.addEventListener('gesturechange', ev => { ev.preventDefault(); zoomAt(ev.clientX, ev.clientY, ev.scale / g0); g0 = ev.scale; });
@@ -841,47 +779,54 @@ const center = () => { const r = viewport.getBoundingClientRect(); return [r.lef
 $('#zin').onclick = () => zoomAt(...center(), 1.25);
 $('#zout').onclick = () => zoomAt(...center(), 0.8);
 $('#zfit').onclick = () => fit();
+$('#pct').onclick = () => startView(true);
 window.addEventListener('keydown', ev => {
+  if (ev.target.closest('input')) return;
   if (ev.key === '+' || ev.key === '=') zoomAt(...center(), 1.25);
   else if (ev.key === '-') zoomAt(...center(), 0.8);
   else if (ev.key === '0') fit();
+  else if (ev.key === '1') startView(true);
   else if (ev.key === 'Escape') select(null);
-  else if (ev.key.startsWith('Arrow')) { const s = 80; view.x += { ArrowLeft: s, ArrowRight: -s }[ev.key] || 0; view.y += { ArrowUp: s, ArrowDown: -s }[ev.key] || 0; apply(); }
+  else if (ev.key.startsWith('Arrow') && !ev.target.closest('.node')) { const s = 80; view.x += { ArrowLeft: s, ArrowRight: -s }[ev.key] || 0; view.y += { ArrowUp: s, ArrowDown: -s }[ev.key] || 0; apply(); }
 });
-window.addEventListener('resize', () => drawMiniViewport());
+function syncHeader() {
+  document.documentElement.style.setProperty('--hh', document.querySelector('header').getBoundingClientRect().height + 'px');
+  drawMiniViewport();
+}
+new ResizeObserver(syncHeader).observe(document.querySelector('header'));
+window.addEventListener('resize', syncHeader);
 
 /* ---------- minimap ---------- */
 const mini = $('#mini'); let miniScale = 1, miniB = null;
 function drawMini() {
   miniB = bounds();
-  const mw = 220, mh = 130, s = Math.min((mw - 16) / (miniB.x1 - miniB.x0), (mh - 16) / (miniB.y1 - miniB.y0));
+  const mw = 200, mh = 120, s = Math.min((mw - 14) / (miniB.x1 - miniB.x0), (mh - 14) / (miniB.y1 - miniB.y0));
   miniScale = s;
-  const ox = (mw - (miniB.x1 - miniB.x0) * s) / 2, oy = (mh - (miniB.y1 - miniB.y0) * s) / 2;
-  miniB.ox = ox; miniB.oy = oy;
+  miniB.ox = (mw - (miniB.x1 - miniB.x0) * s) / 2; miniB.oy = (mh - (miniB.y1 - miniB.y0) * s) / 2;
   const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
-  const col = { llm: v('--llm'), ml: v('--ml'), tool: v('--tool'), auto: v('--auto'), api: v('--step'), human: v('--human'), store: v('--store'), ui: v('--ui'), good: v('--good'), bad: v('--bad'), warn: v('--warn') };
-  const bcol = b => v(({ step: '--step', llm: '--llm', ml: '--ml', human: '--human', store: '--store', ui: '--ui', tool: '--tool', auto: '--auto' })[b.c] || '--step');
-  mini.innerHTML = current.bands.map(b => `<rect x="${ox + (b.x - miniB.x0) * s}" y="${oy + (b.y - miniB.y0) * s}" width="${b.w * s}" height="${b.h * s}" rx="3" fill="${bcol(b)}" fill-opacity=".12" stroke="${bcol(b)}" stroke-opacity=".5"/>`).join('') +
-    current.nodes.map(n => `<rect x="${ox + (n.x - miniB.x0) * s}" y="${oy + (n.y - miniB.y0) * s}" width="${n.w * s}" height="${n.h * s}" rx="1.5" fill="${col[n.k] || v('--line')}"/>`).join('') +
+  const col = k => v('--' + k) || v('--step');
+  mini.innerHTML = current.bands.map(b => `<rect x="${miniB.ox + b.x * s}" y="${miniB.oy + b.y * s}" width="${b.w * s}" height="${b.h * s}" rx="3" fill="${v('--lane-b')}" fill-opacity=".5"/>`).join('') +
+    current.nodes.map(n => `<rect x="${miniB.ox + n.x * s}" y="${miniB.oy + n.y * s}" width="${n.w * s}" height="${n.h * s}" rx="1.5" fill="${col(n.k)}"/>`).join('') +
     `<rect class="vp" id="vp" rx="3"/>`;
   drawMiniViewport();
 }
 function drawMiniViewport() {
   const vp = document.getElementById('vp'); if (!vp || !miniB) return;
   const r = viewport.getBoundingClientRect(), s = miniScale;
-  const wx = -view.x / view.k, wy = -view.y / view.k, ww = r.width / view.k, wh = r.height / view.k;
-  vp.setAttribute('x', miniB.ox + (wx - miniB.x0) * s); vp.setAttribute('y', miniB.oy + (wy - miniB.y0) * s);
-  vp.setAttribute('width', Math.max(4, ww * s)); vp.setAttribute('height', Math.max(4, wh * s));
+  vp.setAttribute('x', miniB.ox + (-view.x / view.k) * s); vp.setAttribute('y', miniB.oy + (-view.y / view.k) * s);
+  vp.setAttribute('width', Math.max(4, r.width / view.k * s)); vp.setAttribute('height', Math.max(4, r.height / view.k * s));
 }
 function miniJump(ev) {
   const m = mini.getBoundingClientRect(), r = viewport.getBoundingClientRect();
-  const wx = (ev.clientX - m.left - miniB.ox) / miniScale + miniB.x0, wy = (ev.clientY - m.top - miniB.oy) / miniScale + miniB.y0;
+  const wx = (ev.clientX - m.left - miniB.ox) / miniScale, wy = (ev.clientY - m.top - miniB.oy) / miniScale;
   view.x = r.width / 2 - wx * view.k; view.y = r.height / 2 - wy * view.k; apply();
 }
 let miniDrag = false;
 mini.addEventListener('pointerdown', ev => { miniDrag = true; mini.setPointerCapture(ev.pointerId); miniJump(ev); });
 mini.addEventListener('pointermove', ev => miniDrag && miniJump(ev));
 mini.addEventListener('pointerup', () => miniDrag = false);
+$('#mapBtn').onclick = ev => { const on = mini.classList.toggle('show'); ev.currentTarget.setAttribute('aria-pressed', on); };
+$('#legendBtn').onclick = ev => { const on = $('#row2').classList.toggle('show'); ev.currentTarget.setAttribute('aria-pressed', on); };
 
 /* ---------- header controls ---------- */
 const tabs = $('#tabs');
@@ -897,15 +842,17 @@ function showTab(key) {
 const owners = $('#owners');
 for (const o of [null, ...OWNERS]) {
   const b = document.createElement('button'); b.className = 'chip' + (o ? '' : ' on'); b.textContent = o || 'Everyone';
-  b.onclick = () => { ownerFilter = o; owners.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); select(null); };
+  b.setAttribute('aria-pressed', !o);
+  b.onclick = () => { ownerFilter = o; owners.querySelectorAll('.chip').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); select(null); };
   owners.appendChild(b);
 }
-$('#anim').onchange = ev => world.classList.toggle('flow', ev.target.checked);
-world.classList.add('flow');
+const anim = $('#anim'); anim.checked = !reduceMotion; world.classList.toggle('flow', anim.checked);
+anim.onchange = ev => world.classList.toggle('flow', ev.target.checked);
 const startKey = () => (VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'pipeline');
 window.addEventListener('hashchange', () => showTab(startKey()));
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => drawMini());
 world.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.dataset.id) { ev.preventDefault(); select(ev.target.dataset.id); } });
+syncHeader();
 showTab(startKey());
 </script>
 </body>
