@@ -179,6 +179,7 @@ row's module (or add a row in the same PR). One implementation per concern.
 | PII redaction before any LLM call | `ai/redact.py` | |
 | Prompt loading, LLM calls, JSON validation | `ai/prompts.py`, `ai/llm.py` | |
 | Embeddings, cosine | `ai/embeddings.py` | |
+| Embedding cache (table `embedding_cache`) | `ai/embedding_cache.py` (`embed_cached`) | every caller with a session |
 | Eval metrics | `evals/metrics.py` | app code never imports `evals` |
 | Features of labelled (user, posting) pairs for offline training | `evals/model_zoo.py` (`featurize`, `Pairs`) | model zoo and X25; `catalog=True` scores against every active posting |
 | Rule-made training labels (`label_source="rules"`, never human) | `evals/rules_labels.py` | rubric rules and the formula's label; no LLM ever labels |

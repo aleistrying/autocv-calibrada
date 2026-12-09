@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy import Float, cast, delete, literal, or_, select
 from sqlalchemy.orm import Session
 
+from ai.embedding_cache import embed_cached
 from ai.embeddings import EmbeddingMismatch, embed_key, get_embedder
 from backend.app.config import get_settings
 from backend.app.db import is_postgres
@@ -70,7 +71,7 @@ def index_posting(session: Session, posting: Posting) -> int:
     if not chunks:
         return 0
     embedder = get_embedder()
-    vectors = embedder.embed([f"{posting.title}. {c}" for c in chunks])
+    vectors = embed_cached(session, [f"{posting.title}. {c}" for c in chunks], embedder)
     model, dim = embed_key(embedder)
     for i, (c, v) in enumerate(zip(chunks, vectors, strict=True)):
         session.add(PostingChunk(posting_id=posting.id, idx=i, text=c, embedding=v, embed_model=model,
@@ -89,7 +90,7 @@ def visible_clause(user_id: int, active_only: bool = True) -> tuple:
 def vector_search(session: Session, user_id: int, query: str, k: int = 5) -> list[Hit]:
     """Top-k chunks visible to `user_id`, best chunk per posting, highest cosine first."""
     embedder = get_embedder()
-    qvec = embedder.embed([query])[0]
+    qvec = embed_cached(session, [query], embedder)[0]
     model, dim = embed_key(embedder)
     same_space = (PostingChunk.embed_model == model) & (PostingChunk.embed_dim == dim)
     if not session.scalar(select(PostingChunk.id).where(same_space).limit(1)):

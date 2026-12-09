@@ -11,6 +11,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from ai.embedding_cache import embed_cached
 from ai.embeddings import embed_key, get_embedder
 from backend.app.config import get_settings
 from backend.app.errors import AppError
@@ -154,7 +155,7 @@ def embed_fact(session: Session, fact: Fact) -> None:
     session.execute(delete(FactEmbedding).where(FactEmbedding.fact_id == fact.id))
     if fact.confirmed:
         embedder = get_embedder()
-        vec = embedder.embed([fact.value])[0]
+        vec = embed_cached(session, [fact.value], embedder)[0]
         model, dim = embed_key(embedder)
         session.add(FactEmbedding(fact_id=fact.id, user_id=fact.user_id, embedding=vec, embed_model=model,
                                   embed_dim=dim))
