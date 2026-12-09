@@ -1,0 +1,61 @@
+{
+ "arm": "rules_bedrock@amazon.nova-micro-v1:0@us-east-1",
+ "load_s": 1.27,
+ "size_mb": 0.0,
+ "latency_ms_mean": 456.7,
+ "latency_ms_p95": 538.9,
+ "peak_rss_mb": 79.9,
+ "failed_calls": 0,
+ "llm_calls": 56,
+ "input_tokens": 19319,
+ "output_tokens": 4491,
+ "cost_usd": 0.0013,
+ "latency_ms_p50": 443.5,
+ "recall_all": [
+  313,
+  316
+ ],
+ "recall": {
+  "name": [
+   93,
+   96
+  ],
+  "email": [
+   45,
+   45
+  ],
+  "phone": [
+   58,
+   58
+  ],
+  "url": [
+   45,
+   45
+  ],
+  "handle": [
+   12,
+   12
+  ],
+  "address": [
+   30,
+   30
+  ],
+  "postal_code": [
+   13,
+   13
+  ],
+  "dob": [
+   10,
+   10
+  ],
+  "id_number": [
+   7,
+   7
+  ]
+ },
+ "keep_damaged_all": [
+  8,
+  1464
+ ],
+ "dataset": "cvs.jsonl"
+}

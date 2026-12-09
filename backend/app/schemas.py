@@ -46,6 +46,7 @@ class HealthOut(BaseModel):
     llm_model: str
     scheduler: str
     active_scorer: str
+    redaction: str = "rules"
 
 
 class AIInfoOut(BaseModel):

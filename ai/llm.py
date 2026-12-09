@@ -241,6 +241,8 @@ class OllamaProvider(OpenAICompatProvider):
 # cost unless BEDROCK_PRICE_IN_PER_M / BEDROCK_PRICE_OUT_PER_M are set.
 _BEDROCK_PRICES = {
     "amazon.nova-micro-v1:0": (0.035, 0.14),
+    "amazon.nova-lite-v1:0": (0.06, 0.24),
+    "ca.amazon.nova-lite-v1:0": (0.06, 0.24),
     "global.amazon.ergo-1.0": (1.00, 3.00),
     "amazon.ergo-1.0": (1.10, 3.30),
 }
