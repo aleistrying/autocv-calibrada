@@ -1,3 +1,5 @@
+"""Unauthenticated liveness probe used by containers and uptime checks."""
+
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import text
 from sqlalchemy.orm import Session

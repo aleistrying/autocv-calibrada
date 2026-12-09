@@ -52,6 +52,7 @@ def _internal_error(request: Request) -> JSONResponse:
 
 
 def install(app: FastAPI) -> None:
+    """Register the trace/log middleware and every exception handler on `app`."""
     @app.middleware("http")
     async def trace_and_log(request: Request, call_next):
         with log_context(trace_id=new_trace_id()) as ctx:

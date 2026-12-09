@@ -152,6 +152,7 @@ def safe_error(exc: BaseException) -> str | None:
 
 
 def root_cause(exc: BaseException) -> BaseException:
+    """Follow `raise ... from ...` links to the original exception."""
     while exc.__cause__ is not None:
         exc = exc.__cause__
     return exc
@@ -187,6 +188,7 @@ def bind(**fields: Any) -> None:
 
 
 def current_trace_id() -> str | None:
+    """The trace id of the request or job being handled, or None outside one."""
     ctx = _context.get()
     return ctx.get("trace_id") if ctx else None
 
@@ -341,6 +343,7 @@ _configured: dict[str, Any] = {}
 
 
 def is_configured() -> bool:
+    """True once `configure()` has run in this process."""
     return bool(_configured)
 
 

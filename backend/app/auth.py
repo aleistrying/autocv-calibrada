@@ -27,6 +27,7 @@ MAX_DB_ID = 2**31  # ids are 32-bit integers on Postgres
 
 
 def create_token(user: User) -> str:
+    """A signed JWT (HS256) whose subject is the user id; lifetime is JWT_EXPIRE_MINUTES."""
     s = get_settings()
     now = datetime.now(UTC)
     payload = {"sub": str(user.id), "iat": now, "exp": now + timedelta(minutes=s.JWT_EXPIRE_MINUTES)}
@@ -104,6 +105,7 @@ def check_invited(email: str) -> None:
 
 
 def upsert_google_user(session: Session, info: dict) -> User:
+    """Find the user by Google subject, else by email, else create one. Commits."""
     user = session.scalar(select(User).where(User.google_sub == info["sub"]))
     if user is None:
         user = session.scalar(select(User).where(User.email == info["email"].lower()))
@@ -133,12 +135,14 @@ def _b64(b: bytes) -> str:
 
 
 def hash_password(password: str) -> str:
+    """scrypt hash in the self-describing \"scrypt$n$r$p$salt$hash\" format, with a fresh random salt."""
     salt = secrets.token_bytes(16)
     digest = hashlib.scrypt(password.encode(), salt=salt, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P, dklen=32)
     return f"scrypt${SCRYPT_N}${SCRYPT_R}${SCRYPT_P}${_b64(salt)}${_b64(digest)}"
 
 
 def verify_password(password: str, stored: str) -> bool:
+    """Constant-time check against a stored hash, using the cost parameters stored in it. False if malformed."""
     try:
         _, n, r, p, salt, digest = stored.split("$")
         expected = base64.b64decode(digest)
@@ -156,11 +160,13 @@ def _dummy_hash() -> str:
 
 
 def check_password_login_enabled() -> None:
+    """403 unless PASSWORD_LOGIN is on."""
     if not get_settings().PASSWORD_LOGIN:
         raise AppError(403, "password_disabled", "Email sign-in is turned off on this server.")
 
 
 def register_password_user(session: Session, email: str, password: str, display_name: str) -> User:
+    """Create a password account (invite list checked, 409 if the email exists). Commits."""
     email = email.strip().lower()
     check_invited(email)
     if session.scalar(select(User.id).where(User.email == email)) is not None:

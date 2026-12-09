@@ -1,3 +1,5 @@
+"""Sign-in routes (email + password, Google, demo), `/me` and the public auth config the login page reads."""
+
 from contextlib import contextmanager
 
 from fastapi import APIRouter, Depends, Request
@@ -27,6 +29,7 @@ router = APIRouter(prefix="/v1", tags=["auth"])
 
 @router.get("/auth/config", response_model=AuthConfigOut)
 def auth_config() -> AuthConfigOut:
+    """Public: which sign-in methods and Lab/AI features this server has turned on."""
     s = get_settings()
     return AuthConfigOut(google_client_id=s.GOOGLE_CLIENT_ID, demo_login=s.DEMO_LOGIN, dev_mode=s.DEV_MODE,
                          rerank_enabled=s.LLM_RERANK_ENABLED, password_login=s.PASSWORD_LOGIN,
@@ -82,6 +85,7 @@ def password_login(body: PasswordLoginIn, request: Request, session: Session = D
 
 @router.post("/auth/google", response_model=TokenOut)
 def google_login(body: GoogleLoginIn, session: Session = Depends(get_session)) -> TokenOut:
+    """Sign in with a Google ID token; creates the user on first sign-in."""
     with _logged("google"):
         info = auth.verify_google_id_token(body.id_token)
         auth.check_invited(info["email"])
@@ -90,6 +94,7 @@ def google_login(body: GoogleLoginIn, session: Session = Depends(get_session)) -
 
 @router.post("/auth/demo", response_model=TokenOut)
 def demo_login(body: DemoLoginIn, session: Session = Depends(get_session)) -> TokenOut:
+    """Sign in as a demo persona, or as a fresh guest with `user=\"new\"`. 403 unless DEMO_LOGIN is on."""
     with _logged(f"demo_{'guest' if body.user == 'new' else 'persona'}"):
         if not get_settings().DEMO_LOGIN:
             raise AppError(403, "demo_disabled", "Demo login is turned off.")

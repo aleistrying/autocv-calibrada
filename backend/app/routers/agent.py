@@ -1,3 +1,5 @@
+"""Assistant ("Ask") endpoints: a tool-using answer, and approval of the write it proposes. Logic in ai/agent.py."""
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 

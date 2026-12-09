@@ -1,3 +1,5 @@
+"""Lab operations: start an ingest run, list runs, and LLM call statistics. Admin-only (see auth.admin_user)."""
+
 from collections import defaultdict
 from datetime import UTC, datetime
 
@@ -16,6 +18,10 @@ router = APIRouter(prefix="/v1/admin", tags=["admin"])
 
 
 def _run_in_background(run_ids: list[int]) -> None:
+    """Run each pre-created IngestRun, then rescore every user's matches and
+    send the failure alert (Slack, if configured).
+
+    Uses its own session (session_scope): it runs after the response was sent."""
     from backend.app.services.jobs import rescore_all
     from ingest.alerts.slack import send_failure_alert
     from ingest.pipeline import load_sources, run_source

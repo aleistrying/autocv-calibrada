@@ -1,3 +1,5 @@
+"""Lab endpoint that serves stored eval run metrics. Admin-only."""
+
 from typing import Literal
 
 from fastapi import APIRouter, Depends
