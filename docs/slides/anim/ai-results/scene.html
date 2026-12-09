@@ -15,6 +15,14 @@ const TILES = [
   { h: "Cites its sources", s: "12 answers, same day", max: 1, fmt: "pct", beat: 3,
     rows: [["Prompt v3", 0.83, "before"], ["Prompt v4", 0.92, "haiku", 3]] },
 ];
+/* Second strip (beat 4): tool choice, the Strong threshold, the errors, and how each answer or fit explains itself.
+   Sources: docs/slides/NUMBERS.md slide 7 rows; docs/EXPERIMENTS.md (18/18 right tool, q14) and docs/FINAL_REPORT.md section 6.1. */
+const CARDS = [
+  { h: "Right tool", v: "18/18", s: "Haiku, same 18 questions" },
+  { h: "Threshold", v: "Strong ≥ 0.70", s: "Held-out 151 pairs: precision 0.875, recall 0.636" },
+  { h: "Errors", v: "1 of 18 wrong", s: "False Strong: eligibility was unknown" },
+  { h: "Why it chose", v: "Shown each time", s: "Tool + source per answer; points per fit" },
+];
 const TAKE = ["We run Claude Haiku with prompt v4: about 13× cheaper than Sonnet."];
 </script>
 <!--
@@ -56,7 +64,12 @@ h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-sp
 .r .tr{height:24px;background:var(--track);border-radius:5px;overflow:hidden}
 .r .tr i{display:block;height:100%;border-radius:5px}
 .r .v{font-size:48px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-#take{position:absolute;left:40px;top:500px;width:1200px;border-top:1.5px solid var(--ink);padding-top:12px}
+.card{position:absolute;top:438px;width:288px;height:140px;background:var(--card);border:1.5px solid var(--line);border-radius:14px;
+  box-shadow:var(--shadow);padding:10px 16px}
+.card .h{font-size:16px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);white-space:nowrap}
+.card .v{font-size:30px;font-weight:800;margin-top:4px;white-space:nowrap}
+.card .s{font-size:17px;font-weight:600;color:var(--mute);margin-top:4px;line-height:1.25}
+#take{position:absolute;left:40px;top:604px;width:1200px;border-top:1.5px solid var(--ink);padding-top:12px}
 #take b{display:block;font-size:34px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
 #take span{display:block;font-size:18px;font-weight:600;color:var(--mute);margin-top:4px;white-space:nowrap}
 </style>
@@ -64,8 +77,10 @@ h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-sp
 <body>
 <div id="stage">
   <h1>How the AI parts score</h1>
-  <div class="zone" id="zSyn" style="top:150px">Synthetic test set<i></i></div>
+  <div class="zone" id="zSyn" style="top:100px">Synthetic test set<i></i></div>
   <div id="tiles"></div>
+  <div class="zone" id="zChk" style="top:402px">Tool choice, threshold, errors, explainability<i></i></div>
+  <div id="cards"></div>
   <div id="take"></div>
 </div>
 <script>
@@ -77,12 +92,12 @@ h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-sp
   const $ = id => document.getElementById(id);
   const show = (el, a, dy = 10) => { el.style.opacity = a; el.style.transform = `translateY(${(1 - a) * dy}px)`; };
 
-  const S = [0, 1800, 3200, 5000, 6000];   // beat k plays from S[k-1] to S[k]
+  const S = [0, 1800, 3200, 5000, 6600, 7600];   // beat k plays from S[k-1] to S[k]
   window.BEATS = S.slice(1);
   window.DURATION_MS = S[S.length - 1];
   const FMT = { pct: v => Math.round(v * 100) + "%", of23: v => Math.round(v) + "/23", dec1: v => v.toFixed(1), int: v => String(Math.round(v)) };
   // [left, top, width, height] per tile, in TILES order.
-  const BOX = [[40, 200, 384, 250], [448, 200, 384, 250], [856, 200, 384, 250]];
+  const BOX = [[40, 140, 384, 250], [448, 140, 384, 250], [856, 140, 384, 250]];
 
   const tiles = TILES.map((t, n) => {
     const [x, y, w, h] = BOX[n];
@@ -96,6 +111,14 @@ h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-sp
     const at = S[beat - 1] + 150;
     return { ...t, el, at, bars: [...el.querySelectorAll(".tr i")], vals: [...el.querySelectorAll(".r .v")],
              rowAt: t.rows.map((r, k) => r[3] ? S[r[3] - 1] + 200 : at + 300 + k * 160) };
+  });
+  const cards = CARDS.map((c, n) => {
+    const el = document.createElement("div");
+    el.className = "card";
+    el.style.left = (40 + n * 304) + "px";
+    el.innerHTML = `<div class="h">${c.h}</div><div class="v">${c.v}</div><div class="s">${c.s}</div>`;
+    $("cards").appendChild(el);
+    return el;
   });
   $("take").innerHTML = `<b>${TAKE[0]}</b>`;
 
@@ -112,7 +135,9 @@ h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-sp
         t.vals[k].textContent = FMT[t.fmt](r[1] * p);
       });
     });
-    show($("take"), easeOut(prog(ms, S[3] + 100, 500)));
+    show($("zChk"), easeOut(prog(ms, S[3] + 50, 400)), 0);
+    cards.forEach((el, n) => show(el, easeOut(prog(ms, S[3] + 150 + n * 180, 450))));
+    show($("take"), easeOut(prog(ms, S[4] + 100, 500)));
   };
   window.renderAt(0);
 })();

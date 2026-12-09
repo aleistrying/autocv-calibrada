@@ -1,7 +1,7 @@
 # Speaking scripts: AutoCV final presentation, Thu Dec 10
 
 
-12 slides, 10:55 of speaking time inside the 12:00 slot (65 s of slack for the hand-overs and a slow press). Each
+12 slides, 11:03 of speaking time inside the 12:00 slot (57 s of slack for the hand-overs and a slow press). Each
 section below is one speaker. "Arrive" is what you say when the slide appears showing only its title; "Press n"
 is what you say after the n-th arrow key (a build step on screen). The words in quotation marks are the lines to say;
 the **On screen** line is what the audience sees at that step, so the voice and the slide say the same thing. The
@@ -16,13 +16,13 @@ slide or in its notes; where it comes from is in `NUMBERS.md`. If a number is no
 | 4 | Live demo | David (Brayan for the assistant) | 5:15 |
 | 5 | Hard requirements are checked first | Lili | 0:30 |
 | 6 | How the assistant answers | Brayan | 0:30 |
-| 7 | How the AI parts score | Brayan | 0:25 |
+| 7 | How the AI parts score | Brayan | 0:33 |
 | 8 | Safeguards | Lili | 0:40 |
 | 9 | Under the hood | Carlos | 0:45 |
 | 10 | Problems we hit | Carlos | 0:25 |
 | 11 | The hardest problem, then what's next | Lili | 0:30 |
 | 12 | Team contributions | Alejandro | 0:25 |
-| | **Total** | | **10:55** |
+| | **Total** | | **11:03** |
 
 Per speaker: Alejandro 1:55 (slides 1, 2, 3, 12), David 2:50 of slide 4, Brayan 2:15 of slide 4 plus 0:55
 (slides 6, 7), with 10 s of slack inside the 5:15, Lili 1:40 (slides 5, 8, 11), Carlos 1:10 (slides 9, 10). Two press rules: press once and wait for the
@@ -118,13 +118,14 @@ narrate the same lines over the backup video (2 min 21 s, so speak faster than t
 - **Press 3 (0:07).** On screen: the answer citing the source and the no-source message. "The answer cites that source. If there is no source, it says: I couldn't find that."
 - **Press 4 (0:06).** On screen: the injected order in a posting being ignored. "An order hidden inside a posting is read as text, not obeyed."
 
-### Slide 7: How the AI parts score (0:25)
+### Slide 7: How the AI parts score (0:33)
 
 - **Arrive (0:02).** "How the AI parts score, on our test set."
 - **Press 1 (0:04).** On screen: 94%. "It picks the right answer 94% of the time, 17 of 18 questions."
 - **Press 2 (0:04).** On screen: 23 of 23. "It blocked all 23 injected orders."
 - **Press 3 (0:08).** On screen: 83% then 92%. "It cites its sources: 83% with prompt version 3, 92% with version 4, the same day. That is one answer in twelve, so we say version 4 meets our targets, not that it is proven better."
-- **Press 4 (0:07).** On screen: Haiku, 13x. "So we run Haiku with version 4: about 13 times cheaper than Sonnet. Over to Lili."
+- **Press 4 (0:08).** On screen: tool choice, threshold, errors, why. "It picked the right tool 18 of 18 times. Strong needs a fit of 0.70; on 151 held-out pairs, precision is 0.875 and recall 0.636. One answer was wrong, question 14. Every answer shows its tool and source, and every fit shows its points."
+- **Press 5 (0:05).** On screen: Haiku, 13x. "So we run Haiku with version 4: about 13 times cheaper than Sonnet. Over to Lili."
 
 ### Brayan: likely questions
 
@@ -160,8 +161,8 @@ narrate the same lines over the backup video (2 min 21 s, so speak faster than t
 - **Arrive (0:03).** "The hardest problem: a fit score a person would agree with."
 - **Press 1 (0:05).** On screen: six inputs merging into one Fit score. "Six inputs go into one fit score."
 - **Press 2 (0:06).** On screen: tried versus worked. "Trained models did not beat our weighted formula: nDCG 0.903 for each, a tie."
-- **Press 3 (0:08).** On screen: Still hard, three limits. "It is still hard. We have few person-made labels, and tuning on them did not beat the baseline on test. Recall is a problem: good jobs get hidden. And our rules found the fewest of a real seeker's picks, 4 of 12."
-- **Press 4 (0:08).** On screen: the four phases. "Phase 1 is built, with the AI re-rank as a beta. Next is applying faster, then the cloud. Over to Alejandro."
+- **Press 3 (0:08).** On screen: Still hard, three limits. "It is still hard. We have few person-made labels, and tuning on them did not beat the baseline on test. Our one risk is recall: good jobs get hidden. And our rules found the fewest of a real seeker's picks, 4 of 12."
+- **Press 4 (0:08).** On screen: the four phases. "The risk stays on screen. Phase 1 is built, with the AI re-rank as a beta. Next is applying faster, then the cloud. Over to Alejandro."
 
 ### Lili: likely questions
 
@@ -209,5 +210,5 @@ narrate the same lines over the backup video (2 min 21 s, so speak faster than t
 
 1 Alejandro 0:25, 2 Alejandro 0:25, 3 Alejandro 0:40 (1:30) to 4 David and Brayan 5:15 (6:45) to 5 Lili 0:30 (7:15) to
 6 Brayan 0:30, 7 Brayan 0:25 (8:10) to 8 Lili 0:40 (8:50) to 9 Carlos 0:45, 10 Carlos 0:25 (10:00) to 11 Lili 0:30 (10:30)
-to 12 Alejandro 0:25 (10:55). The 12:00 limit leaves 65 s. If you are more than 30 s behind at slide 8, skip the second
+to 12 Alejandro 0:25 (11:03). The 12:00 limit leaves 57 s. If you are more than 30 s behind at slide 8, skip the second
 sentence of each Safeguards press, never the three column headings (Your data, When it is unsure, What it may do).
