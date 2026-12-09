@@ -30,6 +30,7 @@ from backend.app.schemas import (
 from backend.app.services.jobs import get_preferences
 from ingest.contracts import Requirements
 from ingest.normalize import parse_location
+from ml.roles import title_matches
 from ml.scorers import per_year
 from ml.taxonomy import canonical_set
 
@@ -52,16 +53,6 @@ def title_case(title: str) -> str:
     """"Data analyst" -> "Data Analyst", keeping words that already have capitals ("BI", "iOS") as they are."""
     return " ".join(w if (w in _SMALL_WORDS and i) or not w.islower() else w[:1].upper() + w[1:]
                     for i, w in enumerate(title.split()))
-
-
-def _title_words(title: str) -> set[str]:
-    return {w for w in re.findall(r"[a-z0-9+#]+", title.lower()) if w not in _SMALL_WORDS}
-
-
-def title_matches(target: str, posting_title: str) -> bool:
-    """A posting is "like" a target title when it contains every word of the target."""
-    words = _title_words(target)
-    return bool(words) and words <= _title_words(posting_title)
 
 
 def yearly_pay(p: Posting) -> float | None:
