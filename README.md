@@ -12,9 +12,9 @@ changes anything without your approval.
 **Final report (course term project):** [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md).
 
 **Slides and demo video:** the 12-slide deck is in [docs/slides](docs/slides/). Present it from the browser
-([docs/slides/deck.html](docs/slides/deck.html), see [DEMO.md](docs/slides/DEMO.md)) or open the PowerPoint with the same
-animations, one short video per step ([docs/slides/AutoCV_final_deck.pptx](docs/slides/AutoCV_final_deck.pptx));
-[docs/slides/AutoCV_final_deck.pdf](docs/slides/AutoCV_final_deck.pdf) is the static version, one page per slide.
+([docs/slides/deck.html](docs/slides/deck.html), see [DEMO.md](docs/slides/DEMO.md)), or open the 12-slide PowerPoint
+that builds click by click with the same animations ([docs/slides/AutoCV_final_deck.pptx](docs/slides/AutoCV_final_deck.pptx));
+[docs/slides/AutoCV_final_deck.pdf](docs/slides/AutoCV_final_deck.pdf) is the static version for D2L, one page per slide.
 [SCRIPTS.md](docs/slides/SCRIPTS.md) has each presenter's lines and likely questions. The backup demo video
 (2 min 21 s) is [demo-ana.mp4](docs/slides/media/demo-ana.mp4), re-recorded Dec 8 afternoon from the auto demo
 ([docs/slides/demo/record.py](docs/slides/demo/record.py)) with the synthetic demo account. The video is also in the final
@@ -150,7 +150,7 @@ All optional; the defaults run offline. Details: [docs/SETUP.md](docs/SETUP.md).
 | `SCHEDULER_ENABLED`, `INGEST_CRON` | `false` / `0 8 * * *` (UTC) | daily ingest → rescore → digest |
 | `INGEST_USER_QUERIES`, `INGEST_MAX_QUERIES_PER_RUN`, `INGEST_QUERY_FILTER` | `true` / `40` / `false` | per-user queries in the daily run; the filter stores only postings that match a query (saves extraction cost) |
 | `ROLE_SUGGEST_LLM` | `false` (default) / `true` | "Ask AI for more" on suggested roles (one AI request, redacted profile, taxonomy fallback) |
-| `SLACK_WEBHOOK_URL` | incoming webhook | without it the digest goes to the API log. The webhook is one shared channel, so only users in `ADMIN_EMAILS` get a digest there; everyone else is skipped (the failure alert is not per user) |
+| `SLACK_WEBHOOK_URL` | incoming webhook | without it the digest goes to the API log. The webhook is one shared channel, so only users in `ADMIN_EMAILS` get a digest there; everyone else is skipped (the failure alert is not per user). Each digest is addressed to one user (header "Daily digest for Ana", line "To: Ana · date"; the email shows only for demo accounts). Demo: the admin button "Send my Slack digest now" in Lab (`POST /v1/admin/digest/send`, own digest only, once per 30 s) |
 | `INGEST_LIVE` | `false` / `true` | fetch the real boards instead of fixtures |
 | `DEV_MODE` | `false` (default) / `true` | developer view: the Lab page and endpoints, per-scorer numbers and the raw posting text, all marked "Dev". Off, the API does not send them and the Lab endpoints answer 404. `dev.py api` / `dev` turn it on |
 

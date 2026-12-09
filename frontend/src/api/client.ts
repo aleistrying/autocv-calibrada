@@ -148,6 +148,7 @@ export const api = {
     request<{ id: number }>("POST", "/v1/feedback", { target_type, target_id, value }),
 
   runIngest: () => request<T.IngestStartOut>("POST", "/v1/admin/ingest/run"),
+  sendDigest: () => request<T.DigestSendOut>("POST", "/v1/admin/digest/send"),
   ingestRuns: () => request<T.IngestRun[]>("GET", "/v1/admin/runs"),
   llmStats: () => request<T.LLMStats>("GET", "/v1/admin/llm-stats"),
   evalRuns: (suite?: string) => request<T.EvalRun[]>("GET", `/v1/evals/runs${query({ suite })}`),
