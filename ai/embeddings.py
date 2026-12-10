@@ -227,7 +227,10 @@ class VectorStore(Protocol):
     def put_many(self, model: str, dim: int, vectors: dict[str, list[float]]) -> None: ...
 
 
-MEMO_SIZE = 16384  # vectors kept per process (8 KB each at 1024 dims: at most ~128 MB; a scoring warm-up must fit)
+# Vectors kept per process (8 KB each at 1024 dims: at most ~256 MB, and only when filled). A scoring warm-up must fit:
+# a 3,300-posting catalogue needs about 19,000 vectors; with a smaller memo the warm-up evicted its own entries and
+# scoring then embedded each missing text with one network call (about 3 postings a second instead of minutes).
+MEMO_SIZE = 32768
 _memo: OrderedDict[tuple[str, int, str], array] = OrderedDict()
 _memo_lock = threading.Lock()
 
