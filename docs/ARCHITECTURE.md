@@ -22,12 +22,16 @@ nearest-neighbour search, which at our scale (hundreds to a few thousand chunks)
 ## Component diagram
 
 The daily workflow alone is in the [README](../README.md#how-it-works). Interactive version with owners and
-files per box: [`diagram/index.html`](diagram/index.html).
+files per box: [`diagram/index.html`](diagram/index.html) (tabs: information flow, states, EC2 demo, local stack + CI,
+models and where they run, modules). It is generated, never edited by hand: `architecture/graph.json` is the code's
+structure from static analysis (`archgraph scan --code`, with `architecture/code.json` holding import cycles, layer
+checks and dead-code candidates), `architecture/views.json` is the curated picture, and `build.py` turns it into the
+page.
 
 ```mermaid
 flowchart TB
   U(["👤 User"]) <--> FE["Frontend · React<br/>Radar · Check a job · Applications · Profile · Ask · Lab (dev mode)"]
-  FE <-->|"REST /v1 + JWT"| API["Backend API · FastAPI<br/>auth · validation · business rules · /health"]
+  FE <-->|"REST /v1 + JWT"| API["Backend API · FastAPI<br/>guardrails · auth · validation · business rules · /health"]
   API <--> DB[("PostgreSQL + pgvector<br/>users · facts · postings · chunks · matches<br/>applications · agent_runs · llm_calls · eval_runs")]
   API --- FS[("File store<br/>raw CVs")]
 
@@ -36,7 +40,7 @@ flowchart TB
     QRY["per-user queries<br/>target titles + accepted roles"] -.->|filter| NRM
     SRC["Greenhouse · Lever · Ashby<br/>SmartRecruiters · fixtures"] --> NRM["normalize · dedupe<br/>gone after 2 misses"]
     NRM --> JX{{"LLM: job_extract<br/>must / nice skills, education, licences"}}
-    JX --> EMB["chunk + embed<br/>bge-small"]
+    JX --> EMB["chunk + embed<br/>bge-small or Titan V2<br/>embedding_cache table"]
   end
   EMB --> DB
 
@@ -106,7 +110,8 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `schemas.py` | request/response models (CONTRACTS §5) |
 | | `auth.py` | JWT, `current_user`, Google ID-token check, email + password (scrypt), demo users |
 | | `errors.py` | `AppError` -> `{code, message, trace_id}`, `X-Trace-Id` header, one `http.request` log line per request |
-| | `ratelimit.py` | usage limits for the routes that call the LLM: per user per hour and global per day, in process memory, off when 0 |
+| | `ratelimit.py` | usage limits for the routes that call the LLM: per user and per address per hour, global per day, per-user quotas, `LLM_KILL_SWITCH`; in process memory, off when 0 |
+| | `guardrails.py` | public-demo guardrails (#184): request size and per-address / per-user request rates on every route, sign-up caps, read-only modes; all off by default, demo values in `infra/deploy/demo.env.example` |
 | | `shared.py`, `netsafe.py` | standard-library helpers several packages use (`read_jsonl`, `as_utc`); SSRF address rules for outbound links |
 | | `observability.py` | the one logging function `log_event` (+ `timed`, `log_exception`, `log_http`): JSON Lines to stdout and `var/logs/app.jsonl`, trace id and user id from the request context, `safe_fields` redaction guard, `add_sink` for future destinations (docs/OBSERVABILITY.md) |
 | | `routers/*.py` | thin HTTP layer: parse, call a service, return a schema |
@@ -141,7 +146,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | `ai` | `contracts.py` | `LLMRequest/Response`, `AgentAnswer`, `TOOLS`, `NO_MATCH_TEXT` |
 | | `llm.py`, `fake_llm.py`, `prompts.py` | providers (fake, native Ollama `/api/chat` with `num_ctx`, `openai_compat`, `bedrock` via boto3 Converse, `cli`) + cache + JSON validation/retry + logging; deterministic fake; prompt loader |
 | | `redact.py`, `extract.py` | PII removal; CV facts and job requirements |
-| | `embeddings.py`, `rag.py` | fake/fastembed; chunking, scoped vector search |
+| | `embeddings.py`, `embedding_cache.py`, `rag.py` | fake / fastembed / Bedrock Titan V2; the `embedding_cache` table (model + size + text hash, no text); chunking, scoped vector search (exact scan) |
 | | `tools.py`, `agent.py`, `judge.py` | five tools; the tool loop + approve; LLM-as-judge |
 | | `rerank.py` | AI re-rank judge: redacted profile summary, posting input, quote check, `ai_order` |
 | `evals` | `contracts.py`, `history.py`, `run.py`, `report.py`, `suites/`, `sandbox.py`, `datasets/`, `metrics.py` | suites -> `EvalRun` -> `history/runs.jsonl` + `eval_runs` (+ MLflow) |
@@ -154,7 +159,8 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `lib/useSingleFlight.ts` | runs an async action once at a time, so a fast double click sends one request |
 | | `pages/onboarding/` | first-run preferences wizard (/welcome) and the gate that opens it once for real users |
 | | `pages/profile/` | fact kinds and icons, date parsing/formatting, the custom kind picker |
-| `infra` | `docker-compose.yml`, `Dockerfile.*`, `Caddyfile*`, `deploy/` | containers, proxy, runbook |
+| `infra` | `docker-compose.yml`, `Dockerfile.*`, `Caddyfile*`, `deploy/` | containers, proxy (also serves the deck at `/slides`), runbook |
+| | `deploy/demo_day.sh` (+ `scripts/db_snapshot.py`) | EC2 demo: one t3.small in ca-central-1, Bedrock-only IAM instance role, Elastic IP + sslip.io, Caddy HTTPS; `reserve-ip`, `ship-db` restores a laptop-built database snapshot |
 
 ## Where shared code lives
 

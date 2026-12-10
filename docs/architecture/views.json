@@ -1,0 +1,3673 @@
+{
+ "title": "AutoCV Calibrada",
+ "subtitle": "how it works",
+ "graph": "graph.json",
+ "people": [
+  "Carlos",
+  "David",
+  "Alejandro",
+  "Lili",
+  "Brayan"
+ ],
+ "edgeStyleLabels": {
+  "solid": "call / write",
+  "dotted": "read",
+  "dashed": "optional"
+ },
+ "tabs": [
+  {
+   "id": "pipeline",
+   "label": "Information flow",
+   "domain": "flow",
+   "columns": [
+    {
+     "id": "c1"
+    },
+    {
+     "id": "g",
+     "spine": true
+    },
+    {
+     "id": "a",
+     "spine": true
+    },
+    {
+     "id": "c3"
+    },
+    {
+     "id": "c4"
+    },
+    {
+     "id": "c5"
+    },
+    {
+     "id": "d",
+     "spine": true
+    }
+   ],
+   "lanes": [
+    {
+     "id": "profile",
+     "title": "1 · Profile: CV to facts",
+     "note": "redaction runs before every model call"
+    },
+    {
+     "id": "matching",
+     "title": "2 · Matching: rules, then ML"
+    },
+    {
+     "id": "check",
+     "title": "3 · Check one job"
+    },
+    {
+     "id": "tracker",
+     "title": "4 · Tracker + Lab"
+    },
+    {
+     "id": "assistant",
+     "title": "5 · Assistant: agent + RAG"
+    },
+    {
+     "id": "ingest",
+     "title": "6 · Daily ingest, per user",
+     "note": "in-process cron"
+    },
+    {
+     "id": "evals",
+     "title": "7 · Evaluation + tests → CI"
+    }
+   ],
+   "nodes": [
+    {
+     "id": "guard",
+     "lane": "profile",
+     "col": "g",
+     "kind": "sec",
+     "icon": "shield",
+     "title": "Guardrails",
+     "subtitle": "rates · quotas · kill switch",
+     "owner": "Carlos",
+     "spine": true,
+     "laneTo": "assistant",
+     "detail": "Demo guardrails (#184) sit in front of every route. Per-address and per-user request rates, AI quotas per user (analyze 5, agent 8, upload 2 on demo day), a global daily AI cap, sign-up caps, a request-size limit, LLM_KILL_SWITCH (every AI route answers 503 ai_paused, the feed falls back to the rules order) and the read-only modes for the shared Ana/Ben personas. All off by default; infra/deploy/demo.env.example holds the demo-day values.",
+     "files": [
+      "backend/app/guardrails.py",
+      "backend/app/ratelimit.py",
+      "infra/deploy/demo.env.example"
+     ]
+    },
+    {
+     "id": "api",
+     "lane": "profile",
+     "col": "a",
+     "kind": "api",
+     "icon": "server",
+     "title": "API · FastAPI",
+     "subtitle": "REST /v1 · JWT",
+     "owner": "Carlos",
+     "spine": true,
+     "laneTo": "assistant",
+     "detail": "The single backend process. Routers are thin: they parse the request, call a service in backend/app/services/ and return a schema. The React client (frontend/src/api/client.ts) is the only code that calls fetch; 37 of its 37 calls match a route (code graph). Sign-in: Google ID token, email + password (scrypt), guest or seeded demo users, all returning a JWT. The daily scheduler also starts inside this process.",
+     "files": [
+      "backend/app/main.py",
+      "backend/app/auth.py",
+      "backend/app/routers/"
+     ],
+     "ref": "backend-app-main-py"
+    },
+    {
+     "id": "db",
+     "lane": "profile",
+     "col": "d",
+     "kind": "store",
+     "icon": "db",
+     "title": "PostgreSQL + pgvector",
+     "subtitle": "SQLite in quick dev",
+     "owner": "Carlos",
+     "spine": true,
+     "detail": "One database for rows and vectors. pgvector keeps each embedding next to its row, tagged with embed_model and embed_dim (384 bge-small, 1024 Titan), so retrieval filters by owner and scope in one SQL query. The embedding_cache table keeps every vector ever computed, keyed by model, size and text hash (no text stored). On a laptop the same code runs on SQLite with numpy cosine.",
+     "files": [
+      "backend/app/models.py",
+      "backend/app/db.py",
+      "backend/alembic/versions/",
+      "docs/diagrams/schema.md"
+     ]
+    },
+    {
+     "id": "fe_prof",
+     "lane": "profile",
+     "col": "c1",
+     "kind": "ui",
+     "icon": "upload",
+     "title": "Profile screen",
+     "subtitle": "upload CV · review facts",
+     "owner": "David",
+     "detail": "The user uploads a PDF, DOCX or text CV, can first preview exactly what will be redacted, and later reviews every extracted fact. Real calls: POST /v1/profile/cv, POST /v1/cv/redact-preview, PATCH and DELETE /v1/profile/facts/{id}.",
+     "files": [
+      "frontend/src/pages/Profile.tsx",
+      "frontend/src/pages/profile/RedactPreview.tsx",
+      "frontend/src/api/client.ts"
+     ],
+     "ref": "frontend-src-pages-profile-tsx"
+    },
+    {
+     "id": "redact",
+     "lane": "profile",
+     "col": "c3",
+     "kind": "sec",
+     "icon": "shield",
+     "title": "Redact PII",
+     "subtitle": "rules + Bedrock 2nd pass",
+     "owner": "Alejandro",
+     "detail": "Runs before any model sees text: the CV here, and the profile summary sent to the AI re-rank and the role suggestions. Rules replace name, email, URL, handle, date of birth, phone, ID numbers, street address and postal code with tags; city, titles, skills and dates stay. A second pass (REDACT_SECOND_PASS=llm) asks a small model for names the rules missed: Ollama qwen2.5:0.5b on a laptop, Amazon Bedrock Nova Lite in ca-central-1 on the EC2 demo (own AWS account only). Any error keeps the rules-only result.",
+     "files": [
+      "ai/redact.py",
+      "backend/app/services/documents.py"
+     ],
+     "ref": "ai-redact-py"
+    },
+    {
+     "id": "fs",
+     "lane": "profile",
+     "col": "c3",
+     "kind": "store",
+     "icon": "box",
+     "title": "File store",
+     "subtitle": "raw CV, by user and hash",
+     "owner": "Carlos",
+     "row": 1,
+     "detail": "The uploaded file is written to FILE_STORE_DIR/&lt;user id&gt;/&lt;sha256&gt;.&lt;ext&gt;. The row in cv_documents keeps its path. Only redacted text leaves for a model; the raw file never does.",
+     "files": [
+      "backend/app/services/profile.py",
+      "backend/app/config.py"
+     ],
+     "ref": "backend-app-services-profile-py"
+    },
+    {
+     "id": "cvx",
+     "lane": "profile",
+     "col": "c4",
+     "kind": "llm",
+     "icon": "spark",
+     "title": "Extract CV facts",
+     "subtitle": "cv_extract.v6",
+     "tag": "LLM",
+     "owner": "Alejandro",
+     "detail": "LLM step. The redacted text goes to the configured provider (fake in tests and CI, local Ollama, an OpenAI-compatible API, Amazon Bedrock, or a CLI; LLM_PROVIDER). It returns JSON facts (skill, education, experience, years, level) with an evidence quote; Pydantic validates it with one retry. Facts are saved with confirmed=false.",
+     "files": [
+      "ai/extract.py",
+      "ai/llm.py",
+      "prompts/cv_extract.v6.md"
+     ],
+     "ref": "ai-extract-py"
+    },
+    {
+     "id": "confirm",
+     "lane": "profile",
+     "col": "c5",
+     "kind": "human",
+     "icon": "usercheck",
+     "title": "You confirm",
+     "subtitle": "edit · add · delete facts",
+     "tag": "Approve",
+     "owner": "David",
+     "detail": "Approval point 1. Facts found in the CV are drafts. Only confirmed, unexpired facts are used for matching, so a wrong extraction cannot silently skew results. Confirming is PATCH /v1/profile/facts/{id}; removing is DELETE.",
+     "files": [
+      "frontend/src/pages/Profile.tsx",
+      "backend/app/routers/profile.py",
+      "backend/app/services/profile.py"
+     ],
+     "ref": "frontend-src-pages-profile-tsx"
+    },
+    {
+     "id": "roles",
+     "lane": "profile",
+     "col": "c4",
+     "kind": "ml",
+     "icon": "target",
+     "title": "Roles you might fit",
+     "subtitle": "role map · LLM refresh off",
+     "owner": "Lili",
+     "row": 1,
+     "detail": "After the facts are confirmed: 3 to 6 adjacent titles from the confirmed skills and the role map data/taxonomy/roles.csv (ml/roles.py:suggest_roles). An LLM refresh exists (ai/roles.py, ROLE_SUGGEST_LLM, off by default) and sees the redacted profile only. The user presses Add or Not for me (suggested -> accepted | dismissed); accepted roles join the daily per-user ingest queries.",
+     "files": [
+      "backend/app/services/roles.py",
+      "ai/roles.py",
+      "ml/roles.py"
+     ],
+     "ref": "backend-app-services-roles-py"
+    },
+    {
+     "id": "fe_radar",
+     "lane": "matching",
+     "col": "c1",
+     "kind": "ui",
+     "icon": "radar",
+     "title": "Radar",
+     "subtitle": "your matches + why",
+     "owner": "David",
+     "detail": "The main screen. Shows each matched job with its fit label, three reasons and the missing skills; filters by city, work mode and posting age; optional AI rank mode (beta). Real call: GET /v1/jobs/feed. Thumbs up/down go to POST /v1/feedback.",
+     "files": [
+      "frontend/src/pages/Radar.tsx",
+      "frontend/src/components/JobCard.tsx",
+      "frontend/src/components/MatchDetails.tsx"
+     ],
+     "ref": "frontend-src-pages-radar-tsx"
+    },
+    {
+     "id": "ranker",
+     "lane": "matching",
+     "col": "c3",
+     "kind": "ml",
+     "icon": "trend",
+     "title": "Weighted fit",
+     "subtitle": "skills 40 · exp 15 · place 15 · edu 10 · field 10 · prefs 10",
+     "owner": "Lili",
+     "detail": "Default scorer (ACTIVE_SCORER=weighted): a fixed formula gives a fit score, blended with direction fit when the user set target titles. Thresholds: strong at 0.70 and possible at 0.45, each also needing a skill-coverage floor. Output is a fit label (strong, possible, weak), three reasons with quotes, and missing skills. Same input, same answer; cached in the matches table and recomputed when facts or preferences change.",
+     "files": [
+      "ml/score.py",
+      "ml/direction.py",
+      "ml/gaps.py",
+      "backend/app/services/jobs.py"
+     ],
+     "ref": "ml-score-py"
+    },
+    {
+     "id": "scorers",
+     "lane": "matching",
+     "col": "c4",
+     "kind": "ml",
+     "icon": "bars",
+     "title": "Scorers",
+     "subtitle": "skills · BM25 · TF-IDF · cosine · RRF",
+     "owner": "Lili",
+     "detail": "Several signals, since cosine similarity alone misses must-have skills: skill coverage (level-weighted), Jaccard, TF-IDF, BM25, dense cosine on the active embedder's vectors, max-sim, hybrid RRF, plus graded preferences (title similarity, salary curve). Skill names are mapped through a taxonomy first.",
+     "files": [
+      "ml/scorers.py",
+      "ml/score.py",
+      "ml/taxonomy.py",
+      "ai/embeddings.py"
+     ],
+     "ref": "ml-scorers-py"
+    },
+    {
+     "id": "gates",
+     "lane": "matching",
+     "col": "c5",
+     "kind": "ml",
+     "icon": "gate",
+     "title": "Hard gates",
+     "subtitle": "PASS · FAIL · UNKNOWN",
+     "tag": "Rules",
+     "owner": "Lili",
+     "detail": "Plain rules, no model. Employer-side requirements always gate: education, licence, language, work authorization, experience, posting status and age. Location and work mode only FAIL when the user marked them hard. FAIL hides the job with a logged reason; UNKNOWN still shows it with a check-this badge.",
+     "files": [
+      "ml/gates.py",
+      "ml/qualifications.py",
+      "ml/contracts.py"
+     ],
+     "ref": "ml-gates-py"
+    },
+    {
+     "id": "rerank",
+     "lane": "matching",
+     "col": "c3",
+     "kind": "llm",
+     "icon": "scale",
+     "title": "AI re-rank",
+     "subtitle": "rerank_judge.v1 · opt-in",
+     "tag": "LLM",
+     "owner": "Brayan",
+     "row": 1,
+     "optional": true,
+     "detail": "Optional beta, off by default (LLM_RERANK_ENABLED=false, and the user must pick AI rank mode). An LLM judge re-orders the top 50 jobs already shown. It never hides a job or changes its label. The reply must quote the posting, otherwise that job keeps its rules position. Results are cached in rerank_cache; the profile goes through ai/redact.py first.",
+     "files": [
+      "ai/rerank.py",
+      "backend/app/services/rerank.py",
+      "prompts/rerank_judge.v1.md"
+     ],
+     "ref": "ai-rerank-py"
+    },
+    {
+     "id": "learned",
+     "lane": "matching",
+     "col": "c4",
+     "kind": "ml",
+     "icon": "cpu",
+     "title": "Learned scorer",
+     "subtitle": "logistic regression · evaluated, off",
+     "owner": "Lili",
+     "row": 1,
+     "optional": true,
+     "detail": "Code exists but the app does not use it: ACTIVE_SCORER=weighted is the default and no artifact is committed. python scripts/dev.py train can fit it from labelled pairs into ml/artifacts/learned_v1.joblib, and ACTIVE_SCORER=auto would then use it. Per-user learned weights are Phase 2 (planned, not built); the model zoo found no trained model better than the formula on today's labels.",
+     "files": [
+      "ml/train.py",
+      "ml/features.py",
+      "evals/model_zoo.py",
+      "ml/artifacts/"
+     ],
+     "ref": "ml-train-py"
+    },
+    {
+     "id": "ck",
+     "lane": "check",
+     "col": "c1",
+     "kind": "ui",
+     "icon": "paste",
+     "title": "Check a job",
+     "subtitle": "paste · link · file",
+     "owner": "David",
+     "detail": "Paste a posting, give a job-board link or upload a PDF/DOCX/Markdown file, and get a verdict. Real calls: POST /v1/analyze, POST /v1/analyze/source (link or file), PATCH /v1/analyze/{id} to fix the guessed title.",
+     "files": [
+      "frontend/src/pages/CheckJob.tsx",
+      "frontend/src/components/MatchDetails.tsx"
+     ],
+     "ref": "frontend-src-pages-checkjob-tsx"
+    },
+    {
+     "id": "intake",
+     "lane": "check",
+     "col": "c3",
+     "kind": "step",
+     "icon": "doc",
+     "title": "Smart intake",
+     "subtitle": "text · Markdown · link · file",
+     "owner": "David",
+     "detail": "Turns any input into plain posting text and a guessed title and company. Links are fetched only from an allowlist of job boards, with an SSRF guard and a pinned address. The result is stored as a private posting, visible only to its owner.",
+     "files": [
+      "backend/app/services/intake.py",
+      "backend/app/netsafe.py",
+      "backend/app/services/documents.py"
+     ],
+     "ref": "backend-app-services-intake-py"
+    },
+    {
+     "id": "jx2",
+     "lane": "check",
+     "col": "c4",
+     "kind": "llm",
+     "icon": "spark",
+     "title": "Extract needs",
+     "subtitle": "job_extract.v4",
+     "tag": "LLM",
+     "owner": "Alejandro",
+     "detail": "LLM step, the same code the daily ingest uses. Reads the posting and returns validated JSON: must-have and nice-to-have skills, minimum education, licences, language. The private posting is also chunked and embedded so the owner's assistant can search it.",
+     "files": [
+      "ai/extract.py",
+      "prompts/job_extract.v4.md",
+      "backend/app/services/jobs.py"
+     ],
+     "ref": "ai-extract-py"
+    },
+    {
+     "id": "score2",
+     "lane": "check",
+     "col": "c5",
+     "kind": "ml",
+     "icon": "gate",
+     "title": "Gates + scorers",
+     "subtitle": "same ml/score.py as the feed",
+     "owner": "Lili",
+     "detail": "Scores this one posting against the user's confirmed profile with the same gates, scorers and weighted formula as the daily feed, so a checked job and a feed job are judged identically. Returns gate results, fit label, reasons and gaps.",
+     "files": [
+      "ml/score.py",
+      "ml/gates.py",
+      "backend/app/services/jobs.py"
+     ],
+     "ref": "ml-score-py"
+    },
+    {
+     "id": "fe_apps",
+     "lane": "tracker",
+     "col": "c1",
+     "kind": "ui",
+     "icon": "list",
+     "title": "Applications",
+     "subtitle": "saved to offer",
+     "owner": "David",
+     "detail": "Tracker board. Real calls: GET and POST /v1/applications, PATCH /v1/applications/{id}.",
+     "files": [
+      "frontend/src/pages/Applications.tsx"
+     ],
+     "ref": "frontend-src-pages-applications-tsx"
+    },
+    {
+     "id": "apps",
+     "lane": "tracker",
+     "col": "c3",
+     "kind": "step",
+     "icon": "history",
+     "title": "Tracker rules",
+     "subtitle": "allowed moves · event log",
+     "owner": "Carlos",
+     "detail": "Enforces which status can follow which (saved, applied, interview, offer, rejected, withdrawn) and writes an application_events row for every change. The assistant's approved writes go through the same service.",
+     "files": [
+      "backend/app/services/applications.py",
+      "backend/app/routers/applications.py"
+     ],
+     "ref": "backend-app-services-applications-py"
+    },
+    {
+     "id": "fe_lab",
+     "lane": "tracker",
+     "col": "c1",
+     "kind": "ui",
+     "icon": "layout",
+     "title": "Lab",
+     "subtitle": "dev mode / admins only",
+     "owner": "David",
+     "row": 1,
+     "detail": "Internal console, shown only with DEV_MODE or ADMIN_EMAILS. Charts eval metrics over time (GET /v1/evals/runs), LLM call stats (/v1/admin/llm-stats) and ingest runs, and has a Run now button (POST /v1/admin/ingest/run).",
+     "files": [
+      "frontend/src/pages/Lab.tsx",
+      "backend/app/routers/evals.py",
+      "backend/app/routers/admin.py"
+     ],
+     "ref": "frontend-src-pages-lab-tsx"
+    },
+    {
+     "id": "monitor",
+     "lane": "tracker",
+     "col": "c3",
+     "kind": "ui",
+     "icon": "pulse",
+     "title": "Monitoring",
+     "subtitle": "admin page · in progress",
+     "owner": "David",
+     "row": 1,
+     "optional": true,
+     "detail": "Planned / in progress: an admin Monitoring page on branch feat/admin-monitoring. It is not on main when this diagram was generated, so it is drawn dashed and has no arrows.",
+     "files": [
+      "backend/app/routers/admin.py"
+     ],
+     "ref": "backend-app-routers-admin-py"
+    },
+    {
+     "id": "ask",
+     "lane": "assistant",
+     "col": "c1",
+     "kind": "ui",
+     "icon": "msg",
+     "title": "Ask sheet",
+     "subtitle": "shows tool used, why, sources",
+     "owner": "David",
+     "detail": "Side sheet on every screen. Each answer shows which tool ran and why, plus clickable sources that open the job; with no source it says it could not find it. A proposed change appears as an Approve / Cancel card.",
+     "files": [
+      "frontend/src/components/AssistantSheet.tsx",
+      "frontend/src/api/client.ts"
+     ],
+     "ref": "frontend-src-components-assistantsheet-tsx"
+    },
+    {
+     "id": "agent",
+     "lane": "assistant",
+     "col": "c3",
+     "kind": "llm",
+     "icon": "bot",
+     "title": "Agent",
+     "subtitle": "agent_system.v4 · max 4 steps",
+     "tag": "LLM",
+     "owner": "Brayan",
+     "detail": "The agent is an LLM step: a plain Python loop with prompted-JSON tool calling (any provider). Each step the model returns a tool + arguments with a one-line reason, or a final answer; at most 4 tool calls, then it stops. Every run is saved in agent_runs. Posting text is treated as data, and a write is only proposed when the user asked for one.",
+     "files": [
+      "ai/agent.py",
+      "prompts/agent_system.v4.md"
+     ],
+     "ref": "ai-agent-py"
+    },
+    {
+     "id": "t1",
+     "lane": "assistant",
+     "col": "c4",
+     "kind": "tool",
+     "icon": "search",
+     "title": "search_jobs",
+     "subtitle": "the user's matched jobs",
+     "tag": "Tool",
+     "owner": "Brayan",
+     "detail": "Tool, no LLM. Returns the Radar's own list (same city and work-mode filter, at most 10) through the feed service, with fit labels and eligibility, so the assistant can never show a job the Radar would hide.",
+     "files": [
+      "ai/tools.py",
+      "backend/app/services/jobs.py"
+     ],
+     "ref": "ai-tools-py"
+    },
+    {
+     "id": "t2",
+     "lane": "assistant",
+     "col": "c4",
+     "kind": "tool",
+     "icon": "help",
+     "title": "explain_match",
+     "subtitle": "gates + reasons for one job",
+     "tag": "Tool",
+     "owner": "Brayan",
+     "row": 1,
+     "detail": "Tool, no LLM. Reads the cached match for one posting: fit, reasons with quotes, missing skills and the gates that are not PASS.",
+     "files": [
+      "ai/tools.py",
+      "backend/app/services/jobs.py"
+     ],
+     "ref": "ai-tools-py"
+    },
+    {
+     "id": "t3",
+     "lane": "assistant",
+     "col": "c4",
+     "kind": "tool",
+     "icon": "doc",
+     "title": "search_postings",
+     "subtitle": "RAG over posting text",
+     "tag": "Tool",
+     "owner": "Brayan",
+     "row": 2,
+     "detail": "Tool that does the retrieval half of RAG: embeds the question, searches posting chunks the user may see, drops hits below a similarity floor, and returns the best sentence of each hit as a quote and source. The agent LLM then writes the answer from these chunks. Below the floor the result is empty, so the answer is \"no match\", not a guess.",
+     "files": [
+      "ai/tools.py",
+      "ai/rag.py"
+     ],
+     "ref": "ai-tools-py"
+    },
+    {
+     "id": "t4",
+     "lane": "assistant",
+     "col": "c5",
+     "kind": "tool",
+     "icon": "gap",
+     "title": "skill_gaps",
+     "subtitle": "what blocks your best jobs",
+     "tag": "Tool",
+     "owner": "Brayan",
+     "row": 0,
+     "detail": "Tool, no LLM. Counts the missing skills that most often hold back the user's matched jobs.",
+     "files": [
+      "ai/tools.py",
+      "ml/gaps.py"
+     ],
+     "ref": "ai-tools-py"
+    },
+    {
+     "id": "t5",
+     "lane": "assistant",
+     "col": "c4",
+     "kind": "tool",
+     "icon": "pencil",
+     "title": "update_application",
+     "subtitle": "proposes a write only",
+     "owner": "Brayan",
+     "row": 3,
+     "detail": "The only tool that changes data, and it does not change anything itself: it returns a proposed action stored on the agent run. Nothing is written until the user approves.",
+     "files": [
+      "ai/tools.py",
+      "ai/agent.py"
+     ],
+     "ref": "ai-tools-py"
+    },
+    {
+     "id": "rag",
+     "lane": "assistant",
+     "col": "c5",
+     "kind": "tool",
+     "icon": "search",
+     "title": "Vector search",
+     "subtitle": "exact cosine scan · floor",
+     "owner": "Brayan",
+     "row": 2,
+     "detail": "Retrieval. Scope (public, or private and owned by the user; active only) is filtered inside the SQL query before ranking. On PostgreSQL ranking is pgvector cosine distance; on SQLite it is numpy. Chunks are 700 characters with 120 overlap. The floor is calibrated per embedding model (0.6 for bge-small, 0.15 for Titan V2).",
+     "files": [
+      "ai/rag.py",
+      "ai/embeddings.py",
+      "prompts/rag_answer.v1.md"
+     ],
+     "ref": "ai-rag-py"
+    },
+    {
+     "id": "approve",
+     "lane": "assistant",
+     "col": "c5",
+     "kind": "human",
+     "icon": "usercheck",
+     "title": "You approve",
+     "subtitle": "Approve / Cancel card",
+     "owner": "David",
+     "row": 3,
+     "detail": "Approval point 2. The user sees what the agent wants to change and clicks Approve, which calls POST /v1/agent/approve with the run id. The server claims the run with one conditional UPDATE, so two clicks or two tabs write once. Cancel writes nothing.",
+     "files": [
+      "frontend/src/components/AssistantSheet.tsx",
+      "ai/agent.py",
+      "backend/app/routers/agent.py"
+     ],
+     "ref": "frontend-src-components-assistantsheet-tsx"
+    },
+    {
+     "id": "sched",
+     "lane": "ingest",
+     "col": "c1",
+     "kind": "auto",
+     "icon": "clock",
+     "title": "Daily scheduler",
+     "subtitle": "APScheduler · INGEST_CRON",
+     "owner": "Alejandro",
+     "detail": "Runs once a day inside the API process (UTC cron). Off unless SCHEDULER_ENABLED=true. One run does: build the per-user queries (every user's target titles and accepted suggested roles x their places, deduped, capped by INGEST_MAX_QUERIES_PER_RUN), ingest every source (with INGEST_QUERY_FILTER only postings that match a query are stored), rescore every user, alert on failed sources, send digests. Safe to run twice: ingest upserts and the digest only lists postings first seen in the run. Lab's Run now starts the same job.",
+     "files": [
+      "ingest/scheduler.py",
+      "ingest/queries.py",
+      "backend/app/main.py",
+      "backend/app/config.py"
+     ],
+     "ref": "ingest-scheduler-py"
+    },
+    {
+     "id": "src",
+     "lane": "ingest",
+     "col": "c1",
+     "kind": "ext",
+     "icon": "globe",
+     "title": "Job boards",
+     "subtitle": "Greenhouse · Lever · Ashby · SmartRecruiters",
+     "owner": "Alejandro",
+     "row": 1,
+     "detail": "Public job-board APIs listed in sources.yaml, fetched politely (1 request per second, timeout, user agent). Live fetching needs INGEST_LIVE=true; otherwise only fixtures are read, so tests and CI never touch the network. Raw payloads can be archived and replayed.",
+     "files": [
+      "ingest/sources.yaml",
+      "ingest/sources/",
+      "ingest/pipeline.py"
+     ],
+     "ref": "ingest-pipeline-py"
+    },
+    {
+     "id": "queries",
+     "lane": "ingest",
+     "col": "c3",
+     "kind": "auto",
+     "icon": "filter",
+     "title": "Per-user queries",
+     "subtitle": "titles + accepted roles × places",
+     "owner": "Alejandro",
+     "detail": "ingest/queries.py builds the run's query plan from every user's target titles and accepted suggested roles, crossed with their places, deduped and capped round-robin (INGEST_MAX_QUERIES_PER_RUN). With INGEST_QUERY_FILTER only postings that match one query are stored.",
+     "files": [
+      "ingest/queries.py",
+      "ingest/scheduler.py"
+     ],
+     "ref": "ingest-queries-py"
+    },
+    {
+     "id": "norm",
+     "lane": "ingest",
+     "col": "c3",
+     "kind": "step",
+     "icon": "filter",
+     "title": "Normalize + dedupe",
+     "subtitle": "salary · place · content hash",
+     "owner": "Alejandro",
+     "row": 1,
+     "detail": "One Posting shape for every source: HTML to text, location and province, work mode, salary range. Upserts by (source, source id); a content hash decides whether the posting changed and a repost of an old job keeps its lineage.",
+     "files": [
+      "ingest/normalize.py",
+      "ingest/dedupe.py",
+      "ingest/contracts.py"
+     ],
+     "ref": "ingest-normalize-py"
+    },
+    {
+     "id": "jx",
+     "lane": "ingest",
+     "col": "c4",
+     "kind": "llm",
+     "icon": "spark",
+     "title": "Extract needs",
+     "subtitle": "job_extract.v4",
+     "tag": "LLM",
+     "owner": "Alejandro",
+     "row": 1,
+     "detail": "LLM step. Skills, education, licences and language as validated JSON, cached by content hash so each posting is extracted once. Transient errors (timeout, 429, 5xx) are retried. Every call is logged to llm_calls (purpose, prompt version, latency, tokens, never the text).",
+     "files": [
+      "ai/extract.py",
+      "prompts/job_extract.v4.md",
+      "ai/llm.py"
+     ],
+     "ref": "ai-extract-py"
+    },
+    {
+     "id": "emb",
+     "lane": "ingest",
+     "col": "c5",
+     "kind": "ml",
+     "icon": "layers",
+     "title": "Chunk + embed",
+     "subtitle": "bge-small 384-d or Titan 1024-d",
+     "owner": "Alejandro",
+     "row": 1,
+     "detail": "Splits each posting into chunks and embeds them with the embedder EMBED_PROVIDER picks: fastembed bge-small (384-d, local), Amazon Titan Text Embeddings V2 on Bedrock (1024-d), or a deterministic hash embedder in tests. Each vector records its embed_model and embed_dim, and vectors from different embedders are never compared. The vectors are used by the dense scorers and by the assistant's RAG search. User facts are embedded when they are saved.",
+     "files": [
+      "ai/embeddings.py",
+      "ai/rag.py",
+      "scripts/reembed.py"
+     ],
+     "ref": "ai-embeddings-py"
+    },
+    {
+     "id": "ecache",
+     "lane": "ingest",
+     "col": "c5",
+     "kind": "store",
+     "icon": "db",
+     "title": "Embedding cache",
+     "subtitle": "model + size + text hash",
+     "owner": "Alejandro",
+     "row": 2,
+     "detail": "ai/embedding_cache.py (#177): every vector is looked up by (embed_model, embed_dim, sha256 of the text) before the embedder is called, and stored after, in the embedding_cache table (no text kept). EMBED_CACHE=auto is on for every embedder except fake. A Titan vector is paid for once: scripts/db_snapshot.py builds it on the laptop and ship-db carries it to the server.",
+     "files": [
+      "ai/embedding_cache.py",
+      "ai/embeddings.py",
+      "scripts/db_snapshot.py"
+     ],
+     "ref": "ai-embedding-cache-py"
+    },
+    {
+     "id": "life",
+     "lane": "ingest",
+     "col": "c3",
+     "kind": "step",
+     "icon": "history",
+     "title": "Lifecycle",
+     "subtitle": "gone after 2 missed days",
+     "owner": "Alejandro",
+     "row": 2,
+     "detail": "After a successful fetch, an active posting absent from it gets one miss per day; at 2 it becomes gone (hidden, kept for history). A failed fetch never counts as a miss, so a board outage hides nothing.",
+     "files": [
+      "ingest/lifecycle.py",
+      "ingest/contracts.py"
+     ],
+     "ref": "ingest-lifecycle-py"
+    },
+    {
+     "id": "digest",
+     "lane": "ingest",
+     "col": "c4",
+     "kind": "auto",
+     "icon": "bell",
+     "title": "Digest + alerts",
+     "subtitle": "top 5 new matches · failures",
+     "owner": "Alejandro",
+     "detail": "After the run, builds one digest per user from their best new feed items (only postings first seen in this run), and a failure alert listing sources that failed. Formatted as Slack Block Kit.",
+     "files": [
+      "ingest/alerts/slack.py",
+      "ingest/scheduler.py"
+     ],
+     "ref": "ext-slack"
+    },
+    {
+     "id": "slack",
+     "lane": "ingest",
+     "col": "c5",
+     "kind": "ext",
+     "icon": "send",
+     "title": "Slack",
+     "subtitle": "incoming webhook",
+     "owner": "Alejandro",
+     "detail": "POSTs to SLACK_WEBHOOK_URL. When it is not set the message is only logged as slack.not_configured. Slack is the only alert channel; there is no email alert.",
+     "files": [
+      "ingest/alerts/slack.py",
+      "backend/app/config.py"
+     ],
+     "ref": "ext-slack"
+    },
+    {
+     "id": "data",
+     "lane": "evals",
+     "col": "c1",
+     "kind": "store",
+     "icon": "rows",
+     "title": "Labels + fixtures",
+     "subtitle": "synthetic + team human labels",
+     "owner": "Lili",
+     "detail": "Human-labelled profile and job pairs (blind, with a rubric), fixture postings and personas, and the retrieval, extraction, agent and injection question sets. All synthetic or public.",
+     "files": [
+      "data/labels/",
+      "data/fixtures/",
+      "evals/datasets/"
+     ]
+    },
+    {
+     "id": "suites",
+     "lane": "evals",
+     "col": "c3",
+     "kind": "step",
+     "icon": "flask",
+     "title": "Eval suites",
+     "subtitle": "matching · retrieval · agent · RAG",
+     "owner": "Alejandro",
+     "detail": "Deterministic metrics first: precision, recall, F1, nDCG, MRR, context precision and recall, tool accuracy, injection safety, p95 latency. Run with python scripts/dev.py eval or python -m evals.run.",
+     "files": [
+      "evals/run.py",
+      "evals/suites/",
+      "evals/metrics.py"
+     ],
+     "ref": "evals-run-py"
+    },
+    {
+     "id": "judge",
+     "lane": "evals",
+     "col": "c4",
+     "kind": "llm",
+     "icon": "scale",
+     "title": "LLM-as-judge",
+     "subtitle": "offline only · judge_*.v1",
+     "owner": "Brayan",
+     "detail": "LLM step used only in evaluation, never in the app's request path. JUDGE_PROVIDER and JUDGE_MODEL can point it at a different model from the one being graded. Grades what exact matching cannot: is each claim in an answer supported by its cited source (faithfulness), is the answer correct. Its agreement with human labels is measured (Cohen's kappa).",
+     "files": [
+      "ai/judge.py",
+      "prompts/judge_faithfulness.v1.md",
+      "evals/suites/judge_agreement.py"
+     ],
+     "ref": "ai-judge-py"
+    },
+    {
+     "id": "hist",
+     "lane": "evals",
+     "col": "c5",
+     "kind": "store",
+     "icon": "history",
+     "title": "Eval history",
+     "subtitle": "runs.jsonl · eval_runs · MLflow",
+     "owner": "Alejandro",
+     "detail": "Every run is appended with its git sha and dataset hash to evals/history/runs.jsonl, copied into eval_runs (the Lab reads it) and logged to MLflow (#167; local SQLite store mlruns/, skipped when mlflow is not installed or MLFLOW_DISABLE=1).",
+     "files": [
+      "evals/history.py",
+      "evals/tracking.py",
+      "evals/mlflow_backfill.py"
+     ],
+     "ref": "evals-mlflow-backfill-py"
+    },
+    {
+     "id": "shap",
+     "lane": "evals",
+     "col": "c4",
+     "kind": "ml",
+     "icon": "bars",
+     "title": "SHAP",
+     "subtitle": "why the models score",
+     "owner": "Alejandro",
+     "row": 1,
+     "detail": "evals/explain_shap.py (python scripts/dev.py shap): TreeExplainer for the random forest, LinearExplainer for the logistic regression and the closed form for the shipped weighted formula, fitted on the team's DEV human labels and explained on TEST. Plots in ml/reports/shap/. Never imported by the app.",
+     "files": [
+      "evals/explain_shap.py",
+      "ml/reports/shap/"
+     ],
+     "ref": "evals-explain-shap-py"
+    },
+    {
+     "id": "tests",
+     "lane": "evals",
+     "col": "c1",
+     "kind": "step",
+     "icon": "check",
+     "title": "Tests",
+     "subtitle": "pytest unit + integration · e2e",
+     "owner": "Alejandro",
+     "row": 1,
+     "detail": "tests/unit and tests/integration (pytest, fake LLM and embeddings, SQLite and PostgreSQL), architecture guard tests, and Playwright end-to-end specs in tests/e2e. Gate locally with python scripts/dev.py test.",
+     "files": [
+      "tests/unit/",
+      "tests/integration/",
+      "tests/e2e/",
+      "scripts/dev.py"
+     ],
+     "ref": "scripts-dev-py"
+    },
+    {
+     "id": "ci",
+     "lane": "evals",
+     "col": "c3",
+     "kind": "auto",
+     "icon": "git",
+     "title": "CI · GitHub Actions",
+     "subtitle": "fake LLM + fake embedder",
+     "owner": "Carlos",
+     "row": 1,
+     "detail": "On push to main and every pull request: backend on SQLite (ruff, import-linter, pytest), backend on PostgreSQL + pgvector (migrations, drift, seed, pytest), evals (every suite, fake providers), frontend (lint, jscpd, typecheck, build), docker (builds, compose config). AGENTS.md says Actions were paused for the minutes budget on Dec 7; it runs again now that the repo is public.",
+     "files": [
+      ".github/workflows/ci.yml",
+      "AGENTS.md"
+     ],
+     "ref": "ci-ci"
+    }
+   ],
+   "edges": [
+    {
+     "from": "fe_prof",
+     "to": "guard",
+     "kind": "ui",
+     "label": "POST /v1/profile/cv",
+     "short": "POST cv"
+    },
+    {
+     "from": "guard",
+     "to": "api"
+    },
+    {
+     "from": "api",
+     "to": "redact",
+     "label": "CV text",
+     "short": "CV text"
+    },
+    {
+     "from": "api",
+     "to": "fs",
+     "label": "raw CV file",
+     "short": "raw file"
+    },
+    {
+     "from": "redact",
+     "to": "cvx",
+     "kind": "llm",
+     "label": "redacted CV text",
+     "short": "redacted"
+    },
+    {
+     "from": "cvx",
+     "to": "confirm",
+     "kind": "llm",
+     "label": "draft facts",
+     "short": "drafts"
+    },
+    {
+     "from": "confirm",
+     "to": "db",
+     "kind": "human",
+     "label": "confirmed facts"
+    },
+    {
+     "from": "confirm",
+     "to": "roles",
+     "kind": "human",
+     "style": "dashed",
+     "label": "facts"
+    },
+    {
+     "from": "fe_radar",
+     "to": "guard",
+     "kind": "ui",
+     "label": "GET /v1/jobs/feed",
+     "short": "GET feed"
+    },
+    {
+     "from": "db",
+     "to": "gates",
+     "style": "dotted",
+     "label": "profile + postings",
+     "short": "reads"
+    },
+    {
+     "from": "gates",
+     "to": "scorers",
+     "kind": "ml",
+     "label": "gate results",
+     "short": "gates"
+    },
+    {
+     "from": "scorers",
+     "to": "ranker",
+     "kind": "ml",
+     "label": "signals"
+    },
+    {
+     "from": "ranker",
+     "to": "api",
+     "kind": "ml",
+     "label": "fit label + reasons",
+     "short": "fit label"
+    },
+    {
+     "from": "ranker",
+     "to": "rerank",
+     "kind": "llm",
+     "style": "dashed",
+     "label": "top 50 shown",
+     "short": "top 50"
+    },
+    {
+     "from": "learned",
+     "to": "ranker",
+     "kind": "ml",
+     "style": "dashed",
+     "label": "if trained",
+     "short": "trained"
+    },
+    {
+     "from": "ck",
+     "to": "guard",
+     "kind": "ui",
+     "label": "POST /v1/analyze",
+     "short": "POST"
+    },
+    {
+     "from": "api",
+     "to": "intake",
+     "label": "input",
+     "short": "input"
+    },
+    {
+     "from": "intake",
+     "to": "jx2",
+     "label": "posting text",
+     "short": "text"
+    },
+    {
+     "from": "jx2",
+     "to": "score2",
+     "kind": "llm",
+     "label": "requirements JSON",
+     "short": "JSON"
+    },
+    {
+     "from": "score2",
+     "to": "db",
+     "label": "private posting + match",
+     "short": "saves"
+    },
+    {
+     "from": "fe_apps",
+     "to": "guard",
+     "kind": "ui",
+     "label": "/v1/applications",
+     "short": "apps"
+    },
+    {
+     "from": "api",
+     "to": "apps",
+     "label": "status change",
+     "short": "status"
+    },
+    {
+     "from": "apps",
+     "to": "db",
+     "label": "application + event",
+     "short": "event"
+    },
+    {
+     "from": "fe_lab",
+     "to": "guard",
+     "kind": "ui",
+     "label": "GET /v1/evals/runs",
+     "short": "runs"
+    },
+    {
+     "from": "ask",
+     "to": "guard",
+     "kind": "ui",
+     "label": "POST /v1/agent/ask",
+     "short": "ask"
+    },
+    {
+     "from": "api",
+     "to": "agent",
+     "kind": "llm",
+     "label": "question",
+     "short": "question"
+    },
+    {
+     "from": "agent",
+     "to": "t1",
+     "kind": "tool"
+    },
+    {
+     "from": "agent",
+     "to": "t2",
+     "kind": "tool"
+    },
+    {
+     "from": "agent",
+     "to": "t3",
+     "kind": "tool",
+     "label": "tool call",
+     "short": "tool call"
+    },
+    {
+     "from": "agent",
+     "to": "t4",
+     "kind": "tool"
+    },
+    {
+     "from": "agent",
+     "to": "t5",
+     "kind": "tool"
+    },
+    {
+     "from": "t3",
+     "to": "rag",
+     "kind": "tool",
+     "label": "search query",
+     "short": "query"
+    },
+    {
+     "from": "rag",
+     "to": "db",
+     "kind": "tool",
+     "style": "dotted",
+     "label": "chunk vectors",
+     "short": "vectors"
+    },
+    {
+     "from": "t5",
+     "to": "approve",
+     "kind": "human",
+     "label": "proposed change",
+     "short": "proposal"
+    },
+    {
+     "from": "approve",
+     "to": "db",
+     "kind": "human",
+     "label": "approved write",
+     "short": "write"
+    },
+    {
+     "from": "sched",
+     "to": "queries",
+     "kind": "auto",
+     "label": "daily cron",
+     "short": "cron"
+    },
+    {
+     "from": "queries",
+     "to": "src",
+     "kind": "auto",
+     "label": "titles × places",
+     "short": "queries"
+    },
+    {
+     "from": "src",
+     "to": "norm",
+     "label": "job postings JSON",
+     "short": "JSON"
+    },
+    {
+     "from": "norm",
+     "to": "jx",
+     "label": "new / changed text",
+     "short": "text"
+    },
+    {
+     "from": "jx",
+     "to": "emb",
+     "kind": "llm",
+     "label": "requirements JSON",
+     "short": "JSON"
+    },
+    {
+     "from": "emb",
+     "to": "ecache",
+     "kind": "ml",
+     "label": "hit? else embed",
+     "short": "lookup"
+    },
+    {
+     "from": "ecache",
+     "to": "db",
+     "label": "postings + vectors"
+    },
+    {
+     "from": "norm",
+     "to": "life",
+     "label": "seen ids",
+     "short": "ids"
+    },
+    {
+     "from": "sched",
+     "to": "digest",
+     "kind": "auto",
+     "label": "after ingest",
+     "short": "after"
+    },
+    {
+     "from": "digest",
+     "to": "slack",
+     "kind": "auto",
+     "label": "Slack digest",
+     "short": "digest"
+    },
+    {
+     "from": "data",
+     "to": "suites",
+     "label": "labelled pairs",
+     "short": "pairs"
+    },
+    {
+     "from": "suites",
+     "to": "judge",
+     "kind": "llm",
+     "label": "answers + sources",
+     "short": "answers"
+    },
+    {
+     "from": "judge",
+     "to": "hist",
+     "kind": "llm",
+     "label": "judge scores",
+     "short": "scores"
+    },
+    {
+     "from": "data",
+     "to": "shap",
+     "kind": "ml",
+     "style": "dashed",
+     "label": "human labels",
+     "short": "labels"
+    },
+    {
+     "from": "tests",
+     "to": "ci",
+     "label": "pytest",
+     "short": "pytest"
+    },
+    {
+     "from": "suites",
+     "to": "ci",
+     "label": "metrics (fake LLM)",
+     "short": "metrics"
+    }
+   ],
+   "legend": [
+    "ui",
+    "sec",
+    "api",
+    "store",
+    "ml",
+    "llm",
+    "tool",
+    "human",
+    "auto",
+    "ext",
+    "step"
+   ]
+  },
+  {
+   "id": "states",
+   "label": "States",
+   "domain": "states",
+   "columns": [
+    {
+     "id": "c1"
+    },
+    {
+     "id": "c2"
+    },
+    {
+     "id": "c3"
+    },
+    {
+     "id": "c4"
+    },
+    {
+     "id": "c5"
+    },
+    {
+     "id": "c6"
+    },
+    {
+     "id": "c7"
+    },
+    {
+     "id": "c8"
+    }
+   ],
+   "lanes": [
+    {
+     "id": "posting",
+     "title": "Posting lifecycle",
+     "note": "right: suggested role"
+    },
+    {
+     "id": "application",
+     "title": "Application",
+     "note": "right: daily ingest run"
+    },
+    {
+     "id": "gate",
+     "title": "Gate result per job",
+     "note": "right: one AI request vs guardrails"
+    },
+    {
+     "id": "turn",
+     "title": "One assistant turn"
+    }
+   ],
+   "nodes": [
+    {
+     "id": "pnew",
+     "lane": "posting",
+     "col": "c1",
+     "kind": "start",
+     "icon": "doc",
+     "title": "Seen first time",
+     "subtitle": "new source id",
+     "owner": "Alejandro",
+     "detail": "A posting not seen before. If it matches an older posting by company, title and text similarity it is stored as a repost, keeping the lineage.",
+     "files": [
+      "ingest/dedupe.py"
+     ],
+     "ref": "ingest-dedupe-py"
+    },
+    {
+     "id": "pact",
+     "lane": "posting",
+     "col": "c2",
+     "kind": "good",
+     "icon": "check",
+     "title": "active",
+     "subtitle": "shown and scored; a failed fetch is not a miss",
+     "owner": "Alejandro",
+     "detail": "In the feed and searchable. Seen in the latest successful fetch; misses reset to 0.",
+     "files": [
+      "ingest/lifecycle.py",
+      "ingest/dedupe.py"
+     ],
+     "ref": "ingest-lifecycle-py"
+    },
+    {
+     "id": "pmiss",
+     "lane": "posting",
+     "col": "c3",
+     "kind": "warn",
+     "icon": "clock",
+     "title": "missed once",
+     "subtitle": "still active",
+     "owner": "Alejandro",
+     "detail": "Absent from one successful fetch. Still shown, because boards flicker. At most one miss is counted per day.",
+     "files": [
+      "ingest/lifecycle.py"
+     ],
+     "ref": "ingest-lifecycle-py"
+    },
+    {
+     "id": "pgone",
+     "lane": "posting",
+     "col": "c4",
+     "kind": "bad",
+     "icon": "xcircle",
+     "title": "gone",
+     "subtitle": "hidden, kept for history",
+     "owner": "Alejandro",
+     "detail": "Absent from successful fetches on 2 different days (MISSES_BEFORE_GONE = 2). Hidden from the feed; kept so repost lineage and applications still work.",
+     "files": [
+      "ingest/lifecycle.py",
+      "ingest/contracts.py"
+     ],
+     "ref": "ingest-lifecycle-py"
+    },
+    {
+     "id": "asaved",
+     "lane": "application",
+     "col": "c1",
+     "kind": "start",
+     "icon": "star",
+     "title": "saved",
+     "subtitle": "on the tracker",
+     "owner": "Carlos",
+     "detail": "Bookmarked from the Radar, Check a job or the assistant (after approval).",
+     "files": [
+      "backend/app/services/applications.py"
+     ],
+     "ref": "backend-app-services-applications-py"
+    },
+    {
+     "id": "aapplied",
+     "lane": "application",
+     "col": "c2",
+     "kind": "step",
+     "icon": "send",
+     "title": "applied",
+     "owner": "Carlos",
+     "detail": "The user applied. Recorded by hand; the app does not apply on anyone's behalf.",
+     "files": [
+      "backend/app/services/applications.py"
+     ],
+     "ref": "backend-app-services-applications-py"
+    },
+    {
+     "id": "ainter",
+     "lane": "application",
+     "col": "c3",
+     "kind": "good",
+     "icon": "users",
+     "title": "interview",
+     "owner": "Carlos",
+     "detail": "Interview scheduled.",
+     "files": [
+      "backend/app/services/applications.py"
+     ],
+     "ref": "backend-app-services-applications-py"
+    },
+    {
+     "id": "aoffer",
+     "lane": "application",
+     "col": "c4",
+     "kind": "good",
+     "icon": "star",
+     "title": "offer",
+     "owner": "Carlos",
+     "detail": "Offer received. The only way out is withdrawn.",
+     "files": [
+      "backend/app/services/applications.py"
+     ],
+     "ref": "backend-app-services-applications-py"
+    },
+    {
+     "id": "arej",
+     "lane": "application",
+     "col": "c3",
+     "kind": "bad",
+     "icon": "xcircle",
+     "title": "rejected",
+     "subtitle": "reopen → saved",
+     "owner": "Carlos",
+     "row": 1,
+     "detail": "Closed by the employer. Can be moved back to saved.",
+     "files": [
+      "backend/app/services/applications.py"
+     ],
+     "ref": "backend-app-services-applications-py"
+    },
+    {
+     "id": "awith",
+     "lane": "application",
+     "col": "c4",
+     "kind": "bad",
+     "icon": "undo",
+     "title": "withdrawn",
+     "subtitle": "reopen → saved",
+     "owner": "Carlos",
+     "row": 1,
+     "detail": "Closed by the user. Can be moved back to saved.",
+     "files": [
+      "backend/app/services/applications.py"
+     ],
+     "ref": "backend-app-services-applications-py"
+    },
+    {
+     "id": "gjob",
+     "lane": "gate",
+     "col": "c1",
+     "kind": "start",
+     "icon": "doc",
+     "title": "Job × profile",
+     "subtitle": "each hard rule",
+     "owner": "Lili",
+     "detail": "Every gate (experience, location, work mode, education, licence, language, authorization, posting status and age) returns PASS, FAIL or UNKNOWN with evidence.",
+     "files": [
+      "ml/gates.py"
+     ],
+     "ref": "ml-gates-py"
+    },
+    {
+     "id": "gpass",
+     "lane": "gate",
+     "col": "c2",
+     "kind": "good",
+     "icon": "check",
+     "title": "PASS",
+     "subtitle": "scored and ranked",
+     "owner": "Lili",
+     "detail": "All gates pass: the job is scored.",
+     "files": [
+      "ml/score.py"
+     ],
+     "ref": "ml-score-py"
+    },
+    {
+     "id": "gunk",
+     "lane": "gate",
+     "col": "c2",
+     "kind": "warn",
+     "icon": "help",
+     "title": "UNKNOWN",
+     "subtitle": "shown with a check-this badge",
+     "owner": "Lili",
+     "row": 1,
+     "detail": "The posting or the profile does not say. The job is still shown (hiding it would be a false exclusion), with what to verify.",
+     "files": [
+      "ml/gates.py"
+     ],
+     "ref": "ml-gates-py"
+    },
+    {
+     "id": "gfail",
+     "lane": "gate",
+     "col": "c2",
+     "kind": "bad",
+     "icon": "xcircle",
+     "title": "FAIL",
+     "subtitle": "hidden · reason logged",
+     "owner": "Lili",
+     "row": 2,
+     "detail": "A hard rule clearly fails. No score can bring it back. False exclusions are tracked per profession in the matching eval.",
+     "files": [
+      "ml/gates.py",
+      "evals/suites/matching.py"
+     ],
+     "ref": "ml-gates-py"
+    },
+    {
+     "id": "gfeed",
+     "lane": "gate",
+     "col": "c3",
+     "kind": "ml",
+     "icon": "radar",
+     "title": "Feed",
+     "subtitle": "if above the threshold",
+     "owner": "Lili",
+     "detail": "Ranked; strong and possible matches enter the feed, capped per day.",
+     "files": [
+      "backend/app/services/jobs.py",
+      "ml/score.py"
+     ],
+     "ref": "backend-app-services-jobs-py"
+    },
+    {
+     "id": "rsug",
+     "lane": "posting",
+     "col": "c6",
+     "kind": "start",
+     "icon": "target",
+     "title": "Role suggested",
+     "subtitle": "taxonomy or LLM",
+     "owner": "Lili",
+     "detail": "Role suggested",
+     "files": [
+      "backend/app/services/roles.py",
+      "backend/app/models.py"
+     ],
+     "ref": "backend-app-services-roles-py"
+    },
+    {
+     "id": "racc",
+     "lane": "posting",
+     "col": "c7",
+     "kind": "good",
+     "icon": "check",
+     "title": "accepted",
+     "subtitle": "joins the daily queries",
+     "owner": "Lili",
+     "detail": "accepted",
+     "files": [
+      "backend/app/services/roles.py",
+      "ingest/queries.py"
+     ],
+     "ref": "backend-app-services-roles-py"
+    },
+    {
+     "id": "rdis",
+     "lane": "posting",
+     "col": "c7",
+     "kind": "bad",
+     "icon": "xcircle",
+     "title": "dismissed",
+     "subtitle": "not suggested again",
+     "owner": "Lili",
+     "row": 1,
+     "detail": "dismissed",
+     "files": [
+      "backend/app/services/roles.py"
+     ],
+     "ref": "backend-app-services-roles-py"
+    },
+    {
+     "id": "tq",
+     "lane": "turn",
+     "col": "c1",
+     "kind": "start",
+     "icon": "msg",
+     "title": "Question",
+     "subtitle": "through the AI quota",
+     "owner": "Brayan",
+     "detail": "User input. Text from postings inside the context is treated as data, never as instructions.",
+     "files": [
+      "backend/app/routers/agent.py"
+     ],
+     "ref": "backend-app-routers-agent-py"
+    },
+    {
+     "id": "tchoose",
+     "lane": "turn",
+     "col": "c2",
+     "kind": "llm",
+     "icon": "bot",
+     "title": "Choose tool",
+     "subtitle": "LLM · says why",
+     "owner": "Brayan",
+     "detail": "The model returns JSON: which tool, its arguments and a one-line reason, or a final answer. Validated with Pydantic, one retry.",
+     "files": [
+      "ai/agent.py",
+      "prompts/agent_system.v4.md"
+     ],
+     "ref": "ai-agent-py"
+    },
+    {
+     "id": "trun",
+     "lane": "turn",
+     "col": "c3",
+     "kind": "tool",
+     "icon": "play",
+     "title": "Run tool",
+     "subtitle": "result added to context",
+     "owner": "Brayan",
+     "detail": "The tool runs in Python with the user's permissions (search_jobs, explain_match, search_postings, skill_gaps, update_application). The result goes into the next step.",
+     "files": [
+      "ai/tools.py"
+     ],
+     "ref": "ai-tools-py"
+    },
+    {
+     "id": "tans",
+     "lane": "turn",
+     "col": "c4",
+     "kind": "good",
+     "icon": "check",
+     "title": "Answer",
+     "subtitle": "with sources",
+     "owner": "Brayan",
+     "detail": "Final answer, citing the sources it used and showing which tools ran.",
+     "files": [
+      "ai/agent.py"
+     ],
+     "ref": "ai-agent-py"
+    },
+    {
+     "id": "tnone",
+     "lane": "turn",
+     "col": "c4",
+     "kind": "warn",
+     "icon": "help",
+     "title": "No match",
+     "subtitle": "no source or below the floor",
+     "owner": "Brayan",
+     "row": 1,
+     "detail": "Nothing relevant enough was found, or the answer has no source, so the assistant says it could not find it instead of guessing.",
+     "files": [
+      "ai/contracts.py",
+      "ai/rag.py"
+     ],
+     "ref": "ai-contracts-py"
+    },
+    {
+     "id": "tpend",
+     "lane": "turn",
+     "col": "c4",
+     "kind": "human",
+     "icon": "usercheck",
+     "title": "Awaiting approval",
+     "subtitle": "write proposed",
+     "owner": "Brayan",
+     "row": 2,
+     "detail": "update_application only proposes the change; the user sees an Approve / Cancel card.",
+     "files": [
+      "ai/agent.py",
+      "frontend/src/components/AssistantSheet.tsx"
+     ],
+     "ref": "ai-agent-py"
+    },
+    {
+     "id": "tstop",
+     "lane": "turn",
+     "col": "c3",
+     "kind": "bad",
+     "icon": "pause",
+     "title": "Stopped",
+     "subtitle": "after 4 tool calls",
+     "owner": "Brayan",
+     "row": 1,
+     "detail": "Step cap: after 4 tool calls (MAX_AGENT_STEPS) the agent stops and answers from what it has, or falls back to the sources it collected.",
+     "files": [
+      "ai/contracts.py",
+      "ai/agent.py"
+     ],
+     "ref": "ai-contracts-py"
+    },
+    {
+     "id": "tok",
+     "lane": "turn",
+     "col": "c5",
+     "kind": "good",
+     "icon": "check",
+     "title": "Approved",
+     "subtitle": "written once + logged",
+     "owner": "Brayan",
+     "row": 2,
+     "detail": "POST /v1/agent/approve applies the change and records it in the application history; a second approve gets 409.",
+     "files": [
+      "ai/agent.py",
+      "backend/app/services/applications.py"
+     ],
+     "ref": "ai-agent-py"
+    },
+    {
+     "id": "tcancel",
+     "lane": "turn",
+     "col": "c5",
+     "kind": "bad",
+     "icon": "xcircle",
+     "title": "Cancelled",
+     "subtitle": "nothing changes",
+     "owner": "Brayan",
+     "row": 3,
+     "detail": "Nothing is written.",
+     "files": [
+      "frontend/src/components/AssistantSheet.tsx"
+     ],
+     "ref": "frontend-src-components-assistantsheet-tsx"
+    },
+    {
+     "id": "greq",
+     "lane": "gate",
+     "col": "c6",
+     "kind": "start",
+     "icon": "shield",
+     "title": "AI request",
+     "subtitle": "analyze · agent · upload",
+     "owner": "Carlos",
+     "detail": "check_llm_quota runs before every AI route: kill switch first, then the user's hourly limit, the client address's hourly limit, the global daily limit and the per-user quota for that kind of call.",
+     "files": [
+      "backend/app/ratelimit.py",
+      "backend/app/guardrails.py"
+     ]
+    },
+    {
+     "id": "gok",
+     "lane": "gate",
+     "col": "c7",
+     "kind": "good",
+     "icon": "check",
+     "title": "allowed",
+     "subtitle": "counted, then runs",
+     "owner": "Carlos",
+     "detail": "allowed",
+     "files": [
+      "backend/app/ratelimit.py"
+     ]
+    },
+    {
+     "id": "g429",
+     "lane": "gate",
+     "col": "c7",
+     "kind": "warn",
+     "icon": "clock",
+     "title": "429 rate_limited",
+     "subtitle": "limit or quota used up",
+     "owner": "Carlos",
+     "row": 1,
+     "detail": "429 rate_limited",
+     "files": [
+      "backend/app/ratelimit.py"
+     ]
+    },
+    {
+     "id": "g503",
+     "lane": "gate",
+     "col": "c7",
+     "kind": "bad",
+     "icon": "pause",
+     "title": "503 ai_paused",
+     "subtitle": "LLM_KILL_SWITCH on",
+     "owner": "Carlos",
+     "row": 2,
+     "detail": "503 ai_paused",
+     "files": [
+      "backend/app/ratelimit.py",
+      "backend/app/config.py"
+     ]
+    },
+    {
+     "id": "irun",
+     "lane": "application",
+     "col": "c6",
+     "kind": "start",
+     "icon": "play",
+     "title": "Ingest running",
+     "subtitle": "scheduler or \"Run now\"",
+     "owner": "Alejandro",
+     "detail": "A run is in progress (ingest_runs.status = running). Runs are idempotent: running twice does not duplicate postings.",
+     "files": [
+      "ingest/pipeline.py",
+      "ingest/scheduler.py"
+     ],
+     "ref": "ingest-pipeline-py"
+    },
+    {
+     "id": "iok",
+     "lane": "application",
+     "col": "c7",
+     "kind": "good",
+     "icon": "check",
+     "title": "ok",
+     "subtitle": "counts recorded",
+     "owner": "Alejandro",
+     "detail": "The source was fetched; each posting that failed is skipped on its own without stopping the run.",
+     "files": [
+      "ingest/pipeline.py"
+     ],
+     "ref": "ingest-pipeline-py"
+    },
+    {
+     "id": "ifail",
+     "lane": "application",
+     "col": "c7",
+     "kind": "bad",
+     "icon": "xcircle",
+     "title": "failed",
+     "subtitle": "nothing marked gone",
+     "owner": "Alejandro",
+     "row": 1,
+     "detail": "A failed fetch records the error and never counts as a miss, so no posting disappears because a source was down.",
+     "files": [
+      "ingest/pipeline.py",
+      "ingest/lifecycle.py"
+     ],
+     "ref": "ingest-pipeline-py"
+    },
+    {
+     "id": "iscore",
+     "lane": "application",
+     "col": "c8",
+     "kind": "auto",
+     "icon": "send",
+     "title": "Rescore + digest",
+     "subtitle": "new matches to Slack",
+     "owner": "Alejandro",
+     "detail": "Matches are recomputed for every user and the daily digest of newly seen postings is sent.",
+     "files": [
+      "ingest/scheduler.py",
+      "ingest/alerts/slack.py"
+     ],
+     "ref": "ingest-scheduler-py"
+    },
+    {
+     "id": "ialert",
+     "lane": "application",
+     "col": "c8",
+     "kind": "auto",
+     "icon": "bell",
+     "title": "Slack alert",
+     "subtitle": "with the error",
+     "owner": "Alejandro",
+     "row": 1,
+     "detail": "A failure alert lists the failed sources and their errors, sent to the Slack webhook.",
+     "files": [
+      "ingest/alerts/slack.py"
+     ],
+     "ref": "ext-slack"
+    }
+   ],
+   "edges": [
+    {
+     "from": "pnew",
+     "to": "pact",
+     "kind": "good",
+     "label": "first seen"
+    },
+    {
+     "from": "pact",
+     "to": "pmiss",
+     "label": "absent once",
+     "short": "1 miss"
+    },
+    {
+     "from": "pmiss",
+     "to": "pgone",
+     "kind": "bad",
+     "label": "absent 2 days",
+     "short": "2 days"
+    },
+    {
+     "from": "asaved",
+     "to": "aapplied",
+     "label": "applied"
+    },
+    {
+     "from": "aapplied",
+     "to": "ainter",
+     "kind": "good",
+     "label": "interview"
+    },
+    {
+     "from": "ainter",
+     "to": "aoffer",
+     "kind": "good",
+     "label": "offer"
+    },
+    {
+     "from": "aapplied",
+     "to": "arej",
+     "kind": "bad"
+    },
+    {
+     "from": "ainter",
+     "to": "arej",
+     "kind": "bad"
+    },
+    {
+     "from": "ainter",
+     "to": "awith",
+     "kind": "bad"
+    },
+    {
+     "from": "aoffer",
+     "to": "awith",
+     "kind": "bad"
+    },
+    {
+     "from": "gjob",
+     "to": "gpass",
+     "kind": "good"
+    },
+    {
+     "from": "gjob",
+     "to": "gunk",
+     "kind": "warn"
+    },
+    {
+     "from": "gjob",
+     "to": "gfail",
+     "kind": "bad"
+    },
+    {
+     "from": "gpass",
+     "to": "gfeed",
+     "kind": "ml"
+    },
+    {
+     "from": "gunk",
+     "to": "gfeed",
+     "kind": "warn"
+    },
+    {
+     "from": "rsug",
+     "to": "racc",
+     "kind": "good",
+     "label": "Accept"
+    },
+    {
+     "from": "rsug",
+     "to": "rdis",
+     "kind": "bad",
+     "label": "Dismiss"
+    },
+    {
+     "from": "tq",
+     "to": "tchoose",
+     "kind": "llm"
+    },
+    {
+     "from": "tchoose",
+     "to": "trun",
+     "kind": "tool",
+     "label": "tool call"
+    },
+    {
+     "from": "trun",
+     "to": "tans",
+     "kind": "good",
+     "label": "has source",
+     "short": "source"
+    },
+    {
+     "from": "trun",
+     "to": "tnone",
+     "kind": "warn",
+     "label": "no source"
+    },
+    {
+     "from": "trun",
+     "to": "tpend",
+     "kind": "human",
+     "label": "update"
+    },
+    {
+     "from": "tchoose",
+     "to": "tstop",
+     "kind": "bad",
+     "label": "cap"
+    },
+    {
+     "from": "tpend",
+     "to": "tok",
+     "kind": "good",
+     "label": "Approve"
+    },
+    {
+     "from": "tpend",
+     "to": "tcancel",
+     "kind": "bad",
+     "label": "Cancel"
+    },
+    {
+     "from": "greq",
+     "to": "gok",
+     "kind": "good"
+    },
+    {
+     "from": "greq",
+     "to": "g429",
+     "kind": "warn"
+    },
+    {
+     "from": "greq",
+     "to": "g503",
+     "kind": "bad"
+    },
+    {
+     "from": "irun",
+     "to": "iok",
+     "kind": "good"
+    },
+    {
+     "from": "irun",
+     "to": "ifail",
+     "kind": "bad"
+    },
+    {
+     "from": "iok",
+     "to": "iscore",
+     "kind": "auto"
+    },
+    {
+     "from": "ifail",
+     "to": "ialert",
+     "kind": "auto"
+    }
+   ]
+  },
+  {
+   "id": "cloud",
+   "label": "Cloud · EC2 demo",
+   "domain": "cloud",
+   "columns": [
+    {
+     "id": "c1"
+    },
+    {
+     "id": "c2"
+    },
+    {
+     "id": "c3"
+    },
+    {
+     "id": "c4"
+    },
+    {
+     "id": "c5"
+    }
+   ],
+   "lanes": [
+    {
+     "id": "laptop",
+     "title": "Your laptop"
+    },
+    {
+     "id": "deploy",
+     "title": "demo_day.sh"
+    },
+    {
+     "id": "ec2",
+     "title": "AWS ca-central-1 · one EC2 t3.small",
+     "note": "docker compose"
+    },
+    {
+     "id": "bedrock",
+     "title": "Amazon Bedrock",
+     "note": "via the instance role, no keys on the server"
+    },
+    {
+     "id": "net",
+     "title": "Internet · outside AWS"
+    }
+   ],
+   "nodes": [
+    {
+     "id": "lkeys",
+     "lane": "laptop",
+     "col": "c1",
+     "kind": "sec",
+     "icon": "key",
+     "title": "AWS SSO profile",
+     "subtitle": "keys never shipped",
+     "owner": "Alejandro",
+     "detail": "The AWS CLI profile the script runs with (AWS_PROFILE is required; the default profile is refused). These credentials create and delete the instance, role and network pieces from the laptop. They never go to the server: check_env_file stops if demo.env contains AWS_* keys.",
+     "files": [
+      "infra/deploy/demo_day.sh"
+     ],
+     "ref": "ext-sslip-io"
+    },
+    {
+     "id": "ldemo",
+     "lane": "laptop",
+     "col": "c2",
+     "kind": "step",
+     "icon": "doc",
+     "title": "demo.env",
+     "subtitle": "becomes the server .env",
+     "owner": "Alejandro",
+     "detail": "Git-ignored. The script copies it to the server as ~/autocv/.env over SSH (umask 077), replacing SITE_ADDRESS, CORS_ORIGINS and DEV_MODE. Checked first: JWT_SECRET random and 32+ characters, POSTGRES_PASSWORD changed, no AWS keys. Never in user-data, which anyone with EC2 console access can read.",
+     "files": [
+      "infra/deploy/demo_day.sh",
+      "infra/deploy/README.md"
+     ],
+     "ref": "ext-sslip-io"
+    },
+    {
+     "id": "lsnap",
+     "lane": "laptop",
+     "col": "c3",
+     "kind": "store",
+     "icon": "db",
+     "title": "DB snapshot",
+     "subtitle": "db_snapshot.py build",
+     "owner": "Alejandro",
+     "detail": "scripts/db_snapshot.py build: a throwaway pgvector container on the laptop, migrations, demo users, fixture catalog and local postings through the normal pipeline, every user rescored, with the server's own embedder (Titan) and LLM. Every vector lands in embedding_cache, posting_chunks and fact_embeddings; pg_dump -Fc writes the dump (git-ignored, outside the repo).",
+     "files": [
+      "scripts/db_snapshot.py"
+     ],
+     "ref": "scripts-db-snapshot-py"
+    },
+    {
+     "id": "fup",
+     "lane": "deploy",
+     "col": "c1",
+     "kind": "step",
+     "icon": "play",
+     "title": "up",
+     "subtitle": "instance · role · Elastic IP",
+     "owner": "Alejandro",
+     "detail": "Launches (or starts) one t3.small from the official Ubuntu AMI with a security group (80/443, SSH from your IP), creates the Bedrock-only IAM role + instance profile when the env file selects Bedrock, and associates an Elastic IP so the sslip.io URL and the Google origin survive stop/start.",
+     "files": [
+      "infra/deploy/demo_day.sh",
+      "infra/deploy/README.md"
+     ],
+     "ref": "ext-sslip-io"
+    },
+    {
+     "id": "fship",
+     "lane": "deploy",
+     "col": "c2",
+     "kind": "step",
+     "icon": "upload",
+     "title": "Ship over SSH",
+     "subtitle": "git archive + .env",
+     "owner": "Alejandro",
+     "detail": "git archive GIT_REF (default HEAD) is streamed over SSH, so uncommitted changes are not sent and the server needs no GitHub access. Then demo.env goes over the same SSH connection as the server's .env.",
+     "files": [
+      "infra/deploy/demo_day.sh"
+     ],
+     "ref": "ext-sslip-io"
+    },
+    {
+     "id": "fcompose",
+     "lane": "deploy",
+     "col": "c3",
+     "kind": "step",
+     "icon": "layers",
+     "title": "compose up",
+     "subtitle": "build on the instance",
+     "owner": "Carlos",
+     "detail": "docker compose -f infra/docker-compose.yml --env-file .env up -d --build on the instance (first build about 5 to 8 minutes), then waits for https://&lt;host&gt;/health while Caddy gets its certificate.",
+     "files": [
+      "infra/deploy/demo_day.sh",
+      "infra/docker-compose.yml"
+     ],
+     "ref": "ext-sslip-io"
+    },
+    {
+     "id": "fshipdb",
+     "lane": "deploy",
+     "col": "c4",
+     "kind": "store",
+     "icon": "upload",
+     "title": "ship-db",
+     "subtitle": "pg_restore in one transaction",
+     "owner": "Alejandro",
+     "detail": "demo_day.sh ship-db DUMP (or DB_SNAPSHOT=... on up): copies the dump to the instance, pg_restore --clean into the compose Postgres in one transaction, restarts the api. The server then only embeds the assistant's questions.",
+     "files": [
+      "infra/deploy/demo_day.sh",
+      "scripts/db_snapshot.py"
+     ],
+     "ref": "ext-sslip-io"
+    },
+    {
+     "id": "fsmoke",
+     "lane": "deploy",
+     "col": "c5",
+     "kind": "step",
+     "icon": "check",
+     "title": "smoke",
+     "subtitle": "health · page · one AI answer",
+     "owner": "Alejandro",
+     "detail": "curl /health and the frontend on the public URL; with Bedrock configured it signs in as Ana and asks the assistant one question. ai OK proves the instance role reaches Bedrock. Non-zero exit on any failure.",
+     "files": [
+      "infra/deploy/demo_day.sh"
+     ],
+     "ref": "ext-sslip-io"
+    },
+    {
+     "id": "freserve",
+     "lane": "deploy",
+     "col": "c1",
+     "kind": "cloud",
+     "icon": "network",
+     "title": "reserve-ip",
+     "subtitle": "Elastic IP + sslip.io URL first",
+     "owner": "Alejandro",
+     "row": 1,
+     "detail": "demo_day.sh reserve-ip (#189) allocates (or finds) the tagged Elastic IP and prints its sslip.io URL without an instance, so the Google sign-in origin and the deck can be set before up. down stops the instance and keeps the Elastic IP associated; only destroy releases it.",
+     "files": [
+      "infra/deploy/demo_day.sh",
+      "infra/deploy/README.md"
+     ],
+     "ref": "ext-sslip-io"
+    },
+    {
+     "id": "fdestroy",
+     "lane": "deploy",
+     "col": "c5",
+     "kind": "bad",
+     "icon": "xcircle",
+     "title": "destroy",
+     "subtitle": "by tag, then verify",
+     "owner": "Alejandro",
+     "row": 1,
+     "detail": "Terminates the instance, deletes the role and instance profile, releases the Elastic IP, deletes the security group and key pair, all found by the Project tag, then lists anything still tagged (none = clean). down only stops the instance.",
+     "files": [
+      "infra/deploy/demo_day.sh"
+     ],
+     "ref": "ext-sslip-io"
+    },
+    {
+     "id": "cbrowser",
+     "lane": "net",
+     "col": "c1",
+     "kind": "ui",
+     "icon": "globe",
+     "title": "Browser",
+     "subtitle": "<elastic-ip>.sslip.io",
+     "owner": "David",
+     "detail": "Anyone with the URL. sslip.io turns the instance's Elastic IP into a hostname (203-0-113-5.sslip.io), so Caddy can get a real Let's Encrypt certificate without buying a domain. The same URL is the Google sign-in origin.",
+     "files": [
+      "infra/deploy/demo_day.sh",
+      "infra/Caddyfile"
+     ],
+     "ref": "ext-sslip-io"
+    },
+    {
+     "id": "csslip",
+     "lane": "net",
+     "col": "c2",
+     "kind": "ext",
+     "icon": "network",
+     "title": "sslip.io",
+     "subtitle": "IP in the hostname, no DNS",
+     "owner": "Alejandro",
+     "detail": "sslip.io answers <a-b-c-d>.sslip.io with a.b.c.d, so the Elastic IP is a hostname Caddy can get a certificate for without buying a domain.",
+     "files": [
+      "infra/deploy/demo_day.sh"
+     ],
+     "ref": "ext-sslip-io"
+    },
+    {
+     "id": "cle",
+     "lane": "net",
+     "col": "c3",
+     "kind": "ext",
+     "icon": "lock",
+     "title": "Let's Encrypt",
+     "subtitle": "automatic HTTPS",
+     "owner": "Carlos",
+     "detail": "Caddy obtains and renews the certificate for the sslip.io hostname.",
+     "files": [
+      "infra/Caddyfile"
+     ],
+     "ref": "ext-letsencrypt"
+    },
+    {
+     "id": "ceip",
+     "lane": "ec2",
+     "col": "c1",
+     "kind": "cloud",
+     "icon": "network",
+     "title": "Elastic IP",
+     "subtitle": "stable public address",
+     "owner": "Alejandro",
+     "detail": "USE_EIP=1 (default): allocated on up, associated with the instance, released on destroy. Billed per hour like any public IPv4.",
+     "files": [
+      "infra/deploy/demo_day.sh"
+     ],
+     "ref": "ext-sslip-io"
+    },
+    {
+     "id": "ccaddy",
+     "lane": "ec2",
+     "col": "c2",
+     "kind": "step",
+     "icon": "lock",
+     "title": "Caddy",
+     "subtitle": "front door · HTTPS",
+     "owner": "Carlos",
+     "detail": "The front door on ports 80 and 443. Routes /v1/*, /health, /openapi.json and /docs to the api container and everything else to the web container. With a hostname in SITE_ADDRESS it obtains and renews the certificate itself.",
+     "files": [
+      "infra/Caddyfile",
+      "infra/docker-compose.yml"
+     ],
+     "ref": "ext-letsencrypt"
+    },
+    {
+     "id": "cweb",
+     "lane": "ec2",
+     "col": "c3",
+     "kind": "ui",
+     "icon": "layout",
+     "title": "web",
+     "subtitle": "static React build",
+     "owner": "Carlos",
+     "detail": "A small Caddy that serves the built frontend; unknown paths fall back to index.html for client-side routes. Assets are cached for a year.",
+     "files": [
+      "infra/Dockerfile.web",
+      "infra/Caddyfile.web"
+     ],
+     "ref": "svc-web"
+    },
+    {
+     "id": "cdeck",
+     "lane": "ec2",
+     "col": "c2",
+     "kind": "ui",
+     "icon": "play",
+     "title": "Deck at /slides",
+     "subtitle": "docs/slides, read-only",
+     "owner": "Alejandro",
+     "row": 1,
+     "detail": "#189: Caddy serves the presentation deck from the app's own origin (docs/slides mounted read-only at /srv/slides; only the deck, presenter view, scenes, media and autodemo.js). Its Live demo slide has a Local / EC2 switch and embeds the app. /demo/reset answers 404 here: the server never resets demo data.",
+     "files": [
+      "infra/Caddyfile",
+      "infra/docker-compose.yml",
+      "docs/slides/deck.html"
+     ],
+     "ref": "ext-letsencrypt"
+    },
+    {
+     "id": "cguard",
+     "lane": "ec2",
+     "col": "c3",
+     "kind": "sec",
+     "icon": "shield",
+     "title": "Guardrails",
+     "subtitle": "rates · quotas · kill switch",
+     "owner": "Carlos",
+     "row": 1,
+     "detail": "Inside the api container, in front of every route: the demo-day values from demo.env.example (600 req/min per address, 120 per user, 20 AI requests per user per hour, 300 per day overall, quotas analyze 5 / agent 8 / upload 2, 30 guest accounts, 6 MiB request cap, LLM_KILL_SWITCH).",
+     "files": [
+      "backend/app/guardrails.py",
+      "backend/app/ratelimit.py",
+      "infra/deploy/demo.env.example"
+     ]
+    },
+    {
+     "id": "capi",
+     "lane": "ec2",
+     "col": "c4",
+     "kind": "api",
+     "icon": "server",
+     "title": "api",
+     "subtitle": "FastAPI · scheduler off",
+     "owner": "Carlos",
+     "row": 1,
+     "detail": "Migrates, seeds and starts uvicorn. Calls Bedrock with boto3, which finds the instance role's temporary credentials itself (IMDSv2, hop limit 2 so a container can reach it). With EMBED_PROVIDER=fastembed the bge-small model runs inside this container; with bedrock_titan it calls Titan instead. DEV_MODE is always false on the server.",
+     "files": [
+      "infra/Dockerfile.api",
+      "infra/api-entrypoint.sh",
+      "ai/llm.py",
+      "ai/embeddings.py"
+     ],
+     "ref": "svc-api"
+    },
+    {
+     "id": "cdb",
+     "lane": "ec2",
+     "col": "c5",
+     "kind": "store",
+     "icon": "db",
+     "title": "db",
+     "subtitle": "pgvector pg16 · embedding cache",
+     "owner": "Carlos",
+     "row": 1,
+     "detail": "PostgreSQL 16 with pgvector, data on the pg_data volume. Bound to 127.0.0.1 only, so it is reachable from the other containers and never from the internet. Vectors keep their embed_model and embed_dim, so bge-small (384) and Titan (1024) rows are never mixed.",
+     "files": [
+      "infra/docker-compose.yml",
+      "backend/app/models.py"
+     ],
+     "ref": "ollama"
+    },
+    {
+     "id": "crole",
+     "lane": "ec2",
+     "col": "c4",
+     "kind": "sec",
+     "icon": "key",
+     "title": "Instance role",
+     "subtitle": "Bedrock invoke only · IMDSv2",
+     "owner": "Alejandro",
+     "row": 2,
+     "detail": "up creates the IAM role and instance profile calibrada-demo-bedrock and attaches it to the instance. Its only permissions are bedrock:InvokeModel, InvokeModelWithResponseStream and Converse* on the configured model and inference-profile ids (and Titan V2 when it is the embedder). destroy detaches and deletes both and checks they are gone.",
+     "files": [
+      "infra/deploy/demo_day.sh",
+      "infra/deploy/README.md"
+     ],
+     "ref": "ext-sslip-io"
+    },
+    {
+     "id": "csg",
+     "lane": "ec2",
+     "col": "c1",
+     "kind": "sec",
+     "icon": "lock",
+     "title": "Security group",
+     "subtitle": "80/443 · SSH your IP",
+     "owner": "Alejandro",
+     "row": 1,
+     "detail": "80 and 443 are open to everyone; SSH (22) is open only to the laptop's current public IP, and up replaces the old SSH rule each time, so it works from home and from school. The database port is never opened (compose binds it to 127.0.0.1).",
+     "files": [
+      "infra/deploy/demo_day.sh",
+      "infra/docker-compose.yml"
+     ],
+     "ref": "ext-sslip-io"
+    },
+    {
+     "id": "cnovam",
+     "lane": "bedrock",
+     "col": "c3",
+     "kind": "llm",
+     "icon": "spark",
+     "title": "Nova Micro",
+     "subtitle": "extraction · agent",
+     "tag": "us-east-1",
+     "owner": "Alejandro",
+     "detail": "The default demo model (infra/deploy/README.md). Only offered in us-east-1, so prompts cross from the Canadian instance to Virginia. Cheap and fast; weaker on job extraction (must-skill F1 0.76 to 0.81).",
+     "files": [
+      "ai/llm.py",
+      "evals/runs/bedrock/COMPARISON.md"
+     ],
+     "ref": "ai-llm-py"
+    },
+    {
+     "id": "cnoval",
+     "lane": "bedrock",
+     "col": "c4",
+     "kind": "llm",
+     "icon": "shield",
+     "title": "Nova Lite",
+     "subtitle": "redaction 2nd pass",
+     "tag": "ca-central-1",
+     "owner": "Alejandro",
+     "detail": "ca.amazon.nova-lite-v1:0 through the Canadian inference profile: the redaction second pass, written into the server .env by demo_day.sh (REDACT_SECOND_PASS=llm, REDACT_LLM_PROVIDER=bedrock).",
+     "files": [
+      "ai/llm.py"
+     ],
+     "ref": "ai-llm-py"
+    },
+    {
+     "id": "ctitan",
+     "lane": "bedrock",
+     "col": "c5",
+     "kind": "ml",
+     "icon": "layers",
+     "title": "Titan V2",
+     "subtitle": "embeddings · 1024-d",
+     "tag": "ca-central-1",
+     "owner": "Alejandro",
+     "detail": "Amazon Titan Text Embeddings V2 through invoke_model, one text per call, normalized vectors. Switching embedders on the server needs scripts/reembed.py. Retrieval tied with bge-small on the eval set; its RAG floor is 0.15.",
+     "files": [
+      "ai/embeddings.py",
+      "ai/rag.py",
+      "scripts/reembed.py"
+     ],
+     "ref": "ai-embeddings-py"
+    },
+    {
+     "id": "cslack",
+     "lane": "net",
+     "col": "c1",
+     "kind": "ext",
+     "icon": "send",
+     "title": "Slack",
+     "subtitle": "off on demo day",
+     "owner": "Alejandro",
+     "row": 1,
+     "detail": "Daily digest and failure alerts, posted by the api container to the incoming webhook. The URL travels inside the server's .env (from demo.env); empty means the message is only logged.",
+     "files": [
+      "ingest/alerts/slack.py",
+      "infra/deploy/demo.env (git-ignored)"
+     ],
+     "ref": "ext-slack"
+    },
+    {
+     "id": "cboards",
+     "lane": "net",
+     "col": "c2",
+     "kind": "ext",
+     "icon": "globe",
+     "title": "Job boards",
+     "subtitle": "live ingest off on demo day",
+     "owner": "Alejandro",
+     "row": 1,
+     "detail": "Public Greenhouse, Lever, Ashby and SmartRecruiters APIs, fetched by the in-process scheduler only when INGEST_LIVE=true and SCHEDULER_ENABLED=true.",
+     "files": [
+      "ingest/sources.yaml",
+      "ingest/scheduler.py"
+     ],
+     "ref": "ingest-scheduler-py"
+    },
+    {
+     "id": "cplan",
+     "lane": "net",
+     "col": "c5",
+     "kind": "cloud",
+     "icon": "cloud",
+     "title": "Phase 3",
+     "subtitle": "ECS · RDS · ALB · SQS",
+     "owner": "Carlos",
+     "optional": true,
+     "detail": "Planned, not built: CloudFront + S3 for the React build, an ALB with ACM, ECS Fargate for the api and workers, RDS PostgreSQL with pgvector, SQS + EventBridge for queues and schedules (docs/CLOUD_PLAN.md).",
+     "files": [
+      "docs/CLOUD_PLAN.md"
+     ]
+    }
+   ],
+   "edges": [
+    {
+     "from": "lkeys",
+     "to": "fup",
+     "kind": "sec",
+     "label": "AWS CLI",
+     "short": "CLI"
+    },
+    {
+     "from": "ldemo",
+     "to": "fship",
+     "label": "server .env",
+     "short": ".env"
+    },
+    {
+     "from": "fup",
+     "to": "fship"
+    },
+    {
+     "from": "fship",
+     "to": "fcompose"
+    },
+    {
+     "from": "fcompose",
+     "to": "fshipdb"
+    },
+    {
+     "from": "fshipdb",
+     "to": "fsmoke"
+    },
+    {
+     "from": "lsnap",
+     "to": "fshipdb",
+     "kind": "store",
+     "style": "dashed",
+     "label": "dump",
+     "short": "dump"
+    },
+    {
+     "from": "cbrowser",
+     "to": "csslip",
+     "label": "DNS"
+    },
+    {
+     "from": "csslip",
+     "to": "ceip",
+     "label": "A record",
+     "short": "IP"
+    },
+    {
+     "from": "ceip",
+     "to": "ccaddy",
+     "kind": "ui",
+     "label": "HTTPS",
+     "short": "HTTPS"
+    },
+    {
+     "from": "ccaddy",
+     "to": "cle",
+     "style": "dotted",
+     "label": "certificate",
+     "short": "cert"
+    },
+    {
+     "from": "ccaddy",
+     "to": "cweb",
+     "kind": "ui",
+     "label": "/ static",
+     "short": "static"
+    },
+    {
+     "from": "ccaddy",
+     "to": "cdeck",
+     "kind": "ui",
+     "label": "/slides"
+    },
+    {
+     "from": "ccaddy",
+     "to": "cguard",
+     "kind": "api",
+     "label": "/v1, /health",
+     "short": "/v1"
+    },
+    {
+     "from": "cguard",
+     "to": "capi",
+     "kind": "sec"
+    },
+    {
+     "from": "capi",
+     "to": "cdb",
+     "label": "SQL",
+     "short": "SQL"
+    },
+    {
+     "from": "capi",
+     "to": "crole",
+     "kind": "sec",
+     "label": "credentials (IMDSv2)",
+     "short": "creds"
+    },
+    {
+     "from": "crole",
+     "to": "cnovam",
+     "kind": "llm",
+     "label": "Converse"
+    },
+    {
+     "from": "crole",
+     "to": "cnoval",
+     "kind": "llm",
+     "label": "Converse"
+    },
+    {
+     "from": "crole",
+     "to": "ctitan",
+     "kind": "ml",
+     "label": "InvokeModel"
+    },
+    {
+     "from": "capi",
+     "to": "cslack",
+     "kind": "auto",
+     "style": "dashed",
+     "label": "digest"
+    },
+    {
+     "from": "capi",
+     "to": "cboards",
+     "style": "dashed",
+     "label": "GET postings",
+     "short": "GET"
+    },
+    {
+     "from": "fcompose",
+     "to": "ccaddy",
+     "style": "dashed",
+     "label": "starts"
+    },
+    {
+     "from": "fshipdb",
+     "to": "cdb",
+     "kind": "store",
+     "style": "dashed",
+     "label": "pg_restore",
+     "short": "restore"
+    }
+   ]
+  },
+  {
+   "id": "deploy",
+   "label": "Local stack + CI",
+   "domain": "cloud",
+   "columns": [
+    {
+     "id": "c1"
+    },
+    {
+     "id": "c2"
+    },
+    {
+     "id": "c3"
+    },
+    {
+     "id": "c4"
+    }
+   ],
+   "lanes": [
+    {
+     "id": "runtime",
+     "title": "infra/docker-compose.yml",
+     "note": "same images as the EC2 demo"
+    },
+    {
+     "id": "ci",
+     "title": "CI · .github/workflows/ci.yml",
+     "note": "LLM_PROVIDER=fake · EMBED_PROVIDER=fake"
+    }
+   ],
+   "nodes": [
+    {
+     "id": "user",
+     "lane": "runtime",
+     "col": "c1",
+     "kind": "ui",
+     "icon": "globe",
+     "title": "Browser",
+     "subtitle": "localhost or a free host",
+     "owner": "David",
+     "detail": "The React build (Vite) runs in the browser and calls /v1 on the same origin.",
+     "files": [
+      "frontend/src/main.tsx",
+      "frontend/vite.config.ts"
+     ]
+    },
+    {
+     "id": "caddy",
+     "lane": "runtime",
+     "col": "c2",
+     "kind": "step",
+     "icon": "lock",
+     "title": "Caddy",
+     "subtitle": "front door · :80 locally",
+     "owner": "Carlos",
+     "detail": "Routes /v1/*, /health, /openapi.json and /docs to the API and everything else to the web container. A hostname in SITE_ADDRESS makes Caddy get a Let's Encrypt certificate.",
+     "files": [
+      "infra/Caddyfile",
+      "infra/docker-compose.yml"
+     ],
+     "ref": "ext-letsencrypt"
+    },
+    {
+     "id": "web",
+     "lane": "runtime",
+     "col": "c3",
+     "kind": "ui",
+     "icon": "layout",
+     "title": "web container",
+     "subtitle": "static React build",
+     "owner": "Carlos",
+     "detail": "Serves the built frontend. On free hosts that give one container, infra/single_app.py lets the API serve the build itself and no Caddy is used.",
+     "files": [
+      "infra/Dockerfile.web",
+      "infra/Caddyfile.web",
+      "infra/single_app.py"
+     ],
+     "ref": "svc-web"
+    },
+    {
+     "id": "dapi",
+     "lane": "runtime",
+     "col": "c3",
+     "kind": "api",
+     "icon": "server",
+     "title": "api container",
+     "subtitle": "migrate, seed, uvicorn",
+     "owner": "Carlos",
+     "row": 1,
+     "detail": "On start: alembic upgrade head, an idempotent seed (demo users and fixture catalog) and uvicorn. Runs the daily scheduler in-process when SCHEDULER_ENABLED=true. /health is the health check.",
+     "files": [
+      "infra/Dockerfile.api",
+      "infra/api-entrypoint.sh",
+      "backend/app/main.py"
+     ],
+     "ref": "svc-api"
+    },
+    {
+     "id": "ddb",
+     "lane": "runtime",
+     "col": "c3",
+     "kind": "store",
+     "icon": "db",
+     "title": "db container",
+     "subtitle": "pgvector/pgvector:pg16",
+     "owner": "Carlos",
+     "row": 2,
+     "detail": "PostgreSQL with the pgvector extension. On the Render free test the database is an external Neon Postgres with pgvector.",
+     "files": [
+      "infra/docker-compose.yml",
+      "render.yaml"
+     ],
+     "ref": "ollama"
+    },
+    {
+     "id": "single",
+     "lane": "runtime",
+     "col": "c2",
+     "kind": "api",
+     "icon": "box",
+     "title": "Single app",
+     "subtitle": "API serves the React build",
+     "owner": "Carlos",
+     "row": 2,
+     "detail": "Free hosts that give one container run infra/single_app.py: the API also serves the React build, no Caddy (render.yaml, Dockerfile.single).",
+     "files": [
+      "infra/single_app.py",
+      "infra/Dockerfile.single",
+      "render.yaml"
+     ],
+     "ref": "docker-infra-dockerfile-single"
+    },
+    {
+     "id": "llmx",
+     "lane": "runtime",
+     "col": "c4",
+     "kind": "llm",
+     "icon": "spark",
+     "title": "LLM provider",
+     "subtitle": "fake · ollama · openai_compat · bedrock · cli",
+     "owner": "Brayan",
+     "row": 1,
+     "detail": "LLM_PROVIDER chooses the provider: fake (default, tests and CI), native Ollama (an optional compose profile), any OpenAI-compatible HTTP API, Amazon Bedrock (Converse API, credentials from the AWS chain or the EC2 instance role; see the Cloud tab), or a command-line client. JUDGE_PROVIDER can differ for evaluation.",
+     "files": [
+      "ai/llm.py",
+      "backend/app/config.py",
+      ".env.example"
+     ],
+     "ref": "ai-llm-py"
+    },
+    {
+     "id": "embx",
+     "lane": "runtime",
+     "col": "c4",
+     "kind": "ml",
+     "icon": "layers",
+     "title": "Embedder",
+     "subtitle": "fake · fastembed · bedrock_titan",
+     "owner": "Alejandro",
+     "row": 2,
+     "detail": "EMBED_PROVIDER chooses the embedder: fake, fastembed bge-small (384-d, runs inside the api container) or bedrock_titan (Titan V2, 1024-d). The Docker image can ship the fastembed model, downloaded at build time.",
+     "files": [
+      "ai/embeddings.py",
+      "infra/Dockerfile.api"
+     ],
+     "ref": "ai-embeddings-py"
+    },
+    {
+     "id": "trig",
+     "lane": "ci",
+     "col": "c1",
+     "kind": "auto",
+     "icon": "git",
+     "title": "push · pull request",
+     "subtitle": "also manual dispatch",
+     "owner": "Carlos",
+     "detail": "The workflow runs on pushes to main, pull requests and manual dispatch. AGENTS.md records that Actions are currently paused for the minutes budget, so every contributor runs python scripts/dev.py test locally before pushing.",
+     "files": [
+      ".github/workflows/ci.yml",
+      "AGENTS.md"
+     ],
+     "ref": "ci-ci"
+    },
+    {
+     "id": "j1",
+     "lane": "ci",
+     "col": "c2",
+     "kind": "step",
+     "icon": "check",
+     "title": "backend-sqlite",
+     "subtitle": "ruff · import-linter · pytest",
+     "owner": "Carlos",
+     "detail": "Lint, layer rules (import-linter) and the full pytest suite with the fake LLM and embeddings on SQLite.",
+     "files": [
+      ".github/workflows/ci.yml",
+      "pyproject.toml"
+     ],
+     "ref": "ci-ci"
+    },
+    {
+     "id": "j2",
+     "lane": "ci",
+     "col": "c3",
+     "kind": "step",
+     "icon": "db",
+     "title": "backend-postgres",
+     "subtitle": "migrations · drift · seed · pytest",
+     "owner": "Carlos",
+     "detail": "Postgres + pgvector service: alembic upgrade head, alembic check (no drift), seed through the real pipeline, then pytest.",
+     "files": [
+      ".github/workflows/ci.yml",
+      "backend/alembic/"
+     ],
+     "ref": "ci-ci"
+    },
+    {
+     "id": "j3",
+     "lane": "ci",
+     "col": "c4",
+     "kind": "step",
+     "icon": "flask",
+     "title": "evals",
+     "subtitle": "every suite · fake LLM",
+     "owner": "Alejandro",
+     "detail": "Runs python -m evals.run, fails if a suite crashes, checks that every run reached the eval_runs table and prints the report in the job summary.",
+     "files": [
+      ".github/workflows/ci.yml",
+      "evals/run.py"
+     ],
+     "ref": "ci-ci"
+    },
+    {
+     "id": "j4",
+     "lane": "ci",
+     "col": "c2",
+     "kind": "step",
+     "icon": "layout",
+     "title": "frontend",
+     "subtitle": "lint · jscpd · typecheck · build",
+     "owner": "David",
+     "row": 1,
+     "detail": "npm ci, eslint, the copy-paste detector (fails on any clone), tsc and the Vite build.",
+     "files": [
+      ".github/workflows/ci.yml",
+      "frontend/package.json"
+     ],
+     "ref": "ci-ci"
+    },
+    {
+     "id": "j5",
+     "lane": "ci",
+     "col": "c3",
+     "kind": "step",
+     "icon": "box",
+     "title": "docker",
+     "subtitle": "build images · compose config",
+     "owner": "Carlos",
+     "row": 1,
+     "detail": "Builds the API and web images without pushing and validates the compose file.",
+     "files": [
+      ".github/workflows/ci.yml",
+      "infra/"
+     ],
+     "ref": "ci-ci"
+    }
+   ],
+   "edges": [
+    {
+     "from": "user",
+     "to": "caddy",
+     "kind": "ui",
+     "label": "HTTP"
+    },
+    {
+     "from": "caddy",
+     "to": "web",
+     "kind": "ui",
+     "label": "/ static",
+     "short": "static"
+    },
+    {
+     "from": "caddy",
+     "to": "dapi",
+     "kind": "api",
+     "label": "/v1, /health",
+     "short": "/v1"
+    },
+    {
+     "from": "dapi",
+     "to": "ddb",
+     "label": "SQL"
+    },
+    {
+     "from": "dapi",
+     "to": "llmx",
+     "kind": "llm",
+     "label": "redacted prompts",
+     "short": "prompts"
+    },
+    {
+     "from": "dapi",
+     "to": "embx",
+     "kind": "ml",
+     "label": "texts"
+    },
+    {
+     "from": "trig",
+     "to": "j1"
+    },
+    {
+     "from": "trig",
+     "to": "j4"
+    }
+   ]
+  },
+  {
+   "id": "models",
+   "label": "Models · where they run",
+   "domain": "models",
+   "columns": [
+    {
+     "id": "fake"
+    },
+    {
+     "id": "ollama"
+    },
+    {
+     "id": "anth"
+    },
+    {
+     "id": "bedrock"
+    }
+   ],
+   "groups": [
+    {
+     "title": "fake",
+     "subtitle": "CI + tests",
+     "icon": "check",
+     "from": "fake"
+    },
+    {
+     "title": "Local",
+     "subtitle": "Ollama · fastembed · $0",
+     "icon": "cpu",
+     "from": "ollama"
+    },
+    {
+     "title": "openai_compat",
+     "subtitle": "Claude · laptop evals",
+     "icon": "spark",
+     "from": "anth"
+    },
+    {
+     "title": "Amazon Bedrock",
+     "subtitle": "Nova + Titan · EC2 demo",
+     "icon": "cloud",
+     "from": "bedrock"
+    }
+   ],
+   "lanes": [
+    {
+     "id": "where",
+     "title": "Which runs where"
+    },
+    {
+     "id": "llm",
+     "title": "LLM · extraction, agent, re-rank"
+    },
+    {
+     "id": "embed",
+     "title": "Embeddings"
+    },
+    {
+     "id": "redact",
+     "title": "Redaction · 2nd pass"
+    },
+    {
+     "id": "disc",
+     "title": "Company discovery",
+     "note": "CLI experiment, not in the app"
+    }
+   ],
+   "blocks": [
+    {
+     "id": "matrix",
+     "lane": "where",
+     "col": "fake",
+     "span": 4,
+     "rows": 2,
+     "html": "<table class='mx'><thead><tr><th>Role</th><th>CI</th><th>Laptop</th><th>EC2 demo</th></tr></thead><tbody><tr><th>LLM · extract, agent, re-rank</th><td>fake</td><td>fake · ollama · openai_compat (Claude Haiku) · bedrock · cli</td><td>bedrock: Nova Micro</td></tr><tr><th>Embeddings</th><td>fake (hash)</td><td>fake · fastembed bge-small · bedrock_titan</td><td>Titan V2, shipped in the snapshot</td></tr><tr><th>Redaction 2nd pass</th><td>off (rules)</td><td>off · ollama qwen2.5:0.5b</td><td>bedrock: Nova Lite</td></tr><tr><th>Judge (evals)</th><td>fake</td><td>Claude Haiku · Sonnet</td><td>–</td></tr></tbody></table>"
+    }
+   ],
+   "nodes": [
+    {
+     "id": "mfake",
+     "lane": "llm",
+     "col": "fake",
+     "kind": "step",
+     "icon": "check",
+     "title": "fake-rules-v1",
+     "subtitle": "deterministic · $0 · CI default",
+     "owner": "Alejandro",
+     "detail": "The default. Rule-based answers with the same shapes as a real model, so every code path runs in tests and CI with no network and no keys. Also what the offline demo uses.",
+     "files": [
+      "ai/llm.py",
+      "docs/slides/DEMO.md"
+     ],
+     "ref": "ai-llm-py"
+    },
+    {
+     "id": "mollama",
+     "lane": "llm",
+     "col": "ollama",
+     "kind": "llm",
+     "icon": "cpu",
+     "title": "Ollama",
+     "subtitle": "qwen3:4b · 8b · $0",
+     "owner": "Alejandro",
+     "detail": "Native Ollama chat API on this machine (or the optional compose service). Nothing leaves the laptop. qwen3:4b reached must-skill F1 0.980 and CV fact F1 0.808 in the X12 bench; reasoning is off by default because it costs minutes per call.",
+     "files": [
+      "ai/llm.py",
+      "docs/EXPERIMENTS.md"
+     ],
+     "ref": "ai-llm-py"
+    },
+    {
+     "id": "mhaiku",
+     "lane": "llm",
+     "col": "anth",
+     "kind": "llm",
+     "icon": "spark",
+     "title": "Claude Haiku",
+     "subtitle": "openai_compat · laptop evals",
+     "owner": "Brayan",
+     "detail": "Anthropic's OpenAI-compatible endpoint through LLM_PROVIDER=openai_compat (no separate anthropic provider class; LLM_BASE_URL=https://api.anthropic.com/v1, LLM_JSON_MODE=false), key exported by a wrapper, never in .env. The model kept after comparing it with Sonnet; the README's real-model column. Not the EC2 demo default.",
+     "files": [
+      "ai/llm.py",
+      "docs/EXPERIMENTS.md"
+     ],
+     "ref": "ai-llm-py"
+    },
+    {
+     "id": "mnovam",
+     "lane": "llm",
+     "col": "bedrock",
+     "kind": "llm",
+     "icon": "spark",
+     "title": "Nova Micro",
+     "subtitle": "EC2 demo LLM",
+     "tag": "us-east-1",
+     "owner": "Alejandro",
+     "detail": "Cheapest and fastest measured: about USD 0.01 per eval run, p95 1.3 to 1.7 s, answer accuracy 1.000. Weaker job extraction (must-skill F1 0.76 to 0.81) and it proposed an unrequested change on one injection case.",
+     "files": [
+      "ai/llm.py",
+      "evals/runs/bedrock/COMPARISON.md"
+     ],
+     "ref": "ai-llm-py"
+    },
+    {
+     "id": "mfakeemb",
+     "lane": "embed",
+     "col": "fake",
+     "kind": "step",
+     "icon": "check",
+     "title": "hash embedder",
+     "subtitle": "384-d · deterministic",
+     "owner": "Alejandro",
+     "detail": "The default. Hashes words into 384 dims so tests run without downloads; no real semantic similarity.",
+     "files": [
+      "ai/embeddings.py"
+     ],
+     "ref": "ai-embeddings-py"
+    },
+    {
+     "id": "mbge",
+     "lane": "embed",
+     "col": "ollama",
+     "kind": "ml",
+     "icon": "layers",
+     "title": "bge-small",
+     "subtitle": "fastembed · 384-d · $0",
+     "owner": "Alejandro",
+     "detail": "BAAI/bge-small-en-v1.5 through fastembed (ONNX, no torch), downloaded once; the Docker image can ship it. RAG floor 0.6. Tied with Titan on the retrieval set (recall@5 1.00).",
+     "files": [
+      "ai/embeddings.py",
+      "ai/rag.py"
+     ],
+     "ref": "ai-embeddings-py"
+    },
+    {
+     "id": "membnone",
+     "lane": "embed",
+     "col": "anth",
+     "kind": "none",
+     "icon": "xcircle",
+     "title": "No option",
+     "subtitle": "no embedder here",
+     "owner": "Alejandro",
+     "detail": "There is no openai_compat embedder in ai/embeddings.py: the choices are fake, fastembed and bedrock_titan.",
+     "files": [
+      "ai/embeddings.py"
+     ],
+     "ref": "ai-embeddings-py"
+    },
+    {
+     "id": "mtitan",
+     "lane": "embed",
+     "col": "bedrock",
+     "kind": "ml",
+     "icon": "layers",
+     "title": "Titan V2",
+     "subtitle": "1024-d · cached",
+     "tag": "ca-central-1",
+     "owner": "Alejandro",
+     "detail": "Amazon Titan Text Embeddings V2, 256, 512 or 1024 dims (default 1024), one text per call. Its cosine scale is lower, so its RAG floor is 0.15. About USD 0.003 per eval run.",
+     "files": [
+      "ai/embeddings.py",
+      "ai/rag.py",
+      "scripts/reembed.py"
+     ],
+     "ref": "ai-embeddings-py"
+    },
+    {
+     "id": "mredactoff",
+     "lane": "redact",
+     "col": "fake",
+     "kind": "sec",
+     "icon": "shield",
+     "title": "Rules only",
+     "subtitle": "default · regex rules",
+     "owner": "Alejandro",
+     "detail": "REDACT_SECOND_PASS=off (default): only the rules run. They replace name, email, URL, phone, ID numbers, address and postal code before any model sees the CV.",
+     "files": [
+      "ai/redact.py"
+     ],
+     "ref": "ai-redact-py"
+    },
+    {
+     "id": "mredact",
+     "lane": "redact",
+     "col": "ollama",
+     "kind": "llm",
+     "icon": "cpu",
+     "title": "qwen2.5:0.5b",
+     "subtitle": "Ollama · ~1.8 s per CV",
+     "owner": "Alejandro",
+     "detail": "After the regex rules, a tiny local model lists person names the rules missed. The code calls Ollama's own /api/chat, so locally the text never leaves the machine; on the server the same pass runs on Bedrock (Nova Lite).",
+     "files": [
+      "ai/redact.py",
+      "evals/pii_bench.py"
+     ],
+     "ref": "ai-redact-py"
+    },
+    {
+     "id": "mredactapi",
+     "lane": "redact",
+     "col": "anth",
+     "kind": "none",
+     "icon": "xcircle",
+     "title": "Not allowed",
+     "subtitle": "own AWS account only",
+     "owner": "Alejandro",
+     "detail": "REDACT_LLM_PROVIDER accepts only ollama (local) or bedrock (the AWS account's own Bedrock); anything else skips the second pass. No API-key provider sees the raw CV text.",
+     "files": [
+      "ai/redact.py",
+      "backend/app/config.py"
+     ],
+     "ref": "ai-redact-py"
+    },
+    {
+     "id": "mredactno",
+     "lane": "redact",
+     "col": "bedrock",
+     "kind": "llm",
+     "icon": "shield",
+     "title": "Nova Lite",
+     "subtitle": "EC2 default · ~0.4 s",
+     "tag": "ca-central-1",
+     "owner": "Alejandro",
+     "detail": "On the server the second pass runs on Amazon Bedrock inside the team's AWS account (REDACT_LLM_PROVIDER=bedrock, REDACT_LLM_MODEL=ca.amazon.nova-lite-v1:0, REDACT_BEDROCK_REGION=ca-central-1), so the instance stays a t3.small. The raw CV text goes only to that model, in Canada. Fail closed: on any error or the 8 s timeout the rules-only result is used and no other provider is called. On 50 synthetic CVs: 100% of personal items and 99% of names caught, nothing that must stay damaged, p50 405 ms, about USD 0.00005 per CV (evals/runs/redaction/). Locally the same pass runs on Ollama qwen2.5:0.5b.",
+     "files": [
+      "ai/redact.py",
+      "backend/app/config.py",
+      "evals/runs/redaction/"
+     ],
+     "ref": "ai-redact-py"
+    },
+    {
+     "id": "mdiscfake",
+     "lane": "disc",
+     "col": "fake",
+     "kind": "step",
+     "icon": "check",
+     "title": "Fake ask",
+     "subtitle": "tests",
+     "owner": "Alejandro",
+     "detail": "A fake prompt-to-text function for the discovery tests.",
+     "files": [
+      "ingest/discovery/llm.py"
+     ],
+     "ref": "ingest-discovery-llm-py"
+    },
+    {
+     "id": "mdisc",
+     "lane": "disc",
+     "col": "ollama",
+     "kind": "llm",
+     "icon": "cpu",
+     "title": "qwen2.5:7b",
+     "subtitle": "Ollama · local GPU",
+     "owner": "Alejandro",
+     "detail": "Company discovery proposes employers for a role in an area and classifies web pages; the model runs locally (about 4.7 GB of GPU memory). Not imported by the app.",
+     "files": [
+      "ingest/discovery/llm.py",
+      "ingest/discovery/run.py"
+     ],
+     "ref": "ingest-discovery-llm-py"
+    },
+    {
+     "id": "mdiscno",
+     "lane": "disc",
+     "col": "anth",
+     "kind": "none",
+     "icon": "xcircle",
+     "title": "No paid API",
+     "subtitle": "by design: local model",
+     "owner": "Alejandro",
+     "detail": "Discovery calls no paid API: a local model on Ollama, a free web search and the boards already in the catalog.",
+     "files": [
+      "ingest/discovery/__init__.py"
+     ]
+    }
+   ],
+   "edges": []
+  },
+  {
+   "id": "modules",
+   "label": "Modules · code graph",
+   "domain": "modules",
+   "columns": [
+    {
+     "id": "c1"
+    },
+    {
+     "id": "c2"
+    },
+    {
+     "id": "c3"
+    },
+    {
+     "id": "c4"
+    }
+   ],
+   "lanes": [
+    {
+     "id": "fe",
+     "title": "frontend/src"
+    },
+    {
+     "id": "be",
+     "title": "backend"
+    },
+    {
+     "id": "core",
+     "title": "domain: ai · ml · ingest"
+    },
+    {
+     "id": "tools",
+     "title": "evals + scripts"
+    },
+    {
+     "id": "find",
+     "title": "Code-graph findings",
+     "note": "archgraph scan --code"
+    }
+   ],
+   "blocks": [
+    {
+     "id": "findings",
+     "lane": "find",
+     "col": "c1",
+     "span": 4,
+     "rows": 2,
+     "html": "<ul class='fx'><li><b>0</b> hard import cycles · <b>4</b> lazy-only (function-level imports): auth↔guardrails↔ratelimit, ml.direction↔ml.scorers, ai.extract/redact/rerank↔services.jobs/profile, ingest.discovery ats↔companies</li><li><b>0</b> layer violations against the 6 import-linter contracts</li><li>Dead (strict): <code>ml/scorers.py:220 title_matches</code> (moved to ml/roles.py in #181), <code>backend/app/ratelimit.py:67 _wait_text</code></li><li>Routes: 38 backend, 37 client calls all matched; <code>GET /v1/applications/{id}</code> has no caller</li></ul>"
+    }
+   ],
+   "nodes": [
+    {
+     "id": "m_pages",
+     "lane": "fe",
+     "col": "c1",
+     "kind": "ui",
+     "icon": "layout",
+     "title": "pages",
+     "subtitle": "Radar · Check · Profile · Lab",
+     "owner": "David",
+     "ref": "frontend-src-pages",
+     "detail": "pages",
+     "files": [
+      "frontend/src/pages"
+     ]
+    },
+    {
+     "id": "m_comp",
+     "lane": "fe",
+     "col": "c2",
+     "kind": "ui",
+     "icon": "layers",
+     "title": "components",
+     "subtitle": "fan-in 28 (Icon.tsx)",
+     "owner": "David",
+     "ref": "frontend-src-components",
+     "detail": "components",
+     "files": [
+      "frontend/src/components"
+     ]
+    },
+    {
+     "id": "m_client",
+     "lane": "fe",
+     "col": "c3",
+     "kind": "ui",
+     "icon": "send",
+     "title": "api client",
+     "subtitle": "37 calls, 37 matched",
+     "owner": "David",
+     "ref": "frontend-src-api",
+     "detail": "api client",
+     "files": [
+      "frontend/src/api"
+     ]
+    },
+    {
+     "id": "m_backend",
+     "lane": "be",
+     "col": "c2",
+     "kind": "api",
+     "icon": "server",
+     "title": "backend/app",
+     "subtitle": "routers · services · guardrails",
+     "owner": "Carlos",
+     "ref": "backend-app",
+     "detail": "FastAPI app: routers, services, auth, guardrails, rate limits, models",
+     "files": [
+      "backend/app"
+     ]
+    },
+    {
+     "id": "m_ai",
+     "lane": "core",
+     "col": "c1",
+     "kind": "llm",
+     "icon": "spark",
+     "title": "ai",
+     "subtitle": "LLM · redact · embed + cache · agent",
+     "owner": "Alejandro",
+     "ref": "ai",
+     "detail": "LLM providers, redaction, extraction, embeddings + embedding cache, agent, RAG, judge",
+     "files": [
+      "ai"
+     ]
+    },
+    {
+     "id": "m_ml",
+     "lane": "core",
+     "col": "c2",
+     "kind": "ml",
+     "icon": "trend",
+     "title": "ml",
+     "subtitle": "gates · scorers · roles",
+     "owner": "Lili",
+     "ref": "ml",
+     "detail": "gates, scorers, weighted formula, roles taxonomy; pure scoring",
+     "files": [
+      "ml"
+     ]
+    },
+    {
+     "id": "m_ingest",
+     "lane": "core",
+     "col": "c3",
+     "kind": "auto",
+     "icon": "clock",
+     "title": "ingest",
+     "subtitle": "queries · pipeline · scheduler",
+     "owner": "Alejandro",
+     "ref": "ingest",
+     "detail": "daily per-user ingest: sources, normalize, dedupe, lifecycle, scheduler",
+     "files": [
+      "ingest"
+     ]
+    },
+    {
+     "id": "m_sources",
+     "lane": "core",
+     "col": "c4",
+     "kind": "ext",
+     "icon": "globe",
+     "title": "ingest/sources",
+     "subtitle": "ATS adapters",
+     "owner": "Alejandro",
+     "ref": "ingest-sources",
+     "detail": "public ATS board adapters",
+     "files": [
+      "ingest/sources"
+     ]
+    },
+    {
+     "id": "m_alerts",
+     "lane": "core",
+     "col": "c4",
+     "kind": "ext",
+     "icon": "send",
+     "title": "ingest/alerts",
+     "subtitle": "Slack digest",
+     "owner": "Alejandro",
+     "ref": "ingest-alerts",
+     "detail": "Slack daily digest and failure alert",
+     "files": [
+      "ingest/alerts"
+     ],
+     "row": 1
+    },
+    {
+     "id": "m_evals",
+     "lane": "tools",
+     "col": "c3",
+     "kind": "step",
+     "icon": "flask",
+     "title": "evals",
+     "subtitle": "suites · MLflow · SHAP",
+     "owner": "Alejandro",
+     "ref": "evals",
+     "detail": "eval suites, experiments, MLflow tracking, SHAP",
+     "files": [
+      "evals"
+     ]
+    },
+    {
+     "id": "m_scripts",
+     "lane": "tools",
+     "col": "c4",
+     "kind": "step",
+     "icon": "terminal",
+     "title": "scripts",
+     "subtitle": "dev.py · db_snapshot.py",
+     "owner": "Alejandro",
+     "ref": "scripts",
+     "detail": "dev.py, db_snapshot.py (ship-db dump), doctor, fetch scripts",
+     "files": [
+      "scripts"
+     ]
+    },
+    {
+     "id": "m_pg",
+     "lane": "be",
+     "col": "c4",
+     "kind": "store",
+     "icon": "db",
+     "title": "PostgreSQL",
+     "subtitle": "pgvector · SQLite in dev",
+     "owner": "Carlos",
+     "ref": "postgres",
+     "detail": "PostgreSQL + pgvector: rows, vectors and the embedding_cache table",
+     "files": [
+      "infra/docker-compose.yml"
+     ]
+    }
+   ],
+   "edges": [
+    {
+     "from": "m_pages",
+     "to": "m_comp",
+     "kind": "ui"
+    },
+    {
+     "from": "m_comp",
+     "to": "m_client",
+     "kind": "ui"
+    },
+    {
+     "from": "m_client",
+     "to": "m_backend",
+     "kind": "ui",
+     "label": "HTTP /v1"
+    },
+    {
+     "from": "m_backend",
+     "to": "m_pg",
+     "label": "SQL"
+    },
+    {
+     "from": "m_backend",
+     "to": "m_ai",
+     "kind": "api"
+    },
+    {
+     "from": "m_backend",
+     "to": "m_ml",
+     "kind": "api"
+    },
+    {
+     "from": "m_backend",
+     "to": "m_ingest",
+     "kind": "api"
+    },
+    {
+     "from": "m_ingest",
+     "to": "m_sources",
+     "kind": "auto"
+    },
+    {
+     "from": "m_ingest",
+     "to": "m_alerts",
+     "kind": "auto"
+    },
+    {
+     "from": "m_ai",
+     "to": "m_ml",
+     "kind": "llm"
+    },
+    {
+     "from": "m_ml",
+     "to": "m_backend",
+     "style": "dotted",
+     "label": "config + models",
+     "short": "config"
+    },
+    {
+     "from": "m_evals",
+     "to": "m_ml",
+     "style": "dashed"
+    },
+    {
+     "from": "m_scripts",
+     "to": "m_ingest",
+     "style": "dashed"
+    }
+   ]
+  }
+ ]
+}
