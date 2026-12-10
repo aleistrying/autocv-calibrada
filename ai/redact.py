@@ -414,6 +414,27 @@ def _sub(pattern: re.Pattern, tag: str, text: str, keep_label: bool = False, che
     return pattern.sub(repl, text), count
 
 
+# A bare domain ("janedoe.com") is usually a company or a tool, so it is kept in running text. On a contact line,
+# the one already holding a removed email, phone or link, it is the person's own site and is removed too.
+CONTACT_TAG = re.compile(r"\[(?:EMAIL|PHONE|URL)\]")
+BARE_DOMAIN = re.compile(r"(?<![\w@/.\[])(?:[a-z0-9-]+\.)+(?:com|ca|net|org|io|co|info|biz|us|uk)\b"
+                         r"(?:/" + _LINK_END + r")?(?![\w@])")
+
+
+def _redact_contact_domains(text: str) -> tuple[str, int]:
+    count = 0
+
+    def line(ln: str) -> str:
+        nonlocal count
+        if not CONTACT_TAG.search(ln):
+            return ln
+        ln, n = BARE_DOMAIN.subn("[URL]", ln)
+        count += n
+        return ln
+
+    return "\n".join(line(ln) for ln in text.split("\n")), count
+
+
 STEPS = [  # (count key, pattern, keep the label?, extra check)
     ("email", EMAIL, False, None),
     ("email", EMAIL_BROKEN, False, None),
@@ -706,6 +727,8 @@ def redact(text: str) -> tuple[str, dict[str, int]]:
     for label, pattern, keep_label, check in STEPS:
         text, n = _sub(pattern, label.upper(), text, keep_label, check)
         counts[label] += n
+    text, n = _redact_contact_domains(text)
+    counts["url"] += n
     text, n = _redact_name(text, tokens)
     counts["name"] += n
     text, n = _redact_people(text)
