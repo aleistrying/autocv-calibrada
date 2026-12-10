@@ -177,3 +177,29 @@ def test_cached_freshness_is_dropped_when_the_profile_changes(background, client
     assert _answer(client, headers, "PMP").status_code == 200  # save_done is patched out: only the status notices
     ranking.status(seeded, ana)
     assert started  # the changed profile made the cached "fresh" stamp stale
+
+
+def test_concurrent_requests_start_one_job(background, seeded, monkeypatch):
+    """The Radar fires the feed and the status at once: with a stale profile they must start one job, not one each
+    (each job warms the embeddings and holds a connection, so a pile of them froze the whole app)."""
+    ana = user_by_key(seeded, "ana")
+    seeded.execute(delete(Match).where(Match.user_id == ana.id))
+    seeded.commit()
+    started = []
+
+    def slow_start(user_id, first=frozenset()):
+        started.append(user_id)
+        time.sleep(0.2)
+        ranking._jobs[user_id] = ranking._Job()
+
+    monkeypatch.setattr(ranking, "start", slow_start)
+    import threading
+
+    def call():
+        with SessionLocal() as s:
+            ranking.ensure(s, s.get(type(ana), ana.id))
+
+    threads = [threading.Thread(target=call) for _ in range(6)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert started == [ana.id]

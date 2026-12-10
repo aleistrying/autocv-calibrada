@@ -53,6 +53,7 @@ class _Job:
 _jobs: dict[int, _Job] = {}
 _fresh: dict[int, tuple] = {}  # user id -> (profile hash, catalogue stamp) at the last check that found nothing stale
 _lock = threading.Lock()
+_ensure_lock = threading.Lock()  # one stale-check-then-start at a time (see ensure)
 
 
 def priority_order(profile: ProfileView, views: list[PostingView], first: set[int] = frozenset()) -> list[int]:
@@ -175,6 +176,14 @@ def ensure(session: Session, user: User) -> _Job | None:
     job = _running(user.id)
     if job is not None:
         return job
+    with _ensure_lock:  # the Radar fires the feed and the status together: without this each one starts a job
+        job = _running(user.id)
+        if job is not None:
+            return job
+        return _start_if_stale(session, user)
+
+
+def _start_if_stale(session: Session, user: User) -> _Job | None:
     # A user with no confirmed fact has nothing to rank yet (the Radar sends them to the Profile): no job.
     profile = jobs.profile_view(session, user)
     if not profile.facts:
