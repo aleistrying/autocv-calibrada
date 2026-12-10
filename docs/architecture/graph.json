@@ -5,11 +5,11 @@
    {
     "metadata": {
      "evidence": [
+      "ai/embeddings.py:154",
+      "ai/embeddings.py:145",
       "ai/embeddings.py:146",
-      "ai/embeddings.py:137",
-      "ai/embeddings.py:138",
-      "ai/llm.py:295",
-      "ai/llm.py:279"
+      "ai/llm.py:309",
+      "ai/llm.py:293"
      ],
      "origin": "scan"
     },
@@ -20,8 +20,8 @@
    {
     "metadata": {
      "evidence": [
-      "ai/embeddings.py:140",
-      "ai/llm.py:284"
+      "ai/embeddings.py:148",
+      "ai/llm.py:298"
      ],
      "origin": "scan"
     },
@@ -58,7 +58,7 @@
    {
     "metadata": {
      "evidence": [
-      "ai/embeddings.py:111"
+      "ai/embeddings.py:119"
      ],
      "origin": "scan"
     },
@@ -98,7 +98,7 @@
      "evidence": [
       "ai/llm.py:242",
       "ai/llm.py:243",
-      "ai/llm.py:253"
+      "ai/llm.py:267"
      ],
      "origin": "scan"
     },
@@ -111,7 +111,7 @@
      "evidence": [
       "ai/llm.py:240",
       "ai/llm.py:241",
-      "ai/llm.py:253"
+      "ai/llm.py:267"
      ],
      "origin": "scan"
     },
@@ -133,7 +133,7 @@
    {
     "metadata": {
      "evidence": [
-      "ai/embeddings.py:101"
+      "ai/embeddings.py:109"
      ],
      "origin": "scan"
     },
@@ -155,7 +155,7 @@
    {
     "metadata": {
      "evidence": [
-      "ai/llm.py:378"
+      "ai/llm.py:392"
      ],
      "origin": "scan"
     },
@@ -177,7 +177,7 @@
    {
     "metadata": {
      "evidence": [
-      "ai/rag.py:102"
+      "ai/rag.py:105"
      ],
      "origin": "scan"
     },
@@ -255,9 +255,9 @@
    {
     "metadata": {
      "evidence": [
-      "ai/embeddings.py:146",
-      "ai/embeddings.py:137",
-      "ai/embeddings.py:138"
+      "ai/embeddings.py:154",
+      "ai/embeddings.py:145",
+      "ai/embeddings.py:146"
      ],
      "origin": "scan"
     },
@@ -268,7 +268,7 @@
    {
     "metadata": {
      "evidence": [
-      "ai/embeddings.py:140"
+      "ai/embeddings.py:148"
      ],
      "origin": "scan"
     },
@@ -279,7 +279,7 @@
    {
     "metadata": {
      "evidence": [
-      "ai/embeddings.py:111"
+      "ai/embeddings.py:119"
      ],
      "origin": "scan"
     },
@@ -290,7 +290,7 @@
    {
     "metadata": {
      "evidence": [
-      "ai/embeddings.py:101"
+      "ai/embeddings.py:109"
      ],
      "origin": "scan"
     },
@@ -424,9 +424,9 @@
    {
     "metadata": {
      "evidence": [
-      "ai/llm.py:295",
-      "ai/llm.py:279",
-      "ai/llm.py:280"
+      "ai/llm.py:309",
+      "ai/llm.py:293",
+      "ai/llm.py:294"
      ],
      "origin": "scan"
     },
@@ -437,7 +437,7 @@
    {
     "metadata": {
      "evidence": [
-      "ai/llm.py:284"
+      "ai/llm.py:298"
      ],
      "origin": "scan"
     },
@@ -450,7 +450,7 @@
      "evidence": [
       "ai/llm.py:242",
       "ai/llm.py:243",
-      "ai/llm.py:253"
+      "ai/llm.py:267"
      ],
      "origin": "scan"
     },
@@ -463,7 +463,7 @@
      "evidence": [
       "ai/llm.py:240",
       "ai/llm.py:241",
-      "ai/llm.py:253"
+      "ai/llm.py:267"
      ],
      "origin": "scan"
     },
@@ -485,7 +485,7 @@
    {
     "metadata": {
      "evidence": [
-      "ai/llm.py:378"
+      "ai/llm.py:392"
      ],
      "origin": "scan"
     },
@@ -529,7 +529,7 @@
    {
     "metadata": {
      "evidence": [
-      "ai/rag.py:102"
+      "ai/rag.py:105"
      ],
      "origin": "scan"
     },
@@ -792,8 +792,8 @@
      "evidence": [
       "backend/app/main.py:22",
       "backend/app/schemas.py:9",
-      "backend/app/routers/admin.py:31",
-      "backend/app/routers/admin.py:50",
+      "backend/app/routers/admin.py:33",
+      "backend/app/routers/admin.py:52",
       "backend/app/services/demo_data.py:68"
      ],
      "origin": "scan"
@@ -805,8 +805,8 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/routers/admin.py:30",
-      "backend/app/routers/admin.py:76"
+      "backend/app/routers/admin.py:32",
+      "backend/app/routers/admin.py:78"
      ],
      "origin": "scan"
     },
@@ -832,7 +832,7 @@
       "backend/app/routers/health.py:11",
       "backend/app/routers/jobs.py:14",
       "backend/app/services/fact_order.py:26",
-      "backend/app/services/jobs.py:36"
+      "backend/app/services/jobs.py:37"
      ],
      "origin": "scan"
     },
@@ -843,7 +843,7 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/config.py:128"
+      "backend/app/config.py:131"
      ],
      "origin": "scan"
     },
@@ -854,7 +854,7 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/config.py:129"
+      "backend/app/config.py:132"
      ],
      "origin": "scan"
     },
@@ -865,7 +865,7 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/config.py:120"
+      "backend/app/config.py:123"
      ],
      "origin": "scan"
     },
@@ -921,7 +921,7 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/schemas.py:346"
+      "backend/app/schemas.py:348"
      ],
      "origin": "scan"
     },
@@ -954,7 +954,7 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/routers/admin.py:29"
+      "backend/app/routers/admin.py:31"
      ],
      "origin": "scan"
     },
@@ -965,8 +965,19 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/routers/admin.py:30",
-      "backend/app/routers/admin.py:76"
+      "backend/app/routers/admin.py:21"
+     ],
+     "origin": "scan"
+    },
+    "relation": "imports",
+    "source": "backend-app-routers-admin-py",
+    "target": "backend-app-services-monitoring-py"
+   },
+   {
+    "metadata": {
+     "evidence": [
+      "backend/app/routers/admin.py:32",
+      "backend/app/routers/admin.py:78"
      ],
      "origin": "scan"
     },
@@ -977,8 +988,8 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/routers/admin.py:31",
-      "backend/app/routers/admin.py:50"
+      "backend/app/routers/admin.py:33",
+      "backend/app/routers/admin.py:52"
      ],
      "origin": "scan"
     },
@@ -989,7 +1000,7 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/routers/admin.py:52"
+      "backend/app/routers/admin.py:54"
      ],
      "origin": "scan"
     },
@@ -1363,7 +1374,7 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/services/jobs.py:301"
+      "backend/app/services/jobs.py:315"
      ],
      "origin": "scan"
     },
@@ -1375,7 +1386,7 @@
     "metadata": {
      "evidence": [
       "backend/app/services/jobs.py:17",
-      "backend/app/services/jobs.py:302"
+      "backend/app/services/jobs.py:316"
      ],
      "origin": "scan"
     },
@@ -1386,7 +1397,7 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/services/jobs.py:33"
+      "backend/app/services/jobs.py:34"
      ],
      "origin": "scan"
     },
@@ -1397,7 +1408,7 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/services/jobs.py:32"
+      "backend/app/services/jobs.py:33"
      ],
      "origin": "scan"
     },
@@ -1408,7 +1419,7 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/services/jobs.py:35"
+      "backend/app/services/jobs.py:36"
      ],
      "origin": "scan"
     },
@@ -1419,7 +1430,7 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/services/jobs.py:303"
+      "backend/app/services/jobs.py:317"
      ],
      "origin": "scan"
     },
@@ -1430,7 +1441,7 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/services/jobs.py:36"
+      "backend/app/services/jobs.py:37"
      ],
      "origin": "scan"
     },
@@ -1441,7 +1452,7 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/services/jobs.py:37"
+      "backend/app/services/jobs.py:38"
      ],
      "origin": "scan"
     },
@@ -1452,7 +1463,7 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/services/jobs.py:38"
+      "backend/app/services/jobs.py:39"
      ],
      "origin": "scan"
     },
@@ -1463,7 +1474,7 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/services/jobs.py:39"
+      "backend/app/services/jobs.py:40"
      ],
      "origin": "scan"
     },
@@ -1474,13 +1485,35 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/services/jobs.py:66"
+      "backend/app/services/jobs.py:67"
      ],
      "origin": "scan"
     },
     "relation": "defines",
     "source": "backend-app-services-jobs-py",
     "target": "state-suggestedtitle-status"
+   },
+   {
+    "metadata": {
+     "evidence": [
+      "backend/app/services/monitoring.py:23"
+     ],
+     "origin": "scan"
+    },
+    "relation": "imports",
+    "source": "backend-app-services-monitoring-py",
+    "target": "ai-llm-py"
+   },
+   {
+    "metadata": {
+     "evidence": [
+      "backend/app/services/monitoring.py:44"
+     ],
+     "origin": "scan"
+    },
+    "relation": "imports",
+    "source": "backend-app-services-monitoring-py",
+    "target": "ml-score-py"
    },
    {
     "metadata": {
@@ -1573,8 +1606,8 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/services/profile.py:291",
-      "backend/app/services/profile.py:322"
+      "backend/app/services/profile.py:292",
+      "backend/app/services/profile.py:323"
      ],
      "origin": "scan"
     },
@@ -1585,7 +1618,7 @@
    {
     "metadata": {
      "evidence": [
-      "backend/app/services/profile.py:302"
+      "backend/app/services/profile.py:303"
      ],
      "origin": "scan"
     },
@@ -2709,7 +2742,6 @@
      "evidence": [
       "frontend/src/App.tsx:8",
       "frontend/src/App.tsx:9",
-      "frontend/src/App.tsx:10",
       "frontend/src/main.tsx:8"
      ],
      "origin": "scan"
@@ -2721,11 +2753,11 @@
    {
     "metadata": {
      "evidence": [
+      "frontend/src/App.tsx:10",
       "frontend/src/App.tsx:11",
       "frontend/src/App.tsx:12",
       "frontend/src/App.tsx:13",
-      "frontend/src/App.tsx:14",
-      "frontend/src/App.tsx:15"
+      "frontend/src/App.tsx:14"
      ],
      "origin": "scan"
     },
@@ -3247,9 +3279,9 @@
      "evidence": [
       "frontend/src/pages/About.tsx:8",
       "frontend/src/pages/Applications.tsx:15",
-      "frontend/src/pages/Lab.tsx:17",
+      "frontend/src/pages/Lab.tsx:18",
       "frontend/src/pages/Login.tsx:18",
-      "frontend/src/pages/Radar.tsx:22"
+      "frontend/src/pages/Monitoring.tsx:14"
      ],
      "origin": "scan"
     },
@@ -3264,7 +3296,7 @@
       "frontend/src/pages/Applications.tsx:10",
       "frontend/src/pages/CheckJob.tsx:13",
       "frontend/src/pages/CheckJob.tsx:14",
-      "frontend/src/pages/Lab.tsx:11"
+      "frontend/src/pages/Lab.tsx:12"
      ],
      "origin": "scan"
     },
@@ -3290,7 +3322,8 @@
    {
     "metadata": {
      "evidence": [
-      "frontend/src/pages/Lab.tsx:16"
+      "frontend/src/pages/Lab.tsx:17",
+      "frontend/src/pages/Monitoring.tsx:13"
      ],
      "origin": "scan"
     },
@@ -3445,7 +3478,7 @@
    {
     "metadata": {
      "evidence": [
-      "frontend/src/pages/Lab.tsx:13"
+      "frontend/src/pages/Lab.tsx:14"
      ],
      "origin": "scan"
     },
@@ -3456,7 +3489,7 @@
    {
     "metadata": {
      "evidence": [
-      "frontend/src/pages/Lab.tsx:15"
+      "frontend/src/pages/Lab.tsx:16"
      ],
      "origin": "scan"
     },
@@ -3467,7 +3500,7 @@
    {
     "metadata": {
      "evidence": [
-      "frontend/src/pages/Lab.tsx:14"
+      "frontend/src/pages/Lab.tsx:15"
      ],
      "origin": "scan"
     },
@@ -3584,6 +3617,28 @@
     "relation": "imports",
     "source": "frontend-src-pages-login-tsx",
     "target": "frontend-src-pages-login-productpreview-tsx"
+   },
+   {
+    "metadata": {
+     "evidence": [
+      "frontend/src/pages/Monitoring.tsx:12"
+     ],
+     "origin": "scan"
+    },
+    "relation": "imports",
+    "source": "frontend-src-pages-monitoring-tsx",
+    "target": "frontend-src-components-icon-tsx"
+   },
+   {
+    "metadata": {
+     "evidence": [
+      "frontend/src/pages/Monitoring.tsx:11"
+     ],
+     "origin": "scan"
+    },
+    "relation": "imports",
+    "source": "frontend-src-pages-monitoring-tsx",
+    "target": "frontend-src-components-ui-tsx"
    },
    {
     "metadata": {
@@ -5923,7 +5978,7 @@
    {
     "metadata": {
      "evidence": [
-      "scripts/db_snapshot.py:126",
+      "scripts/db_snapshot.py:129",
       "scripts/reembed.py:21",
       "scripts/reembed.py:22"
      ],
@@ -5936,10 +5991,10 @@
    {
     "metadata": {
      "evidence": [
-      "scripts/db_snapshot.py:127",
-      "scripts/db_snapshot.py:128",
-      "scripts/db_snapshot.py:129",
       "scripts/db_snapshot.py:130",
+      "scripts/db_snapshot.py:131",
+      "scripts/db_snapshot.py:132",
+      "scripts/db_snapshot.py:133",
       "scripts/doctor.py:74"
      ],
      "origin": "scan"
@@ -5976,7 +6031,7 @@
    {
     "metadata": {
      "evidence": [
-      "scripts/db_snapshot.py:131",
+      "scripts/db_snapshot.py:134",
       "scripts/fetch_canada.py:21",
       "scripts/fetch_diverse.py:28"
      ],
@@ -5989,7 +6044,7 @@
    {
     "metadata": {
      "evidence": [
-      "scripts/db_snapshot.py:132"
+      "scripts/db_snapshot.py:135"
      ],
      "origin": "scan"
     },
@@ -6011,7 +6066,7 @@
    {
     "metadata": {
      "evidence": [
-      "scripts/db_snapshot.py:88"
+      "scripts/db_snapshot.py:91"
      ],
      "origin": "scan"
     },
@@ -6034,7 +6089,7 @@
    {
     "metadata": {
      "evidence": [
-      "scripts/db_snapshot.py:126"
+      "scripts/db_snapshot.py:129"
      ],
      "origin": "scan"
     },
@@ -6045,7 +6100,7 @@
    {
     "metadata": {
      "evidence": [
-      "scripts/db_snapshot.py:130"
+      "scripts/db_snapshot.py:133"
      ],
      "origin": "scan"
     },
@@ -6056,7 +6111,7 @@
    {
     "metadata": {
      "evidence": [
-      "scripts/db_snapshot.py:131"
+      "scripts/db_snapshot.py:134"
      ],
      "origin": "scan"
     },
@@ -6067,7 +6122,7 @@
    {
     "metadata": {
      "evidence": [
-      "scripts/db_snapshot.py:132"
+      "scripts/db_snapshot.py:135"
      ],
      "origin": "scan"
     },
@@ -6395,7 +6450,7 @@
       "tests/integration/test_agent_hardening_api.py:12",
       "tests/integration/test_agent_hardening_api.py:13",
       "tests/integration/test_cv_upload_limits.py:43",
-      "tests/integration/test_ingest_lifecycle.py:84"
+      "tests/integration/test_guest_first_feed.py:6"
      ],
      "origin": "scan"
     },
@@ -6406,11 +6461,11 @@
    {
     "metadata": {
      "evidence": [
-      "tests/integration/test_agent_approve_race.py:13",
-      "tests/integration/test_agent_approve_race.py:14",
-      "tests/integration/test_agent_approve_race.py:15",
-      "tests/integration/test_agent_approve_race.py:16",
-      "tests/integration/test_agent_hardening_api.py:14"
+      "tests/integration/test_admin_metrics.py:13",
+      "tests/integration/test_admin_metrics.py:14",
+      "tests/integration/test_admin_metrics.py:15",
+      "tests/integration/test_admin_metrics.py:16",
+      "tests/integration/test_admin_metrics.py:96"
      ],
      "origin": "scan"
     },
@@ -6421,9 +6476,11 @@
    {
     "metadata": {
      "evidence": [
+      "tests/integration/test_concurrent_rescore.py:10",
       "tests/integration/test_evals_public_only.py:13",
       "tests/integration/test_evals_public_only.py:14",
-      "tests/integration/test_grid_search_db.py:13"
+      "tests/integration/test_grid_search_db.py:13",
+      "tests/integration/test_guest_first_feed.py:31"
      ],
      "origin": "scan"
     },
@@ -6477,6 +6534,7 @@
    {
     "metadata": {
      "evidence": [
+      "tests/integration/test_admin_metrics.py:17",
       "tests/integration/test_isolation_agent.py:14"
      ],
      "origin": "scan"
@@ -6484,6 +6542,17 @@
     "relation": "imports",
     "source": "tests-integration",
     "target": "ml"
+   },
+   {
+    "metadata": {
+     "evidence": [
+      "tests/integration/test_admin_metrics.py:117"
+     ],
+     "origin": "scan"
+    },
+    "relation": "defines",
+    "source": "tests-integration",
+    "target": "state-application-status"
    },
    {
     "metadata": {
@@ -6504,6 +6573,7 @@
     "metadata": {
      "evidence": [
       "tests/integration/test_agent_approve_race.py:17",
+      "tests/integration/test_guest_first_feed.py:7",
       "tests/integration/test_request_logging.py:110",
       "tests/integration/test_review_followups.py:191"
      ],
@@ -6730,7 +6800,7 @@
      "id": "flow",
      "lanes": "group",
      "neighbors": true,
-     "nodes": 159,
+     "nodes": 161,
      "title": "Information flow"
     },
     {
@@ -6738,7 +6808,7 @@
      "id": "states",
      "lanes": "machine",
      "neighbors": false,
-     "nodes": 7,
+     "nodes": 8,
      "title": "States"
     },
     {
@@ -7502,6 +7572,7 @@
       "GET /jobs/{posting_id}",
       "GET /llm-stats",
       "GET /me",
+      "GET /metrics",
       "GET /redact-preview",
       "GET /roles",
       "GET /runs",
@@ -7552,7 +7623,9 @@
       "intake.py",
       "jobs.py",
       "main.py",
+      "metrics.py",
       "models.py",
+      "monitoring.py",
       "netsafe.py",
       "observability.py",
       "preferences.py",
@@ -7601,6 +7674,7 @@
      ],
      "routes": [
       "GET /llm-stats",
+      "GET /metrics",
       "GET /runs",
       "POST /digest/send",
       "POST /ingest/run"
@@ -8005,6 +8079,25 @@
      ],
      "sig": [
       "jobs.py"
+     ]
+    }
+   },
+   "backend-app-services-monitoring-py": {
+    "label": "backend/app/services/monitoring.py",
+    "metadata": {
+     "domains": [
+      "flow"
+     ],
+     "group": "backend-app",
+     "kind": "module",
+     "layer": "",
+     "level": "file",
+     "origin": "scan",
+     "paths": [
+      "backend/app/services/monitoring.py"
+     ],
+     "sig": [
+      "monitoring.py"
      ]
     }
    },
@@ -9756,6 +9849,7 @@
       "KindPicker.tsx",
       "Lab.tsx",
       "Login.tsx",
+      "Monitoring.tsx",
       "Onboarding.tsx",
       "OnboardingGate.tsx",
       "ProductPreview.tsx",
@@ -9930,6 +10024,25 @@
      ],
      "sig": [
       "Login.tsx"
+     ]
+    }
+   },
+   "frontend-src-pages-monitoring-tsx": {
+    "label": "frontend/src/pages/Monitoring.tsx",
+    "metadata": {
+     "domains": [
+      "flow"
+     ],
+     "group": "frontend-src-pages",
+     "kind": "ui",
+     "layer": "frontend",
+     "level": "file",
+     "origin": "scan",
+     "paths": [
+      "frontend/src/pages/Monitoring.tsx"
+     ],
+     "sig": [
+      "Monitoring.tsx"
      ]
     }
    },
@@ -11754,6 +11867,26 @@
      ]
     }
    },
+   "state-application-status": {
+    "label": "Application.status",
+    "metadata": {
+     "domains": [
+      "states"
+     ],
+     "kind": "state",
+     "layer": "state",
+     "origin": "scan",
+     "paths": [
+      "tests/integration/test_admin_metrics.py"
+     ],
+     "states": [
+      "saved",
+      "applied",
+      "interview"
+     ],
+     "transitions": []
+    }
+   },
    "state-appstatus": {
     "label": "AppStatus",
     "metadata": {
@@ -12065,12 +12198,14 @@
       "tests/integration"
      ],
      "sig": [
+      "test_admin_metrics.py",
       "test_agent_approve_race.py",
       "test_agent_hardening_api.py",
       "test_analyze_source.py",
       "test_api_core.py",
       "test_applications_journey.py",
       "test_auth.py",
+      "test_concurrent_rescore.py",
       "test_cv_odd_characters.py",
       "test_cv_upload_limits.py",
       "test_demo_guardrails.py",
@@ -12080,6 +12215,7 @@
       "test_event_loop_stays_responsive.py",
       "test_feed_rules.py",
       "test_grid_search_db.py",
+      "test_guest_first_feed.py",
       "test_ingest_lifecycle.py",
       "test_ingest_local_file.py",
       "test_ingest_replay.py",
@@ -12147,6 +12283,7 @@
       "test_education_rules.py",
       "test_embedding_cache.py",
       "test_embedding_spaces.py",
+      "test_empty_embed_text.py",
       "test_eval_quality_metrics.py",
       "test_eval_runner.py",
       "test_explain_shap.py",
@@ -12171,6 +12308,7 @@
       "test_lexical_stopwords.py",
       "test_llm_providers.py",
       "test_matching.py",
+      "test_metrics_collector.py",
       "test_mlflow_tracking.py",
       "test_model_zoo_mlflow.py",
       "test_netsafe.py",
