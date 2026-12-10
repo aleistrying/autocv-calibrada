@@ -8,7 +8,7 @@ import time
 import uuid
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -298,6 +298,11 @@ def get_feed(session: Session, user: User, posted_within_days: int | None = None
 def _feed(session: Session, user: User, posted_within_days: int | None, city: str | None, work_mode: str | None,
           education: str | None, sort: str, include_blocked: bool, limit: int | None,
           background: bool = False) -> FeedOut:
+    # No confirmed fact yet (no CV): nothing can be matched, so the feed is empty and the Radar sends the user to the
+    # CV upload and onboarding, instead of listing jobs scored against an empty profile.
+    if not session.scalar(select(exists().where(Fact.user_id == user.id, Fact.confirmed.is_(True)))):
+        return FeedOut(items=[], checked_count=0, last_checked_at=None, hidden_blocked=0, hidden_weak=0,
+                       active_scorer=active_scorer_name(), rank_mode="rules", rank_note=None)
     if not background:
         rescore_user(session, user)
         session.commit()
@@ -307,7 +312,11 @@ def _feed(session: Session, user: User, posted_within_days: int | None, city: st
     # posting that is still open stays in the feed with a small freshness penalty (ml/gates.py posted_window).
     since = datetime.now(UTC) - timedelta(days=posted_within_days) if posted_within_days else None
     stmt = (select(Posting, Match).join(Match, (Match.posting_id == Posting.id) & (Match.user_id == user.id))
-            .where(Posting.scope == "public", Posting.status == "active"))  # private analyses stay out of the feed
+            .where(Posting.status == "active",
+                   # Public postings, plus a catalogue loaded for this user only. "Check a job" analyses
+                   # (source "private") stay out of the feed.
+                   or_(Posting.scope == "public",
+                       (Posting.scope == "private") & (Posting.owner_user_id == user.id) & (Posting.source != "private"))))
     if city:
         stmt = stmt.where(or_(func.lower(Posting.city) == city.lower(), Posting.work_mode == "remote"))
     if work_mode:
