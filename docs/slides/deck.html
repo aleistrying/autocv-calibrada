@@ -447,7 +447,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
     <div class="dl-mid">
       <button class="dl-btn dl-ctl" data-act="pause" title="Pause or resume the auto demo or the video (P)">❚❚ Pause</button>
       <button class="dl-btn" data-act="restart" title="Auto demo or video from the very start; resets Ana's data (0 or Shift+R)">⟲ Restart</button>
-      <button class="dl-btn" data-act="mode" title="Step: waits for → after each step. Play: runs through by itself (M)">Mode: Step</button>
+      <button class="dl-btn" data-act="mode" title="Click: waits for → at every highlight. Step: waits for → after each step. Play: runs through by itself (M)">Mode: Click</button>
       <span class="dl-keys">→ next step · ← step back · A auto · V video · P pause · 0 restart · Esc leave app/video</span>
     </div>
     <button class="dl-btn" data-act="next">Next ▶</button>
@@ -1185,7 +1185,7 @@ go((parseInt(location.hash.slice(1)) || 1) - 1, 1);
   let mode = 'cards', appUp = false, live = true, probeTimer = 0;
   let session = null;        // {state:{stop,running,step,paused}} while an auto demo is on
   let busy = false;          // reloading the app for a restart or a step back
-  let demoMode = 'step', pausedByLeave = false, videoWasPlaying = false;
+  let demoMode = 'click', pausedByLeave = false, videoWasPlaying = false;
 
   const here = () => slides[i] === sec;
   const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -1217,7 +1217,7 @@ go((parseInt(location.hash.slice(1)) || 1) - 1, 1);
     btn('pause').setAttribute('aria-pressed', String(paused));
     btn('auto').textContent = session ? '■ Stop auto demo' : '▶ Auto demo';
     btn('auto').setAttribute('aria-pressed', String(!!session));
-    btn('mode').textContent = demoMode === 'step' ? 'Mode: Step' : 'Mode: Play';
+    btn('mode').textContent = { click: 'Mode: Click', step: 'Mode: Step', play: 'Mode: Play' }[demoMode];
     const on = st ? (st.running ? st.step : st.stop) : 0;
     // Readable state for docs/slides/demo/check_deck.py: off | busy | stop-<k> | run-<k> (| paused).
     sec.dataset.demo = !session ? 'off' : busy ? 'busy' : `${st.running ? 'run' : 'stop'}-${on}${st.paused ? '-paused' : ''}`;
@@ -1357,7 +1357,7 @@ go((parseInt(location.hash.slice(1)) || 1) - 1, 1);
     if (mode === 'video') { video.currentTime = 0; video.play().catch(() => {}); return; }
     rebuild(0);
   }
-  function toggleMode() { demoMode = demoMode === 'step' ? 'play' : 'step'; sync(); }
+  function toggleMode() { demoMode = { click: 'step', step: 'play', play: 'click' }[demoMode]; sync(); }
   function toggleLive() { live = !(mode === 'live' || mode === 'down'); if (!live) stopAuto(); setMode(baseMode()); if (live) refresh(); }
 
   /* ---- keys and clicks ---- */
