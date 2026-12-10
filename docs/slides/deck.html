@@ -98,6 +98,15 @@ a.lnk:hover{text-decoration-color:currentColor;color:var(--ink)}
 .demo-live.dl-vfocus .dl-vhint{display:block}
 .dl-view > .dl-vhint{inset:calc(var(--bar) + 10px) auto auto 12px}
 .dl-btn[aria-pressed="true"]{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+/* Local / EC2: where this deck and its app are served from; a click opens the same slide on the other one.
+   Hidden when the deck is opened as a file (the PDF and PPTX exports), since it only means something when served. */
+.dl-origin{display:flex;align-items:center;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--card);
+  margin-right:6px}
+.dl-origin[hidden]{display:none}
+.dl-org{font-size:13px;font-weight:700;color:var(--mute);text-decoration:none;border-radius:999px;padding:5px 12px;white-space:nowrap}
+.dl-org:hover{color:var(--ink)}
+.dl-org[aria-current="true"]{background:var(--acc);color:var(--accInk)}
+.dl-org:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .dl-body{flex:1;min-height:0;display:flex;gap:16px;margin-top:14px;position:relative}
 .dl-steps{list-style:none;width:236px;flex:none;display:flex;flex-direction:column;gap:10px}
 .dl-steps li{display:flex;align-items:center;gap:12px;background:var(--card);border:2px solid var(--line);
@@ -307,6 +316,10 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
   <div class="dl-head">
     <div><div class="kicker">Ana, our demo user</div><h2>Live demo</h2></div>
     <div class="dl-tools">
+      <span class="dl-origin" role="group" aria-label="Where the demo runs" hidden>
+        <a class="dl-org" data-origin="local" title="This slide on the local demo (serve.py, localhost:8765)">Local</a>
+        <a class="dl-org" data-origin="ec2" title="This slide on the EC2 server (?ec2= sets its URL)">EC2</a>
+      </span>
       <button class="dl-btn" data-act="live" aria-pressed="true" title="Show the running app (L)">● Live</button>
       <button class="dl-btn" data-act="auto" aria-pressed="false" title="The app drives itself as Ana (A)">▶ Auto demo</button>
       <button class="dl-btn" data-act="video" aria-pressed="false" title="Recorded auto demo (V)">▶ Backup video</button>
@@ -366,7 +379,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="3">Brayan: ask “Which jobs match me in Ottawa?” Point at the tool chip and the source.</li>
       <li data-beat="4">Ask to save the Insurance Data Analyst job: it waits for <b>Approve</b>. Approve, then open Applications. Over to Lili.</li>
     </ol>
-    <p class="ask">Before the talk: python3 docs/slides/demo/serve.py, and present from http://localhost:8765/slides/deck.html. Esc or a click outside the app gives the keys back to the slides. Backups: local run, then the recorded video.</p>
+    <p class="ask">Before the talk: present from https://16-54-36-177.sslip.io/slides/deck.html (EC2, the app on Bedrock); the Local / EC2 switch above the app opens this slide on python3 docs/slides/demo/serve.py (http://localhost:8765) if EC2 misbehaves. On EC2 Ana’s data is not reset between runs: answer and approve once, and step back (←) only on Local. Esc or a click outside the app gives the keys back to the slides. Backups: Local, then the recorded video.</p>
   </aside>
 </section>
 
@@ -793,6 +806,33 @@ go((parseInt(location.hash.slice(1)) || 1) - 1, 1);
   const btn = act => sec.querySelector(`[data-act="${act}"]`);
   const served = location.protocol.startsWith('http');
   const APP = served ? location.origin + '/' : `http://localhost:${sec.dataset.appPort || 8765}/`;
+  const HOST = served ? location.hostname : 'localhost';   // shown in the app frame's address pill
+
+  /* Local / EC2 switch. Local is serve.py on this laptop; EC2 is the demo server (infra/deploy/demo_day.sh), whose
+     Caddy serves this deck from the app's origin too. ?ec2=<url> sets the EC2 address and is remembered (localStorage);
+     a click opens the same slide there, passing ?ec2= along when it is not the default. */
+  const EC2_DEFAULT = 'https://16-54-36-177.sslip.io', EC2_KEY = 'calibrada.deck.ec2';
+  const LOCAL = `http://localhost:${sec.dataset.appPort || 8765}`;
+  const isLocal = served && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const asOrigin = v => { try { const u = new URL(/^https?:\/\//.test(v) ? v : 'https://' + v);
+    return /^https?:$/.test(u.protocol) ? u.origin : ''; } catch { return ''; } };
+  let ec2 = EC2_DEFAULT;
+  try {
+    const asked = asOrigin(new URLSearchParams(location.search).get('ec2') || '');
+    if (asked) localStorage.setItem(EC2_KEY, asked);
+    ec2 = asked || asOrigin(localStorage.getItem(EC2_KEY) || '') || EC2_DEFAULT;
+  } catch { /* storage blocked: the default */ }
+  if (served && !isLocal) ec2 = location.origin;   // served from a server: this one is the EC2 side
+  const originSwitch = sec.querySelector('.dl-origin');
+  originSwitch.hidden = !served;                   // opened as a file (exports): no switch
+  originSwitch.querySelectorAll('.dl-org').forEach(a => {
+    const target = a.dataset.origin === 'ec2' ? ec2 : LOCAL;
+    const on = a.dataset.origin === 'ec2' ? served && !isLocal : isLocal;
+    a.setAttribute('aria-current', String(on));
+    a.href = target + '/slides/deck.html' + (ec2 !== EC2_DEFAULT ? '?ec2=' + encodeURIComponent(ec2) : '')
+      + '#' + (slides.indexOf(sec) + 1);
+    if (on) a.addEventListener('click', e => e.preventDefault());   // already here
+  });
   const TOKEN_KEY = 'calibrada.token';   // same key as the app (frontend/src/api/client.ts)
   const LAST_STOP = 4;
   const sink = Object.assign(document.createElement('div'), { tabIndex: -1, className: 'dl-sink' });
@@ -809,8 +849,8 @@ go((parseInt(location.hash.slice(1)) || 1) - 1, 1);
   const focusDeck = () => { sink.focus({ preventScroll: true }); sec.classList.remove('dl-infocus', 'dl-vfocus'); };
 
   const view = sec.querySelector('.dl-view');
-  const CHROME = { live: ['localhost · AutoCV app (live)', 'LIVE APP'], video: ['recorded · auto demo as Ana', 'VIDEO'],
-                   down: ['localhost · app not running', 'OFFLINE'], cards: ['localhost · AutoCV app (live)', 'LIVE APP'] };
+  const CHROME = { live: [HOST + ' · AutoCV app (live)', 'LIVE APP'], video: ['recorded · auto demo as Ana', 'VIDEO'],
+                   down: [HOST + ' · app not running', 'OFFLINE'], cards: [HOST + ' · AutoCV app (live)', 'LIVE APP'] };
   function setMode(m) {
     mode = m; body.dataset.mode = m;
     view.dataset.src = m;
@@ -864,17 +904,21 @@ go((parseInt(location.hash.slice(1)) || 1) - 1, 1);
     el.hidden = !msg;
   }
   /* POST /demo/reset: serve.py answers only once the fresh API is healthy (ok), or 503 with the reason.
-     A dropped connection (the API restart racing the request) is retried twice before the slide says so. */
+     A dropped connection (the API restart racing the request) is retried twice before the slide says so.
+     'ok' = reset; 'none' = this server has no reset (404/405: the EC2 Caddy), so the demo runs on Ana's data as it
+     is; 'fail' = it has one and it failed. */
+  let noReset = false;
   async function resetData() {
     for (let t = 1; t <= 3; t++) {
       try {
         const r = await fetch('/demo/reset', { method: 'POST', cache: 'no-store' });
-        if (r.ok) return true;
+        if (r.ok) return 'ok';
+        if (r.status === 404 || r.status === 405) return 'none';
         console.warn('demo reset failed (' + r.status + '):', (await r.json().catch(() => ({}))).message || '');
       } catch (e) { console.warn('demo reset: no answer, try ' + t + ' of 3'); }
       await wait(1000 * t);
     }
-    return false;
+    return 'fail';
   }
   async function rebuild(k, attempt = 1) {
     if (!served) { location.href = APP + 'slides/deck.html?autodemo#' + (slides.indexOf(sec) + 1); return; }
@@ -886,11 +930,14 @@ go((parseInt(location.hash.slice(1)) || 1) - 1, 1);
       await refresh();
       if (!appUp) { session = null; return; }   // the fallback offers the backup video
       for (let t = 0; t < 60 && old && old.running; t++) await wait(50);
-      if (!(await resetData())) {
+      const reset = await resetData();
+      if (reset === 'fail') {
         session = null;
         showErr('Could not reset the demo data. Press Restart, or play the backup video.');
         return;
       }
+      noReset = reset === 'none';
+      if (noReset) console.info('demo reset: not on this server; the auto demo runs on Ana\'s data as it is');
       localStorage.removeItem(TOKEN_KEY);       // same origin as the app: this signs the app out
       await new Promise(ok => { iframe.addEventListener('load', ok, { once: true }); iframe.src = APP + '?demo=' + Date.now(); });
       const w = appWin();
@@ -910,6 +957,7 @@ go((parseInt(location.hash.slice(1)) || 1) - 1, 1);
         if (err && err.stage !== 'demo' && attempt < SIGNIN_TRIES) { rebuild(k, attempt + 1); return; }
         session = null; sync();
         if (err) showErr(err.stage === 'demo' ? 'Auto demo stopped: ' + err.message
+            + (noReset ? '. This server keeps Ana\'s data between runs: use Local, or the backup video.' : '')
           : 'Auto demo could not sign in after ' + SIGNIN_TRIES + ' tries. Press Restart, or play the backup video.');
       });
     } finally {
@@ -934,6 +982,11 @@ go((parseInt(location.hash.slice(1)) || 1) - 1, 1);
     const st = session.state;
     const target = st.running ? Math.max(0, st.step - 1) : st.stop - 1;   // running step k: back to stop k-1
     if (target < 0) return false;                                       // at the first stop: previous slide
+    if (noReset && target > 0) {   // a step back replays the steps on fresh data; this server cannot reset it
+      showErr('Step back needs Local (this server does not reset the data). → goes on.');
+      setTimeout(() => showErr(''), 3500);
+      return true;
+    }
     rebuild(target); return true;
   }
 

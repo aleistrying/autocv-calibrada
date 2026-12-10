@@ -30,7 +30,10 @@ import { KIND_META, KIND_ORDER, KindIcon, KindTile, LevelChip, isKind, type Fact
 import { durationLabel, formatFactDate, isPast, parseDateInput, rangeLabel, yearsLabel, type DateRole } from "./profile/dates";
 import { UNDO_MS, scheduleRemoval, undoRemoval, useHiddenFacts } from "./profile/pendingRemoval";
 
-const MAX_CV_BYTES = 20 * 1024 * 1024; // same as the backend (MAX_CV_UPLOAD_BYTES)
+// The server's MAX_CV_UPLOAD_BYTES is 20 MiB by default but 5 MiB on the public demo (infra/deploy/demo.env.example),
+// and the API does not report it. 5 MB is true on both, so the copy below never promises more than the server takes.
+const MAX_CV_MB = 5;
+const MAX_CV_BYTES = MAX_CV_MB * 1024 * 1024;
 const CV_EXTENSIONS = [".pdf", ".docx"];
 const PICKS_KEY = "autocv.skillPicks";
 /** Side-card heading tiles: a little colour so the column is not all grey (marigold marks Preferences, the
@@ -99,7 +102,7 @@ function checkCv(file: File): string | null {
   const name = file.name.toLowerCase();
   if (!CV_EXTENSIONS.some((ext) => name.endsWith(ext))) return "Please choose a PDF or DOCX file.";
   if (file.size === 0) return "That file is empty.";
-  if (file.size > MAX_CV_BYTES) return "That file is larger than 20 MB.";
+  if (file.size > MAX_CV_BYTES) return `That file is larger than ${MAX_CV_MB} MB.`;
   return null;
 }
 
@@ -213,7 +216,7 @@ function CvUpload() {
           <Icon name="shield" size={16} className="mt-0.5 shrink-0 text-ok" />
           <span>
             <strong className="font-semibold text-ink">AI: {ai?.label ?? "…"}</strong> · your CV is cleaned first. PDF or
-            DOCX, up to 20 MB.
+            DOCX, up to {MAX_CV_MB} MB.
           </span>
         </p>
         <RedactPreviewLink

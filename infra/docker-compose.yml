@@ -58,6 +58,7 @@ services:
       - "${HTTPS_PORT:-443}:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../docs/slides:/srv/slides:ro   # the deck at /slides/deck.html (only the files it needs; see Caddyfile)
       - caddy_data:/data
       - caddy_config:/config
     depends_on:

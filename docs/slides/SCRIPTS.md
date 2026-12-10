@@ -81,14 +81,16 @@ motion to finish before you talk over the next line; a second press finishes the
 
 ## David: slide 4, the live demo (2:50 of 5:15)
 
-Before: the deck is open on the demo slide, the demo server is up and reset (`DEMO.md`). If the app is down, press V and
-narrate the same lines over the backup video (2 min 21 s, so speak faster than the live version).
+Before: the deck is open from EC2, https://16-54-36-177.sslip.io/slides/deck.html, on the demo slide (`DEMO.md`, "The plan
+for Dec 10"). The **Local / EC2** switch above the app says which one is live; if EC2 is slow or down, click **Local**
+(the same slide on serve.py). EC2 does not reset Ana's data, so the scripted answer and Approve happen once. If the app
+is down, press V and narrate the same lines over the backup video (2 min 21 s, so speak faster than the live version).
 
 ### Slide 4: Live demo (steps 0 to 2)
 
 - **Arrive (0:15).** On screen: "Live demo", four things to watch (a short feed with 3 reasons, "Unknown" asks you, answers show their source, saved only on Approve). "This is Ana, our demo user: a made-up person with a made-up CV, so no real data is on the screen. Watch four things: a short feed, an Unknown that asks you, answers with their source, and a save that waits for Approve." Press **A** to start the auto demo.
 - **Step 1, sign in and CV (0:40).** On screen: sign-in, the CV upload, the fact review. "I sign in as Ana. We offer email, Google or a New user demo. I upload her CV and the facts it found come up unconfirmed. I confirm them one by one; only confirmed facts are used for matching."
-- **Step 1, Radar (0:40).** On screen: the Radar with job cards and three reasons each. "This is the Radar, a short feed. Every card has three plain reasons, and the hard rules were checked before the score."
+- **Step 1, Radar (0:40).** On screen: the Radar: "Today's 3" as three big ranked cards with three reasons each, then "Also worth a look" as one-line rows, 6 jobs in all. "This is the Radar, a short feed: today's three best as cards, then the rest as rows, six jobs in all. Every card has three plain reasons, and the hard rules were checked before the score."
 - **Step 1, Check a job (0:35).** On screen: the paste box. "Check a job: I paste any posting, or a Greenhouse, Lever, Ashby or SmartRecruiters link, with no title or company to type."
 - **Step 2 (0:40).** On screen: "Needs your answer: do you hold PMP?" with the quote from the posting. "This job is Unknown: the posting asks for PMP and Ana's CV does not say. It asks instead of rejecting. I answer Yes, I hold it, and the job becomes eligible." Hand over: "Brayan will show the assistant."
 
@@ -108,7 +110,7 @@ narrate the same lines over the backup video (2 min 21 s, so speak faster than t
 ### Slide 4: Live demo (steps 3 and 4)
 
 - **Step 3 (1:00).** On screen: the assistant sheet. "Now the assistant. I ask: Which jobs match me in Ottawa? Look at the chip: it shows the tool it used, and the answer lists its source with a quote from the posting. If it had no source it would say it could not find it."
-- **Step 4 (1:15).** On screen: a proposal card with Approve and Cancel, then Applications. "Now I ask it to save the Insurance Data Analyst job. It does not save it. It proposes the change and waits. Only when I press Approve does the job appear under Applications, and it runs once. Over to Lili."
+- **Step 4 (1:15).** On screen: first the skill gaps answer, then a proposal card with Approve and Cancel, then Applications. Before any save, ask: What should I learn to be ready for a data analyst job? "It checks my skill gaps against the jobs, and names what is missing." (Show this now: after the save, the Skill gaps card reads "No gaps".) "Now I ask it to save the Insurance Data Analyst job. It does not save it. It proposes the change and waits. Only when I press Approve does the job appear under Applications, and it runs once. Over to Lili."
 
 ### Slide 6: How the assistant answers (0:30)
 

@@ -2,6 +2,7 @@
 
 import argparse
 import importlib.util
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -31,5 +32,11 @@ def test_build_refuses_a_dump_path_inside_the_repository():
 
 
 def test_dumps_are_git_ignored():
+    # The check needs a git work tree (a git archive copy, such as the one demo_day.sh ships, has none).
+    if not shutil.which("git"):
+        pytest.skip("git is not installed")
+    inside = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=ROOT, capture_output=True, text=True)
+    if inside.returncode != 0 or inside.stdout.strip() != "true":
+        pytest.skip("not inside a git work tree")
     for path in ("demo_snapshot.dump", "infra/deploy/demo_snapshot.dump.part"):
         assert subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT).returncode == 0
