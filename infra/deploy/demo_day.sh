@@ -2,13 +2,16 @@
 # Demo day on one EC2 instance: launch it, check it, stop it, delete it. Uses the AWS CLI only.
 #
 #   infra/deploy/demo_day.sh plan      read-only checks + AWS --dry-run of every create call (launches nothing)
+#   infra/deploy/demo_day.sh reserve-ip  allocate (or find) the tagged Elastic IP and print its sslip.io URL, without an
+#                                      instance; idempotent. `up` then lands on that URL (about USD 0.005/h while idle)
 #   infra/deploy/demo_day.sh up        launch (or start) the instance, ship the code and .env, run compose
 #   infra/deploy/demo_day.sh status    state, URL and an estimated cost so far
-#   infra/deploy/demo_day.sh down      stop the instance (no compute charge; disk and public IP still billed)
+#   infra/deploy/demo_day.sh down      stop the instance (no compute charge; disk still billed) and KEEP the Elastic IP,
+#                                      disassociated, so the URL survives; RELEASE_EIP=1 releases it as well
 #   infra/deploy/demo_day.sh destroy   terminate, release the Elastic IP, delete the security group and key pair,
 #                                      then verify that nothing tagged Project=autocv-calibrada is left
-#   infra/deploy/demo_day.sh smoke     curl /health and the frontend on the public URL; with Bedrock in the env file
-#                                      it also asks the assistant one question (proves Bedrock answers); non-zero on failure
+#   infra/deploy/demo_day.sh smoke     curl /health, the frontend and the deck (/slides/deck.html) on the public URL; with
+#                                      Bedrock in the env file it also asks the assistant one question; non-zero on failure
 #   infra/deploy/demo_day.sh test-cycle  rehearsal: up -> wait for /health -> smoke -> destroy (destroy ALWAYS runs)
 #   infra/deploy/demo_day.sh ship-db DUMP  copy a database dump (scripts/db_snapshot.py build) to the running instance,
 #                                      pg_restore --clean it into the compose Postgres in one transaction, restart the api
@@ -30,6 +33,7 @@
 #   KEY_FILE         ~/.ssh/<NAME>.pem (created with the key pair when missing)
 #   YES              1 = skip the confirmation prompts (create and destroy)
 #   SMOKE_URL        smoke: base URL to test instead of the instance's sslip.io URL
+#   RELEASE_EIP      down: 1 = also release the tagged Elastic IP (default: keep it, so the URL stays the same)
 #   DB_SNAPSHOT      up: a dump to ship-db as soon as compose is up (the catalog and every embedding, pre-computed)
 #
 # Why the code and .env go over SSH and not in user-data: the repository is private (the server has no
@@ -154,6 +158,9 @@ eip_alloc() {
 }
 
 sslip_host() { echo "${1//./-}.sslip.io"; }
+
+eip_public_ip() { none_to_empty "$(ec2 describe-addresses --allocation-ids "$1" --query 'Addresses[0].PublicIp' --output text)"; }
+eip_association() { none_to_empty "$(ec2 describe-addresses --allocation-ids "$1" --query 'Addresses[0].AssociationId' --output text)"; }
 
 # ---------------------------------------------------------------- .env checks (values are never printed)
 
@@ -419,14 +426,21 @@ launch_instance() {
   echo "$id"
 }
 
-ensure_eip() {
-  local id="$1" alloc
+# The tagged Elastic IP's allocation id, allocating it first if there is none (idempotent; found by Name + Project tag).
+allocate_eip() {
+  local alloc
   alloc=$(eip_alloc)
   if [ -z "$alloc" ]; then
     say "allocating an Elastic IP"
     alloc=$(ec2 allocate-address --domain vpc \
               --tag-specifications "ResourceType=elastic-ip,Tags=[$TAGS]" --query AllocationId --output text)
   fi
+  echo "$alloc"
+}
+
+ensure_eip() {
+  local id="$1" alloc
+  alloc=$(allocate_eip)
   ec2 associate-address --instance-id "$id" --allocation-id "$alloc" --allow-reassociation >/dev/null
 }
 
@@ -567,7 +581,14 @@ cmd_plan() {
     bedrock_resource_arns | sort -u | sed 's/^/             /'
     echo "           existing role: $(bedrock_role_exists && echo yes || echo no)"
   fi
+  local eip; eip=$(eip_alloc || true)
+  if [ -n "$eip" ]; then
+    echo "elastic IP: reserved ($eip), so 'up' lands on https://$(sslip_host "$(eip_public_ip "$eip")")"
+  else
+    echo "elastic IP: none yet ('reserve-ip' allocates one now; 'up' does it otherwise)"
+  fi
   echo "Nothing was launched. 'up' would cost about USD $PRICE_INSTANCE_HOUR/h (instance) + $PRICE_IPV4_HOUR/h (IPv4) + disk."
+  echo "'down' keeps the Elastic IP (USD $PRICE_IPV4_HOUR/h idle, about USD $(python3 -c "print(f'{$PRICE_IPV4_HOUR * 24:.2f}')")/day); RELEASE_EIP=1 or 'destroy' releases it."
 }
 
 cmd_up() {
@@ -630,7 +651,8 @@ cmd_up() {
   URL:            https://$host
   Google origin:  https://$host   (Google Cloud console > Credentials > the Web client > Authorized JavaScript origins)
   SSH:            ssh -o IdentitiesOnly=yes -i $KEY_FILE ubuntu@$pub
-  Stop billing:   $0 down   (then $0 destroy after the presentation)
+  Deck:           https://$host/slides/deck.html
+  Stop billing:   $0 down   (keeps the Elastic IP; then $0 destroy after the presentation)
 EOF
 }
 
@@ -666,7 +688,9 @@ PY
   local alloc
   alloc=$(eip_alloc)
   if [ -n "$alloc" ]; then
-    echo "elastic IP: $alloc allocated (billed ~USD $PRICE_IPV4_HOUR/h even while the instance is stopped)"
+    local eip_ip; eip_ip=$(eip_public_ip "$alloc")
+    echo "elastic IP: $alloc $eip_ip ($([ -n "$(eip_association "$alloc")" ] && echo associated || echo "kept, not associated")), billed ~USD $PRICE_IPV4_HOUR/h either way"
+    echo "deck:      https://$(sslip_host "$eip_ip")/slides/deck.html"
   elif [ -n "$id" ] && [ "$(instance_field "$id" State.Name)" = "running" ]; then
     echo "public IP: auto-assigned (billed ~USD $PRICE_IPV4_HOUR/h while running)"
   fi
@@ -674,14 +698,54 @@ PY
   echo "Estimates use on-demand list prices; the Billing console is the source of truth (and credits may cover it)."
 }
 
+# Stop the instance; keep the tagged Elastic IP (disassociated) so the URL and the Google origin survive, unless
+# RELEASE_EIP=1. A kept IP is billed while idle; `destroy` releases it with everything else.
 cmd_down() {
   need_tools
-  local id; id=$(instance_id)
-  [ -n "$id" ] || { echo "no $NAME instance in $REGION"; return; }
-  say "stopping $id"
-  ec2 stop-instances --instance-ids "$id" >/dev/null
-  ec2 wait instance-stopped --instance-ids "$id"
-  echo "stopped. Still billed: the ${DISK_GB} GB disk$( [ -n "$(eip_alloc)" ] && echo " and the Elastic IP"). '$0 destroy' removes both."
+  local id alloc assoc
+  id=$(instance_id)
+  if [ -n "$id" ]; then
+    say "stopping $id"
+    ec2 stop-instances --instance-ids "$id" >/dev/null
+    ec2 wait instance-stopped --instance-ids "$id"
+  else
+    echo "no $NAME instance in $REGION"
+  fi
+  alloc=$(eip_alloc)
+  if [ -n "$alloc" ]; then
+    assoc=$(eip_association "$alloc")
+    if [ -n "$assoc" ]; then
+      say "disassociating Elastic IP $alloc"
+      ec2 disassociate-address --association-id "$assoc"
+    fi
+    if [ "${RELEASE_EIP:-0}" = 1 ]; then
+      say "releasing Elastic IP $alloc (RELEASE_EIP=1): the next 'up' gets a new address and URL"
+      ec2 release-address --allocation-id "$alloc"
+      alloc=""
+    else
+      echo "kept Elastic IP $alloc ($(eip_public_ip "$alloc")): billed ~USD $PRICE_IPV4_HOUR/h while idle. RELEASE_EIP=1 $0 down releases it."
+    fi
+  fi
+  [ -n "$id" ] && echo "stopped. Still billed: the ${DISK_GB} GB disk$( [ -n "$alloc" ] && echo " and the Elastic IP"). '$0 destroy' removes everything."
+  return 0
+}
+
+# Allocate (or find) the tagged Elastic IP and print its URL, with no instance. Idempotent.
+cmd_reserve_ip() {
+  need_tools
+  local alloc ip
+  alloc=$(eip_alloc)
+  if [ -z "$alloc" ]; then
+    confirm_account "allocate one Elastic IP (tag Project=$PROJECT_TAG, ~USD $PRICE_IPV4_HOUR/h while not attached to a running instance)"
+    alloc=$(allocate_eip)
+  else
+    echo "already reserved (nothing created)" >&2
+  fi
+  ip=$(eip_public_ip "$alloc")
+  echo "elastic IP: $alloc $ip"
+  echo "URL:        https://$(sslip_host "$ip")"
+  echo "deck:       https://$(sslip_host "$ip")/slides/deck.html"
+  echo "cost:       ~USD $PRICE_IPV4_HOUR/h idle (about USD $(python3 -c "print(f'{$PRICE_IPV4_HOUR * 24:.2f}')")/day); '$0 destroy' or RELEASE_EIP=1 $0 down releases it"
 }
 
 # Removes everything this script creates, found by the Project tag (not just by name), then verifies.
@@ -793,6 +857,9 @@ cmd_smoke() {
   local page; page=$(curl -fsS --max-time 15 "$base/" 2>/dev/null || true)
   if grep -qi '<html' <<<"$page"; then echo "  frontend OK  (HTML at /)"
   else echo "  frontend FAIL" >&2; rc=1; fi
+  local deck; deck=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$base/slides/deck.html" 2>/dev/null || true)
+  if [ "$deck" = 200 ]; then echo "  deck     OK  ($base/slides/deck.html)"
+  else echo "  deck     FAIL  /slides/deck.html answered ${deck:-nothing} (is docs/slides mounted into caddy?)" >&2; rc=1; fi
   if llm_bedrock_wanted; then smoke_ai "$base" || rc=1; fi
   smoke_db || rc=1
   [ "$rc" = 0 ] && echo "smoke: PASS" || echo "smoke: FAIL" >&2
@@ -831,6 +898,7 @@ cycle_cleanup() {
 
 case "${1:-}" in
   plan) cmd_plan ;;
+  reserve-ip) cmd_reserve_ip ;;
   up) cmd_up ;;
   status) cmd_status ;;
   down) cmd_down ;;
@@ -838,5 +906,5 @@ case "${1:-}" in
   smoke) cmd_smoke ;;
   test-cycle) cmd_test_cycle ;;
   ship-db) cmd_ship_db "${2:-}" ;;
-  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
