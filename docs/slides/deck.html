@@ -240,6 +240,14 @@ body.shownotes #help,body.shownotes #count{display:none}
 .nt-say{font-weight:700;font-style:italic}
 .nt-lbl{flex:none;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);font-style:normal;min-width:64px}
 .nt-ask{font-size:17px;color:var(--mute);line-height:1.45}
+/* "If asked" is a list of likely questions (dt) with short answers (dd); "Details" sits last, muted. */
+.nt-ask>div{flex:1;min-width:0}
+.nt-ask dt{margin-top:10px;font-weight:800;color:var(--ink)}
+.nt-ask dt:first-child{margin-top:0}
+.nt-ask dd{color:var(--ink);overflow-wrap:anywhere}
+.nt-ask dd b{font-weight:800}
+.nt-ask small{font-size:14px;color:var(--mute)}
+.nt-ask .more{color:var(--mute);font-size:15px}
 .nt-cues{list-style:none;margin-top:10px;display:flex;flex-direction:column;gap:4px}
 .nt-cues li{display:flex;gap:12px;align-items:baseline;padding:5px 12px;border-radius:10px;border-left:4px solid transparent}
 .nt-cues li .k{flex:none;min-width:26px;font-size:14px;font-weight:800;color:var(--mute);font-variant-numeric:tabular-nums}
@@ -274,7 +282,30 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="5"><b>44</b> worth applying to: <b>2</b> Strong, <b>42</b> Possible.</li>
       <li data-beat="6">173 down to 44.</li>
     </ol>
-    <p class="ask">If asked: Dec 6 run, my CV, Claude Haiku extraction; 175 fetched, 2 duplicates. Scored with current main: the calibrated rule (#70: Strong needs skill evidence, 70% of the must-haves), the no-match fixes (#73: “X or Y” must-haves, PL/SQL as SQL, work-mode, right-to-work and province-remote gates) and the direction fit (#75: target titles count 20% of the fit; Strong is capped for off-target titles and senior levels, which moved Intern, Credit Risk to Possible). Before #70 the same run read 8 Strong, 25 Possible; before #73, 3 / 34; before #75, 3 / 46. Blocked: language 15, deadline 10, experience 2, degree 1 (some fail two). Of the 2 Strong, 1 passes every check and 1 waits on an education answer. Not the live job boards (that fetch gave 463). The five cards are real postings with their real label; two titles are shortened. Numbers drift with deadlines: say “scored Dec 6”. Every number: docs/slides/NUMBERS.md.</p>
+    <div class="ask"><dl>
+      <dt>Where do these numbers come from?</dt>
+      <dd>The Dec 6 run on my CV, Claude Haiku extraction: <b>175</b> fetched, <b>2</b> duplicates.</dd>
+      <dd><small>source: docs/slides/NUMBERS.md (every number)</small></dd>
+      <dt>What are the 2 Strong?</dt>
+      <dd><b>1</b> passes every check.</dd>
+      <dd><b>1</b> waits on an education answer.</dd>
+      <dt>Why are jobs blocked?</dt>
+      <dd>Language <b>15</b>, deadline <b>10</b>, experience <b>2</b>, degree <b>1</b>. Some fail two.</dd>
+      <dt>Which scoring rules?</dt>
+      <dd>Current main. #70: Strong needs skill evidence, <b>70%</b> of the must-haves.</dd>
+      <dd>#75 direction fit: target titles count <b>20%</b> of the fit.</dd>
+      <dd>#75 caps Strong for off-target titles and senior levels. That moved Intern, Credit Risk to Possible.</dd>
+      <dt>How did the counts move?</dt>
+      <dd>Before #70: <b>8</b> Strong, <b>25</b> Possible.</dd>
+      <dd>Before #73: <b>3 / 34</b>. Before #75: <b>3 / 46</b>.</dd>
+      <dt>Is this the live job boards?</dt>
+      <dd>No. The live fetch gave <b>463</b>.</dd>
+      <dd>Numbers drift with deadlines: say “scored Dec 6”.</dd>
+      <dt>Are the five cards real?</dt>
+      <dd>Yes: real postings with their real label. <b>Two</b> titles are shortened.</dd>
+      <dt class="more">Details</dt>
+      <dd class="more">#73 no-match fixes: “X or Y” must-haves, PL/SQL counted as SQL, and the work-mode, right-to-work and province-remote gates.</dd>
+    </dl></div>
   </aside>
 </section>
 
@@ -289,7 +320,34 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="2">AutoCV checks hard rules first: about <b>9 min</b> to read its <b>2</b> Strong.</li>
       <li data-beat="3">When nothing passes, it says so.</li>
     </ol>
-    <p class="ask">If asked: hard requirements are licence, education, location, work mode. Every job on this slide is a real posting from the Dec 6 run with its real reason; two titles are shortened. The empty state in the last step is the product’s behaviour, not a real day. Screening time is modelled on the same 173 postings: skim (~550 wpm) to where the dealbreaker sits, plus ~15 s of page overhead; jobs worth keeping are read fully at 238 wpm (Brysbaert 2019, 190 studies). About 1.4 min per rejection, 4.3 min per keeper; all 173 about 5.8 h (4.1–7.8 h). AutoCV reads overnight (the search3 run’s 462 postings: 49 min wall time, about 6.3 s a posting with Claude Haiku, USD 0.54), so nobody waits; the person reads the 2 Strong at 4.3 min each, about 9 min. Why it matters: search effort drops by about a third within 12 weeks (Krueger &amp; Mueller 2011, Brookings, 6,025 people). Unemployed seekers send about 14 applications in two months and get about 2 interviews (US BLS 2018); people who sent 81 or more got an offer 20% of the time, against 31% for 21–80. Ghost jobs may be about 1 in 5 postings (Greenhouse 18–22%, vendor data; a 2024 preprint by Ng says “up to 21%”, not peer reviewed). Only 3.1% of LinkedIn and 4.5% of Indeed applications reached an interview (Huntr 2025, 1.7M applications, self-reported tracker users).</p>
+    <div class="ask"><dl>
+      <dt>What is a hard requirement?</dt>
+      <dd>Licence, education, location, work mode.</dd>
+      <dt>Are these jobs real?</dt>
+      <dd>Yes: real Dec 6 postings with their real reason. <b>Two</b> titles are shortened.</dd>
+      <dd>The empty state in the last step is product behaviour, not a real day.</dd>
+      <dt>How long does screening by hand take?</dt>
+      <dd>About <b>1.4 min</b> per rejection, <b>4.3 min</b> per keeper.</dd>
+      <dd>All 173 postings: about <b>5.8 h</b> (4.1–7.8 h).</dd>
+      <dt>How long does AutoCV take?</dt>
+      <dd>It reads overnight, so nobody waits: <b>462</b> postings in <b>49 min</b> wall time, <b>USD 0.54</b>.</dd>
+      <dd>The person reads the 2 Strong at 4.3 min each: about <b>9 min</b>.</dd>
+      <dd><small>source: search3 run, Claude Haiku, about 6.3 s a posting</small></dd>
+      <dt>Why does it matter?</dt>
+      <dd>Search effort drops by about <b>a third</b> within 12 weeks.</dd>
+      <dd><small>source: Krueger &amp; Mueller 2011, Brookings, 6,025 people</small></dd>
+      <dt>How common are ghost jobs?</dt>
+      <dd>Maybe about <b>1 in 5</b> postings.</dd>
+      <dd>Greenhouse says 18–22% (vendor data). A 2024 preprint by Ng says “up to 21%”, not peer reviewed.</dd>
+      <dt>What are the odds per application?</dt>
+      <dd>Unemployed seekers send about <b>14</b> applications in two months and get about <b>2</b> interviews (US BLS 2018).</dd>
+      <dd>Those who sent 81 or more got an offer <b>20%</b> of the time, against 31% for 21–80.</dd>
+      <dd>Only <b>3.1%</b> of LinkedIn and <b>4.5%</b> of Indeed applications reached an interview.</dd>
+      <dd><small>source: Huntr 2025, 1.7M applications, self-reported tracker users</small></dd>
+      <dt class="more">Details</dt>
+      <dd class="more">Screening model, same 173 postings: skim at ~550 wpm to where the dealbreaker sits, plus ~15 s of page overhead.</dd>
+      <dd class="more">Jobs worth keeping are read fully at 238 wpm (Brysbaert 2019, 190 studies).</dd>
+    </dl></div>
   </aside>
 </section>
 
@@ -307,7 +365,32 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="6">Why 89: each category’s points; direction <b>20</b> of 20.</li>
       <li data-beat="7">Out to the Radar feed: <b>3</b> jobs worth a look. Over to David.</li>
     </ol>
-    <p class="ask">If asked: job_extract v4 (#90) lists fewer, truer must-haves: on 460 real postings 7.2 → 5.9 per posting; on Haiku, must-skill F1 0.91 → 0.99 on 12 labelled postings. CV facts come from cv_extract v6 (#73). Redaction (#80, ai/redact.py) removes names, emails, phones, links, street addresses, dates of birth and ID numbers before any model call; a privacy preview shows exactly what the model will see; city, skills and dates are kept because matching needs them. A detail the CV doesn’t state (years of R for Ana) stays null: nothing is guessed. Prompts and CV text are never logged. The example is the real scorer output for Ana, our synthetic demo user, on the demo catalog’s Insurance Data Analyst (Bluewater Assurance, remote): the six categories count 80% and direction 20% (#75); skills 30/32, experience 11/12 (4 years against the 2 asked), location 12, education 8, domain 0/8 (insurance is not one of her fields), preferences 8/8, direction 20/20. The three feed jobs are her real top results (fit 100, 89, 72). ML model: a Logistic Regression ranker compared in the Lab with cosine, BM25 and TF-IDF; live in Phase 2 once each user’s thumbs train it. One Python process, plain modules, a React app that talks to /v1.</p>
+    <div class="ask"><dl>
+      <dt>How are job requirements extracted?</dt>
+      <dd>job_extract v4 (#90) lists fewer, truer must-haves: <b>7.2 → 5.9</b> per posting on 460 real postings.</dd>
+      <dt>How accurate is it?</dt>
+      <dd>Must-skill F1 (balance of precision and recall) went <b>0.91 → 0.99</b> on Haiku, 12 labelled postings.</dd>
+      <dt>What about privacy?</dt>
+      <dd>Redaction (#80) removes names, emails, phones, links, street addresses, dates of birth and ID numbers before any model call.</dd>
+      <dd>A privacy preview shows exactly what the model will see.</dd>
+      <dd>City, skills and dates are kept: matching needs them. Prompts and CV text are never logged.</dd>
+      <dd><small>source: ai/redact.py</small></dd>
+      <dt>What if the CV doesn’t say something?</dt>
+      <dd>It stays null: nothing is guessed. Example: Ana’s years of R.</dd>
+      <dd>CV facts come from cv_extract v6 (#73).</dd>
+      <dt>How is Ana’s example scored?</dt>
+      <dd>Six categories count <b>80%</b>, direction <b>20%</b> (#75).</dd>
+      <dd>Skills 30/32, experience 11/12 (4 years against the 2 asked), location 12, education 8.</dd>
+      <dd>Domain <b>0/8</b> (insurance is not one of her fields), preferences 8/8, direction 20/20.</dd>
+      <dd><small>source: real scorer output: Insurance Data Analyst, Bluewater Assurance, remote (demo catalog)</small></dd>
+      <dt>Are the three feed jobs real?</dt>
+      <dd>They are her real top results: fit <b>100, 89, 72</b>. Ana is our synthetic demo user.</dd>
+      <dt>Where is the ML model?</dt>
+      <dd>A Logistic Regression ranker, compared in the Lab with cosine, BM25 and TF-IDF.</dd>
+      <dd>Live in <b>Phase 2</b>, once each user’s thumbs train it.</dd>
+      <dt class="more">Details</dt>
+      <dd class="more">One Python process, plain modules, and a React app that talks to /v1.</dd>
+    </dl></div>
   </aside>
 </section>
 
@@ -379,7 +462,19 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="3">Brayan: ask “Which jobs match me in Ottawa?” Point at the tool chip and the source.</li>
       <li data-beat="4">Ask to save the Insurance Data Analyst job: it waits for <b>Approve</b>. Approve, then open Applications. Over to Lili.</li>
     </ol>
-    <p class="ask">Before the talk: present from https://16-54-36-177.sslip.io/slides/deck.html (EC2, the app on Bedrock); the Local / EC2 switch above the app opens this slide on python3 docs/slides/demo/serve.py (http://localhost:8765) if EC2 misbehaves. On EC2 Ana’s data is not reset between runs: answer and approve once, and step back (←) only on Local. Esc or a click outside the app gives the keys back to the slides. Backups: Local, then the recorded video.</p>
+    <div class="ask"><dl>
+      <dt>Where do I present from?</dt>
+      <dd>EC2, the app on Bedrock: https://16-54-36-177.sslip.io/slides/deck.html</dd>
+      <dt>What if EC2 misbehaves?</dt>
+      <dd>The Local / EC2 switch above the app opens this slide on Local.</dd>
+      <dd>Local is python3 docs/slides/demo/serve.py (http://localhost:8765).</dd>
+      <dt>Can I step back (←)?</dt>
+      <dd>Only on Local. On EC2 Ana’s data is not reset between runs: answer and approve <b>once</b>.</dd>
+      <dt>Slides ignore the keys?</dt>
+      <dd>Press Esc or click outside the app to give the keys back to the slides.</dd>
+      <dt>What are the backups?</dt>
+      <dd>Local first, then the recorded video.</dd>
+    </dl></div>
   </aside>
 </section>
 
@@ -395,7 +490,20 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="4">BI Analyst in Toronto: one FAIL, location, hides it.</li>
       <li data-beat="5">Pass is scored, Unknown asks, Fail is hidden. Over to Brayan.</li>
     </ol>
-    <p class="ask">If asked: “or equivalent experience” softens education. A gap read only from the job title is UNKNOWN, never FAIL (#30). Relocation (#94): if Ana says she is open to moving, the Toronto job passes the location gate and is shown, ranked lower. All three are synthetic demo postings with the real gate results for Ana; two titles are shortened. Deterministic and explainable; the learned ranker waits for Phase 2 because it needs each user’s own thumbs up and down.</p>
+    <div class="ask"><dl>
+      <dt>Does “or equivalent experience” count?</dt>
+      <dd>Yes: it softens the education requirement.</dd>
+      <dt>Gap only in the job title?</dt>
+      <dd>A gap read only from the job title is <b>UNKNOWN</b>, never FAIL (#30).</dd>
+      <dt>What if Ana would relocate?</dt>
+      <dd>If she says she is open to moving, the Toronto job passes the location gate (#94).</dd>
+      <dd>It is shown, ranked lower.</dd>
+      <dt>Are these postings real?</dt>
+      <dd>Synthetic demo postings with Ana’s real gate results. <b>Two</b> titles are shortened.</dd>
+      <dt>Why rules, not a learned model?</dt>
+      <dd>Rules are deterministic and explainable.</dd>
+      <dd>The learned ranker waits for <b>Phase 2</b>: it needs each user’s own thumbs up and down.</dd>
+    </dl></div>
   </aside>
 </section>
 
@@ -410,7 +518,23 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="3">The answer cites it. No source: “I couldn’t find that”.</li>
       <li data-beat="4">An order injected into a posting is read, not obeyed.</li>
     </ol>
-    <p class="ask">Tools (ai/agent.py, ai/tools.py): search_jobs, explain_match, search_postings, skill_gaps, update_application. MAX_AGENT_STEPS is 4; if the calls run out, the reply is built from what the tools found. Each observation is <code>&lt;tool_result tool="…"&gt;…&lt;/tool_result&gt;</code> and the system prompt says text inside it is data. Ana and the demo catalog are synthetic; the tool, the source and its quote are the real /v1/agent/ask result for this question (the full reply lists 6 jobs, the Radar’s own Ottawa list since #138; the slide shows the first). The injected sentence is shortened from a real case in our injection eval (fixture inj-001).</p>
+    <div class="ask"><dl>
+      <dt>What tools does the agent have?</dt>
+      <dd>search_jobs, explain_match, search_postings, skill_gaps, update_application.</dd>
+      <dd><small>source: ai/agent.py, ai/tools.py</small></dd>
+      <dt>How many steps can it take?</dt>
+      <dd>MAX_AGENT_STEPS is <b>4</b>. If the calls run out, the reply is built from what the tools found.</dd>
+      <dt>How do you block prompt injection?</dt>
+      <dd>Each observation is wrapped as <code>&lt;tool_result tool="…"&gt;…&lt;/tool_result&gt;</code>.</dd>
+      <dd>The system prompt says text inside it is data.</dd>
+      <dt>Is this answer real?</dt>
+      <dd>Ana and the demo catalog are synthetic.</dd>
+      <dd>The tool, the source and its quote are the real /v1/agent/ask result for this question.</dd>
+      <dt>Why does the slide show one job?</dt>
+      <dd>The full reply lists <b>6</b> jobs, the Radar’s own Ottawa list since #138. The slide shows the first.</dd>
+      <dt>Is the injected sentence real?</dt>
+      <dd>Shortened from a real case in our injection eval (fixture inj-001).</dd>
+    </dl></div>
   </aside>
 </section>
 
@@ -426,7 +550,38 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="4">It picked the right tool <b>18</b> of <b>18</b> times. Strong needs fit <b>0.70</b>; on <b>151</b> held-out pairs, precision <b>0.875</b>, recall <b>0.636</b>. One answer wrong (q14). Every answer shows its tool and source; every fit shows its points.</li>
       <li data-beat="5">We evaluated with Claude Haiku (about <b>13×</b> cheaper than Sonnet); the live app runs Amazon Nova on Bedrock. Over to Lili.</li>
     </ol>
-    <p class="ask">If asked: 94% is the Dec 6 re-run with agent_system v3 (17 of 18). The 83% → 92% bars are the Dec 7 same-day runs on the same code with a Sonnet judge: v3 10 of 12 grounded, v4 + guard 11 of 12 in both samples (docs/EXPERIMENTS.md, “Assistant: approve guard”). An older Dec 6 v3 run read 7 of 12 (58%); the gap between two v3 runs is why we do not claim v4 is better, only that it met the targets (grounded ≥ 75%, unsupported claims ≤ 10%) twice. Sonnet on Dec 6: 100% right, 23 of 23 blocked, 83% grounded. Real postings: job_extract v4 lists fewer must-haves, 7.2 → 5.9 per posting on 460 postings; the AI re-rank on the search4 run’s 2,638 postings (98 of 99 boards answered) went 10 → 12 of 15 worth applying when widened (AI-judged), not significant. Test-set numbers are our eval suites (18 agent questions, 23 injection cases, 12 judged answers), Sonnet as judge. v4 + approve guard on Haiku (PR #102): two samples, grounded 0.917 both, unsupported claims 0.028 and 0.085, answer accuracy 0.944 and 1.000. Extraction on Haiku, 12 labelled postings: must-skill F1 0.91 → 0.99 from job_extract v3 to v4 (v3 scored 1.000 on the first 10; the 2 added postings are the ones v3 gets wrong); on the 460 real postings, basics listed as must-haves 36 → 4. Re-rank labels are AI-written (Claude, same family as the judge); McNemar p = 0.63. CV facts F1 0.89 vs 0.87 (cv_extract v5) and p95 9.7 vs 8.6 s were equal within noise. Cost: USD 0.07 vs 0.91 for the same suites. Prompts are versioned files (agent v1–v4, CV v1–v6, job v1–v4), each change with its eval in prompts/CHANGELOG.md; every eval run is in the Lab page and MLflow. Every number: docs/slides/NUMBERS.md.</p>
+    <div class="ask"><dl>
+      <dt>Where does 94% come from?</dt>
+      <dd>The Dec 6 re-run with agent_system v3: <b>17 of 18</b>.</dd>
+      <dd><small>source: docs/slides/NUMBERS.md (every number)</small></dd>
+      <dt>What are the 83% → 92% bars?</dt>
+      <dd>Dec 7 same-day runs, same code, Sonnet judge. “Grounded” = backed by its sources.</dd>
+      <dd>v3: <b>10 of 12</b> grounded. v4 + guard: <b>11 of 12</b> in both samples.</dd>
+      <dd><small>source: docs/EXPERIMENTS.md, “Assistant: approve guard”</small></dd>
+      <dt>Is v4 better than v3?</dt>
+      <dd>We don’t claim it. An older Dec 6 v3 run read <b>7 of 12</b> (58%): two v3 runs differ that much.</dd>
+      <dd>We only claim v4 met the targets twice: grounded ≥ 75%, unsupported claims ≤ 10%.</dd>
+      <dt>What are the test sets?</dt>
+      <dd>Our eval suites: <b>18</b> agent questions, <b>23</b> injection cases, <b>12</b> judged answers. Sonnet is the judge.</dd>
+      <dt>How do Sonnet and Haiku compare?</dt>
+      <dd>Sonnet on Dec 6: 100% right, <b>23 of 23</b> blocked, 83% grounded.</dd>
+      <dd>Haiku, v4 + approve guard (PR #102), two samples: grounded <b>0.917</b> both.</dd>
+      <dd>Haiku unsupported claims 0.028 and 0.085, answer accuracy 0.944 and 1.000.</dd>
+      <dd>Cost: USD <b>0.07</b> vs 0.91 for the same suites.</dd>
+      <dt>How good is job extraction?</dt>
+      <dd>Haiku, 12 labelled postings: must-skill F1 (precision/recall balance) <b>0.91 → 0.99</b>, job_extract v3 → v4.</dd>
+      <dd>On 460 real postings: must-haves 7.2 → 5.9 per posting. Basics listed as must-haves <b>36 → 4</b>.</dd>
+      <dt>Did the AI re-rank help?</dt>
+      <dd>Not significantly: 10 → 12 of 15 worth applying when widened (AI-judged).</dd>
+      <dd>McNemar test (paired before/after) p = <b>0.63</b>.</dd>
+      <dd><small>source: search4 run, 2,638 postings, 98 of 99 boards answered</small></dd>
+      <dt class="more">Details</dt>
+      <dd class="more">Re-rank labels are AI-written (Claude, the same family as the judge).</dd>
+      <dd class="more">Extraction: v3 scored 1.000 on the first 10. The 2 added postings are the ones v3 gets wrong.</dd>
+      <dd class="more">CV facts F1 0.89 vs 0.87 (cv_extract v5) and p95 latency 9.7 vs 8.6 s: equal within noise.</dd>
+      <dd class="more">Prompts are versioned files (agent v1–v4, CV v1–v6, job v1–v4). Each change has its eval in prompts/CHANGELOG.md.</dd>
+      <dd class="more">Every eval run is in the Lab page and MLflow.</dd>
+    </dl></div>
   </aside>
 </section>
 
@@ -443,7 +598,42 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="5">Approve: the assistant only proposes. Nothing is saved until you press Approve.</li>
       <li data-beat="6">Saved: it runs once. The assistant proposes; only you approve. Over to Carlos.</li>
     </ol>
-    <p class="ask">Where each claim lives (checked in the code on Dec 9). Redaction: ai/redact.py, called before the model in ai/extract.py (extract_facts) and ai/rerank.py; the preview is GET/POST /v1/cv/redact-preview (backend/app/routers/cv.py); it is a heuristic, not a guarantee (the module says so; names, emails, phones, links, addresses, dates of birth and ID numbers go, city, skills and dates stay). Confirmed facts: upload_cv in backend/app/services/profile.py stores drafts with confirmed=False; matching reads only Fact.confirmed.is_(True) (backend/app/services/jobs.py). Unknown: ml/gates.py (UNKNOWN never counts as FAIL; it caps the label at Possible); the screen label “Needs your answer” is frontend/src/design/tokens.ts. No match: NO_MATCH_TEXT “I couldn’t find that in your jobs or profile.” (ai/contracts.py); with no sources the agent returns it (ai/agent.py); retrieval below RAG_MIN_SCORE, 0.60 for the local fastembed model (0.15 for Titan V2 on Bedrock), is a no-match without an LLM call (ai/rag.py; the floor was chosen in experiment X06, #89). Sources and tool chips: frontend/src/components/AssistantSheet.tsx. Limits: MAX_AGENT_STEPS = 4 (ai/agent.py); each result is wrapped in a tool_result tag and the system prompt calls it data (ai/agent.py); 23 injected orders blocked in the injection eval. Approval: the only write tool is update_application (WRITE_TOOLS in ai/contracts.py); the agent only proposes; /v1/agent/approve runs it once, an atomic claim so a double click is refused as already approved (ai/agent.py _approve, #122); a reply never claims a change is made before approval (#102). Limits we admit: redaction is rules plus an optional second pass by a small model (local Ollama, or Nova Lite on the team’s own Bedrock account in production, #171) and can miss a name; the preview exists so you can check. Possible Q&amp;A: “What if the model makes a fact up?” Every fact carries the CV line it came from and you confirm it; a detail the CV does not state stays empty.</p>
+    <div class="ask"><dl>
+      <dt>What if the model makes a fact up?</dt>
+      <dd>Every fact carries the CV line it came from, and you confirm it.</dd>
+      <dd>A detail the CV does not state stays empty.</dd>
+      <dt>How does redaction work?</dt>
+      <dd>Runs before the model in ai/extract.py (extract_facts) and ai/rerank.py.</dd>
+      <dd>Names, emails, phones, links, addresses, dates of birth and ID numbers go. City, skills and dates stay.</dd>
+      <dd><small>source: ai/redact.py</small></dd>
+      <dt>Can redaction miss something?</dt>
+      <dd>Yes. It is a heuristic, not a guarantee (the module says so). It can miss a name.</dd>
+      <dd>Rules plus an optional small-model pass: local Ollama, or Nova Lite on the team’s own Bedrock in production (#171).</dd>
+      <dd>The preview exists so you can check: GET/POST /v1/cv/redact-preview.</dd>
+      <dd><small>source: backend/app/routers/cv.py</small></dd>
+      <dt>Is only confirmed data used?</dt>
+      <dd>upload_cv stores drafts with confirmed=False.</dd>
+      <dd>Matching reads only <code>Fact.confirmed.is_(True)</code>.</dd>
+      <dd><small>source: backend/app/services/profile.py, backend/app/services/jobs.py</small></dd>
+      <dt>What does Unknown do?</dt>
+      <dd>UNKNOWN never counts as FAIL. It caps the label at <b>Possible</b>.</dd>
+      <dd>On screen it reads “Needs your answer”.</dd>
+      <dd><small>source: ml/gates.py, frontend/src/design/tokens.ts</small></dd>
+      <dt>What if nothing matches?</dt>
+      <dd>With no sources the agent says “I couldn’t find that in your jobs or profile.” (NO_MATCH_TEXT).</dd>
+      <dd>Retrieval below RAG_MIN_SCORE is a no-match, with no LLM call: <b>0.60</b> local fastembed, 0.15 Titan V2 on Bedrock.</dd>
+      <dd><small>source: ai/contracts.py, ai/agent.py, ai/rag.py; floor chosen in experiment X06, #89</small></dd>
+      <dt>Can the agent change data alone?</dt>
+      <dd>No. The only write tool is update_application (WRITE_TOOLS). The agent only proposes.</dd>
+      <dd>/v1/agent/approve runs it <b>once</b>: an atomic claim, so a double click is refused (#122).</dd>
+      <dd>A reply never claims a change is made before approval (#102).</dd>
+      <dd><small>source: ai/contracts.py, ai/agent.py _approve</small></dd>
+      <dt class="more">Details</dt>
+      <dd class="more">Every location above was checked in the code on Dec 9.</dd>
+      <dd class="more">Limits: MAX_AGENT_STEPS = 4 (ai/agent.py). Each result is wrapped in a tool_result tag, and the system prompt calls it data.</dd>
+      <dd class="more">23 injected orders were blocked in the injection eval.</dd>
+      <dd class="more">Sources and tool chips: frontend/src/components/AssistantSheet.tsx.</dd>
+    </dl></div>
   </aside>
 </section>
 
@@ -459,7 +649,45 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="4">Docker images deploy anywhere. Demo day runs live on EC2 (Bedrock), torn down after; backups: local run, video. Free test: Render + Neon.</li>
       <li data-beat="5">Eval run on Claude Haiku, about <b>13×</b> cheaper than Sonnet: 173 postings: about <b>USD 0.21</b>. Demo day on EC2 plus Bedrock: about <b>USD 0.09 to 0.12</b> for 2 to 3 hours at list price; credits may cover it, and the Billing console is the source of truth.</li>
     </ol>
-    <p class="ask">If asked, tools and lessons (the full table is FINAL_REPORT.md section 7.7): the alternatives and the reasons are in the report’s tools table (FINAL_REPORT.md section 7.7). CI: GitHub Actions over Travis or Jenkins (no CI server to run); it runs on every PR and push to main (paused Dec 7 when the free minutes ran out, running again); python scripts/dev.py test is the same gate locally. Deployment: containers over a VM per service; demo-day EC2 runs on the Nitro hypervisor (Type-1), VirtualBox on a laptop would be Type-2; Render is PaaS (sleeps after 15 idle minutes, about a minute to wake), ECS Fargate is the Phase 3 plan. Database: relational over MongoDB because postings, matches, applications and events are linked by foreign keys and every user table filters on user_id; pgvector keeps vectors in the same query; a document store would suit the raw job-board payloads. AI: Claude API behind a provider-agnostic layer (Amazon Bedrock Nova is a second provider, #166), scikit-learn model zoo, fastembed (Titan V2 embeddings, 1024 dimensions, are the Bedrock option; vectors are cached in the database, #177), MLflow, compared with Azure Cognitive Services or AutoML only on paper; for PII we really compared Presidio and GLiNER. Project tracking: GitHub Issues and PLAN.md over Trello, JIRA or ZenHub. SCM: Git and GitHub over SVN or Bitbucket. The Slack Incoming Webhook is live: a real scheduled run on Dec 8 posted 3 digests (HTTP 200).  Lessons: the free CI minutes ran out, so the gate became one command that runs locally; the free host sleeps, so the demo runs locally; SQLite on laptops hid errors only Postgres raises; WhatsApp for team chat, Slack for the app’s alerts (no webhook set: the digest goes to the log). The daily job is safe to run twice (upserts by source and id; the digest lists only postings first seen in that run) and alerts on failed sources. The scheduler is off unless SCHEDULER_ENABLED=true. The two Slack cards are real postings from the Dec 6 run (the top Strong and a Possible with an open work-permit question); the Incoming Webhook is live: a real scheduled run on Dec 8 posted 3 digests (HTTP 200); the slide shows an example message. GitHub Actions ran the 5 jobs on every PR until the free Actions minutes ran out on Dec 7; the workflow is paused and python scripts/dev.py test runs locally before every merge. CI jobs: backend on SQLite, backend on Postgres + pgvector (migrations from scratch), every eval suite, frontend lint/types/build, Docker images; an arm64 build runs by hand. No AWS launch before Dec 10: the EC2 demo-day script (#64, about USD 0.92 for 30 h) stays ready; the Phase 3 cloud plan (ECS Fargate, RDS, SQS, S3) is about USD 100–135/month and is not built. The free test sleeps after 15 idle minutes. LLM run cost: 742,840 input and 262,964 output tokens at list price USD 0.10 / 0.50 per million, roughly 0.12 cents a posting. qwen3:4b runs free on a local GPU through Ollama, about 8 s a posting (#59). Errors come back as {code, message, trace_id}; llm_calls stores metadata only.</p>
+    <div class="ask"><dl>
+      <dt>Why GitHub Actions?</dt>
+      <dd>No CI server to run (vs Travis or Jenkins). It ran the <b>5</b> jobs on every PR and push to main.</dd>
+      <dd>Paused Dec 7 when the free minutes ran out, running again.</dd>
+      <dd><code>python scripts/dev.py test</code> is the same gate locally, run before every merge.</dd>
+      <dt>Why containers, and where?</dt>
+      <dd>Containers over a VM per service.</dd>
+      <dd>Demo-day EC2 runs on the Nitro hypervisor (Type-1). VirtualBox on a laptop would be Type-2.</dd>
+      <dd>Render is PaaS: sleeps after <b>15</b> idle minutes, about a minute to wake. ECS Fargate is the Phase 3 plan.</dd>
+      <dt>Why Postgres, not MongoDB?</dt>
+      <dd>Postings, matches, applications and events are linked by foreign keys. Every user table filters on user_id.</dd>
+      <dd>pgvector keeps vectors in the same query. A document store would suit the raw job-board payloads.</dd>
+      <dt>What AI stack?</dt>
+      <dd>Claude API behind a provider-agnostic layer. Amazon Bedrock Nova is a second provider (#166).</dd>
+      <dd>scikit-learn model zoo, fastembed, MLflow. Bedrock option: Titan V2 embeddings, 1024 dimensions, cached in the database (#177).</dd>
+      <dd>Azure Cognitive Services and AutoML: compared on paper only. For PII we really compared Presidio and GLiNER.</dd>
+      <dt>Does the Slack alert work?</dt>
+      <dd>Yes. The Incoming Webhook is live: a real scheduled run on Dec 8 posted <b>3</b> digests (HTTP 200).</dd>
+      <dd>The slide shows an example message. Its two cards are real Dec 6 postings: the top Strong and a Possible with an open work-permit question.</dd>
+      <dt>What does it cost?</dt>
+      <dd>LLM run: 742,840 input and 262,964 output tokens at USD 0.10 / 0.50 per million: about <b>0.12 cents</b> a posting.</dd>
+      <dd>qwen3:4b runs free on a local GPU through Ollama, about 8 s a posting (#59).</dd>
+      <dd>EC2 demo-day script (#64): about <b>USD 0.92</b> for 30 h, ready. No AWS launch before Dec 10.</dd>
+      <dd>Phase 3 cloud (ECS Fargate, RDS, SQS, S3): about USD 100–135/month, not built.</dd>
+      <dt>What lessons did you learn?</dt>
+      <dd>Free CI minutes ran out, so the gate became one command that runs locally.</dd>
+      <dd>The free host sleeps, so the demo runs locally. SQLite on laptops hid errors only Postgres raises.</dd>
+      <dd>WhatsApp for team chat, Slack for the app’s alerts. With no webhook set, the digest goes to the log.</dd>
+      <dt class="more">Details</dt>
+      <dd class="more">Full tools table, alternatives and reasons: FINAL_REPORT.md section 7.7.</dd>
+      <dd class="more">The older note line said “the workflow is paused” after Dec 7. The line above says it is running again.</dd>
+      <dd class="more">Project tracking: GitHub Issues and PLAN.md over Trello, JIRA or ZenHub. SCM: Git and GitHub over SVN or Bitbucket.</dd>
+      <dd class="more">The daily job is safe to run twice: upserts by source and id. The digest lists only postings first seen in that run.</dd>
+      <dd class="more">The daily job alerts on failed sources. The scheduler is off unless SCHEDULER_ENABLED=true.</dd>
+      <dd class="more">CI jobs: backend on SQLite, backend on Postgres + pgvector (migrations from scratch), every eval suite.</dd>
+      <dd class="more">More CI jobs: frontend lint/types/build, Docker images. An arm64 build runs by hand.</dd>
+      <dd class="more">The free test host sleeps after 15 idle minutes.</dd>
+      <dd class="more">Errors come back as {code, message, trace_id}. llm_calls stores metadata only.</dd>
+    </dl></div>
   </aside>
 </section>
 
@@ -475,7 +703,31 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="4">Brayan: a false “done”; a code check now rewrites it.</li>
       <li data-beat="5">Mine: a double paste errored; each gets its own ID. Over to Lili.</li>
     </ol>
-    <p class="ask">Also Alejandro’s: a scoring fix made ranking worse and was caught before shipping (#30); hidden reasoning timed out the local model, fixed by turning thinking off, 8 s a posting (#59). Alejandro: Ollama’s /v1 ignored the context size; the fix is the native /api/chat with num_ctx 8192 and a warning when a prompt fills it (#27). The bad scoring fix counted a skill with no stated level as half, so Spearman with the tracker fell 0.21 → 0.05; shipped 0.22 (#30). Ollama ignores the /no_think text; only think:false turns Qwen3’s reasoning off (#59; it hit the 240 s timeout). Lili (#13): the gates hid 3 of 15 good matches (20%; mechanical 50%, data 33%), still 20% after her taxonomy work; #76 then fixed scorer correctness (69 regression tests). David (#6): opentelemetry-api 1.46.0 clashed with fastapi 0.165; 1.46.1 fixed it, now pinned (#79). Carlos (#72): two pastes in one second gave a 500, because the ID was a timestamp; now a UUID; long CVs are refused with 422 (607ba37). Brayan (#81, his #47 answers): in injection case i13 the assistant said a job was marked applied, but nothing was saved, because writes need Approve; #102 now rewrites such claims. His hardest part: joining after most of the code existed. Lili’s tie fix (#76, her #62 answer): hybrid RRF nDCG@10 0.8716 → 0.8954.</p>
+    <div class="ask"><dl>
+      <dt>What went wrong for Alejandro?</dt>
+      <dd>A scoring fix made ranking worse and was caught before shipping (#30).</dd>
+      <dd>It counted a skill with no stated level as half. Spearman (rank correlation) with the tracker fell <b>0.21 → 0.05</b>. Shipped 0.22.</dd>
+      <dt>Why was the local model slow?</dt>
+      <dd>Hidden reasoning hit the <b>240 s</b> timeout. Ollama ignores the /no_think text.</dd>
+      <dd>Only think:false turns Qwen3’s reasoning off. Now <b>8 s</b> a posting (#59).</dd>
+      <dt>What about the context size?</dt>
+      <dd>Ollama’s /v1 ignored it. The fix is the native /api/chat with num_ctx <b>8192</b>.</dd>
+      <dd>It warns when a prompt fills the context (#27).</dd>
+      <dt>What was Lili’s problem?</dt>
+      <dd>The gates hid <b>3 of 15</b> good matches (20%: mechanical 50%, data 33%) (#13).</dd>
+      <dd>Still 20% after her taxonomy work. #76 then fixed scorer correctness (69 regression tests).</dd>
+      <dd>Her tie fix (#76, her #62 answer): hybrid RRF (rank fusion) nDCG@10 <b>0.8716 → 0.8954</b>.</dd>
+      <dt>What was David’s problem?</dt>
+      <dd>opentelemetry-api 1.46.0 clashed with fastapi 0.165 (#6).</dd>
+      <dd><b>1.46.1</b> fixed it, now pinned (#79).</dd>
+      <dt>What was Carlos’s problem?</dt>
+      <dd>Two pastes in one second gave a <b>500</b>, because the ID was a timestamp (#72). Now a UUID.</dd>
+      <dd>Long CVs are refused with 422 (607ba37).</dd>
+      <dt>What was Brayan’s problem?</dt>
+      <dd>Injection case i13: the assistant said a job was marked applied, but nothing was saved (#81, his #47 answers).</dd>
+      <dd>Writes need Approve. #102 now rewrites such claims.</dd>
+      <dd>His hardest part: joining after most of the code existed.</dd>
+    </dl></div>
   </aside>
 </section>
 
@@ -488,7 +740,69 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="3">Our one risk: good jobs get hidden (22 of 37 “apply” jobs, AI reader labels). Also hard: few person-made labels, and tuning on them didn’t beat the baseline on test; recall: good jobs get hidden; and our rules found the fewest of a real seeker’s picks, <b>4</b> of 12.</li>
             <li data-beat="4">Phase 1 is built, with the AI re-rank as a beta. The risk stays on screen. Next: apply faster, then the cloud. Over to Alejandro.</li>
     </ol>
-    <p class="ask">The trained model that ties is a random forest (nDCG@10 0.903 ± 0.003; the weighted formula is 0.903 since #75’s direction fit, 0.905 before). Labels: the team labelled 400 pairs blind on synthetic profiles (#145: 480 annotations, 80 labelled twice, 92.5% agreement, Cohen’s kappa 0.654, 6 adjudicated in #88; 25 strong, 38 possible, 337 not). Thresholds tuned on DEV (189 active pairs) raised Strong precision 0.692 → 0.900, but on TEST (151 pairs, other postings) the shipped thresholds did better: Strong precision 0.875 vs 0.857, recall 0.636 vs 0.545, macro-F1 0.763 vs 0.733, so nothing changed. Weighted PR-AUC 0.727 DEV, 0.691 TEST; the gates hide 0.121 (DEV, 33 relevant) and 0.148 (TEST, 27) of the fitting pairs. Both false Strong labels have UNKNOWN eligibility: RN registration (DEV) and a 313A certificate (TEST). The LLM judge has not been re-run on these labels. Source: ml/reports/matching_report.md. The tie above is on the older 64 rubric-generated pairs (5 strong, 10 possible, 49 not). Recall, on AI-written reader labels (Claude reading all 173 postings blind to AutoCV): AutoCV hides 22 of the 37 postings the reader would apply to; accuracy against those labels 0.40, macro-F1 0.31. The profile is still thin (13 skills). Source vs ranking (the cut “vs LinkedIn” slide): where the jobs come from matters more than how they are ranked. An AI re-rank of the same postings gave +5 worth applying in the top 15 (10 → 15, AI-judged), but LinkedIn’s intern search found 9 clear yes against our best list’s 5, and only 2.1% of the 2,638 Canadian postings in the search4 run (98 of 99 boards answered) are entry level. Detail: one job seeker, one day, labels by Claude as a careful reader (the team’s rubric), same model family as the judge, blind to the score but not to the source; n = 15 a list, Wilson 95%: 15/15 80–100%, 10/15 42–85%. search3: AutoCV read 462 postings from 15 big-tech boards (16 intern, co-op or student titles); the LinkedIn arm is a Playwright script (not an AI agent): 3 fixed intern queries, top 30 of 84 read, a Claude Haiku judge kept 15. Cost and time (were on the slide): LinkedIn crawl 8.5 min with anti-bot pauses, judging 79 s, USD 0.02; AutoCV 18 s fetching, 48.6 min of serial Haiku extraction, USD 0.54; the judge over the same 462: 107 s, USD 0.25. The judge’s own verdict kept only 1 of 462, so the +5 is its 15 highest scores; exact McNemar p = 0.0625 (5 discordant, all one way). After #75 the rules still give 10 of 15, with the two ML internships at #1 and #2. search4 (#90): on 2,638 postings, widening the re-rank: 10 → 12 of 15; not significant (p = 0.63), so it ships off; 56 of 2,638 (2.1%) are entry level by title. The AI re-rank itself is built (#77): opt-in, off by default; rules still block. Finding more sources: discovery X21 maps a role and area to employers and their careers pages (#87); 84 Canadian boards are listed (#74); a headless reader renders JavaScript career sites (#91: UHN 0 → 141 postings). LinkedIn re-ranks in production too (top 1,000 retrieved, 250 re-ranked, +7.73% NDCG@10, Borisyuk et al. 2026, self-reported). Every number: docs/slides/NUMBERS.md. Redaction and the privacy preview (#80) are on the Safeguards slide. The cut “Who finds the jobs?” slide (Dec 9, to stay at 12 slides), notes: base is the 158 of 173 postings the tracker scores; all 12 picks are in it. Shortlist: tracker combined_fit ≥ 3; AutoCV Strong or Possible (weak or a failed gate = not shown); Claude = our re-rank judge prompt (rerank_judge v1) on Haiku 5.5, score ≥ 50, profile redacted by ai/redact.py, 173 calls, 0 failures, about USD 0.08. List sizes: 60, 41 and 49 of 158. Wilson 95%: 7 of 12 is 32–81%, 4 of 12 is 14–61%, so the gap is not significant. The judge read every job, including the ones AutoCV’s gates block; in the product it only re-orders what the rules show. Degree-only postings (notes only): of 14 asking for a master’s or PhD, AutoCV keeps 12 out, the formula shows 6. AI-written reader labels (Claude): AutoCV’s Strong right 2 of 2. 12 picks are too few to call a winner. The 158 postings come from one real job search. Every number: docs/slides/NUMBERS.md. The proposal opened with a course and a skill tree; we focused on jobs, so Phase 1 is fully built; auto-apply, saved credentials and learning moved later. X25 (#152): a random forest trained on those 189 DEV pairs reached PR-AUC Strong 0.847 on TEST vs the formula’s 0.736, but the bootstrap interval includes zero; adding 761 rule-labelled pairs lowered recall. The formula stays.</p>
+    <div class="ask"><dl>
+      <dt>Does a trained model beat the formula?</dt>
+      <dd>It ties. Random forest nDCG@10 (ranking quality of the top 10) <b>0.903 ± 0.003</b>.</dd>
+      <dd>Weighted formula: <b>0.903</b> since #75’s direction fit, 0.905 before.</dd>
+      <dd>That tie is on the older 64 rubric-generated pairs (5 strong, 10 possible, 49 not).</dd>
+      <dt>Who labelled the data?</dt>
+      <dd>The team, blind, on synthetic profiles: <b>400</b> pairs (#145). 25 strong, 38 possible, 337 not.</dd>
+      <dd>480 annotations, 80 labelled twice: <b>92.5%</b> agreement, Cohen’s kappa (agreement beyond chance) 0.654.</dd>
+      <dd>6 were adjudicated in #88.</dd>
+      <dt>Did tuning or training help?</dt>
+      <dd>No. DEV-tuned thresholds (189 active pairs) raised Strong precision 0.692 → 0.900.</dd>
+      <dd>On TEST (151 pairs, other postings) the shipped thresholds did better, so nothing changed.</dd>
+      <dd>X25 (#152): a random forest on DEV reached PR-AUC Strong <b>0.847</b> vs the formula’s 0.736, but the bootstrap interval includes zero.</dd>
+      <dd>Adding 761 rule-labelled pairs lowered recall. The formula stays.</dd>
+      <dd><small>source: ml/reports/matching_report.md</small></dd>
+      <dt>Source or ranking: which matters more?</dt>
+      <dd>Where the jobs come from. LinkedIn’s intern search found <b>9</b> clear yes vs our best list’s 5.</dd>
+      <dd>Only <b>2.1%</b> of the 2,638 Canadian postings in search4 are entry level (56 by title).</dd>
+      <dd>An AI re-rank of the same postings gave +5 worth applying in the top 15 (10 → 15, AI-judged).</dd>
+      <dt>Is the AI re-rank significant?</dt>
+      <dd>Not yet. search3: exact McNemar p = <b>0.0625</b> (5 discordant, all one way).</dd>
+      <dd>search4 (#90), widened: 10 → 12 of 15, p = 0.63. So it ships <b>off</b>.</dd>
+      <dd>It is built (#77): opt-in, off by default. Rules still block.</dd>
+      <dt>What does AutoCV miss?</dt>
+      <dd>Against Claude-written reader labels (all 173, blind to AutoCV): hides <b>22 of 37</b> postings the reader would apply to.</dd>
+      <dd>Accuracy 0.40, macro-F1 0.31. The profile is still thin (13 skills).</dd>
+      <dt>What about the phases and more sources?</dt>
+      <dd>The proposal opened with a course and a skill tree. We focused on jobs, so <b>Phase 1</b> is fully built.</dd>
+      <dd>Auto-apply, saved credentials and learning moved later.</dd>
+      <dd>X21 discovery maps a role and area to employers’ careers pages (#87). 84 Canadian boards are listed (#74).</dd>
+      <dd>A headless reader renders JavaScript career sites (#91: UHN <b>0 → 141</b> postings).</dd>
+      <dt class="more">Details</dt>
+      <dd class="more">Every number: docs/slides/NUMBERS.md.</dd>
+      <dd class="more">TEST, shipped vs tuned: Strong precision 0.875 vs 0.857, recall 0.636 vs 0.545, macro-F1 0.763 vs 0.733.</dd>
+      <dd class="more">Weighted PR-AUC (precision-recall area) 0.727 DEV, 0.691 TEST.</dd>
+      <dd class="more">The gates hide 0.121 (DEV, 33 relevant) and 0.148 (TEST, 27) of the fitting pairs.</dd>
+      <dd class="more">Both false Strong labels have UNKNOWN eligibility: RN registration (DEV) and a 313A certificate (TEST).</dd>
+      <dd class="more">The LLM judge has not been re-run on the team’s labels.</dd>
+      <dd class="more">Comparison set-up: one job seeker, one day. Labels by Claude as a careful reader (the team’s rubric).</dd>
+      <dd class="more">Same model family as the judge. Blind to the score but not to the source.</dd>
+      <dd class="more">n = 15 a list. Wilson 95% (interval for a proportion): 15/15 is 80–100%, 10/15 is 42–85%.</dd>
+      <dd class="more">search3: AutoCV read 462 postings from 15 big-tech boards (16 intern, co-op or student titles).</dd>
+      <dd class="more">The LinkedIn arm is a Playwright script, not an AI agent: 3 fixed intern queries, top 30 of 84 read.</dd>
+      <dd class="more">A Claude Haiku judge kept 15 of the LinkedIn arm.</dd>
+      <dd class="more">Cost and time (were on the slide): LinkedIn crawl 8.5 min with anti-bot pauses, judging 79 s, USD 0.02.</dd>
+      <dd class="more">AutoCV: 18 s fetching, 48.6 min of serial Haiku extraction, USD 0.54. The judge over the same 462: 107 s, USD 0.25.</dd>
+      <dd class="more">The judge’s own verdict kept only 1 of 462, so the +5 is its 15 highest scores.</dd>
+      <dd class="more">After #75 the rules still give 10 of 15, with the two ML internships at #1 and #2.</dd>
+      <dd class="more">search4: 98 of 99 boards answered.</dd>
+      <dd class="more">LinkedIn re-ranks in production too: top 1,000 retrieved, 250 re-ranked, +7.73% NDCG@10 (Borisyuk et al. 2026, self-reported).</dd>
+      <dd class="more">Redaction and the privacy preview (#80) are on the Safeguards slide.</dd>
+      <dd class="more">Cut “vs LinkedIn” slide: its source-vs-ranking finding is the answer above.</dd>
+      <dd class="more">Cut “Who finds the jobs?” slide (Dec 9, to stay at 12 slides): base is the 158 of 173 postings the tracker scores.</dd>
+      <dd class="more">All 12 picks are in those 158. The 158 come from one real job search.</dd>
+      <dd class="more">Shortlists: tracker combined_fit ≥ 3. AutoCV Strong or Possible (weak or a failed gate = not shown).</dd>
+      <dd class="more">Claude: our rerank_judge v1 prompt on Haiku 5.5, score ≥ 50, profile redacted by ai/redact.py.</dd>
+      <dd class="more">Claude run: 173 calls, 0 failures, about USD 0.08. List sizes: 60, 41 and 49 of 158.</dd>
+      <dd class="more">Wilson 95%: 7 of 12 is 32–81%, 4 of 12 is 14–61%, so the gap is not significant.</dd>
+      <dd class="more">12 picks are too few to call a winner.</dd>
+      <dd class="more">The judge read every job, including the ones AutoCV’s gates block. In the product it only re-orders what the rules show.</dd>
+      <dd class="more">AI-written reader labels (Claude): AutoCV’s Strong right 2 of 2.</dd>
+      <dd class="more">Degree-only postings (notes only): of 14 asking for a master’s or PhD, AutoCV keeps 12 out, the formula shows 6.</dd>
+    </dl></div>
   </aside></section>
 
 <!-- 12. Team -->
@@ -560,7 +874,38 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
       <li data-beat="0">Who built what, in plain words.</li>
       <li data-beat="1">Every job checked; only the ones worth your time. Questions?</li>
     </ol>
-    <p class="ask">AI use is disclosed in AI_USE.md, one row per change; when it was wrong: the false “done” (i13). The PR detail behind each card comes from <code>gh pr list --state merged --author … --limit 300</code>, recounted Dec 8 at 4c43bec, as in the report (final recount Dec 9); the cards show no PR numbers, so the PRs are listed here. Alejandro: 121 merged; on the card #10 (live job boards), #70 (Strong needs skill proof), #73 (fixes for an empty Radar); others include #14 (every eval suite in CI), #24 (extraction prompts), #77 (AI re-rank beta), #80 (redaction), #90 (job_extract v4), #102 (approve guard, agent v4 on Haiku), #103 (a status question never proposes a change), #109 (central logging with a redaction guard). Lili, 4: #145 (the team’s 400 labelled pairs, the DEV/TEST threshold study and its report), #76 (scorer correctness, 69 regression tests), #13 (taxonomy and eligibility gates), #5 (synthetic profiles and the annotation set). David, 8: #51 (assistant approve flow), #58 (full-journey e2e and 360 px smoke test), #9 (CV upload and fact review), #7 (Radar cards), #8 (Check a job), #6 (toasts, retry, mobile nav), #60 (usability guide), #131 (usability results, 5 sessions). Carlos, 9: #66 (auth and tenant tests), #110 (feed filters, sort order and UNKNOWN jobs tested through real data), #127 (application event log and deadlines through the API), #129 (operational schema diagram), #72 (repeat paste fix), and AI_USE entries #93, #108, #128, #130; plus direct commit 607ba37 (long CVs refused with 422). His open points from #66 (DEMO_LOGIN defaulting to true, the JWT placeholder) were closed by #79, which also pinned opentelemetry 1.46.1. Brayan, 3: #81 (agent_system v4: every posting named must be in its sources), #89 (RAG no-match floor, kept 0.60), #92 (the slides 7 and 8 write-up). Some of Brayan’s planned AI items were taken over by the lead; each PR body says which. AI use: every AI-assisted change has a row in AI_USE.md; the case where the AI was wrong is Brayan’s i13 card (a false “done”). If anyone offers to help after: labelling more pairs yes / possible / no grows the team’s 400-pair test set.</p>
+    <div class="ask"><dl>
+      <dt>How is AI use disclosed?</dt>
+      <dd>AI_USE.md: one row per AI-assisted change.</dd>
+      <dd>When it was wrong: Brayan’s i13 card, a false “done”.</dd>
+      <dt>How were PRs counted?</dt>
+      <dd><code>gh pr list --state merged --author … --limit 300</code>, recounted Dec 8 at 4c43bec, as in the report.</dd>
+      <dd>Final recount Dec 9. The cards show no PR numbers, so they are listed here.</dd>
+      <dt>What did Alejandro do?</dt>
+      <dd><b>121</b> merged. On the card: #10 live job boards, #70 Strong needs skill proof, #73 fixes for an empty Radar.</dd>
+      <dd>Also #14 every eval suite in CI, #24 extraction prompts, #77 AI re-rank beta, #80 redaction.</dd>
+      <dd>Also #90 job_extract v4, #102 approve guard (agent v4 on Haiku), #103 a status question never proposes a change.</dd>
+      <dd>Also #109 central logging with a redaction guard.</dd>
+      <dt>What did Lili do?</dt>
+      <dd><b>4</b>: #145 the team’s 400 labelled pairs, the DEV/TEST threshold study and its report.</dd>
+      <dd>#76 scorer correctness (69 regression tests), #13 taxonomy and eligibility gates.</dd>
+      <dd>#5 synthetic profiles and the annotation set.</dd>
+      <dt>What did David do?</dt>
+      <dd><b>8</b>: #51 assistant approve flow, #58 full-journey e2e and 360 px smoke test, #9 CV upload and fact review.</dd>
+      <dd>#7 Radar cards, #8 Check a job, #6 toasts, retry, mobile nav.</dd>
+      <dd>#60 usability guide, #131 usability results (5 sessions).</dd>
+      <dt>What did Carlos do?</dt>
+      <dd><b>9</b>: #66 auth and tenant tests, #110 feed filters, sort order and UNKNOWN jobs tested through real data.</dd>
+      <dd>#127 application event log and deadlines through the API, #129 operational schema diagram, #72 repeat paste fix.</dd>
+      <dd>AI_USE entries #93, #108, #128, #130. Plus direct commit 607ba37 (long CVs refused with 422).</dd>
+      <dd>His open points from #66 (DEMO_LOGIN defaulting to true, the JWT placeholder) were closed by #79, which also pinned opentelemetry 1.46.1.</dd>
+      <dt>What did Brayan do?</dt>
+      <dd><b>3</b>: #81 agent_system v4 (every posting named must be in its sources), #89 RAG no-match floor (kept 0.60).</dd>
+      <dd>#92 the slides 7 and 8 write-up.</dd>
+      <dd>Some of his planned AI items were taken over by the lead. Each PR body says which.</dd>
+      <dt class="more">Details</dt>
+      <dd class="more">If anyone offers to help after: labelling more pairs yes / possible / no grows the team’s 400-pair test set.</dd>
+    </dl></div>
   </aside>
 </section>
 
@@ -708,14 +1053,14 @@ function chime() {
 }
 addEventListener('message', e => { if (e.data && e.data.type === 'sound' && frameOf(i) && frameOf(i).contentWindow === e.source) chime(); });
 /* ---- Speaker notes and presenter view ----
-   Each slide's <aside class="n"> holds: p.say (opening line), ol > li[data-beat=k] cues, p.ask (Q&A facts).
+   Each slide's <aside class="n"> holds: p.say (opening line), ol > li[data-beat=k] cues, div.ask (Q&A as a dl).
    data-beat is the step the cue belongs to: the scene's beat (1..total), the build step of a plain slide
    (0..n), or the demo stop on the Live demo slide (0..4). A cue without data-beat is always "now".
    The deck renders them in #notes (N) and publishes the same state on a BroadcastChannel; presenter.html
    (S) renders it and sends back next/back/go. The audience window never shows notes unless N is on. */
 const noteData = slides.map(sec => {
   const a = sec.querySelector('aside.n');
-  const say = a && a.querySelector('p.say'), ask = a && a.querySelector('p.ask');
+  const say = a && a.querySelector('p.say'), ask = a && a.querySelector('.ask');
   return {
     title: sec.dataset.title, owner: sec.dataset.owner || '', time: +sec.dataset.time || 0,
     say: say ? say.innerHTML : '', ask: ask ? ask.innerHTML : '',
@@ -741,7 +1086,7 @@ function renderNotes() {
     `<button type="button" class="nt-pres" data-act="presenter" title="Open the presenter view in a second window (S)">Presenter view</button></div>` +
     (d.say ? `<p class="nt-say"><span class="nt-lbl">Say</span><span>${d.say}</span></p>` : '') +
     `<ol class="nt-cues">${d.cues.map(c => `<li class="${cueClass(c, beat)}"><span class="k">${c.beat === null ? '·' : c.beat}</span><span>${c.html}</span></li>`).join('')}</ol>` +
-    (d.ask ? `<p class="nt-ask"><span class="nt-lbl">If asked</span><span>${d.ask}</span></p>` : '');
+    (d.ask ? `<div class="nt-ask"><span class="nt-lbl">If asked</span><div>${d.ask}</div></div>` : '');
   // Keep the current cue in view by scrolling the notes panel only (scrollIntoView would move the stage).
   const now = notes.querySelector('li.now');
   if (now && document.body.classList.contains('shownotes')
