@@ -182,9 +182,12 @@
 .ad-ripple{position:absolute;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;
   border:3px solid #E8A33D;background:rgba(232,163,61,.25);animation:ad-rip 650ms ease-out forwards}
 @keyframes ad-rip{from{transform:scale(.2);opacity:1}to{transform:scale(1.6);opacity:0}}
-#ad-box{position:absolute;border:4px solid #E8A33D;border-radius:12px;box-shadow:0 0 0 4000px var(--scrim,rgba(31,27,22,.45));
+#ad-box{position:absolute;border:4px solid #E8A33D;border-radius:12px;
   opacity:0;transition:opacity 250ms, left 350ms, top 350ms, width 350ms, height 350ms}
 #ad-box.on{opacity:1}
+.ad-dim{position:absolute;background:var(--scrim,rgba(31,27,22,.45));opacity:0;transition:opacity 250ms}
+.ad-dim.on{opacity:1}
+#ad-root.ff .ad-dim{visibility:hidden}
 #ad-cap{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);max-width:min(760px,90vw);
   background:#1B2A41;color:#fff;border-radius:14px;padding:10px 20px;box-shadow:0 8px 24px rgba(0,0,0,.3);
   display:flex;gap:14px;align-items:center;opacity:0;transition:opacity 250ms}
@@ -201,13 +204,14 @@
     ui.root = document.createElement("div");
     ui.root.id = "ad-root";
     ui.root.setAttribute("aria-hidden", "true");
-    ui.root.innerHTML = `<style>${css}</style><div id="ad-box"></div><div id="ad-pause">❚❚ Paused</div>
+    ui.root.innerHTML = `<style>${css}</style><div class="ad-dim"></div><div class="ad-dim"></div><div class="ad-dim"></div><div class="ad-dim"></div><div id="ad-box"></div><div id="ad-pause">❚❚ Paused</div>
 <div id="ad-cap"><div class="n"></div><div><b></b><span></span><div class="hint"></div></div></div>
 <div id="ad-ptr"><svg width="34" height="34" viewBox="0 0 30 30"><path d="M4 3 L4 24 L9.5 18.8 L13.2 27 L17 25.3 L13.4 17.3 L21 17.3 Z"
  fill="#fff" stroke="#1B2A41" stroke-width="2" stroke-linejoin="round"/></svg></div>`;
     document.body.appendChild(ui.root);
     ui.ptr = ui.root.querySelector("#ad-ptr");
     ui.box = ui.root.querySelector("#ad-box");
+    ui.dims = [...ui.root.querySelectorAll(".ad-dim")];
     ui.cap = ui.root.querySelector("#ad-cap");
     ui.x = innerWidth * 0.6; ui.y = innerHeight * 0.55;
     ui.ptr.style.transform = `translate(${ui.x}px,${ui.y}px)`;
@@ -312,6 +316,12 @@
     const R = Math.max(...rs.map((r) => r.right)) + pad, B = Math.max(...rs.map((r) => r.bottom)) + pad;
     Object.assign(ui.box.style, { left: l + "px", top: t + "px", width: R - l + "px", height: B - t + "px" });
     ui.box.classList.add("on");
+    // The page around the highlight is dimmed by four plain panels (not one huge box-shadow, which browser
+    // extensions that restyle pages, such as dark-mode ones, can drop).
+    const W = innerWidth, H = innerHeight, rects = [[0, 0, W, Math.max(0, t)], [0, B, W, Math.max(0, H - B)],
+      [0, t, Math.max(0, l), B - t], [R, t, Math.max(0, W - R), B - t]];
+    ui.dims.forEach((d, i) => { const [x, y, w, h] = rects[i];
+      Object.assign(d.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" }); d.classList.add("on"); });
     // Hold to read. A press (→ or Next) during the hold moves on to the next highlight sooner, but every highlight
     // still shows for at least HOLD_MIN_MS: a press never skips one.
     const total = Math.max(hold, opts.mode === "play" ? HOLD_PLAY_MS : HOLD_MS);
@@ -322,7 +332,7 @@
     }
     hurry = false;
   }
-  const unspot = () => ui.box.classList.remove("on");
+  const unspot = () => { ui.box.classList.remove("on"); ui.dims.forEach((d) => d.classList.remove("on")); };
 
   /* React-controlled inputs: set through the native setter, then fire the event React listens to. */
   function setValue(el, value) {
