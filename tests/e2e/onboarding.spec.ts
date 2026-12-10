@@ -28,10 +28,14 @@ async function signInAsNewUser(page: Page, opts: { onboardedAt?: string | null }
   });
   await page.route("**/v1/profile", async (route) => {
     if (route.request().method() !== "GET") return route.continue();
-    const response = await route.fetch();
-    const body = await response.json();
-    body.preferences.onboarded_at = opts.onboardedAt ?? null;
-    await route.fulfill({ response, json: body });
+    try {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.preferences.onboarded_at = opts.onboardedAt ?? null;
+      await route.fulfill({ response, json: body });
+    } catch {
+      // Saving moves to the Radar at once (optimistic), so the page can be gone before this read finishes.
+    }
   });
   const asRealUser = async (route: Parameters<Parameters<Page["route"]>[1]>[0], wrap: boolean) => {
     const response = await route.fetch();

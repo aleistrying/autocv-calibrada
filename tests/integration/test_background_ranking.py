@@ -19,6 +19,7 @@ def background(seeded, monkeypatch):
     monkeypatch.setenv("BACKGROUND_RANKING", "true")
     get_settings.cache_clear()
     ranking._jobs.clear()
+    ranking._fresh.clear()
     yield
     for job in list(ranking._jobs.values()):
         job.cancel.set()
@@ -162,3 +163,17 @@ def test_job_detail_after_an_answer_is_scored_first_by_the_job(background, clien
     seeded.expire_all()
     row = seeded.scalar(select(Match).where(Match.user_id == ana.id, Match.posting_id == pid))
     assert row.profile_hash == phash  # the opened job was rescored for the new answer
+
+
+def test_cached_freshness_is_dropped_when_the_profile_changes(background, client, seeded, monkeypatch):
+    ana = user_by_key(seeded, "ana")
+    headers = _login(client)
+    jobs.rescore_user(seeded, ana, force=True)
+    seeded.commit()
+    assert client.get("/v1/jobs/ranking-status", headers=headers).json()["state"] == "idle"
+    assert ana.id in ranking._fresh  # remembered: the next poll skips the full staleness check
+    started = []
+    monkeypatch.setattr(ranking, "start", lambda uid, first=(): started.append(uid))
+    assert _answer(client, headers, "PMP").status_code == 200  # save_done is patched out: only the status notices
+    ranking.status(seeded, ana)
+    assert started  # the changed profile made the cached "fresh" stamp stale

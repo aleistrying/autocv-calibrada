@@ -19,12 +19,13 @@ import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ai.rag import visible_clause
 from backend.app.config import get_settings
 from backend.app.db import SessionLocal
-from backend.app.models import Match, User
+from backend.app.models import Match, Posting, User
 from backend.app.observability import log_event
 from backend.app.services import jobs
 from ml.contracts import MatchResult, PostingView, ProfileView
@@ -50,6 +51,7 @@ class _Job:
 
 
 _jobs: dict[int, _Job] = {}
+_fresh: dict[int, tuple] = {}  # user id -> (profile hash, catalogue stamp) at the last check that found nothing stale
 _lock = threading.Lock()
 
 
@@ -156,6 +158,12 @@ def score_first(session: Session, user: User, posting_id: int, wait_s: float = 2
     return None
 
 
+def _catalogue_stamp(session: Session, user: User) -> tuple:
+    """Changes when a posting visible to the user is added, removed, closed or refreshed by the daily ingest."""
+    return tuple(session.execute(select(func.count(), func.max(Posting.id), func.max(Posting.last_seen))
+                                 .where(*visible_clause(user.id))).one())
+
+
 def _running(user_id: int) -> _Job | None:
     with _lock:
         job = _jobs.get(user_id)
@@ -165,11 +173,23 @@ def _running(user_id: int) -> _Job | None:
 def ensure(session: Session, user: User) -> _Job | None:
     """The running job, or a new one if some match is stale (profile changed, new postings, process restarted)."""
     job = _running(user.id)
+    if job is not None:
+        return job
     # A user with no confirmed fact has nothing to rank yet (the Radar sends them to the Profile): no job.
-    if job is None and jobs.profile_view(session, user).facts and jobs.matches_stale(session, user):
+    profile = jobs.profile_view(session, user)
+    if not profile.facts:
+        return None
+    # "Nothing stale" is remembered against what the answer depends on (the profile and the visible postings), so
+    # the 2-second polling does not load every posting and match each time (about 0.5 s on 3,000 postings).
+    stamp = (jobs.profile_hash(profile), _catalogue_stamp(session, user))
+    if _fresh.get(user.id) == stamp:
+        return None
+    if jobs.matches_stale(session, user):
+        _fresh.pop(user.id, None)
         start(user.id)
-        job = _running(user.id)
-    return job
+        return _running(user.id)
+    _fresh[user.id] = stamp
+    return None
 
 
 def feed(session: Session, user: User, *args):
