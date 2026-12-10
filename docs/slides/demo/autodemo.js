@@ -106,7 +106,7 @@
     "Every answer shows its source", "Saved only after Approve"];
   const ASK_SAVE = "Save the Insurance Data Analyst job";
   const SAVED_JOB = "Insurance Data Analyst";
-  const HOLD_MS = 3800;        // minimum time a highlight stays on screen (step mode)
+  const HOLD_MS = 5000;        // minimum time a highlight stays on screen (step mode)
   const HOLD_PLAY_MS = 4500;   // same, in play-through mode
   const STOP_DWELL_MS = 4500;  // play-through: pause at the end of each step
 
@@ -684,12 +684,12 @@
     }
   }
 
-  /* At a stop: run the next step. While a step runs: finish it at once (no motion, no holds). */
+  /* At a stop: run the next step. While a step runs, a press is ignored: the step always plays to its stop, so an
+     early press (presenters press → by habit) never skips a highlight. Pressing → while paused resumes. */
   function next() {
     if (!running) return false;
     if (advance) { advance.go = true; return true; }
-    finishStep = true; paused = false;
-    if (ui.root) ui.root.classList.remove("paused");
+    if (paused) { paused = false; if (ui.root) ui.root.classList.remove("paused"); report(); }
     return true;
   }
   function stop() { aborted = true; paused = false; }
