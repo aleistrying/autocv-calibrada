@@ -343,7 +343,7 @@ which meets our targets but is one answer, within noise. I also tuned when the a
 **Owner:** Carlos (backend, deployment and automation; Alejandro built the automation and answers its questions). **Scene:** `anim/digest`.
 
 **On the slide**
-- One FastAPI process, 32 routes under `/v1`, JWT; Postgres with pgvector, or SQLite on a laptop
+- One FastAPI process, 37 routes under `/v1`, JWT; Postgres with pgvector, or SQLite on a laptop
 - A scheduler at 08:00 UTC, then one Slack digest of new matches (posted through the team's Incoming Webhook,
   which is live: a real scheduled run on Dec 8 posted 3 digests, HTTP 200; the slide shows an example message)
 - CI: 5 jobs that ran on every PR until the free Actions minutes ran out on Dec 7; the same gate

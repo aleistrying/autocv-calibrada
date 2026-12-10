@@ -180,7 +180,7 @@ narrate the same lines over the backup video (2 min 21 s, so speak faster than t
 ### Slide 9: Under the hood (0:45)
 
 - **Arrive (0:02).** "What runs it."
-- **Press 1 (0:08).** On screen: React app, FastAPI, Postgres. "One FastAPI process with 32 routes under /v1, serving a React app, on Postgres with pgvector, or SQLite on a laptop."
+- **Press 1 (0:08).** On screen: React app, FastAPI, Postgres. "One FastAPI process with 37 routes under /v1, serving a React app, on Postgres with pgvector, or SQLite on a laptop."
 - **Press 2 (0:08).** On screen: the scheduler and the Slack card. "A scheduler runs at 08:00 UTC and posts one Slack digest. M mutes the chime."
 - **Press 3 (0:09).** On screen: GitHub Actions card, 5 jobs. "CI is GitHub Actions: five jobs ran on every pull request until the free minutes ran out. The same gate is now one command that runs on our laptops before every merge."
 - **Press 4 (0:10).** On screen: Docker deploy card. "We ship Docker images. Demo day runs locally, with the backup video; there is also a free public test on Render and Neon."
