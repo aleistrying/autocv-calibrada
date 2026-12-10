@@ -52,14 +52,32 @@ DEGREE_SHORTCUT = re.compile(r"\bwith (an? )?(master'?s?|m\.sc|ph\.?d|doctorate|
 LICENCE_PATTERNS = [r"Engineer-in-Training \(EIT\)", r"\bEIT\b", r"\bP\.Eng\.?", r"\bCPA\b", r"\bLLQP\b",
                     r"CNO registration(?: \((?:RN|RPN)\))?", r"\b309A\b[^,.\n]*", r"\b313A\b[^,.\n]*",
                     r"\bG2 gas licence\b", r"LSO (?:paralegal|lawyer) licence", r"\bRN\b"]
-DOMAINS = {"healthcare": r"health|hospital|clinical|patient", "public sector": r"public sector|government|federal",
-           "manufacturing": r"manufactur|industrial equipment|machin", "finance": r"bank|financ|payment",
-           "insurance": r"insurance|claims|underwrit", "legal": r"\blaw\b|legal|litigation",
-           "construction": r"construction|building projects|site plans", "retail": r"retail|store",
-           "software": r"software|developer|web application", "cybersecurity": r"security operations|cyber",
+DOMAINS = {"healthcare": r"\bhealth(care)?\b|hospital|clinical|patient",
+           "public sector": r"public sector|government|federal",
+           "manufacturing": r"manufactur|industrial equipment|\bmachinery\b|\bmachining\b|\bmachine shop\b",
+           "finance": r"\bbank(s|ing)?\b|\bfinanc|payment",
+           "insurance": r"insurance|\bclaims (adjust|processing|handling)|underwrit",
+           "legal": r"\blaw\b|legal|litigation",
+           "construction": r"construction|building projects|site plans",
+           "retail": r"retail|\bstore (manager|associate|clerk|operations)|\bin-store\b",
+           "software": r"software|developer|web application", "cybersecurity": r"security operations|\bcyber",
            "building systems": r"hvac|building systems|ductwork|bim coordination"}
-LANG_LEVEL = {"fluent": 3, "native": 3, "advanced": 3, "intermediate": 2, "conversational": 2, "basic": 1,
-              "beginner": 1}
+LANG_LEVEL = {"fluent": 3, "native": 3, "advanced": 3, "professional": 3, "bilingual": 3, "proficient": 3,
+              "intermediate": 2, "conversational": 2, "basic": 1, "beginner": 1}
+CEFR_LEVEL = {"c1": 3, "c2": 3, "b1": 2, "b2": 2, "a1": 1, "a2": 1}
+
+
+def language_level(note: str) -> int:
+    """Level 1-3 from the text next to a language: a proficiency word first, else a CEFR code (whole word,
+    any case); 2 (working) when neither is there."""
+    words = re.findall(r"[a-z0-9]+", note.lower())
+    for w in words:
+        if w in LANG_LEVEL:
+            return LANG_LEVEL[w]
+    for w in words:
+        if w in CEFR_LEVEL:
+            return CEFR_LEVEL[w]
+    return 2
 
 
 # Proficiency words a CV uses for a skill. From v2 they are read only from the skill's own list item.
@@ -206,10 +224,10 @@ def cv_extract(user: str, version: str | int = 1, today: date | None = None) -> 
             break
     for line in lines:
         for lang in ("English", "French", "Spanish", "Mandarin", "Arabic", "Punjabi"):
-            m = re.search(rf"{lang}\s*\((\w+)\)", line)
+            m = re.search(rf"{lang}\s*(?:\(([^)]*)\)|\b([ABC][12])\b)", line, re.I)
             if m:
                 facts.append({"kind": "language", "value": lang.lower(),
-                              "level": LANG_LEVEL.get(m.group(1).lower(), 2), "evidence_quote": line})
+                              "level": language_level(m.group(1) or m.group(2)), "evidence_quote": line})
     for line in lines:
         held = not (v >= 2 and NOT_HELD.search(line))
         for pat in LICENCE_PATTERNS if held else []:

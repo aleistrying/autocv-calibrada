@@ -59,14 +59,15 @@ function writeParams(p: FeedParams): URLSearchParams {
 }
 
 /**
- * Today's 3: the first three jobs in Best-fit order that are not blocked and not tracked yet (saved, applied...),
+ * Today's 3: the first three jobs in Best-fit order that are not blocked, have skills to check and are not tracked yet (saved, applied...),
  * so acting on one refills the three. The rest keep the feed's order.
  */
 function splitTodays3(items: FeedItem[]): { top: FeedItem[]; rest: FeedItem[] } {
   const top: FeedItem[] = [];
   for (const it of items) {
     if (top.length === 3) break;
-    if (it.match.eligibility !== "FAIL" && it.match.fit_label !== "weak" && !it.application_status) top.push(it);
+    if (it.match.eligibility !== "FAIL" && it.match.fit_label !== "weak" &&
+      it.match.skill_evidence !== false && !it.application_status) top.push(it);
   }
   return { top, rest: items.filter((it) => !top.includes(it)) };
 }

@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from datetime import datetime
 from typing import Literal, Protocol
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 USER_AGENT = "autocv-calibrada-student-project"
 REQUEST_TIMEOUT_S = 10
@@ -50,6 +50,38 @@ class Requirements(BaseModel):
     work_authorization_text: str | None = None
     domain: list[str] = []
     evidence: dict[str, str] = {}  # field -> quote from the posting
+
+    @field_validator("education_min", mode="before")
+    @classmethod
+    def _education_variants(cls, value):
+        """Nova writes "Bachelor's degree", "high school", "N/A"... Map variants to the enum; unrecognised
+        text becomes None (unknown), so one odd value no longer throws away the whole extraction."""
+        if not isinstance(value, str):
+            return value
+        v = value.strip().lower()
+        for words, level in ((("phd", "ph.d", "doctor"), "phd"), (("master", "msc", "mba"), "master"),
+                             (("bachelor", "undergrad", "b.sc", "bsc", "b.a", "b.s"), "bachelor"),
+                             (("diploma", "associate", "college", "certificate"), "diploma"),
+                             (("high school", "secondary", "ged"), "none")):
+            if any(w in v for w in words):
+                return level
+        return "none" if v == "none" else None
+
+    @field_validator("evidence", mode="before")
+    @classmethod
+    def _evidence_quotes(cls, value):
+        """A quote is one string: a list of quotes is joined, a number is written out, an empty value dropped."""
+        if not isinstance(value, dict):
+            return value
+        out = {}
+        for key, quote in value.items():
+            if isinstance(quote, (list, tuple)):
+                quote = "; ".join(str(q) for q in quote if q is not None and str(q).strip())
+            elif isinstance(quote, (int, float)) and not isinstance(quote, bool):
+                quote = str(quote)
+            if quote is not None and quote != "":
+                out[key] = quote
+        return out
 
 
 class NormalizedPosting(BaseModel):

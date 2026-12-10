@@ -166,9 +166,9 @@ def gate_posted_window(profile: ProfileView, posting: PostingView, now: datetime
 # Seniority read from the posting title. Entry is checked first, so "Senior Intern" stays entry-level.
 ENTRY_TITLE = re.compile(r"\b(intern|interns|internship|co-?op|new grads?|new graduate|junior|jr\.?|graduate|"
                          r"student|trainee|entry[- ]level)\b", re.I)
-# "Staff <up to two words> Engineer/Developer/Scientist" ("Staff Fullstack Engineer"), not "Staff Accountant".
+# "Staff <up to four words> Engineer/Developer/Scientist" ("Staff Fullstack Engineer"), not "Staff Accountant".
 SENIOR_TITLE = re.compile(r"\b(senior|sr\.?|principal|director|head of)\b|"
-                          r"\bstaff (?:[\w+#./-]+ ){0,2}(?:engineer|developer|scientist)\b", re.I)
+                          r"\bstaff (?:[\w+#./-]+ ){0,4}(?:engineer|developer|scientist)\b", re.I)
 # "Lead" is senior only as a role word: at the end of the title or before a separator ("Tech Lead",
 # "Team Lead - Payments"; not "Lead-Gen"), or right before a role noun ("Lead Engineer", "Lead Data Scientist").
 # "Lead Generation Specialist" is neither.

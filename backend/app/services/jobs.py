@@ -276,7 +276,9 @@ def _feed(session: Session, user: User, posted_within_days: int | None, city: st
     candidates = rows if include_blocked else [x for x in rows if x[1].eligibility != "FAIL"]
     good = [x for x in candidates if x[1].fit_label in ("strong", "possible")]
     weak = len([x for x in candidates if x[1].fit_label == "weak"])
-    key = {"fit": lambda x: (x[1].fit_label != "strong", -x[1].fit),
+    # Missing evidence counts against a job: with no hard skill to check, it ranks after every job that has some.
+    key = {"fit": lambda x: (x[1].fit_label != "strong", not x[1].skill_evidence, x[1].above_target_level,
+                       -x[1].fit),
            "date": lambda x: -(as_utc(x[0].published_at).timestamp() if x[0].published_at else 0),
            "salary": lambda x: -per_year(x[0].salary_max or 0, x[0].salary_unit)}[sort]
     good.sort(key=key)

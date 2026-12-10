@@ -108,7 +108,7 @@ export interface ScorerOutput { name: string; value: number }
 /** The optional fields are scoring internals the API only sends in dev mode (MATCH_DEBUG_FIELDS in schemas.py). */
 export interface MatchResult {
   posting_id: number; eligibility: GateStatus; gates: Gate[]; fit_label: FitLabel;
-  reasons: Reason[]; missing_skills: string[];
+  reasons: Reason[]; missing_skills: string[]; skill_evidence?: boolean;
   fit?: number; active_scorer?: string; scorers?: ScorerOutput[]; coverage?: number;
   explanations?: Explanation[]; scorer_version?: string;
 }
