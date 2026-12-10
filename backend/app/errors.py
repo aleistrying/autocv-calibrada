@@ -21,9 +21,9 @@ QUIET_PATHS = {"/health"}  # polled by containers and uptime checks: logged at d
 class AppError(Exception):
     """Raise from services/routers: AppError(404, "not_found", "Job not found")."""
 
-    def __init__(self, status: int, code: str, message: str):
+    def __init__(self, status: int, code: str, message: str, retry_after: int | None = None):
         super().__init__(message)
-        self.status, self.code, self.message = status, code, message
+        self.status, self.code, self.message, self.retry_after = status, code, message, retry_after
 
 
 def trace_id(request: Request) -> str:
@@ -78,7 +78,8 @@ def install(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def app_error(request: Request, exc: AppError):
         _note_error(request, exc.code, exc.message)  # our own fixed sentences: no user content
-        return JSONResponse(_body(request, exc.code, exc.message), status_code=exc.status)
+        headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
+        return JSONResponse(_body(request, exc.code, exc.message), status_code=exc.status, headers=headers)
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException):

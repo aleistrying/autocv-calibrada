@@ -49,6 +49,29 @@ class Settings(BaseSettings):
     PASSWORD_LOGIN: bool = False
     LLM_RATE_LIMIT_PER_HOUR: int = 0  # AI requests per user per rolling hour (analyze, CV upload, assistant); 0 = off
     LLM_RATE_LIMIT_GLOBAL_PER_DAY: int = 0  # AI requests from everyone per rolling 24 h; 0 = off
+    # ---- Public-demo guardrails (backend/app/guardrails.py, ratelimit.py). All off/0 by default so local runs and
+    # tests are unchanged; infra/deploy/demo.env.example holds the values the demo day uses. Counters live in this
+    # process's memory (a restart resets them). Behind one venue Wi-Fi many people share one address: keep the
+    # per-address numbers generous.
+    RATE_LIMIT_IP_PER_MIN: int = 0  # requests per client address per minute, every route but /health; 0 = off
+    RATE_LIMIT_USER_PER_MIN: int = 0  # requests per signed-in user per minute; 0 = off
+    LLM_RATE_LIMIT_IP_PER_HOUR: int = 0  # AI requests per client address per hour, however many accounts; 0 = off
+    # Lifetime-of-the-demo quotas per user for the paid routes (rolling 24 h window); 0 = off.
+    USER_QUOTA_ANALYZE: int = 0  # Check a job (pasted, link or file)
+    USER_QUOTA_AGENT: int = 0  # assistant questions
+    USER_QUOTA_UPLOAD: int = 0  # CV uploads and "See what the AI sees" previews
+    # true = every AI route answers 503 ai_paused (the feed falls back to the rules order). Flip it in .env and
+    # restart if the Bedrock bill looks wrong; nothing else changes.
+    LLM_KILL_SWITCH: bool = False
+    GUEST_SIGNUP_MAX_PER_IP: int = 0  # new guest or password accounts per client address per 24 h; 0 = off
+    GUEST_SIGNUP_MAX_TOTAL: int = 0  # guest + password accounts that exist at once; 0 = off
+    MAX_REQUEST_BYTES: int = 0  # refuse a request whose Content-Length is larger, before reading it; 0 = off
+    # Ana and Ben are shared by everyone who clicks "Continue as Ana": true = their data can't be written
+    # (an account listed in ADMIN_EMAILS may). A persona may still ask the assistant and preview a CV.
+    DEMO_PERSONA_READONLY: bool = False
+    # true = nobody but ADMIN_EMAILS writes, except a user's own CV upload, checked jobs, assistant questions and
+    # preferences (no tracking jobs, no fact edits, no feedback, no approvals).
+    DEMO_READONLY: bool = False
     # AI re-rank (beta, opt-in per user with preferences.rank_mode = "ai"). Off = every feed uses the rules order,
     # whatever the users chose. A feed load that needs new judgments counts as one AI request for the limits above.
     LLM_RERANK_ENABLED: bool = False

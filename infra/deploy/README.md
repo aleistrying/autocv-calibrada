@@ -127,6 +127,9 @@ Left running by mistake for a month it would be about USD 22. The LLM key is sep
    accounts see the Lab and can start an ingest run), `GOOGLE_CLIENT_ID`, the LLM block below, and `LLM_RATE_LIMIT_PER_HOUR=30`,
    `LLM_RATE_LIMIT_GLOBAL_PER_DAY=500`. Leave `SITE_ADDRESS` and `CORS_ORIGINS` alone: the script writes them,
    and it always writes `DEV_MODE=false` (to show the Lab in the presentation, sign in with an `ADMIN_EMAILS` account).
+   **Public demo guardrails:** append `infra/deploy/demo.env.example` to `demo.env` (rate limits, per-user AI quotas,
+   guest-signup caps, upload limits, read-only Ana and Ben, `LLM_KILL_SWITCH`). To stop all paid calls mid-demo,
+   set `LLM_KILL_SWITCH=true` in the server's `.env` and restart the api container.
 3. **LLM key with a spend cap.** Either a provider's free plan with no card on file (it cannot bill you), or a
    paid key with a monthly budget set in the provider's console (OpenAI: Settings > Limits; Anthropic: Console >
    Limits). `LLM_FAKE_WITHOUT_KEY=true` keeps the app working on the fake provider if the key is left empty.

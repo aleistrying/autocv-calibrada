@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from ai.llm import describe_ai
-from backend.app import auth, ratelimit
+from backend.app import auth, guardrails, ratelimit
 from backend.app.config import get_settings
 from backend.app.db import get_session
 from backend.app.errors import AppError
@@ -59,10 +59,11 @@ def _signed_in(user: User) -> TokenOut:
 
 
 @router.post("/auth/register", response_model=TokenOut, status_code=201)
-def register(body: PasswordRegisterIn, session: Session = Depends(get_session)) -> TokenOut:
+def register(body: PasswordRegisterIn, request: Request, session: Session = Depends(get_session)) -> TokenOut:
     """Create an email + password account and sign it in. A new account has no CV yet, so it starts empty."""
     with _logged("password", "register"):
         auth.check_password_login_enabled()
+        guardrails.check_signup(session, request)
         return _signed_in(auth.register_password_user(session, body.email, body.password, body.display_name))
 
 
@@ -93,11 +94,13 @@ def google_login(body: GoogleLoginIn, session: Session = Depends(get_session)) -
 
 
 @router.post("/auth/demo", response_model=TokenOut)
-def demo_login(body: DemoLoginIn, session: Session = Depends(get_session)) -> TokenOut:
+def demo_login(body: DemoLoginIn, request: Request, session: Session = Depends(get_session)) -> TokenOut:
     """Sign in as a demo persona, or as a fresh guest with `user=\"new\"`. 403 unless DEMO_LOGIN is on."""
     with _logged(f"demo_{'guest' if body.user == 'new' else 'persona'}"):
         if not get_settings().DEMO_LOGIN:
             raise AppError(403, "demo_disabled", "Demo login is turned off.")
+        if body.user == "new":
+            guardrails.check_signup(session, request)
         user = create_guest_user(session) if body.user == "new" else ensure_demo_user(session, body.user)
         return _signed_in(user)
 

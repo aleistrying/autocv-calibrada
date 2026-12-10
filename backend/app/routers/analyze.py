@@ -8,7 +8,7 @@ from backend.app.auth import current_user
 from backend.app.config import get_settings
 from backend.app.db import get_session
 from backend.app.models import User
-from backend.app.ratelimit import llm_quota
+from backend.app.ratelimit import llm_quota_for
 from backend.app.schemas import AnalyzeIn, AnalyzeLabelsIn, AnalyzeOut, AnalyzeSourceOut, PostingDetailOut
 from backend.app.services.intake import Fetcher, get_fetcher, intake, relabel_private
 from backend.app.services.jobs import analyze_private
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/v1", tags=["analyze"])
 
 
 @router.post("/analyze", response_model=AnalyzeOut, status_code=201)
-def analyze(body: AnalyzeIn, user: User = Depends(llm_quota), session: Session = Depends(get_session)):
+def analyze(body: AnalyzeIn, user: User = Depends(llm_quota_for("analyze")), session: Session = Depends(get_session)):
     """Private score for a pasted job description. Stored with scope=private: only this user can see it."""
     posting, match = analyze_private(session, user, body.text, body.title, body.company)
     return AnalyzeOut(posting=PostingDetailOut.model_validate(posting), match=match)
@@ -40,7 +40,7 @@ async def analyze_source(
     url: str | None = Form(default=None),
     file: UploadFile | None = File(default=None),
     # Same per-user and global LLM limits as POST /v1/analyze: every check runs job_extract.
-    user: User = Depends(llm_quota),
+    user: User = Depends(llm_quota_for("analyze")),
     session: Session = Depends(get_session),
     fetcher: Fetcher = Depends(get_fetcher),
 ):
