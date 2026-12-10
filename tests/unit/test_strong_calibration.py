@@ -120,3 +120,32 @@ def test_fit_is_not_capped_when_must_haves_were_found():
                         active="weighted")[0]
     assert result.fit > NO_SKILL_EVIDENCE_FIT_CAP and all(r.kind != "open" or "skills" not in r.text.lower()
                                                           for r in result.reasons)
+
+
+def _with_requirements(must) -> PostingView:
+    return _junior_data_analyst(must)
+
+
+def test_posting_without_requirements_is_flagged_as_no_evidence():
+    """No must-haves and no nice-to-haves: the match says there was nothing to check (skill_evidence False)."""
+    none, some = score_many(_data_analyst(), [_with_requirements([]), _with_requirements(["sql", "excel"]).model_copy(
+        update={"id": 2})], REFERENCE_NOW, active="weighted")
+    assert none.skill_evidence is False
+    assert some.skill_evidence is True
+    assert none.fit <= NO_SKILL_EVIDENCE_FIT_CAP
+
+
+def test_strong_needs_at_least_two_matched_must_haves():
+    """"1 of 1: python" is 100% coverage on one word: Possible at most. Two of two is still Strong."""
+    th = DEFAULT_THRESHOLDS
+    assert fit_label(0.9, 1.0, th, n_have=1) == "possible"
+    assert fit_label(0.9, 1.0, th, n_have=2) == "strong"
+    assert fit_label(0.9, 1.0, th) == "strong", "callers that pass no count are unchanged"
+
+
+def test_one_must_have_posting_scores_possible_not_strong():
+    ana = _data_analyst()
+    one, two = score_many(ana, [_junior_data_analyst(["sql"]), _junior_data_analyst(["sql", "excel"]).model_copy(
+        update={"id": 2})], REFERENCE_NOW, active="weighted")
+    assert one.fit_label != "strong"
+    assert two.fit_label == "strong"
