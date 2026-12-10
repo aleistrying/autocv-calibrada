@@ -20,10 +20,12 @@ def background(seeded, monkeypatch):
     get_settings.cache_clear()
     ranking._jobs.clear()
     ranking._fresh.clear()
+    ranking._feed_cache.clear()
     yield
     for job in list(ranking._jobs.values()):
         job.cancel.set()
     ranking._jobs.clear()
+    ranking._feed_cache.clear()
     monkeypatch.delenv("BACKGROUND_RANKING")
     get_settings.cache_clear()
 
@@ -203,3 +205,22 @@ def test_concurrent_requests_start_one_job(background, seeded, monkeypatch):
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert started == [ana.id]
+
+
+def test_feed_is_cached_until_something_it_depends_on_changes(background, client, seeded, monkeypatch):
+    """A reload with nothing changed answers from the cache without rebuilding; a preferences save gives a new feed."""
+    headers = _login(client)
+    _wait_ready(client, headers)
+    first = client.get("/v1/jobs/feed", headers=headers).json()
+    calls = []
+    real = jobs.get_feed
+    monkeypatch.setattr(jobs, "get_feed", lambda *a, **k: calls.append(1) or real(*a, **k))
+    assert client.get("/v1/jobs/feed", headers=headers).json() == first
+    assert calls == []  # served from the cache
+    prefs = client.get("/v1/profile", headers=headers).json()["preferences"]
+    prefs["feed_cap"] = max(1, prefs["feed_cap"] - 1)
+    assert client.put("/v1/profile", headers=headers, json={"preferences": prefs, "new_facts": []}).status_code == 200
+    _wait_ready(client, headers)
+    second = client.get("/v1/jobs/feed", headers=headers).json()
+    assert calls  # rebuilt after the change
+    assert len(second["items"]) <= prefs["feed_cap"]

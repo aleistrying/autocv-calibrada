@@ -16,6 +16,7 @@ Why: scoring a 3,000-posting catalogue takes 1-2 minutes, and a save or a feed l
 from __future__ import annotations
 
 import threading
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
@@ -25,7 +26,7 @@ from sqlalchemy.orm import Session
 from ai.rag import visible_clause
 from backend.app.config import get_settings
 from backend.app.db import SessionLocal
-from backend.app.models import Match, Posting, User
+from backend.app.models import Application, Match, Posting, Preferences, SuggestedTitle, User
 from backend.app.observability import log_event
 from backend.app.services import jobs
 from ml.contracts import MatchResult, PostingView, ProfileView
@@ -214,12 +215,40 @@ def _start_if_stale(session: Session, user: User) -> _Job | None:
     return None
 
 
+# The built feed, kept per user for FEED_TTL_S. Building it reads every stored match of the user (3,000+ rows for
+# a large catalogue), so a reload or the next visit answers from here instead. The key holds everything the feed
+# depends on (profile, preferences, visible postings, applications, accepted roles, the filters), so any change
+# is a new key and a stale feed is never served; nothing has to invalidate it. While a ranking runs nothing is
+# cached, because the stored matches are still being replaced.
+FEED_TTL_S = 2 * 3600
+_feed_cache: dict[int, tuple[tuple, float, object]] = {}  # user id -> (key, built at, FeedOut)
+
+
+def _feed_key(session: Session, user: User, args: tuple) -> tuple:
+    apps = session.execute(select(func.count(), func.max(Application.updated_at))
+                           .where(Application.user_id == user.id)).one()
+    roles = session.execute(select(func.count(), func.max(SuggestedTitle.id))
+                            .where(SuggestedTitle.user_id == user.id, SuggestedTitle.status == "accepted")).one()
+    prefs_at = session.scalar(select(Preferences.updated_at).where(Preferences.user_id == user.id))
+    return (jobs.profile_hash(jobs.profile_view(session, user)), _catalogue_stamp(session, user), tuple(apps),
+            tuple(roles), prefs_at, args)
+
+
 def feed(session: Session, user: User, *args):
     """The Radar's feed: what is scored for the current profile now, and a job started if the rest is missing."""
     if not get_settings().BACKGROUND_RANKING:
         return jobs.get_feed(session, user, *args)
     ensure(session, user)
-    return jobs.get_feed(session, user, *args, background=True)
+    if _running(user.id) is not None:
+        return jobs.get_feed(session, user, *args, background=True)
+    key = _feed_key(session, user, args)
+    hit = _feed_cache.get(user.id)
+    if hit and hit[0] == key and time.monotonic() - hit[1] < FEED_TTL_S:
+        return hit[2].model_copy(deep=True)
+    out = jobs.get_feed(session, user, *args, background=True)
+    if _running(user.id) is None:  # a ranking that started meanwhile makes this feed provisional
+        _feed_cache[user.id] = (key, time.monotonic(), out.model_copy(deep=True))
+    return out
 
 
 def status(session: Session, user: User) -> dict:
