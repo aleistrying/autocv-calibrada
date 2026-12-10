@@ -1,0 +1,2404 @@
+{
+ "api": {
+  "client_calls": 37,
+  "matched": 37,
+  "routes": 38,
+  "uncalled_routes": [
+   {
+    "case": "backend/app/routers/applications.py:27 get_one serves GET /v1/applications/{}; no frontend call matches (webhooks, CLIs and external clients are legitimate)",
+    "handler": "get_one",
+    "route": "GET /v1/applications/{}",
+    "where": "backend/app/routers/applications.py:27"
+   }
+  ],
+  "unmatched_calls": [],
+  "unused_client_fns": []
+ },
+ "calls": {
+  "functions": 2760,
+  "top_fan_in": [
+   [
+    "backend.app.config:get_settings",
+    156
+   ],
+   [
+    "backend.app.models:User",
+    146
+   ],
+   [
+    "ml.contracts:ProfileView",
+    107
+   ],
+   [
+    "ml.contracts:PostingView",
+    88
+   ],
+   [
+    "ai.redact:redact",
+    73
+   ],
+   [
+    "backend.app.models:Posting",
+    68
+   ],
+   [
+    "backend.app.errors:AppError",
+    67
+   ],
+   [
+    "ingest.contracts:Requirements",
+    43
+   ],
+   [
+    "ml.score:score_many",
+    39
+   ],
+   [
+    "backend.app.observability:log_event",
+    38
+   ]
+  ]
+ },
+ "candidates": {
+  "dead_ambiguous": [
+   {
+    "case": "ai/contracts.py:48 Embedder.embed has no static caller but is unsafe to call dead: .embed is accessed on some object 9 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".embed is accessed on some object 9 time(s); receiver type unknown",
+     "doc: AI_USE.md:154",
+     "code: ai/embedding_cache.py:50"
+    ],
+    "id": "ai.contracts:Embedder.embed",
+    "lines": 1,
+    "where": "ai/contracts.py:48"
+   },
+   {
+    "case": "ai/contracts.py:38 LLMProvider.complete has no static caller but is unsafe to call dead: .complete is accessed on some object 31 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".complete is accessed on some object 31 time(s); receiver type unknown",
+     "code: ai/llm.py:134",
+     "code: ai/llm.py:168"
+    ],
+    "id": "ai.contracts:LLMProvider.complete",
+    "lines": 1,
+    "where": "ai/contracts.py:38"
+   },
+   {
+    "case": "ai/embedding_cache.py:39 DbVectorStore.get_many has no static caller but is unsafe to call dead: .get_many is accessed on some object 1 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".get_many is accessed on some object 1 time(s); receiver type unknown",
+     "code: ai/embeddings.py:213",
+     "code: ai/embeddings.py:279"
+    ],
+    "id": "ai.embedding_cache:DbVectorStore.get_many",
+    "lines": 14,
+    "where": "ai/embedding_cache.py:39"
+   },
+   {
+    "case": "ai/embedding_cache.py:54 DbVectorStore.put_many has no static caller but is unsafe to call dead: .put_many is accessed on some object 2 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".put_many is accessed on some object 2 time(s); receiver type unknown",
+     "code: ai/embeddings.py:215",
+     "code: ai/embeddings.py:297"
+    ],
+    "id": "ai.embedding_cache:DbVectorStore.put_many",
+    "lines": 18,
+    "where": "ai/embedding_cache.py:54"
+   },
+   {
+    "case": "ai/embeddings.py:78 FakeEmbedder.embed has no static caller but is unsafe to call dead: .embed is accessed on some object 9 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".embed is accessed on some object 9 time(s); receiver type unknown",
+     "doc: AI_USE.md:154",
+     "code: ai/contracts.py:48"
+    ],
+    "id": "ai.embeddings:FakeEmbedder.embed",
+    "lines": 2,
+    "where": "ai/embeddings.py:78"
+   },
+   {
+    "case": "ai/embeddings.py:116 FastEmbedEmbedder.embed has no static caller but is unsafe to call dead: .embed is accessed on some object 9 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".embed is accessed on some object 9 time(s); receiver type unknown",
+     "doc: AI_USE.md:154",
+     "code: ai/contracts.py:48"
+    ],
+    "id": "ai.embeddings:FastEmbedEmbedder.embed",
+    "lines": 2,
+    "where": "ai/embeddings.py:116"
+   },
+   {
+    "case": "ai/embeddings.py:168 TitanEmbedder.embed has no static caller but is unsafe to call dead: .embed is accessed on some object 9 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".embed is accessed on some object 9 time(s); receiver type unknown",
+     "doc: AI_USE.md:154",
+     "code: ai/contracts.py:48"
+    ],
+    "id": "ai.embeddings:TitanEmbedder.embed",
+    "lines": 5,
+    "where": "ai/embeddings.py:168"
+   },
+   {
+    "case": "ai/embeddings.py:213 VectorStore.get_many has no static caller but is unsafe to call dead: .get_many is accessed on some object 1 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".get_many is accessed on some object 1 time(s); receiver type unknown",
+     "code: ai/embedding_cache.py:39",
+     "code: ai/embeddings.py:279"
+    ],
+    "id": "ai.embeddings:VectorStore.get_many",
+    "lines": 1,
+    "where": "ai/embeddings.py:213"
+   },
+   {
+    "case": "ai/embeddings.py:215 VectorStore.put_many has no static caller but is unsafe to call dead: .put_many is accessed on some object 2 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".put_many is accessed on some object 2 time(s); receiver type unknown",
+     "code: ai/embedding_cache.py:54",
+     "code: ai/embeddings.py:297"
+    ],
+    "id": "ai.embeddings:VectorStore.put_many",
+    "lines": 1,
+    "where": "ai/embeddings.py:215"
+   },
+   {
+    "case": "ai/extract.py:29 CVFactDraft._strip has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": true,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "test: docs/architecture/code.json:173",
+     "test: docs/architecture/code.json:180"
+    ],
+    "id": "ai.extract:CVFactDraft._strip",
+    "lines": 2,
+    "where": "ai/extract.py:29"
+   },
+   {
+    "case": "ai/llm.py:294 BedrockProvider.complete has no static caller but is unsafe to call dead: .complete is accessed on some object 31 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".complete is accessed on some object 31 time(s); receiver type unknown",
+     "code: ai/contracts.py:38",
+     "code: ai/llm.py:134"
+    ],
+    "id": "ai.llm:BedrockProvider.complete",
+    "lines": 47,
+    "where": "ai/llm.py:294"
+   },
+   {
+    "case": "ai/llm.py:355 CLIProvider.complete has no static caller but is unsafe to call dead: .complete is accessed on some object 31 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".complete is accessed on some object 31 time(s); receiver type unknown",
+     "code: ai/contracts.py:38",
+     "code: ai/llm.py:134"
+    ],
+    "id": "ai.llm:CLIProvider.complete",
+    "lines": 15,
+    "where": "ai/llm.py:355"
+   },
+   {
+    "case": "ai/llm.py:134 FakeProvider.complete has no static caller but is unsafe to call dead: .complete is accessed on some object 31 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".complete is accessed on some object 31 time(s); receiver type unknown",
+     "code: ai/contracts.py:38",
+     "code: ai/llm.py:168"
+    ],
+    "id": "ai.llm:FakeProvider.complete",
+    "lines": 11,
+    "where": "ai/llm.py:134"
+   },
+   {
+    "case": "ai/llm.py:216 OllamaProvider.complete has no static caller but is unsafe to call dead: .complete is accessed on some object 31 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".complete is accessed on some object 31 time(s); receiver type unknown",
+     "code: ai/contracts.py:38",
+     "code: ai/llm.py:134"
+    ],
+    "id": "ai.llm:OllamaProvider.complete",
+    "lines": 18,
+    "where": "ai/llm.py:216"
+   },
+   {
+    "case": "ai/llm.py:168 OpenAICompatProvider.complete has no static caller but is unsafe to call dead: .complete is accessed on some object 31 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".complete is accessed on some object 31 time(s); receiver type unknown",
+     "code: ai/contracts.py:38",
+     "code: ai/llm.py:134"
+    ],
+    "id": "ai.llm:OpenAICompatProvider.complete",
+    "lines": 17,
+    "where": "ai/llm.py:168"
+   },
+   {
+    "case": "ai/prompts.py:36 Prompt.render has no static caller but is unsafe to call dead: .render is accessed on some object 9 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".render is accessed on some object 9 time(s); receiver type unknown",
+     "doc: AI_USE.md:67",
+     "doc: README.md:212"
+    ],
+    "id": "ai.prompts:Prompt.render",
+    "lines": 3,
+    "where": "ai/prompts.py:36"
+   },
+   {
+    "case": "backend/app/db.py:34 EmbeddingVector.load_dialect_impl has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/db.py:56",
+     "test: docs/architecture/code.json:257"
+    ],
+    "id": "backend.app.db:EmbeddingVector.load_dialect_impl",
+    "lines": 6,
+    "where": "backend/app/db.py:34"
+   },
+   {
+    "case": "backend/app/db.py:41 EmbeddingVector.process_bind_param has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/db.py:63",
+     "code: backend/app/db.py:80"
+    ],
+    "id": "backend.app.db:EmbeddingVector.process_bind_param",
+    "lines": 2,
+    "where": "backend/app/db.py:41"
+   },
+   {
+    "case": "backend/app/db.py:44 EmbeddingVector.process_result_value has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/db.py:68",
+     "code: backend/app/db.py:85"
+    ],
+    "id": "backend.app.db:EmbeddingVector.process_result_value",
+    "lines": 4,
+    "where": "backend/app/db.py:44"
+   },
+   {
+    "case": "backend/app/db.py:80 UTCDateTime.process_bind_param has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/db.py:41",
+     "code: backend/app/db.py:63"
+    ],
+    "id": "backend.app.db:UTCDateTime.process_bind_param",
+    "lines": 4,
+    "where": "backend/app/db.py:80"
+   },
+   {
+    "case": "backend/app/db.py:85 UTCDateTime.process_result_value has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/db.py:44",
+     "code: backend/app/db.py:68"
+    ],
+    "id": "backend.app.db:UTCDateTime.process_result_value",
+    "lines": 4,
+    "where": "backend/app/db.py:85"
+   },
+   {
+    "case": "backend/app/db.py:56 Vector384.load_dialect_impl has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/db.py:34",
+     "test: docs/architecture/code.json:257"
+    ],
+    "id": "backend.app.db:Vector384.load_dialect_impl",
+    "lines": 6,
+    "where": "backend/app/db.py:56"
+   },
+   {
+    "case": "backend/app/db.py:63 Vector384.process_bind_param has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/db.py:41",
+     "code: backend/app/db.py:80"
+    ],
+    "id": "backend.app.db:Vector384.process_bind_param",
+    "lines": 4,
+    "where": "backend/app/db.py:63"
+   },
+   {
+    "case": "backend/app/db.py:68 Vector384.process_result_value has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/db.py:44",
+     "code: backend/app/db.py:85"
+    ],
+    "id": "backend.app.db:Vector384.process_result_value",
+    "lines": 4,
+    "where": "backend/app/db.py:68"
+   },
+   {
+    "case": "backend/app/netsafe.py:35 PinnedGetTransport.get has no static caller but is unsafe to call dead: name appears as a string (getattr/dispatch-table candidate): tests/integration/test_profile_onboarding.py:205",
+    "decorated": false,
+    "evidence": [
+     "name appears as a string (getattr/dispatch-table candidate): tests/integration/test_profile_onboarding.py:205",
+     "doc: AI_USE.md:43",
+     "doc: AI_USE.md:65"
+    ],
+    "id": "backend.app.netsafe:PinnedGetTransport.get",
+    "lines": 1,
+    "where": "backend/app/netsafe.py:35"
+   },
+   {
+    "case": "backend/app/netsafe.py:33 PinnedGetTransport.resolve has no static caller but is unsafe to call dead: .resolve is accessed on some object 53 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".resolve is accessed on some object 53 time(s); receiver type unknown",
+     "code: backend/app/config.py:12",
+     "code: backend/app/netsafe.py:4"
+    ],
+    "id": "backend.app.netsafe:PinnedGetTransport.resolve",
+    "lines": 1,
+    "where": "backend/app/netsafe.py:33"
+   },
+   {
+    "case": "backend/app/observability.py:338 _StdoutHandler.stream has no static caller but is unsafe to call dead: .stream is accessed on some object 2 time(s); receiver type unknown",
+    "decorated": true,
+    "evidence": [
+     ".stream is accessed on some object 2 time(s); receiver type unknown",
+     "code: ai/llm.py:217",
+     "code: ai/redact.py:490"
+    ],
+    "id": "backend.app.observability:_StdoutHandler.stream",
+    "lines": 2,
+    "where": "backend/app/observability.py:338"
+   },
+   {
+    "case": "backend/app/services/intake.py:104 HttpFetcher.get has no static caller but is unsafe to call dead: name appears as a string (getattr/dispatch-table candidate): tests/integration/test_profile_onboarding.py:205",
+    "decorated": false,
+    "evidence": [
+     "name appears as a string (getattr/dispatch-table candidate): tests/integration/test_profile_onboarding.py:205",
+     "doc: AI_USE.md:43",
+     "doc: AI_USE.md:65"
+    ],
+    "id": "backend.app.services.intake:HttpFetcher.get",
+    "lines": 17,
+    "where": "backend/app/services/intake.py:104"
+   },
+   {
+    "case": "backend/app/services/intake.py:101 HttpFetcher.resolve has no static caller but is unsafe to call dead: .resolve is accessed on some object 53 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".resolve is accessed on some object 53 time(s); receiver type unknown",
+     "code: backend/app/config.py:12",
+     "code: backend/app/netsafe.py:4"
+    ],
+    "id": "backend.app.services.intake:HttpFetcher.resolve",
+    "lines": 2,
+    "where": "backend/app/services/intake.py:101"
+   },
+   {
+    "case": "backend/app/services/intake.py:349 _HTMLText.handle_data has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "test: docs/architecture/code.json:413",
+     "test: docs/architecture/code.json:420"
+    ],
+    "id": "backend.app.services.intake:_HTMLText.handle_data",
+    "lines": 12,
+    "where": "backend/app/services/intake.py:349"
+   },
+   {
+    "case": "backend/app/services/intake.py:336 _HTMLText.handle_endtag has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "test: docs/architecture/code.json:425",
+     "test: docs/architecture/code.json:432"
+    ],
+    "id": "backend.app.services.intake:_HTMLText.handle_endtag",
+    "lines": 12,
+    "where": "backend/app/services/intake.py:336"
+   },
+   {
+    "case": "backend/app/services/intake.py:317 _HTMLText.handle_starttag has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "test: docs/architecture/code.json:437",
+     "test: docs/architecture/code.json:444"
+    ],
+    "id": "backend.app.services.intake:_HTMLText.handle_starttag",
+    "lines": 18,
+    "where": "backend/app/services/intake.py:317"
+   },
+   {
+    "case": "backend/app/services/intake.py:362 _HTMLText.text has no static caller but is unsafe to call dead: name appears as a string (getattr/dispatch-table candidate): evals/runs/bedrock/ergo-1.0__bge-small/llm_cache/0337ae48401f669edd6bb05f0ad312fc4be33238b930de924e075eaf05bd9647.json:1",
+    "decorated": false,
+    "evidence": [
+     "name appears as a string (getattr/dispatch-table candidate): evals/runs/bedrock/ergo-1.0__bge-small/llm_cache/0337ae48401f669edd6bb05f0ad312fc4be33238b930de924e075eaf05bd9647.json:1",
+     "doc: AGENTS.md:54",
+     "doc: AGENTS.md:55"
+    ],
+    "id": "backend.app.services.intake:_HTMLText.text",
+    "lines": 2,
+    "where": "backend/app/services/intake.py:362"
+   },
+   {
+    "case": "ingest/contracts.py:34 SourceAdapter.fetch has no static caller but is unsafe to call dead: .fetch is accessed on some object 30 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".fetch is accessed on some object 30 time(s); receiver type unknown",
+     "doc: AI_USE.md:22",
+     "doc: AI_USE.md:75"
+    ],
+    "id": "ingest.contracts:SourceAdapter.fetch",
+    "lines": 1,
+    "where": "ingest/contracts.py:34"
+   },
+   {
+    "case": "ingest/contracts.py:36 SourceAdapter.health has no static caller but is unsafe to call dead: .health is accessed on some object 7 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".health is accessed on some object 7 time(s); receiver type unknown",
+     "doc: AI_USE.md:48",
+     "doc: README.md:172"
+    ],
+    "id": "ingest.contracts:SourceAdapter.health",
+    "lines": 1,
+    "where": "ingest/contracts.py:36"
+   },
+   {
+    "case": "ingest/discovery/headless.py:113 Browser.close has no static caller but is unsafe to call dead: .close is accessed on some object 33 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".close is accessed on some object 33 time(s); receiver type unknown",
+     "doc: AI_USE.md:34",
+     "doc: AI_USE.md:54"
+    ],
+    "id": "ingest.discovery.headless:Browser.close",
+    "lines": 1,
+    "where": "ingest/discovery/headless.py:113"
+   },
+   {
+    "case": "ingest/discovery/headless.py:108 Browser.render has no static caller but is unsafe to call dead: .render is accessed on some object 9 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".render is accessed on some object 9 time(s); receiver type unknown",
+     "doc: AI_USE.md:67",
+     "doc: README.md:212"
+    ],
+    "id": "ingest.discovery.headless:Browser.render",
+    "lines": 4,
+    "where": "ingest/discovery/headless.py:108"
+   },
+   {
+    "case": "ingest/discovery/headless.py:178 Headless.close has no static caller but is unsafe to call dead: .close is accessed on some object 33 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".close is accessed on some object 33 time(s); receiver type unknown",
+     "doc: AI_USE.md:34",
+     "doc: AI_USE.md:54"
+    ],
+    "id": "ingest.discovery.headless:Headless.close",
+    "lines": 2,
+    "where": "ingest/discovery/headless.py:178"
+   },
+   {
+    "case": "ingest/discovery/headless.py:138 Headless.render has no static caller but is unsafe to call dead: .render is accessed on some object 9 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".render is accessed on some object 9 time(s); receiver type unknown",
+     "doc: AI_USE.md:67",
+     "doc: README.md:212"
+    ],
+    "id": "ingest.discovery.headless:Headless.render",
+    "lines": 39,
+    "where": "ingest/discovery/headless.py:138"
+   },
+   {
+    "case": "ingest/discovery/headless.py:246 PlaywrightBrowser.close has no static caller but is unsafe to call dead: .close is accessed on some object 33 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".close is accessed on some object 33 time(s); receiver type unknown",
+     "doc: AI_USE.md:34",
+     "doc: AI_USE.md:54"
+    ],
+    "id": "ingest.discovery.headless:PlaywrightBrowser.close",
+    "lines": 5,
+    "where": "ingest/discovery/headless.py:246"
+   },
+   {
+    "case": "ingest/discovery/headless.py:201 PlaywrightBrowser.render has no static caller but is unsafe to call dead: .render is accessed on some object 9 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".render is accessed on some object 9 time(s); receiver type unknown",
+     "doc: AI_USE.md:67",
+     "doc: README.md:212"
+    ],
+    "id": "ingest.discovery.headless:PlaywrightBrowser.render",
+    "lines": 44,
+    "where": "ingest/discovery/headless.py:201"
+   },
+   {
+    "case": "ingest/discovery/net.py:140 Page.json has no static caller but is unsafe to call dead: name appears as a string (getattr/dispatch-table candidate): tests/integration/test_input_hardening.py:27",
+    "decorated": false,
+    "evidence": [
+     "name appears as a string (getattr/dispatch-table candidate): tests/integration/test_input_hardening.py:27",
+     "doc: AI_USE.md:75",
+     "doc: AI_USE.md:123"
+    ],
+    "id": "ingest.discovery.net:Page.json",
+    "lines": 2,
+    "where": "ingest/discovery/net.py:140"
+   },
+   {
+    "case": "ingest/discovery/net.py:137 Page.text has no static caller but is unsafe to call dead: name appears as a string (getattr/dispatch-table candidate): evals/runs/bedrock/ergo-1.0__bge-small/llm_cache/0337ae48401f669edd6bb05f0ad312fc4be33238b930de924e075eaf05bd9647.json:1",
+    "decorated": true,
+    "evidence": [
+     "name appears as a string (getattr/dispatch-table candidate): evals/runs/bedrock/ergo-1.0__bge-small/llm_cache/0337ae48401f669edd6bb05f0ad312fc4be33238b930de924e075eaf05bd9647.json:1",
+     "doc: AGENTS.md:54",
+     "doc: AGENTS.md:55"
+    ],
+    "id": "ingest.discovery.net:Page.text",
+    "lines": 2,
+    "where": "ingest/discovery/net.py:137"
+   },
+   {
+    "case": "ingest/discovery/net.py:99 PinnedTransport.get has no static caller but is unsafe to call dead: name appears as a string (getattr/dispatch-table candidate): tests/integration/test_profile_onboarding.py:205",
+    "decorated": false,
+    "evidence": [
+     "name appears as a string (getattr/dispatch-table candidate): tests/integration/test_profile_onboarding.py:205",
+     "doc: AI_USE.md:43",
+     "doc: AI_USE.md:65"
+    ],
+    "id": "ingest.discovery.net:PinnedTransport.get",
+    "lines": 2,
+    "where": "ingest/discovery/net.py:99"
+   },
+   {
+    "case": "ingest/discovery/net.py:102 PinnedTransport.post has no static caller but is unsafe to call dead: name appears as a string (getattr/dispatch-table candidate): ingest/discovery/net.py:334",
+    "decorated": false,
+    "evidence": [
+     "name appears as a string (getattr/dispatch-table candidate): ingest/discovery/net.py:334",
+     "code: ai/fake_llm.py:50",
+     "code: ai/judge.py:98"
+    ],
+    "id": "ingest.discovery.net:PinnedTransport.post",
+    "lines": 2,
+    "where": "ingest/discovery/net.py:102"
+   },
+   {
+    "case": "ingest/discovery/net.py:96 PinnedTransport.resolve has no static caller but is unsafe to call dead: .resolve is accessed on some object 53 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".resolve is accessed on some object 53 time(s); receiver type unknown",
+     "code: backend/app/config.py:12",
+     "code: backend/app/netsafe.py:4"
+    ],
+    "id": "ingest.discovery.net:PinnedTransport.resolve",
+    "lines": 2,
+    "where": "ingest/discovery/net.py:96"
+   },
+   {
+    "case": "ingest/discovery/pages.py:137 _Microdata.handle_data has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/services/intake.py:349",
+     "test: docs/architecture/code.json:413"
+    ],
+    "id": "ingest.discovery.pages:_Microdata.handle_data",
+    "lines": 4,
+    "where": "ingest/discovery/pages.py:137"
+   },
+   {
+    "case": "ingest/discovery/pages.py:122 _Microdata.handle_endtag has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/services/intake.py:336",
+     "test: docs/architecture/code.json:425"
+    ],
+    "id": "ingest.discovery.pages:_Microdata.handle_endtag",
+    "lines": 14,
+    "where": "ingest/discovery/pages.py:122"
+   },
+   {
+    "case": "ingest/discovery/pages.py:107 _Microdata.handle_starttag has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/services/intake.py:317",
+     "test: docs/architecture/code.json:437"
+    ],
+    "id": "ingest.discovery.pages:_Microdata.handle_starttag",
+    "lines": 14,
+    "where": "ingest/discovery/pages.py:107"
+   },
+   {
+    "case": "ingest/discovery/pages.py:79 _Parser.handle_data has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/services/intake.py:349",
+     "test: docs/architecture/code.json:413"
+    ],
+    "id": "ingest.discovery.pages:_Parser.handle_data",
+    "lines": 11,
+    "where": "ingest/discovery/pages.py:79"
+   },
+   {
+    "case": "ingest/discovery/pages.py:66 _Parser.handle_endtag has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/services/intake.py:336",
+     "test: docs/architecture/code.json:425"
+    ],
+    "id": "ingest.discovery.pages:_Parser.handle_endtag",
+    "lines": 12,
+    "where": "ingest/discovery/pages.py:66"
+   },
+   {
+    "case": "ingest/discovery/pages.py:52 _Parser.handle_starttag has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/services/intake.py:317",
+     "test: docs/architecture/code.json:437"
+    ],
+    "id": "ingest.discovery.pages:_Parser.handle_starttag",
+    "lines": 13,
+    "where": "ingest/discovery/pages.py:52"
+   },
+   {
+    "case": "ingest/discovery/search.py:76 _ResultParser.handle_data has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/services/intake.py:349",
+     "test: docs/architecture/code.json:413"
+    ],
+    "id": "ingest.discovery.search:_ResultParser.handle_data",
+    "lines": 5,
+    "where": "ingest/discovery/search.py:76"
+   },
+   {
+    "case": "ingest/discovery/search.py:72 _ResultParser.handle_endtag has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/services/intake.py:336",
+     "test: docs/architecture/code.json:425"
+    ],
+    "id": "ingest.discovery.search:_ResultParser.handle_endtag",
+    "lines": 3,
+    "where": "ingest/discovery/search.py:72"
+   },
+   {
+    "case": "ingest/discovery/search.py:63 _ResultParser.handle_starttag has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/services/intake.py:317",
+     "test: docs/architecture/code.json:437"
+    ],
+    "id": "ingest.discovery.search:_ResultParser.handle_starttag",
+    "lines": 8,
+    "where": "ingest/discovery/search.py:63"
+   },
+   {
+    "case": "ingest/normalize.py:47 _TextExtractor.handle_data has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/services/intake.py:349",
+     "test: docs/architecture/code.json:413"
+    ],
+    "id": "ingest.normalize:_TextExtractor.handle_data",
+    "lines": 2,
+    "where": "ingest/normalize.py:47"
+   },
+   {
+    "case": "ingest/normalize.py:43 _TextExtractor.handle_endtag has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/services/intake.py:336",
+     "test: docs/architecture/code.json:425"
+    ],
+    "id": "ingest.normalize:_TextExtractor.handle_endtag",
+    "lines": 3,
+    "where": "ingest/normalize.py:43"
+   },
+   {
+    "case": "ingest/normalize.py:37 _TextExtractor.handle_starttag has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
+    "decorated": false,
+    "evidence": [
+     "method of a class with external base: may override a framework hook",
+     "code: backend/app/services/intake.py:317",
+     "test: docs/architecture/code.json:437"
+    ],
+    "id": "ingest.normalize:_TextExtractor.handle_starttag",
+    "lines": 5,
+    "where": "ingest/normalize.py:37"
+   },
+   {
+    "case": "ingest/sources/ashby.py:77 AshbySource._health_jobs has no static caller but is unsafe to call dead: ._health_jobs is accessed on some object 1 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     "._health_jobs is accessed on some object 1 time(s); receiver type unknown",
+     "test: docs/architecture/code.json:761",
+     "test: docs/architecture/code.json:764"
+    ],
+    "id": "ingest.sources.ashby:AshbySource._health_jobs",
+    "lines": 2,
+    "where": "ingest/sources/ashby.py:77"
+   },
+   {
+    "case": "ingest/sources/ashby.py:53 AshbySource.fetch has no static caller but is unsafe to call dead: .fetch is accessed on some object 30 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".fetch is accessed on some object 30 time(s); receiver type unknown",
+     "doc: AI_USE.md:22",
+     "doc: AI_USE.md:75"
+    ],
+    "id": "ingest.sources.ashby:AshbySource.fetch",
+    "lines": 23,
+    "where": "ingest/sources/ashby.py:53"
+   },
+   {
+    "case": "ingest/sources/base.py:42 AtsSource.health has no static caller but is unsafe to call dead: .health is accessed on some object 7 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".health is accessed on some object 7 time(s); receiver type unknown",
+     "doc: AI_USE.md:48",
+     "doc: README.md:172"
+    ],
+    "id": "ingest.sources.base:AtsSource.health",
+    "lines": 6,
+    "where": "ingest/sources/base.py:42"
+   },
+   {
+    "case": "ingest/sources/fixture.py:31 FixtureSource.fetch has no static caller but is unsafe to call dead: .fetch is accessed on some object 30 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".fetch is accessed on some object 30 time(s); receiver type unknown",
+     "doc: AI_USE.md:22",
+     "doc: AI_USE.md:75"
+    ],
+    "id": "ingest.sources.fixture:FixtureSource.fetch",
+    "lines": 12,
+    "where": "ingest/sources/fixture.py:31"
+   },
+   {
+    "case": "ingest/sources/fixture.py:44 FixtureSource.health has no static caller but is unsafe to call dead: .health is accessed on some object 7 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".health is accessed on some object 7 time(s); receiver type unknown",
+     "doc: AI_USE.md:48",
+     "doc: README.md:172"
+    ],
+    "id": "ingest.sources.fixture:FixtureSource.health",
+    "lines": 2,
+    "where": "ingest/sources/fixture.py:44"
+   },
+   {
+    "case": "ingest/sources/greenhouse.py:44 GreenhouseSource._health_jobs has no static caller but is unsafe to call dead: ._health_jobs is accessed on some object 1 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     "._health_jobs is accessed on some object 1 time(s); receiver type unknown",
+     "test: docs/architecture/code.json:761",
+     "test: docs/architecture/code.json:764"
+    ],
+    "id": "ingest.sources.greenhouse:GreenhouseSource._health_jobs",
+    "lines": 2,
+    "where": "ingest/sources/greenhouse.py:44"
+   },
+   {
+    "case": "ingest/sources/greenhouse.py:25 GreenhouseSource.fetch has no static caller but is unsafe to call dead: .fetch is accessed on some object 30 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".fetch is accessed on some object 30 time(s); receiver type unknown",
+     "doc: AI_USE.md:22",
+     "doc: AI_USE.md:75"
+    ],
+    "id": "ingest.sources.greenhouse:GreenhouseSource.fetch",
+    "lines": 18,
+    "where": "ingest/sources/greenhouse.py:25"
+   },
+   {
+    "case": "ingest/sources/lever.py:57 LeverSource._health_jobs has no static caller but is unsafe to call dead: ._health_jobs is accessed on some object 1 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     "._health_jobs is accessed on some object 1 time(s); receiver type unknown",
+     "test: docs/architecture/code.json:761",
+     "test: docs/architecture/code.json:764"
+    ],
+    "id": "ingest.sources.lever:LeverSource._health_jobs",
+    "lines": 2,
+    "where": "ingest/sources/lever.py:57"
+   },
+   {
+    "case": "ingest/sources/lever.py:33 LeverSource.fetch has no static caller but is unsafe to call dead: .fetch is accessed on some object 30 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".fetch is accessed on some object 30 time(s); receiver type unknown",
+     "doc: AI_USE.md:22",
+     "doc: AI_USE.md:75"
+    ],
+    "id": "ingest.sources.lever:LeverSource.fetch",
+    "lines": 23,
+    "where": "ingest/sources/lever.py:33"
+   },
+   {
+    "case": "ingest/sources/local_file.py:43 LocalFileSource.fetch has no static caller but is unsafe to call dead: .fetch is accessed on some object 30 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".fetch is accessed on some object 30 time(s); receiver type unknown",
+     "doc: AI_USE.md:22",
+     "doc: AI_USE.md:75"
+    ],
+    "id": "ingest.sources.local_file:LocalFileSource.fetch",
+    "lines": 17,
+    "where": "ingest/sources/local_file.py:43"
+   },
+   {
+    "case": "ingest/sources/local_file.py:61 LocalFileSource.health has no static caller but is unsafe to call dead: .health is accessed on some object 7 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".health is accessed on some object 7 time(s); receiver type unknown",
+     "doc: AI_USE.md:48",
+     "doc: README.md:172"
+    ],
+    "id": "ingest.sources.local_file:LocalFileSource.health",
+    "lines": 3,
+    "where": "ingest/sources/local_file.py:61"
+   },
+   {
+    "case": "ingest/sources/smartrecruiters.py:103 SmartRecruitersSource._health_jobs has no static caller but is unsafe to call dead: ._health_jobs is accessed on some object 1 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     "._health_jobs is accessed on some object 1 time(s); receiver type unknown",
+     "test: docs/architecture/code.json:761",
+     "test: docs/architecture/code.json:764"
+    ],
+    "id": "ingest.sources.smartrecruiters:SmartRecruitersSource._health_jobs",
+    "lines": 2,
+    "where": "ingest/sources/smartrecruiters.py:103"
+   },
+   {
+    "case": "ingest/sources/smartrecruiters.py:77 SmartRecruitersSource.fetch has no static caller but is unsafe to call dead: .fetch is accessed on some object 30 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".fetch is accessed on some object 30 time(s); receiver type unknown",
+     "doc: AI_USE.md:22",
+     "doc: AI_USE.md:75"
+    ],
+    "id": "ingest.sources.smartrecruiters:SmartRecruitersSource.fetch",
+    "lines": 25,
+    "where": "ingest/sources/smartrecruiters.py:77"
+   },
+   {
+    "case": "ml/contracts.py:138 Scorer.score has no static caller but is unsafe to call dead: .score is accessed on some object 37 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".score is accessed on some object 37 time(s); receiver type unknown",
+     "doc: AGENTS.md:18",
+     "doc: AI_USE.md:41"
+    ],
+    "id": "ml.contracts:Scorer.score",
+    "lines": 1,
+    "where": "ml/contracts.py:138"
+   },
+   {
+    "case": "ml/score.py:80 LearnedScorer.predict has no static caller but is unsafe to call dead: .predict is accessed on some object 6 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".predict is accessed on some object 6 time(s); receiver type unknown",
+     "code: ai/judge.py:47",
+     "test: docs/architecture/code.json:929"
+    ],
+    "id": "ml.score:LearnedScorer.predict",
+    "lines": 2,
+    "where": "ml/score.py:80"
+   },
+   {
+    "case": "ml/scorers.py:495 BM25Scorer.score has no static caller but is unsafe to call dead: .score is accessed on some object 37 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".score is accessed on some object 37 time(s); receiver type unknown",
+     "doc: AGENTS.md:18",
+     "doc: AI_USE.md:41"
+    ],
+    "id": "ml.scorers:BM25Scorer.score",
+    "lines": 6,
+    "where": "ml/scorers.py:495"
+   },
+   {
+    "case": "ml/scorers.py:369 DenseCosineScorer.score has no static caller but is unsafe to call dead: .score is accessed on some object 37 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".score is accessed on some object 37 time(s); receiver type unknown",
+     "doc: AGENTS.md:18",
+     "doc: AI_USE.md:41"
+    ],
+    "id": "ml.scorers:DenseCosineScorer.score",
+    "lines": 2,
+    "where": "ml/scorers.py:369"
+   },
+   {
+    "case": "ml/scorers.py:579 HybridRRFScorer.score has no static caller but is unsafe to call dead: .score is accessed on some object 37 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".score is accessed on some object 37 time(s); receiver type unknown",
+     "doc: AGENTS.md:18",
+     "doc: AI_USE.md:41"
+    ],
+    "id": "ml.scorers:HybridRRFScorer.score",
+    "lines": 6,
+    "where": "ml/scorers.py:579"
+   },
+   {
+    "case": "ml/scorers.py:358 JaccardScorer.score has no static caller but is unsafe to call dead: .score is accessed on some object 37 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".score is accessed on some object 37 time(s); receiver type unknown",
+     "doc: AGENTS.md:18",
+     "doc: AI_USE.md:41"
+    ],
+    "id": "ml.scorers:JaccardScorer.score",
+    "lines": 4,
+    "where": "ml/scorers.py:358"
+   },
+   {
+    "case": "ml/scorers.py:378 MaxSimScorer.score has no static caller but is unsafe to call dead: .score is accessed on some object 37 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".score is accessed on some object 37 time(s); receiver type unknown",
+     "doc: AGENTS.md:18",
+     "doc: AI_USE.md:41"
+    ],
+    "id": "ml.scorers:MaxSimScorer.score",
+    "lines": 8,
+    "where": "ml/scorers.py:378"
+   },
+   {
+    "case": "ml/scorers.py:345 SkillCoverageScorer.score has no static caller but is unsafe to call dead: .score is accessed on some object 37 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".score is accessed on some object 37 time(s); receiver type unknown",
+     "doc: AGENTS.md:18",
+     "doc: AI_USE.md:41"
+    ],
+    "id": "ml.scorers:SkillCoverageScorer.score",
+    "lines": 6,
+    "where": "ml/scorers.py:345"
+   },
+   {
+    "case": "ml/scorers.py:420 TfidfCosineScorer.score has no static caller but is unsafe to call dead: .score is accessed on some object 37 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".score is accessed on some object 37 time(s); receiver type unknown",
+     "doc: AGENTS.md:18",
+     "doc: AI_USE.md:41"
+    ],
+    "id": "ml.scorers:TfidfCosineScorer.score",
+    "lines": 31,
+    "where": "ml/scorers.py:420"
+   },
+   {
+    "case": "ml/scorers.py:653 WeightedScorer.score has no static caller but is unsafe to call dead: .score is accessed on some object 37 time(s); receiver type unknown",
+    "decorated": false,
+    "evidence": [
+     ".score is accessed on some object 37 time(s); receiver type unknown",
+     "doc: AGENTS.md:18",
+     "doc: AI_USE.md:41"
+    ],
+    "id": "ml.scorers:WeightedScorer.score",
+    "lines": 2,
+    "where": "ml/scorers.py:653"
+   }
+  ],
+  "dead_strict": [
+   {
+    "case": "backend/app/ratelimit.py:67 _wait_text (2 lines) has no AST caller, no getattr/dispatch string, frontend or config reference in 1102 text files grepped; deleting it breaks nothing found",
+    "decorated": false,
+    "evidence": [
+     "0 AST references; 0 code, test, frontend or config mentions in 1102 text files",
+     "documented but never called (stale docs?): docs/diagram/index.html:175",
+     "test mentions the bare name but AST does not resolve it to this definition (same-named function?): docs/architecture/code.json:1039",
+     "test mentions the bare name but AST does not resolve it to this definition (same-named function?): docs/architecture/code.json:1047"
+    ],
+    "id": "backend.app.ratelimit:_wait_text",
+    "lines": 2,
+    "where": "backend/app/ratelimit.py:67"
+   },
+   {
+    "case": "ml/scorers.py:220 title_matches (4 lines) has no AST caller, no getattr/dispatch string, frontend or config reference in 1102 text files grepped; deleting it breaks nothing found",
+    "decorated": false,
+    "evidence": [
+     "0 AST references; 0 code, test, frontend or config mentions in 1102 text files",
+     "documented but never called (stale docs?): docs/ARCHITECTURE.md:180",
+     "documented but never called (stale docs?): docs/CONTRACTS.md:737",
+     "test mentions the bare name but AST does not resolve it to this definition (same-named function?): docs/architecture/code.json:1052",
+     "test mentions the bare name but AST does not resolve it to this definition (same-named function?): docs/architecture/code.json:1061"
+    ],
+    "id": "ml.scorers:title_matches",
+    "lines": 4,
+    "where": "ml/scorers.py:220"
+   }
+  ],
+  "duplicates": [
+   {
+    "case": "15 near-identical lines (after renaming identifiers/literals) repeated in 2 places: ai/fake_llm.py:243-258, ml/gates.py:476-490; a fix in one copy will be missed in the others",
+    "copies": 2,
+    "engine": "token",
+    "lines": 15,
+    "sample": "STATES_REQUIREMENT = re.compile(r\"\\b(required|requires?|must|need|needs|minimum|",
+    "where": [
+     "ai/fake_llm.py:243-258",
+     "ml/gates.py:476-490"
+    ]
+   },
+   {
+    "case": "13 near-identical lines (after renaming identifiers/literals) repeated in 2 places: data/labels/generate_pairs.py:264-276, data/labels/generate_profiles.py:1337-1349; a fix in one copy will be missed in the others",
+    "copies": 2,
+    "engine": "token",
+    "lines": 13,
+    "sample": "print(\"\\nGeneration completed.\")",
+    "where": [
+     "data/labels/generate_pairs.py:264-276",
+     "data/labels/generate_profiles.py:1337-1349"
+    ]
+   },
+   {
+    "case": "6 near-identical lines (after renaming identifiers/literals) repeated in 3 places: backend/app/models.py:91-96, backend/app/models.py:101-109, backend/app/models.py:244-251; a fix in one copy will be missed in the others",
+    "copies": 3,
+    "engine": "token",
+    "lines": 6,
+    "sample": "class CVDocument(Base):",
+    "where": [
+     "backend/app/models.py:91-96",
+     "backend/app/models.py:101-109",
+     "backend/app/models.py:244-251"
+    ]
+   },
+   {
+    "case": "3 definitions with identical structure: ingest/sources/ashby.py:46 AshbySource.__init__, ingest/sources/greenhouse.py:18 GreenhouseSource.__init__, ingest/sources/lever.py:26 LeverSource.__init__",
+    "copies": 3,
+    "engine": "shape",
+    "lines": 6,
+    "sample": "",
+    "where": [
+     "ingest/sources/ashby.py:46 AshbySource.__init__",
+     "ingest/sources/greenhouse.py:18 GreenhouseSource.__init__",
+     "ingest/sources/lever.py:26 LeverSource.__init__"
+    ]
+   },
+   {
+    "case": "3 definitions with identical structure: backend/app/routers/preferences.py:25 suggest, backend/app/routers/preferences.py:57 suggested_roles, backend/app/routers/preferences.py:65 refresh_roles",
+    "copies": 3,
+    "engine": "shape",
+    "lines": 5,
+    "sample": "",
+    "where": [
+     "backend/app/routers/preferences.py:25 suggest",
+     "backend/app/routers/preferences.py:57 suggested_roles",
+     "backend/app/routers/preferences.py:65 refresh_roles"
+    ]
+   },
+   {
+    "case": "2 definitions with identical structure: ai/redact.py:522 _provider_name, ai/redact.py:719 _second_pass_scope",
+    "copies": 2,
+    "engine": "shape",
+    "lines": 9,
+    "sample": "",
+    "where": [
+     "ai/redact.py:522 _provider_name",
+     "ai/redact.py:719 _second_pass_scope"
+    ]
+   },
+   {
+    "case": "8 near-identical lines (after renaming identifiers/literals) repeated in 2 places: backend/app/models.py:189-196, backend/app/models.py:220-227; a fix in one copy will be missed in the others",
+    "copies": 2,
+    "engine": "token",
+    "lines": 8,
+    "sample": "created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)",
+    "where": [
+     "backend/app/models.py:189-196",
+     "backend/app/models.py:220-227"
+    ]
+   },
+   {
+    "case": "8 near-identical lines (after renaming identifiers/literals) repeated in 2 places: backend/app/models.py:87-94, backend/app/models.py:232-241; a fix in one copy will be missed in the others",
+    "copies": 2,
+    "engine": "token",
+    "lines": 8,
+    "sample": "created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)",
+    "where": [
+     "backend/app/models.py:87-94",
+     "backend/app/models.py:232-241"
+    ]
+   },
+   {
+    "case": "8 near-identical lines (after renaming identifiers/literals) repeated in 2 places: backend/app/models.py:99-106, backend/app/models.py:267-276; a fix in one copy will be missed in the others",
+    "copies": 2,
+    "engine": "token",
+    "lines": 8,
+    "sample": "stored_path: Mapped[str] = mapped_column(String(500))",
+    "where": [
+     "backend/app/models.py:99-106",
+     "backend/app/models.py:267-276"
+    ]
+   },
+   {
+    "case": "6 near-identical lines (after renaming identifiers/literals) repeated in 2 places: backend/app/models.py:29-34, backend/app/models.py:272-279; a fix in one copy will be missed in the others",
+    "copies": 2,
+    "engine": "token",
+    "lines": 6,
+    "sample": "class User(Base):",
+    "where": [
+     "backend/app/models.py:29-34",
+     "backend/app/models.py:272-279"
+    ]
+   },
+   {
+    "case": "6 near-identical lines (after renaming identifiers/literals) repeated in 2 places: evals/mlflow_backfill.py:31-36, scripts/mlflow_backfill.py:92-97; a fix in one copy will be missed in the others",
+    "copies": 2,
+    "engine": "token",
+    "lines": 6,
+    "sample": "keys, token = set(), None",
+    "where": [
+     "evals/mlflow_backfill.py:31-36",
+     "scripts/mlflow_backfill.py:92-97"
+    ]
+   },
+   {
+    "case": "2 definitions with identical structure: ml/scorers.py:495 BM25Scorer.score, ml/scorers.py:579 HybridRRFScorer.score",
+    "copies": 2,
+    "engine": "shape",
+    "lines": 6,
+    "sample": "",
+    "where": [
+     "ml/scorers.py:495 BM25Scorer.score",
+     "ml/scorers.py:579 HybridRRFScorer.score"
+    ]
+   },
+   {
+    "case": "2 definitions with identical structure: backend/app/services/applications.py:48 _own, backend/app/services/profile.py:164 _own_fact",
+    "copies": 2,
+    "engine": "shape",
+    "lines": 5,
+    "sample": "",
+    "where": [
+     "backend/app/services/applications.py:48 _own",
+     "backend/app/services/profile.py:164 _own_fact"
+    ]
+   },
+   {
+    "case": "2 definitions with identical structure: ai/embeddings.py:239 clear_memo, backend/app/ratelimit.py:137 reset",
+    "copies": 2,
+    "engine": "shape",
+    "lines": 4,
+    "sample": "",
+    "where": [
+     "ai/embeddings.py:239 clear_memo",
+     "backend/app/ratelimit.py:137 reset"
+    ]
+   },
+   {
+    "case": "2 definitions with identical structure: backend/app/db.py:63 Vector384.process_bind_param, backend/app/db.py:68 Vector384.process_result_value",
+    "copies": 2,
+    "engine": "shape",
+    "lines": 4,
+    "sample": "",
+    "where": [
+     "backend/app/db.py:63 Vector384.process_bind_param",
+     "backend/app/db.py:68 Vector384.process_result_value"
+    ]
+   },
+   {
+    "case": "2 definitions with identical structure: backend/app/routers/applications.py:32 update, backend/app/routers/profile.py:36 patch_fact",
+    "copies": 2,
+    "engine": "shape",
+    "lines": 4,
+    "sample": "",
+    "where": [
+     "backend/app/routers/applications.py:32 update",
+     "backend/app/routers/profile.py:36 patch_fact"
+    ]
+   },
+   {
+    "case": "2 definitions with identical structure: backend/app/routers/preferences.py:43 onboarded, backend/app/routers/preferences.py:50 tour_seen",
+    "copies": 2,
+    "engine": "shape",
+    "lines": 4,
+    "sample": "",
+    "where": [
+     "backend/app/routers/preferences.py:43 onboarded",
+     "backend/app/routers/preferences.py:50 tour_seen"
+    ]
+   },
+   {
+    "case": "2 definitions with identical structure: data/labels/consolidate_annotations.py:35 read_csv, data/labels/export_annotation_decisions.py:19 read_csv",
+    "copies": 2,
+    "engine": "shape",
+    "lines": 4,
+    "sample": "",
+    "where": [
+     "data/labels/consolidate_annotations.py:35 read_csv",
+     "data/labels/export_annotation_decisions.py:19 read_csv"
+    ]
+   },
+   {
+    "case": "2 definitions with identical structure: ingest/canada.py:136 run.io, ingest/pipeline.py:64 load_sources.io",
+    "copies": 2,
+    "engine": "shape",
+    "lines": 4,
+    "sample": "",
+    "where": [
+     "ingest/canada.py:136 run.io",
+     "ingest/pipeline.py:64 load_sources.io"
+    ]
+   },
+   {
+    "case": "3 near-identical lines (after renaming identifiers/literals) repeated in 2 places: evals/mlflow_backfill.py:33-35, scripts/mlflow_backfill.py:94-96; a fix in one copy will be missed in the others",
+    "copies": 2,
+    "engine": "ast",
+    "lines": 3,
+    "sample": "page = client.search_runs([experiment_id], max_results=1000, page_token=token)",
+    "where": [
+     "evals/mlflow_backfill.py:33-35",
+     "scripts/mlflow_backfill.py:94-96"
+    ]
+   }
+  ],
+  "note": "Candidates for review, not facts: static analysis cannot see reflection, plugins or external callers.",
+  "test_only": [
+   {
+    "case": "ai/embeddings.py:181 check_same_space is referenced only from tests (tests.unit.test_embedding_spaces:test_check_same_space); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: tests.unit.test_embedding_spaces:test_check_same_space"
+    ],
+    "id": "ai.embeddings:check_same_space",
+    "lines": 4,
+    "where": "ai/embeddings.py:181"
+   },
+   {
+    "case": "ai/embeddings.py:239 clear_memo is referenced only from tests (tests.unit.test_embedding_cache:_fresh_memo, tests.unit.test_embedding_cache:test_miss_then_hit_from_the_table); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: tests.unit.test_embedding_cache:_fresh_memo, tests.unit.test_embedding_cache:test_miss_then_hit_from_the_table, tests.unit.test_embedding_cache:test_models_and_sizes_never_mix"
+    ],
+    "id": "ai.embeddings:clear_memo",
+    "lines": 4,
+    "where": "ai/embeddings.py:239"
+   },
+   {
+    "case": "ai/embeddings.py:205 text_key is referenced only from tests (tests.unit.test_embedding_cache:test_a_stored_vector_of_the_wrong_size_is_not_used, tests.unit.test_embedding_cache:test_models_and_sizes_never_mix); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: tests.unit.test_embedding_cache:test_a_stored_vector_of_the_wrong_size_is_not_used, tests.unit.test_embedding_cache:test_models_and_sizes_never_mix"
+    ],
+    "id": "ai.embeddings:text_key",
+    "lines": 3,
+    "where": "ai/embeddings.py:205"
+   },
+   {
+    "case": "ai/judge.py:30 JudgeFaithfulness.faithfulness is referenced only from tests (evals.suites.rag_quality:evaluate, tests.unit.test_eval_quality_metrics:test_fake_faithfulness_judge_flags_an_invented_claim); removing it breaks only those tests",
+    "decorated": true,
+    "evidence": [
+     "AST refs: evals.suites.rag_quality:evaluate, tests.unit.test_eval_quality_metrics:test_fake_faithfulness_judge_flags_an_invented_claim, tests.unit.test_judge_context:test_fake_judge_supports_a_work_mode_claim_only_with_the_fields"
+    ],
+    "id": "ai.judge:JudgeFaithfulness.faithfulness",
+    "lines": 3,
+    "where": "ai/judge.py:30"
+   },
+   {
+    "case": "ai/judge.py:104 judge_answer is referenced only from tests (evals.suites.rag_quality:evaluate); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: evals.suites.rag_quality:evaluate"
+    ],
+    "id": "ai.judge:judge_answer",
+    "lines": 3,
+    "where": "ai/judge.py:104"
+   },
+   {
+    "case": "ai/judge.py:109 judge_faithfulness is referenced only from tests (evals.suites.rag_quality:evaluate, tests.unit.test_eval_quality_metrics:test_fake_faithfulness_judge_flags_an_invented_claim); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: evals.suites.rag_quality:evaluate, tests.unit.test_eval_quality_metrics:test_fake_faithfulness_judge_flags_an_invented_claim, tests.unit.test_judge_context:test_fake_judge_supports_a_work_mode_claim_only_with_the_fields"
+    ],
+    "id": "ai.judge:judge_faithfulness",
+    "lines": 5,
+    "where": "ai/judge.py:109"
+   },
+   {
+    "case": "ai/judge.py:90 judge_match is referenced only from tests (evals.suites.judge_agreement:run); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: evals.suites.judge_agreement:run"
+    ],
+    "id": "ai.judge:judge_match",
+    "lines": 12,
+    "where": "ai/judge.py:90"
+   },
+   {
+    "case": "ai/judge.py:50 source_context is referenced only from tests (evals.suites.rag_quality:evaluate, tests.unit.test_judge_context:test_a_source_no_tool_described_keeps_the_old_format); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: evals.suites.rag_quality:evaluate, tests.unit.test_judge_context:test_a_source_no_tool_described_keeps_the_old_format, tests.unit.test_judge_context:test_explain_match_keeps_empty_missing_skills_and_adds_no_tool_line"
+    ],
+    "id": "ai.judge:source_context",
+    "lines": 38,
+    "where": "ai/judge.py:50"
+   },
+   {
+    "case": "ai/llm.py:480 call_stats is referenced only from tests (evals.bedrock_run:main, evals.x19_cache:run_phase); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: evals.bedrock_run:main, evals.x19_cache:run_phase, tests.integration.test_rerank_feed:test_a_reload_costs_nothing_and_a_profile_change_judges_again"
+    ],
+    "id": "ai.llm:call_stats",
+    "lines": 2,
+    "where": "ai/llm.py:480"
+   },
+   {
+    "case": "ai/llm.py:468 clear_cache is referenced only from tests (evals.x19_cache:_run_phases, evals.x19_cache:run_x19); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: evals.x19_cache:_run_phases, evals.x19_cache:run_x19, tests.unit.test_cache_tracing_mlflow:cache_dir"
+    ],
+    "id": "ai.llm:clear_cache",
+    "lines": 3,
+    "where": "ai/llm.py:468"
+   },
+   {
+    "case": "ai/llm.py:484 reset_call_stats is referenced only from tests (evals.x19_cache:run_phase, tests.unit.test_bedrock_provider:test_complete_json_logs_tokens_and_cost); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: evals.x19_cache:run_phase, tests.unit.test_bedrock_provider:test_complete_json_logs_tokens_and_cost, tests.unit.test_cache_tracing_mlflow:cache_dir"
+    ],
+    "id": "ai.llm:reset_call_stats",
+    "lines": 3,
+    "where": "ai/llm.py:484"
+   },
+   {
+    "case": "backend/app/db.py:116 reset_engine is referenced only from tests (evals.x19_cache:_run_phases, evals.x19_cache:run_x19); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: evals.x19_cache:_run_phases, evals.x19_cache:run_x19, tests.conftest"
+    ],
+    "id": "backend.app.db:reset_engine",
+    "lines": 6,
+    "where": "backend/app/db.py:116"
+   },
+   {
+    "case": "backend/app/observability.py:211 add_sink is referenced only from tests (tests.integration.test_request_logging:records, tests.unit.test_observability:records); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: tests.integration.test_request_logging:records, tests.unit.test_observability:records, tests.unit.test_observability:test_a_broken_sink_never_breaks_the_caller"
+    ],
+    "id": "backend.app.observability:add_sink",
+    "lines": 4,
+    "where": "backend/app/observability.py:211"
+   },
+   {
+    "case": "backend/app/observability.py:190 current_trace_id is referenced only from tests (tests.unit.test_observability:test_outside_a_request_there_is_no_trace_id); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: tests.unit.test_observability:test_outside_a_request_there_is_no_trace_id"
+    ],
+    "id": "backend.app.observability:current_trace_id",
+    "lines": 4,
+    "where": "backend/app/observability.py:190"
+   },
+   {
+    "case": "backend/app/ratelimit.py:137 reset is referenced only from tests (tests.integration.test_analyze_source:limits, tests.integration.test_demo_guardrails:settings_env); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: tests.integration.test_analyze_source:limits, tests.integration.test_demo_guardrails:settings_env, tests.integration.test_password_auth:password_on"
+    ],
+    "id": "backend.app.ratelimit:reset",
+    "lines": 4,
+    "where": "backend/app/ratelimit.py:137"
+   },
+   {
+    "case": "ingest/discovery/llm.py:50 fake is referenced only from tests (tests.unit.test_discovery:test_company_proposals_from_the_model_and_search_are_merged, tests.unit.test_discovery:test_run_query_end_to_end_offline); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: tests.unit.test_discovery:test_company_proposals_from_the_model_and_search_are_merged, tests.unit.test_discovery:test_run_query_end_to_end_offline, tests.unit.test_discovery_headless:test_a_rendered_job_page_without_structure_goes_to_the_local_model"
+    ],
+    "id": "ingest.discovery.llm:fake",
+    "lines": 11,
+    "where": "ingest/discovery/llm.py:50"
+   },
+   {
+    "case": "ml/gates.py:116 user_education_rank is referenced only from tests (tests.unit.test_education_rules:test_a_degree_in_progress_is_not_a_completed_one, tests.unit.test_education_rules:test_certificate_is_not_ranked_as_a_diploma); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: tests.unit.test_education_rules:test_a_degree_in_progress_is_not_a_completed_one, tests.unit.test_education_rules:test_certificate_is_not_ranked_as_a_diploma, tests.unit.test_gates:test_user_education_rank"
+    ],
+    "id": "ml.gates:user_education_rank",
+    "lines": 3,
+    "where": "ml/gates.py:116"
+   },
+   {
+    "case": "ml/score.py:289 score is referenced only from tests (tests.unit.test_no_match_causes:test_an_or_must_have_is_met_by_any_alternative, tests.unit.test_no_match_causes:test_missing_skills_agree_with_coverage); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: tests.unit.test_no_match_causes:test_an_or_must_have_is_met_by_any_alternative, tests.unit.test_no_match_causes:test_missing_skills_agree_with_coverage"
+    ],
+    "id": "ml.score:score",
+    "lines": 5,
+    "where": "ml/score.py:289"
+   },
+   {
+    "case": "ml/taxonomy.py:81 category_of is referenced only from tests (tests.unit.test_taxonomy:test_category_of); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: tests.unit.test_taxonomy:test_category_of"
+    ],
+    "id": "ml.taxonomy:category_of",
+    "lines": 2,
+    "where": "ml/taxonomy.py:81"
+   }
+  ]
+ },
+ "external": {
+  "jscpd": {
+   "available": false,
+   "note": "jscpd not installed (optional cross-check skipped)"
+  },
+  "vulture": {
+   "available": false,
+   "note": "vulture not installed (optional cross-check skipped)"
+  }
+ },
+ "frontend": {
+  "cycles": [],
+  "edges": 187,
+  "fan_in": [
+   [
+    "frontend/src/components/Icon.tsx",
+    28
+   ],
+   [
+    "frontend/src/api/types.ts",
+    23
+   ],
+   [
+    "frontend/src/components/ui.tsx",
+    20
+   ],
+   [
+    "frontend/src/api/client.ts",
+    19
+   ],
+   [
+    "frontend/src/components/toast.tsx",
+    9
+   ],
+   [
+    "frontend/src/auth.tsx",
+    8
+   ],
+   [
+    "frontend/src/format.ts",
+    8
+   ],
+   [
+    "frontend/src/design/tokens.ts",
+    7
+   ],
+   [
+    "frontend/src/components/DevMode.tsx",
+    5
+   ],
+   [
+    "frontend/src/api/queries.ts",
+    4
+   ],
+   [
+    "frontend/src/components/JobDrawer.tsx",
+    4
+   ],
+   [
+    "frontend/src/components/StatusBadges.tsx",
+    4
+   ],
+   [
+    "frontend/src/components/AiMode.tsx",
+    3
+   ],
+   [
+    "frontend/src/components/Layout.tsx",
+    3
+   ],
+   [
+    "frontend/src/lib/storage.ts",
+    3
+   ]
+  ],
+  "modules": 63,
+  "topo": [
+   [
+    "docs/slides/anim/player.js"
+   ],
+   [
+    "docs/slides/demo/autodemo.js"
+   ],
+   [
+    "frontend/src/api/types.ts"
+   ],
+   [
+    "frontend/src/api/client.ts"
+   ],
+   [
+    "frontend/src/api/queries.ts"
+   ],
+   [
+    "frontend/src/auth.tsx"
+   ],
+   [
+    "frontend/src/components/Icon.tsx"
+   ],
+   [
+    "frontend/src/components/DevMode.tsx"
+   ],
+   [
+    "frontend/src/components/AiMode.tsx"
+   ],
+   [
+    "frontend/src/design/tokens.ts"
+   ],
+   [
+    "frontend/src/components/ui.tsx"
+   ],
+   [
+    "frontend/src/format.ts"
+   ],
+   [
+    "frontend/src/components/StatusBadges.tsx"
+   ],
+   [
+    "frontend/src/components/MatchDetails.tsx"
+   ],
+   [
+    "frontend/src/components/toast.tsx"
+   ],
+   [
+    "frontend/src/lib/useSingleFlight.ts"
+   ],
+   [
+    "frontend/src/components/UnknownQuestions.tsx"
+   ],
+   [
+    "frontend/src/components/JobDrawer.tsx"
+   ],
+   [
+    "frontend/src/components/AssistantSheet.tsx"
+   ],
+   [
+    "frontend/src/lib/storage.ts"
+   ],
+   [
+    "frontend/src/components/Tour.tsx"
+   ],
+   [
+    "frontend/src/components/Layout.tsx"
+   ],
+   [
+    "frontend/src/pages/about/copy.ts"
+   ],
+   [
+    "frontend/src/pages/About.tsx"
+   ],
+   [
+    "frontend/src/pages/Applications.tsx"
+   ],
+   [
+    "frontend/src/components/RankMode.tsx"
+   ],
+   [
+    "frontend/src/components/JobCard.tsx"
+   ],
+   [
+    "frontend/src/pages/CheckJob.tsx"
+   ],
+   [
+    "frontend/src/pages/Lab.tsx"
+   ],
+   [
+    "frontend/src/pages/login/copy.ts"
+   ],
+   [
+    "frontend/src/pages/login/ProductPreview.tsx"
+   ],
+   [
+    "frontend/src/pages/Login.tsx"
+   ],
+   [
+    "frontend/src/pages/onboarding/choices.ts"
+   ],
+   [
+    "frontend/src/pages/profile/kinds.tsx"
+   ],
+   [
+    "frontend/src/pages/profile/KindPicker.tsx"
+   ],
+   [
+    "frontend/src/pages/profile/redactLabels.ts"
+   ],
+   [
+    "frontend/src/pages/profile/RedactPreview.tsx"
+   ],
+   [
+    "frontend/src/pages/profile/SuggestedRoles.tsx"
+   ],
+   [
+    "frontend/src/pages/profile/dates.ts"
+   ],
+   [
+    "frontend/src/pages/profile/pendingRemoval.ts"
+   ],
+   [
+    "frontend/src/pages/Profile.tsx"
+   ],
+   [
+    "frontend/src/components/RadarFilters.tsx"
+   ],
+   [
+    "frontend/src/pages/Radar.tsx"
+   ],
+   [
+    "frontend/src/pages/onboarding/seen.ts"
+   ],
+   [
+    "frontend/src/pages/onboarding/Onboarding.tsx"
+   ],
+   [
+    "frontend/src/pages/onboarding/OnboardingGate.tsx"
+   ],
+   [
+    "frontend/src/App.tsx"
+   ],
+   [
+    "frontend/src/main.tsx"
+   ],
+   [
+    "tests/e2e/about.spec.ts"
+   ],
+   [
+    "tests/e2e/assistant-lab.spec.ts"
+   ],
+   [
+    "tests/e2e/check-job.spec.ts"
+   ],
+   [
+    "tests/e2e/cv-privacy.spec.ts"
+   ],
+   [
+    "tests/e2e/double-click.spec.ts"
+   ],
+   [
+    "tests/e2e/feature-review.spec.ts"
+   ],
+   [
+    "tests/e2e/full-journey.spec.ts"
+   ],
+   [
+    "tests/e2e/journey.spec.ts"
+   ],
+   [
+    "tests/e2e/login.spec.ts"
+   ],
+   [
+    "tests/e2e/onboarding.spec.ts"
+   ],
+   [
+    "tests/e2e/profile-applications.spec.ts"
+   ],
+   [
+    "tests/e2e/radar.spec.ts"
+   ],
+   [
+    "tests/e2e/screens.spec.ts"
+   ],
+   [
+    "tests/e2e/tour.spec.ts"
+   ],
+   [
+    "tests/e2e/unknowns.spec.ts"
+   ]
+  ]
+ },
+ "layers": {
+  "contracts": 6,
+  "note": "derived from import-linter (6 contracts; direct imports only)",
+  "source": "derived from import-linter",
+  "violations": []
+ },
+ "python": {
+  "cycles": [
+   {
+    "edges": [
+     "backend.app.auth -> backend.app.guardrails (backend/app/auth.py:65) lazy",
+     "backend.app.guardrails -> backend.app.ratelimit (backend/app/guardrails.py:24)",
+     "backend.app.ratelimit -> backend.app.auth (backend/app/ratelimit.py:19)"
+    ],
+    "kind": "lazy",
+    "modules": [
+     "backend.app.auth",
+     "backend.app.guardrails",
+     "backend.app.ratelimit"
+    ]
+   },
+   {
+    "edges": [
+     "ml.direction -> ml.scorers (ml/direction.py:57) lazy",
+     "ml.scorers -> ml.direction (ml/scorers.py:20)"
+    ],
+    "kind": "lazy",
+    "modules": [
+     "ml.direction",
+     "ml.scorers"
+    ]
+   },
+   {
+    "edges": [
+     "ai.extract -> ai.redact (ai/extract.py:11)",
+     "ai.redact -> backend.app.services.profile (ai/redact.py:810) lazy",
+     "ai.rerank -> ai.redact (ai/rerank.py:27)",
+     "backend.app.services.jobs -> ai.extract (backend/app/services/jobs.py:301) lazy",
+     "backend.app.services.jobs -> backend.app.services.rerank (backend/app/services/jobs.py:32)",
+     "backend.app.services.profile -> ai.extract (backend/app/services/profile.py:291) lazy",
+     "backend.app.services.profile -> ai.redact (backend/app/services/profile.py:302) lazy",
+     "backend.app.services.profile -> backend.app.services.jobs (backend/app/services/profile.py:37)",
+     "backend.app.services.rerank -> ai.rerank (backend/app/services/rerank.py:22)",
+     "backend.app.services.rerank -> backend.app.services.jobs (backend/app/services/rerank.py:48) lazy"
+    ],
+    "kind": "lazy",
+    "modules": [
+     "ai.extract",
+     "ai.redact",
+     "ai.rerank",
+     "backend.app.services.jobs",
+     "backend.app.services.profile",
+     "backend.app.services.rerank"
+    ]
+   },
+   {
+    "edges": [
+     "ingest.discovery.ats -> ingest.discovery.companies (ingest/discovery/ats.py:146) lazy",
+     "ingest.discovery.companies -> ingest.discovery.ats (ingest/discovery/companies.py:17)"
+    ],
+    "kind": "lazy",
+    "modules": [
+     "ingest.discovery.ats",
+     "ingest.discovery.companies"
+    ]
+   }
+  ],
+  "edges": 448,
+  "fan_in": [
+   [
+    "backend.app.config",
+    43
+   ],
+   [
+    "backend.app.models",
+    35
+   ],
+   [
+    "backend.app.db",
+    28
+   ],
+   [
+    "backend.app.observability",
+    24
+   ],
+   [
+    "ingest.contracts",
+    23
+   ],
+   [
+    "backend.app.schemas",
+    19
+   ],
+   [
+    "backend.app.errors",
+    16
+   ],
+   [
+    "backend.app.services.jobs",
+    16
+   ],
+   [
+    "ingest.normalize",
+    13
+   ],
+   [
+    "backend.app.auth",
+    12
+   ],
+   [
+    "ml.contracts",
+    11
+   ],
+   [
+    "ai.contracts",
+    10
+   ],
+   [
+    "ai.llm",
+    10
+   ],
+   [
+    "backend.app.shared",
+    10
+   ],
+   [
+    "ai.embeddings",
+    8
+   ]
+  ],
+  "fan_out": [
+   [
+    "ingest.pipeline",
+    20
+   ],
+   [
+    "backend.app.main",
+    18
+   ],
+   [
+    "backend.app.services.jobs",
+    17
+   ],
+   [
+    "backend.app.services.profile",
+    13
+   ],
+   [
+    "backend.app.routers.auth",
+    11
+   ],
+   [
+    "backend.app.services.rerank",
+    11
+   ],
+   [
+    "ingest.discovery.run",
+    11
+   ],
+   [
+    "ingest.diverse",
+    11
+   ],
+   [
+    "backend.app.routers.admin",
+    10
+   ],
+   [
+    "backend.app.services.roles",
+    10
+   ],
+   [
+    "ai.agent",
+    9
+   ],
+   [
+    "backend.app.routers.preferences",
+    9
+   ],
+   [
+    "backend.app.routers.analyze",
+    8
+   ],
+   [
+    "backend.app.services.demo_data",
+    8
+   ],
+   [
+    "backend.app.services.preferences_suggest",
+    8
+   ]
+  ],
+  "lazy_edges": 79,
+  "leaves": [
+   "ai",
+   "ai.contracts",
+   "backend",
+   "backend.alembic.versions.0002_fact_dates_fit_focus",
+   "backend.alembic.versions.0003_degree_strictness",
+   "backend.alembic.versions.0006_password_hash",
+   "backend.alembic.versions.0008_relocation",
+   "backend.alembic.versions.0009_embedding_model_dim",
+   "backend.app",
+   "backend.app.config",
+   "backend.app.netsafe",
+   "backend.app.routers",
+   "backend.app.services",
+   "backend.app.services.fact_dates",
+   "backend.app.shared",
+   "data.labels.consolidate_annotations",
+   "data.labels.export_annotation_decisions",
+   "data.labels.generate_profiles",
+   "data.synthetic.generate_fixtures",
+   "ingest",
+   "ingest.alerts",
+   "ingest.contracts",
+   "ingest.discovery",
+   "ingest.discovery.llm",
+   "ingest.sources",
+   "ml",
+   "ml.labels",
+   "ml.qualifications",
+   "scripts.check_rules",
+   "scripts.contrast_audit",
+   "scripts.dev"
+  ],
+  "modules": 129,
+  "roots": [
+   "ai",
+   "ai.judge",
+   "backend",
+   "backend.alembic.env",
+   "backend.alembic.versions.0001_initial_schema",
+   "backend.alembic.versions.0002_fact_dates_fit_focus",
+   "backend.alembic.versions.0003_degree_strictness",
+   "backend.alembic.versions.0004_rank_mode",
+   "backend.alembic.versions.0005_onboarded_at",
+   "backend.alembic.versions.0006_password_hash",
+   "backend.alembic.versions.0007_tour_seen_at",
+   "backend.alembic.versions.0008_relocation",
+   "backend.alembic.versions.0009_embedding_model_dim",
+   "backend.alembic.versions.0010_suggested_titles",
+   "backend.alembic.versions.0011_embedding_cache",
+   "backend.app",
+   "backend.app.routers",
+   "backend.app.services",
+   "data.labels.consolidate_annotations",
+   "data.labels.export_annotation_decisions",
+   "data.labels.generate_annotation_sheets",
+   "data.labels.generate_pairs",
+   "data.labels.generate_profiles",
+   "data.synthetic.generate_fixtures",
+   "infra.single_app",
+   "ingest",
+   "ingest.alerts",
+   "ingest.discovery",
+   "ingest.discovery.run",
+   "ingest.sources",
+   "ml",
+   "ml.train",
+   "scripts.check_rules",
+   "scripts.contrast_audit",
+   "scripts.db_snapshot",
+   "scripts.dev",
+   "scripts.doctor",
+   "scripts.fetch_canada",
+   "scripts.fetch_diverse",
+   "scripts.mlflow_backfill",
+   "scripts.reembed",
+   "scripts.seed"
+  ],
+  "test_modules": 168,
+  "topo": [
+   [
+    "ai"
+   ],
+   [
+    "ai.contracts"
+   ],
+   [
+    "backend.app.config"
+   ],
+   [
+    "ml.taxonomy"
+   ],
+   [
+    "ai.fake_llm"
+   ],
+   [
+    "ai.prompts"
+   ],
+   [
+    "backend.app.db"
+   ],
+   [
+    "backend.app.models"
+   ],
+   [
+    "backend.app.observability"
+   ],
+   [
+    "ai.llm"
+   ],
+   [
+    "ai.embeddings"
+   ],
+   [
+    "ai.embedding_cache"
+   ],
+   [
+    "ai.rag"
+   ],
+   [
+    "backend.app.errors"
+   ],
+   [
+    "ingest.contracts"
+   ],
+   [
+    "ml.contracts"
+   ],
+   [
+    "backend.app.schemas"
+   ],
+   [
+    "backend.app.services.documents"
+   ],
+   [
+    "backend.app.services.fact_dates"
+   ],
+   [
+    "backend.app.services.fact_order"
+   ],
+   [
+    "ingest.normalize"
+   ],
+   [
+    "backend.app.shared"
+   ],
+   [
+    "ml.qualifications"
+   ],
+   [
+    "ml.gates"
+   ],
+   [
+    "backend.app.auth",
+    "backend.app.guardrails",
+    "backend.app.ratelimit"
+   ],
+   [
+    "ml.direction",
+    "ml.scorers"
+   ],
+   [
+    "ml.roles"
+   ],
+   [
+    "ml.features"
+   ],
+   [
+    "ml.score"
+   ],
+   [
+    "ai.extract",
+    "ai.redact",
+    "ai.rerank",
+    "backend.app.services.jobs",
+    "backend.app.services.profile",
+    "backend.app.services.rerank"
+   ],
+   [
+    "ml.gaps"
+   ],
+   [
+    "ai.tools"
+   ],
+   [
+    "backend.app.services.applications"
+   ],
+   [
+    "ai.agent"
+   ],
+   [
+    "ai.judge"
+   ],
+   [
+    "ai.roles"
+   ],
+   [
+    "backend"
+   ],
+   [
+    "backend.alembic.env"
+   ],
+   [
+    "backend.alembic.versions.0001_initial_schema"
+   ],
+   [
+    "backend.alembic.versions.0002_fact_dates_fit_focus"
+   ],
+   [
+    "backend.alembic.versions.0003_degree_strictness"
+   ],
+   [
+    "backend.alembic.versions.0004_rank_mode"
+   ],
+   [
+    "backend.alembic.versions.0005_onboarded_at"
+   ],
+   [
+    "backend.alembic.versions.0006_password_hash"
+   ],
+   [
+    "backend.alembic.versions.0007_tour_seen_at"
+   ],
+   [
+    "backend.alembic.versions.0008_relocation"
+   ],
+   [
+    "backend.alembic.versions.0009_embedding_model_dim"
+   ],
+   [
+    "backend.alembic.versions.0010_suggested_titles"
+   ],
+   [
+    "backend.alembic.versions.0011_embedding_cache"
+   ],
+   [
+    "backend.app"
+   ],
+   [
+    "ingest.alerts.slack"
+   ],
+   [
+    "ingest.dedupe"
+   ],
+   [
+    "ingest.lifecycle"
+   ],
+   [
+    "ingest.sources.archive"
+   ],
+   [
+    "ingest.sources.http"
+   ],
+   [
+    "ingest.sources.base"
+   ],
+   [
+    "ingest.sources.ashby"
+   ],
+   [
+    "ingest.sources.fixture"
+   ],
+   [
+    "ingest.sources.greenhouse"
+   ],
+   [
+    "ingest.sources.lever"
+   ],
+   [
+    "ingest.sources.local_file"
+   ],
+   [
+    "ingest.sources.smartrecruiters"
+   ],
+   [
+    "ingest.pipeline"
+   ],
+   [
+    "backend.app.routers.admin"
+   ],
+   [
+    "backend.app.routers.agent"
+   ],
+   [
+    "backend.app.netsafe"
+   ],
+   [
+    "backend.app.services.intake"
+   ],
+   [
+    "backend.app.routers.analyze"
+   ],
+   [
+    "backend.app.routers.applications"
+   ],
+   [
+    "backend.app.services.demo_data"
+   ],
+   [
+    "backend.app.routers.auth"
+   ],
+   [
+    "backend.app.routers.cv"
+   ],
+   [
+    "backend.app.routers.evals"
+   ],
+   [
+    "backend.app.routers.feedback"
+   ],
+   [
+    "backend.app.routers.health"
+   ],
+   [
+    "backend.app.routers.jobs"
+   ],
+   [
+    "backend.app.services.preferences_suggest"
+   ],
+   [
+    "backend.app.services.roles"
+   ],
+   [
+    "backend.app.routers.preferences"
+   ],
+   [
+    "backend.app.routers.profile"
+   ],
+   [
+    "ingest.queries"
+   ],
+   [
+    "ingest.scheduler"
+   ],
+   [
+    "backend.app.main"
+   ],
+   [
+    "backend.app.routers"
+   ],
+   [
+    "backend.app.services"
+   ],
+   [
+    "data.labels.consolidate_annotations"
+   ],
+   [
+    "data.labels.export_annotation_decisions"
+   ],
+   [
+    "data.labels.generate_annotation_sheets"
+   ],
+   [
+    "data.labels.generate_pairs"
+   ],
+   [
+    "data.labels.generate_profiles"
+   ],
+   [
+    "data.synthetic.generate_fixtures"
+   ],
+   [
+    "infra.single_app"
+   ],
+   [
+    "ingest"
+   ],
+   [
+    "ingest.alerts"
+   ],
+   [
+    "ingest.diverse"
+   ],
+   [
+    "ingest.canada"
+   ],
+   [
+    "ingest.discovery"
+   ],
+   [
+    "ingest.discovery.pages"
+   ],
+   [
+    "ingest.discovery.net"
+   ],
+   [
+    "ingest.discovery.search"
+   ],
+   [
+    "ingest.discovery.ats",
+    "ingest.discovery.companies"
+   ],
+   [
+    "ingest.discovery.catalog"
+   ],
+   [
+    "ingest.discovery.headless"
+   ],
+   [
+    "ingest.discovery.llm"
+   ],
+   [
+    "ingest.discovery.run"
+   ],
+   [
+    "ingest.sources"
+   ],
+   [
+    "ml"
+   ],
+   [
+    "ml.fixture_views"
+   ],
+   [
+    "ml.labels"
+   ],
+   [
+    "ml.train"
+   ],
+   [
+    "scripts.check_rules"
+   ],
+   [
+    "scripts.contrast_audit"
+   ],
+   [
+    "scripts.db_snapshot"
+   ],
+   [
+    "scripts.dev"
+   ],
+   [
+    "scripts.doctor"
+   ],
+   [
+    "scripts.fetch_canada"
+   ],
+   [
+    "scripts.fetch_diverse"
+   ],
+   [
+    "scripts.mlflow_backfill"
+   ],
+   [
+    "scripts.reembed"
+   ],
+   [
+    "scripts.seed"
+   ]
+  ]
+ },
+ "root_note": "paths are relative to the scanned root",
+ "stats": {
+  "py_files": 297,
+  "text_files_grepped": 1102,
+  "ts_files": 63
+ },
+ "version": 1
+}
