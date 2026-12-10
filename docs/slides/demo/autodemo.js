@@ -324,6 +324,17 @@
       Object.assign(d.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" }); d.classList.add("on"); });
     // Hold to read. A press (→ or Next) during the hold moves on to the next highlight sooner, but every highlight
     // still shows for at least HOLD_MIN_MS: a press never skips one.
+    if (opts.mode === "click") {
+      // Click mode: every highlight is its own press. It stays until → (at least half a second, so a double press
+      // cannot skip one); a press made while the demo was busy clicking or loading does not count.
+      hurry = false;
+      const hint = ui.cap.querySelector(".hint");
+      hint.textContent = "Press → to continue";
+      for (let waited = 0; !(hurry && waited >= 500); waited += 100) await sleep(100);
+      hurry = false;
+      hint.textContent = "";
+      return;
+    }
     const total = Math.max(hold, opts.mode === "play" ? HOLD_PLAY_MS : HOLD_MS);
     hurry = false;
     for (let waited = 0; waited < total; waited += 100) {

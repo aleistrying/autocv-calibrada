@@ -249,7 +249,8 @@ def main() -> None:
         check("L switches to the four cards", mode() == "cards")
         key("l", 600)
 
-        # 5. Auto demo, step mode.
+        # 5. Auto demo, step mode (the default is Click; M once switches to Step).
+        key("m", 100)
         key("a")
         until_state("stop-0", 40)
         page.screenshot(path=str(SHOTS / "deck-demo-step0.png"))
