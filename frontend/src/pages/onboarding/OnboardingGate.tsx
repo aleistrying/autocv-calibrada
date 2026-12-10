@@ -1,9 +1,10 @@
 /**
  * Sends a real user to the preferences onboarding (/welcome) once, at the right moment:
- * - at sign-in, when they already have confirmed facts;
- * - right after their first CV review, when the last fact waiting for an answer is confirmed.
- * The rule for both: at least one confirmed fact, none still waiting, and not seen before: not in this
- * browser (seen.ts) and not on the server (preferences.onboarded_at, set from any browser).
+ * - at sign-in, for anyone who has not been through it, with or without a CV: the CV step of /welcome comes
+ *   first (upload, review, confirm), then the preferences questions, built from the confirmed facts.
+ * The rule: not seen before: not in this browser (seen.ts) and not on the server
+ * (preferences.onboarded_at, set from any browser). A user with no CV used to be skipped here (the old rule
+ * needed one confirmed fact), which dropped them on an empty Radar.
  *
  * Never for the seeded demo accounts (Ana and Ben, `isSeededDemo`): the presentation's auto-demo and the
  * recorded video sign in as Ana and must land on the Radar. For them the profile is not even fetched here.
@@ -14,7 +15,7 @@ import { useEffect, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import { isSeededDemo, useAuth } from "../../auth";
-import { onboardingSeen } from "./seen";
+import { onboardingSeen } from "../../lib/onboardingSeen";
 
 export function OnboardingGate({ children }: { children: ReactNode }) {
   const { user } = useAuth();
@@ -26,10 +27,7 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!eligible || !profile.data || profile.data.preferences.onboarded_at) return;
-    const facts = profile.data.facts;
-    if (facts.some((f) => f.confirmed) && !facts.some((f) => !f.confirmed)) {
-      navigate("/welcome", { state: { from: pathname } });
-    }
+    navigate("/welcome", { state: { from: pathname } });
   }, [eligible, profile.data, navigate, pathname]);
 
   return <>{children}</>;

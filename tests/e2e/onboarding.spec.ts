@@ -11,6 +11,7 @@
  * flag untouched: the profile answer is rewritten to "not done yet" and POST /v1/preferences/onboarded is
  * answered here, unless a test asks for the server's answer.
  */
+import path from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 /** The pay suggestion's reason: "Median pay of N jobs", "Average pay of the 2 jobs" or "Pay of the one job" (_pay_why). */
@@ -354,4 +355,30 @@ test("guess for me with no city on the CV: the Where line asks instead of guessi
   await where.getByRole("button", { name: "Change where" }).click();
   await expect(page.getByTestId("onboarding")).toHaveAttribute("data-step", "place");
   await expect(page.getByRole("heading", { name: "Where can you work?" })).toBeVisible();
+});
+
+test("a login with no CV opens the CV step first; the preferences questions follow only once every fact is confirmed", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("login-new").click();
+  const wizard = page.getByTestId("onboarding");
+  await expect(page).toHaveURL(/\/welcome/);
+  await expect(wizard).toHaveAttribute("data-step", "cv");
+  await expect(page.getByTestId("onboarding-guess")).toHaveCount(0);
+  await page.locator('input[type="file"]').first().setInputFiles(path.join(__dirname, "fixtures", "cv_ben_synthetic.docx"));
+  await page.getByRole("button", { name: /Confirm all/ }).first().click();
+  // Every fact answered: the "Let's set up your Radar" screen opens by itself, with a guess built from the CV.
+  await expect(wizard).toHaveAttribute("data-step", "welcome");
+  await page.getByTestId("onboarding-guess").click();
+  await expect(wizard).toHaveAttribute("data-step", "summary");
+  await expect(page.getByText("Your CV names no city")).toHaveCount(0);
+});
+
+test("Skip on the CV step leaves to the Radar and the onboarding does not come back", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("login-new").click();
+  await expect(page.getByTestId("onboarding")).toHaveAttribute("data-step", "cv");
+  await page.getByTestId("onboarding-skip").click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.reload();
+  await expect(page).toHaveURL(/\/$/);
 });

@@ -4,8 +4,8 @@
  * again. This browser also remembers it per user id in localStorage, so the gate can skip the check at once
  * after Skip/Save, before the profile is fetched again. Profile's "Edit preferences" ignores both.
  */
-import { api } from "../../api/client";
-import { readFlag, writeFlag } from "../../lib/storage";
+import { api } from "../api/client";
+import { readFlag, writeFlag } from "./storage";
 
 const key = (userId: number) => `autocv.onboardingSeen.${userId}`;
 

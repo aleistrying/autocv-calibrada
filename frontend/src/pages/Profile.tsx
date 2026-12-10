@@ -116,7 +116,7 @@ function checkCv(file: File): string | null {
  * cleaning from the first and the progress and facts from the second; the facts are the same rows as the page's
  * "To confirm" list, so they can be confirmed or edited right there.
  */
-function CvUpload() {
+export function CvUpload() {
   const invalidate = useInvalidateFacts();
   const ai = useAiInfo();
   const [problem, setProblem] = useState<string | null>(null);
@@ -276,7 +276,7 @@ function CvUpload() {
   );
 }
 
-function FactsSection({ facts }: { facts: Fact[] }) {
+export function FactsSection({ facts }: { facts: Fact[] }) {
   const pending = facts.filter((f) => !f.confirmed);
   const confirmed = facts.filter((f) => f.confirmed);
   // Group in the server's kind order; facts arrive already sorted inside each kind.
