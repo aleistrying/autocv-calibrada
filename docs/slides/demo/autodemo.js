@@ -107,10 +107,11 @@
   const ASK_SAVE = "Save the Insurance Data Analyst job";
   const SAVED_JOB = "Insurance Data Analyst";
   const HOLD_MS = 5000;        // minimum time a highlight stays on screen (step mode)
+  const HOLD_MIN_MS = 1200;   // a press during a hold shortens it, never below this
   const HOLD_PLAY_MS = 4500;   // same, in play-through mode
   const STOP_DWELL_MS = 4500;  // play-through: pause at the end of each step
 
-  let opts = {}, aborted = false, running = false, paused = false, fast = false, finishStep = false;
+  let opts = {}, aborted = false, running = false, paused = false, fast = false, finishStep = false, hurry = false;
   let stopNo = -1, stepNo = 0, advance = null, lastScore = 0, answered = null;
   const ui = {};
 
@@ -311,7 +312,15 @@
     const R = Math.max(...rs.map((r) => r.right)) + pad, B = Math.max(...rs.map((r) => r.bottom)) + pad;
     Object.assign(ui.box.style, { left: l + "px", top: t + "px", width: R - l + "px", height: B - t + "px" });
     ui.box.classList.add("on");
-    await sleep(Math.max(hold, opts.mode === "play" ? HOLD_PLAY_MS : HOLD_MS));
+    // Hold to read. A press (→ or Next) during the hold moves on to the next highlight sooner, but every highlight
+    // still shows for at least HOLD_MIN_MS: a press never skips one.
+    const total = Math.max(hold, opts.mode === "play" ? HOLD_PLAY_MS : HOLD_MS);
+    hurry = false;
+    for (let waited = 0; waited < total; waited += 100) {
+      await sleep(100);
+      if (hurry && waited >= HOLD_MIN_MS) break;
+    }
+    hurry = false;
   }
   const unspot = () => ui.box.classList.remove("on");
 
@@ -538,8 +547,8 @@
   async function step3() {
     say("She asks the assistant");
     const sheet = await openAssistant();
+    // The suggestion button asks at once (it fills the box and sends), so there is no Ask click after it.
     await click(await waitFor(() => q("suggestion", sheet) || withText("button", TEXT.example, sheet), "a suggestion"));
-    await click(await waitFor(() => sendButton(sheet), "send button"));
     const ans = await needQ("answer");
     await sleep(500);
     say("Answer from her own matches");
@@ -690,6 +699,7 @@
     if (!running) return false;
     if (advance) { advance.go = true; return true; }
     if (paused) { paused = false; if (ui.root) ui.root.classList.remove("paused"); report(); }
+    else hurry = true;   // shortens the current highlight's hold; nothing is skipped
     return true;
   }
   function stop() { aborted = true; paused = false; }
