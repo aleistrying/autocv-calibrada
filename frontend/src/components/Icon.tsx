@@ -33,6 +33,8 @@ const paths = {
     </>
   ),
   flask: <path d="M9 3h6M10 3v6L4.6 18.6A1.6 1.6 0 0 0 6 21h12a1.6 1.6 0 0 0 1.4-2.4L14 9V3M7 15h10" />,
+  activity: <path d="M3 12h4l3-8 4 16 3-8h4" />,
+
   sparkles: (
     <>
       <path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z" />
