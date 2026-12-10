@@ -185,6 +185,9 @@ function UnknownQuestion({
     // Done only once the job is fetched again, so the busy state lasts until the drawer shows the new result.
     mutationFn: async ({ facts }: { facts: FactCreate[]; saved: string }) => {
       await api.updateProfile({ new_facts: facts });
+      // The save only starts a background re-rank; asking for the status again makes the Radar poll until the
+      // job ends and then reload the feed, so the answered card updates without a page reload.
+      qc.invalidateQueries({ queryKey: ["ranking-status"] });
       qc.invalidateQueries({ queryKey: ["profile"] });
       qc.invalidateQueries({ queryKey: ["feed"] });
       qc.invalidateQueries({ queryKey: ["skill-gaps"] });
