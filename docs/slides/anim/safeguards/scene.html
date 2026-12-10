@@ -4,111 +4,110 @@
 <meta charset="utf-8">
 <title>Safeguards</title>
 <!--
-  The "Safeguards" slide. Step 0 is the title alone; one column of two safeguards per press:
-    1. Your data: the CV is redacted before any model call (ai/redact.py, used by ai/extract.py and ai/rerank.py,
-       preview at /v1/cv/redact-preview); facts read from the CV start unconfirmed and only confirmed facts are matched
-       (backend/app/services/profile.py upload_cv, backend/app/services/jobs.py)
-    2. When we are unsure: a requirement we cannot check is UNKNOWN and shows "Needs your answer" (ml/gates.py,
-       frontend/src/design/tokens.ts); no source means the fixed "I couldn't find that" (ai/contracts.py NO_MATCH_TEXT,
-       ai/rag.py RAG_MIN_SCORE, no LLM call below it)
-    3. What the assistant may do: at most 4 tool calls and tool results are data, not orders (ai/agent.py
-       MAX_AGENT_STEPS, tool_result tag); a change waits for Approve and runs once (ai/agent.py approve, AssistantSheet.tsx)
+  Slide 8, Safeguards. Six steps: CV (you confirm facts), Redact, Model (4 tool calls, text = data), Unsure? (asks you / "I couldn't find that"), Approve, Saved. Claims checked against the code: see the speaker notes in deck.html.
   Pure function of time: window.renderAt(ms); window.BEATS = stops; ../player.js plays one step per press.
 -->
 <style>
-:root{
-  --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3; --acc:#E8A33D;
-  --accbg:#FBEBD0; --ok:#17683F; --okbg:#E3F3E9; --warn:#8A5A00; --warnbg:#FCEFD6; --bad:#B42318; --badbg:#FDE7E4;
-  --shadow:0 6px 20px rgba(27,42,65,.10), 0 1px 3px rgba(27,42,65,.08);
-}
-@media (prefers-color-scheme: dark){
-  :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647;
-         --accbg:#3A2E17; --ok:#5CCB92; --okbg:#13301F; --warn:#F0B95A; --warnbg:#33280F; --bad:#F28B82; --badbg:#3A1C1C;
-         --shadow:0 6px 20px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.3); }
-}
+:root{--bg:#FAF7F2;--card:#FFFFFF;--ink:#1B2A41;--mute:#4F5B6E;--line:#E5DED3;--acc:#E8A33D;--track:#EFEAE2;
+ --ok:#17683F;--okbg:#E3F3E9;--warn:#8A5A00;--warnbg:#FCEFD6;--bad:#B42318;--badbg:#FDE7E4;
+ --haiku:#0072B2;--haikubg:#E0F0FA;--before:#5F6877;--shadow:0 6px 20px rgba(27,42,65,.10),0 1px 3px rgba(27,42,65,.08)}
+@media (prefers-color-scheme: dark){:root{--bg:#10151F;--card:#18202D;--ink:#E9EDF4;--mute:#A5AFC0;--line:#2C3647;--track:#26314F;
+ --ok:#5CCB92;--okbg:#13301F;--warn:#F0B95A;--warnbg:#33280F;--bad:#F28B82;--badbg:#3A1C1C;--haiku:#56B4E9;--haikubg:#12293A;--before:#9AA4B5;
+ --shadow:0 6px 20px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.3)}}
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);
-  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+html,body{width:1280px;height:720px;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
 #stage{position:absolute;inset:0}
+h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
 svg.ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;
-  display:flex;align-items:center;gap:12px}
+.abs{position:absolute}
+.panel{position:absolute;top:96px;width:384px;height:310px;background:var(--card);border:1.5px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+.panel .h{position:absolute;left:20px;top:14px;font-size:26px;font-weight:800;display:flex;align-items:center;gap:10px;white-space:nowrap}
+.panel .s{position:absolute;left:20px;top:50px;font-size:18px;font-weight:600;color:var(--mute);white-space:nowrap}
+.big{position:absolute;font-size:56px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1}
+.cell{position:absolute;top:430px;height:160px;background:var(--card);border:1.5px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+.cell .l{position:absolute;left:18px;bottom:12px;font-size:18px;font-weight:700;color:var(--mute);white-space:nowrap}
+.cell .v{position:absolute;font-size:44px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1}
+.chip{position:absolute;display:flex;align-items:center;gap:8px;font-size:18px;font-weight:800;border-radius:999px;padding:5px 14px;white-space:nowrap}
+.pair{position:absolute;left:40px;top:622px;display:flex;align-items:center;gap:18px}
+.badge{display:inline-flex;align-items:center;gap:10px;font-size:20px;font-weight:800;border-radius:999px;padding:8px 18px;white-space:nowrap}
+.node{position:absolute;top:290px;width:112px;height:112px;border-radius:24px;background:var(--card);border:3px solid var(--line);display:grid;place-items:center;box-shadow:var(--shadow)}
+.nl{position:absolute;top:422px;width:196px;text-align:center}
+.nl b{display:block;font-size:26px;font-weight:800}.nl span{display:block;font-size:19px;font-weight:600;color:var(--mute);margin-top:4px}
+
+
 h1 .hl{background:linear-gradient(transparent 62%,var(--acc) 62%);padding:0 4px}
 @media (prefers-color-scheme: dark){h1 .hl{background:linear-gradient(transparent 88%,var(--acc) 88%);padding:0 0 6px}}
-h1 svg{color:var(--acc)}
-.col{position:absolute;top:108px;width:380px;font-size:17px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
-.card{position:absolute;width:380px;height:232px;background:var(--card);border:1.5px solid var(--line);border-radius:16px;
-  box-shadow:var(--shadow);padding:20px 22px}
-.ibox{width:56px;height:56px;border-radius:15px;display:flex;align-items:center;justify-content:center;background:var(--okbg);color:var(--ok)}
-.card b{display:block;font-size:26px;font-weight:800;line-height:1.15;margin-top:14px}
-.card span.s{display:block;font-size:20px;font-weight:600;color:var(--mute);line-height:1.3;margin-top:8px}
-.card.w .ibox{background:var(--warnbg);color:var(--warn)}
-.card.a .ibox{background:var(--accbg);color:var(--ink)}
+h1{display:flex;align-items:center;gap:10px}h1 svg{color:var(--acc)}
+#cap{position:absolute;left:40px;top:640px;width:1200px;border-top:1.5px solid var(--ink);padding-top:12px;font-size:30px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
 </style>
 </head>
 <body>
-<div id="stage"></div>
+<div id="stage">
+<h1><svg class="ic" width="34" height="34" viewBox="0 0 24 24" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><span>Safeguards: <span class="hl">limits, approvals, “I don’t know”</span></span></h1>
+<svg class="abs" id="wires" width="1280" height="720" style="left:0;top:0"></svg>
+<div id="nodes"></div>
+</div>
 <script>
 (function(){
-  "use strict";
-  const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-  const prog = (ms, start, dur) => clamp((ms - start) / dur);
-  const easeOut = t => 1 - Math.pow(1 - t, 3);
-  const stage = document.getElementById("stage");
-  const IC = {
-    shield: '<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
-    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-    check: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/>',
-    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>',
-    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8.5 11h5"/>',
-    cap: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="4"/>',
-    hand: '<path d="M7 11V6a1.5 1.5 0 0 1 3 0v4M10 10V4.5a1.5 1.5 0 0 1 3 0V10M13 10V6a1.5 1.5 0 0 1 3 0v6M16 9a1.5 1.5 0 0 1 3 0v5a7 7 0 0 1-7 7c-3 0-4.5-1.5-6-4l-2-3.5a1.5 1.5 0 0 1 2.5-1.5L7 14"/>',
-    key: '<path d="M4 6h16v4l-6 6v6l-4-2v-4L4 8z"/>',
-  };
-  const svg = (k, s) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24">${IC[k]}</svg>`;
-  const el = (cls, html, css) => { const d = document.createElement("div"); d.className = cls; d.innerHTML = html;
-    Object.assign(d.style, css || {}); stage.appendChild(d); return d; };
-  const set = (e, o, y = 0) => { e.style.opacity = o; e.style.transform = `translateY(${y}px)`; e.style.visibility = o < .005 ? "hidden" : "visible"; };
+"use strict";
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),prog=(ms,s,d)=>clamp((ms-s)/d),eo=t=>1-Math.pow(1-t,3);
+const $=id=>document.getElementById(id);
+const show=(el,a,dy=10)=>{el.style.opacity=a;el.style.transform=`translateY(${(1-a)*dy}px)`};
+const I={ // stroke icons, 24 viewBox, same style as the deck scenes
+ q:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>',
+ shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+ shieldck:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+ spark:'<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
+ wrench:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
+ x:'<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+ chat:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
+ doc:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
+ lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 15v2"/>',
+ chip:'<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+ hand:'<path d="M8 12V6a1.5 1.5 0 0 1 3 0v5M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8c0 4-2.5 7-6.5 7-3 0-4.5-1.5-6-4l-1.2-2.2a1.4 1.4 0 0 1 2.2-1.6L8 15"/>',
+ disk:'<path d="M5 4h12l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
+ ck:'<path d="M5 12.5l4.5 4.5L19 7"/>',arrow:'<path d="M4 12h16M14 6l6 6-6 6"/>',
+ bolt:'<path d="M13 3L5 13h6l-1 8 8-10h-6z"/>',cloud:'<path d="M7 18a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 10.6 1.2A3.4 3.4 0 0 1 17 18z"/>'
+};
+const ic=(n,s=24,sw=2,st='')=>`<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" stroke-width="${sw}" ${st}>${I[n]}</svg>`;
 
-  const h1 = document.createElement("h1");
-  h1.innerHTML = `${svg("shield", 34)}<span>Safeguards: <span class="hl">limits, approvals, “I don’t know”</span></span>`;
-  stage.appendChild(h1);
+/* ===== SLIDE 8 ===== */
+const NS="http://www.w3.org/2000/svg";
+const S=[0,1100,2200,3500,4900,5900,6900];
+const NODES=[
+ {i:"doc",c:"--ink",bg:"--card",b:"CV",s:"You confirm facts"},
+ {i:"lock",c:"--warn",bg:"--warnbg",b:"Redact",s:"Redacted first"},
+ {i:"chip",c:"--haiku",bg:"--haikubg",b:"Model",s:"Limits apply"},
+ {i:"q",c:"--warn",bg:"--warnbg",b:"Unsure?",s:"It asks you"},
+ {i:"hand",c:"--ok",bg:"--okbg",b:"Approve",s:"Nothing saved yet"},
+ {i:"disk",c:"--ok",bg:"--okbg",b:"Saved",s:"Runs once"}];
+const stage=$("stage");const N8=[],WIRE=[];const sv8=$("wires");
+NODES.forEach((n,k)=>{const x=140+k*200,el=document.createElement("div");el.className="node";el.style.left=(x-56)+"px";el.innerHTML=ic(n.i,56,2,`style="color:var(${n.c})"`);
+ const lb=document.createElement("div");lb.className="nl";lb.style.left=(x-98)+"px";lb.innerHTML=`<b>${n.b}</b><span>${n.s}</span>`;
+ $("nodes").append(el,lb);N8.push({el,lb,n,x});
+ if(k){const p=document.createElementNS(NS,"path");p.setAttribute("d",`M${x-200+60} 346H${x-60}`);p.setAttribute("stroke","var(--mute)");p.setAttribute("stroke-width","4");p.setAttribute("fill","none");p.setAttribute("stroke-linecap","round");p.setAttribute("pathLength","1");p.setAttribute("stroke-dasharray","1");
+  const h=document.createElementNS(NS,"path");h.setAttribute("d",`M${x-72} 336l10 10-10 10`);h.setAttribute("stroke","var(--mute)");h.setAttribute("stroke-width","4");h.setAttribute("fill","none");h.setAttribute("stroke-linecap","round");h.setAttribute("stroke-linejoin","round");
+  sv8.append(p,h);WIRE.push([p,h])}});
+// model badges and the two outcomes of "Unsure?"
+const bd=document.createElement("div");bd.className="abs";bd.style.cssText="left:340px;top:218px;width:400px;display:flex;gap:12px;justify-content:center";
+bd.innerHTML=`<span class="badge" style="background:var(--haikubg);color:var(--haiku);font-size:19px">${ic("bolt",20,2.4)}≤ 4 tool calls</span><span class="badge" style="background:var(--haikubg);color:var(--haiku);font-size:19px">${ic("doc",20,2.4)}text = data</span>`;stage.appendChild(bd);
+const br=[["Asks you","q","--warn","--warnbg",640],["“I couldn’t find that”","x","--mute","--track",900]].map(([t,i,c,bg,x])=>{const e=document.createElement("span");e.className="badge abs";e.style.cssText=`top:540px;left:${x-110}px;width:${x==640?190:270}px;justify-content:center;background:var(${bg});color:var(${c==="--mute"?"--ink":c})`;e.style.left=(x==640?545:745)+"px";e.innerHTML=ic(i,22,2.4)+t;stage.appendChild(e);return e});
+const dn=document.createElementNS(NS,"path");dn.setAttribute("d","M740 500V516M740 516H640V536M740 516H880V536");dn.setAttribute("stroke","var(--warn)");dn.setAttribute("stroke-width","3");dn.setAttribute("fill","none");dn.setAttribute("stroke-linejoin","round");dn.setAttribute("pathLength","1");dn.setAttribute("stroke-dasharray","1");sv8.appendChild(dn);
+let renderAt8=function(ms){
+ N8.forEach((o,k)=>{const t=S[k]+80,p=eo(prog(ms,t,380));show(o.el,p,12);show(o.lb,eo(prog(ms,t+200,380)),8);
+  o.el.style.borderColor=p>0?`var(${o.n.c==="--ink"?"--ink":o.n.c})`:"var(--line)";o.el.style.background=`var(${o.n.bg})`;o.el.style.transform+=` scale(${.92+.08*p})`;
+  if(k){const [w,h]=WIRE[k-1],q=eo(prog(ms,S[k-1]+500,450));w.setAttribute("stroke-dashoffset",1-q);h.setAttribute("opacity",q>.95?1:0)}});
+ show(bd,eo(prog(ms,S[2]+500,400)),8);
+ // the branch below "Unsure?" fires after the node itself
+ const q=eo(prog(ms,S[3]+700,600));dn.setAttribute("stroke-dashoffset",1-q);br.forEach((e,i)=>show(e,eo(prog(ms,S[3]+1100+i*250,400)),8));
+}
 
-  const COLS = [
-    { head: "Your data", cards: [
-      ["lock", "", "Redacted first", "Name, contacts and ID numbers are removed before any model call. A preview shows what it sees."],
-      ["check", "", "You confirm facts", "Facts read from your CV wait for you. Only confirmed facts are matched."] ] },
-    { head: "When it is unsure", cards: [
-      ["help", "w", "It asks you", "A requirement we cannot check shows “Needs your answer”. It never rejects the job silently."],
-      ["search", "w", "“I couldn’t find that”", "No source, no answer. Every answer lists its tool and sources."] ] },
-    { head: "What it may do", cards: [
-      ["cap", "a", "Hard limits", "At most 4 tool calls. Text inside a posting is read as data, never obeyed."],
-      ["hand", "a", "You approve changes", "The assistant proposes. Nothing is saved until you press Approve, and it runs once."] ] },
-  ];
-  const items = COLS.map((c, k) => {
-    const x = 40 + k * 410;
-    const head = el("col", c.head, { left: x + "px" });
-    const cards = c.cards.map(([ic, cls, t, s], j) => el("card " + cls,
-      `<div class="ibox">${svg(ic, 30)}</div><b>${t}</b><span class="s">${s}</span>`, { left: x + "px", top: 152 + j * 262 + "px" }));
-    return { head, cards };
-  });
+const cap=document.createElement("div");cap.id="cap";cap.textContent="The assistant proposes. Only you approve.";stage.appendChild(cap);
+const _r8=renderAt8;renderAt8=function(ms){_r8(ms);show(cap,eo(prog(ms,S[5]+250,500)),8)};
 
-  // Stops: 0 title, 1 your data, 2 when unsure, 3 what it may do.
-  const S = [0, 1700, 3400, 5100];
-  window.BEATS = S.slice(1);
-  const DURATION = S[S.length - 1];
-  window.DURATION_MS = DURATION;
-
-  window.renderAt = function(ms){
-    ms = clamp(ms, 0, DURATION);
-    items.forEach((col, k) => {
-      const t0 = S[k];
-      const h = easeOut(prog(ms, t0, 350));
-      set(col.head, h, 8 * (1 - h));
-      col.cards.forEach((c, j) => { const a = easeOut(prog(ms, t0 + 250 + j * 450, 450)); set(c, a, 16 * (1 - a)); });
-    });
-  };
-  window.renderAt(DURATION);
+window.BEATS=S.slice(1);window.DURATION_MS=S[S.length-1];
+window.renderAt=function(ms){ms=clamp(ms,0,window.DURATION_MS);renderAt8(ms)};
+window.renderAt(0);
 })();
 </script>
 <script src="../player.js"></script>

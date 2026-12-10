@@ -17,7 +17,7 @@ every slide. The Team slide keeps its LinkedIn and pull-request links as clickab
 --per-step: the older layout, one pptx slide per deck step whose clip starts by itself, saved as <out>_steps.pptx.
 --reuse --work DIR: skip the rendering and rebuild the files from the frames and clips of an earlier run in DIR.
 
-PDF: the final state of every deck slide, one page each, with the same links on the Team page.
+PDF: the final state (a section with data-pdf-beat=N stops at its beat N, so an aside after it is not the still) of every deck slide, one page each, with the same links on the Team page.
 
 Frames are rendered deterministically: scene slides call the scene's renderAt(ms) frame by frame; plain slides pause
 their CSS animations and step currentTime (count-ups run on Playwright's fake clock). Clips are H.264 MP4.
@@ -108,7 +108,7 @@ else:
         pg.wait_for_timeout(800)
         pg.add_style_tag(content="#bar,#count,#help{display:none!important} .slide.on{animation:none!important}")
         meta = pg.evaluate("""n => [...document.querySelectorAll('.slide')].map(s => ({title: s.dataset.title,
-            demo: s.classList.contains('demo-live'), scene: !!s.querySelector('iframe.frame'),
+            demo: s.classList.contains('demo-live'), scene: !!s.querySelector('iframe.frame'), pdfbeat: +(s.dataset.pdfBeat || 0),
             src: s.querySelector('iframe.frame') ? s.querySelector('iframe.frame').getAttribute('src') : null,
             nsteps: Math.max(0, ...[...s.querySelectorAll('[data-step]')].map(e => +e.dataset.step))}))""", 0)
         notes_by_slide = pg.evaluate("[...document.querySelectorAll('.slide')].map(s => (" + NOTES_JS + ")(s))")
@@ -151,6 +151,8 @@ else:
                 shot(png0)
                 steps.append(dict(slide=k, title=m["title"], notes=m["notes"], kind="still", png=png0))
                 beats = [0] + fr.evaluate("window.BEATS")
+                if m["pdfbeat"]:   # data-pdf-beat on the section: the static view and the clip end at that beat (not on a later aside)
+                    beats = beats[:m["pdfbeat"] + 1]
                 for j in range(1, len(beats)):
                     d = WORK / f"s{k:02d}-{j}"
                     shutil.rmtree(d, ignore_errors=True)

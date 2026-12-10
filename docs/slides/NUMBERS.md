@@ -116,11 +116,48 @@ than Sonnet". Sonnet's numbers and the real-posting rows are notes only. (Until 
 | 37 routes under /v1 | the API's `app.openapi()` at main 7893566, Dec 9: 37 operations under /v1, plus /health (32 on Dec 7 at 1dbaf5f) |
 | Slack example (the slide shows an example message): "Daily run: 2 Strong · 42 Possible"; AI Intern, Supply Chain · Toronto (Strong); Sr. Full Stack Engineer · Toronto (Possible, work permit?) | the Dec 6 rescore above; the first card is a Strong posting, the second a Possible one with an UNKNOWN work-permit gate |
 | The webhook is live: a real scheduled run on Dec 8 posted 3 digests, HTTP 200 (notes, slides 9 and 10) | the scheduler's run on Dec 8 with `SLACK_WEBHOOK_URL` set: 3 digest posts, each answered HTTP 200 by Slack (the webhook URL stays outside the repo) |
-| Demo day: local run + backup video, USD 0 (no AWS launch before Dec 10); EC2 script about USD 0.92 for 30 h (notes) | `infra/deploy/README.md` cost table |
+| Demo day: live on EC2 (ca-central-1) with Bedrock, torn down after; about USD 0.09 to 0.12 for 2.25 to 3.25 h (section "Demo-day cost, Dec 10"); the older 30-hour plan was about USD 0.92 (EC2 only); backups: local run + video, USD 0 | `infra/deploy/README.md` cost table |
 | LLM, Haiku, 173 postings, about USD 0.21 | the run's token counts, 742,840 input and 262,964 output, at list price USD 0.10 / 0.50 per million |
 | Phase 3 about USD 100–135 a month | `README.md` cost table and `docs/CLOUD_PLAN.md` |
 | qwen3:4b about 8 s a job | PR #59 (thinking off) |
 | Notes only, Dec 9: Bedrock Nova second provider, Titan V2 1024-dim embeddings, embedding cache in the database; Nova Lite redaction second pass in production; RAG floor 0.60 fastembed / 0.15 Titan | `ai/embeddings.py` (EMBED_DIM default 1024), migration 0011, `ai/rag.py` `DEFAULT_MIN_SCORE`, `ai/redact.py` `REDACT_LLM_PROVIDER`, `infra/deploy/README.md` (#166, #171, #177) |
+
+## Demo-day cost, Dec 10 (slide 9 Cost card and notes)
+
+Prices are on-demand list prices, USD, ca-central-1, the ones `infra/deploy/demo_day.sh` already encodes
+(`PRICE_INSTANCE_HOUR` 0.0232 t3.small Linux, `PRICE_IPV4_HOUR` 0.005, `PRICE_GP3_GB_MONTH` 0.088; checked
+2026-12-06 in that script and `infra/deploy/README.md`), and the same arithmetic as its `status` estimate (disk =
+hours x 20 GB x 0.088 / 730). `up` creates only: one t3.small, one 20 GB gp3 root volume, one Elastic IP (it is the
+instance's one public IPv4, billed once at 0.005/h), a security group and a key pair (free), and an IAM role and
+instance profile for Bedrock (free). No snapshot, S3, ECR or CloudWatch resource; `ship-db` copies the dump over SSH
+(inbound data is free; the browser's few MB out are far inside the free 100 GB a month).
+
+| Item | 2.25 h (1 h before + 15 min + 1 h after) | 3.25 h (2 h before + 15 min + 1 h after) |
+|---|---:|---:|
+| t3.small, 0.0232/h | 0.0522 | 0.0754 |
+| Public IPv4 / Elastic IP, 0.005/h | 0.0113 | 0.0163 |
+| 20 GB gp3, 0.088 per GB-month | 0.0054 | 0.0078 |
+| Data transfer, snapshots, S3, ECR, CloudWatch | 0 | 0 |
+| **AWS infrastructure** | **0.07** | **0.10** |
+| Bedrock (Nova Micro, Nova Lite, Titan V2), ceiling | 0.02 | 0.02 |
+| **Total, rounded** | **about 0.09** | **about 0.12** |
+
+Bedrock: list prices per 1M tokens, in / out, Nova Micro 0.035 / 0.14 and Titan V2 0.10
+(`evals/runs/bedrock/nova-micro__titan-v2-1024/README.md`); Nova Lite redaction about USD 0.00005 per CV, measured
+(`infra/deploy/README.md`, `evals/runs/redaction/`), so 5 CVs is about 0.0003. The Titan catalog embedding is near 0
+because the shipped snapshot already holds every vector (#177 embedding cache). The ceiling is the whole 2x2
+evaluation run on Nova Micro + Titan: 135 calls, 211,334 input and 12,204 output tokens, 28,969 Titan tokens, USD
+0.0120 total, far more than about 20 extractions, 10 agent questions and 5 redactions (nearer USD 0.003). The AWS
+Bedrock and EC2 pricing pages could not be read by the fetch tool on Dec 9 (tables not served), so Bedrock prices are
+the repo's, not re-checked on aws.amazon.com. Credits may cover it; the Billing console is the source of truth.
+
+Other costs on the deck, traced Dec 9:
+
+| Cost | Source | Status |
+|---|---|---|
+| LLM, Haiku, 173 postings, about USD 0.21 | `docs/EXPERIMENTS.md` line 251 (the Dec 6 run's tokens at list price) | kept, labelled "eval run" |
+| Phase 3 cloud, planned, USD 100-135 a month | `docs/CLOUD_PLAN.md` (about 135 with the NAT gateway, about 100 without; LLM on top) | kept |
+| Free public test, 0 | `infra/deploy/FREE_PUBLIC_TEST.md` (Render free web service + Neon free Postgres, free tiers) | kept |
 
 ## Slide 10 (tools we used, and what we learned), added Dec 7
 
@@ -130,7 +167,7 @@ is "13×"; the notes add the rest.
 | Number | Where | Source |
 |---|---|---|
 | About 13× cheaper than Sonnet on the same tests | on screen | `docs/EXPERIMENTS.md` "Results: real models (2026-12-06 re-run)", "Cost": USD 0.07 vs 0.91 |
-| 5 CI jobs on every PR until Dec 7, when the free Actions minutes ran out | notes | `.github/workflows/ci.yml`; `docs/KNOWN_ISSUES.md` "CI paused (Dec 7)" |
+| CI on every PR and push to main (paused Dec 7 when the free minutes ran out; runs again, all runs green Dec 9-10); 5 check groups on the card, 6 jobs in the file | notes | `.github/workflows/ci.yml`; `gh run list` |
 | Render free tier sleeps after 15 idle minutes, about a minute to wake | notes | `infra/deploy/FREE_PUBLIC_TEST.md` (checked 2026-12-06) |
 | EC2 on the Nitro hypervisor (Type-1); VirtualBox is Type-2 | notes | general fact (AWS Nitro System documentation), not a measurement |
 | Section 7.7 of the report | notes | `docs/FINAL_REPORT.md` |
