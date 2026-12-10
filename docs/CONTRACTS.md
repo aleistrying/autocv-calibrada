@@ -70,6 +70,9 @@ PASSWORD_LOGIN=false                                # email + password sign-in (
 ADMIN_EMAILS=                                       # who may use /v1/admin; empty = every signed-in user (dev only)
 LLM_RATE_LIMIT_PER_HOUR=0                           # AI requests per user per rolling hour; 0 = off; 429 rate_limited
 LLM_RATE_LIMIT_GLOBAL_PER_DAY=0                     # AI requests from everyone per rolling 24 h; 0 = off
+# Demo guardrails (all off by default; values for the demo day in infra/deploy/demo.env.example):
+# RATE_LIMIT_IP_PER_MIN, RATE_LIMIT_USER_PER_MIN, LLM_RATE_LIMIT_IP_PER_HOUR, USER_QUOTA_ANALYZE|AGENT|UPLOAD,
+# LLM_KILL_SWITCH (503 ai_paused), GUEST_SIGNUP_MAX_PER_IP|TOTAL, MAX_REQUEST_BYTES, DEMO_PERSONA_READONLY, DEMO_READONLY
 LLM_RERANK_ENABLED=false                            # AI re-rank (beta): off = every feed in the rules order, whatever users chose
 RERANK_TOP_N=50                                     # the rules' top N shown jobs are judged and re-ordered
 RERANK_WORKERS=6                                    # parallel judge calls on a real provider (the fake runs one at a time)

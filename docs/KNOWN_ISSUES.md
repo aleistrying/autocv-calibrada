@@ -87,6 +87,7 @@ Also: `get_provider()` is cached, so a provider change in `.env` needs an API re
 | `/v1/admin/*` is open to any signed-in user | only with `DEV_MODE=true` (local dev); otherwise it answers 404 except to `ADMIN_EMAILS`. Set `ADMIN_EMAILS` on any shared dev server |
 | The Lab link or "How it was scored" is missing | the API runs without `DEV_MODE` (the deployed default). `python scripts/dev.py api` turns it on; restart the API after editing `.env` |
 | Rate limits reset on restart, and each process counts alone | `LLM_RATE_LIMIT_*` counters live in memory (`backend/app/ratelimit.py`); fine for one container, and Render's sleep resets them. The LLM key's own spend limit is the real cap; Phase 3 moves the counters to a shared store |
+| Demo guardrails are per process and per address | `RATE_LIMIT_*`, `USER_QUOTA_*`, `GUEST_SIGNUP_MAX_*` (`backend/app/guardrails.py`, `ratelimit.py`) live in memory: a restart resets every quota, and a classroom behind one Wi-Fi shares one client address, so the per-address numbers in `infra/deploy/demo.env.example` are generous. `MAX_REQUEST_BYTES` checks the declared Content-Length only. The kill switch pauses AI routes (503); it does not swap in the fake provider, because fake and real embeddings are not comparable |
 
 ## Team workflow: merge-conflict hotspots
 
