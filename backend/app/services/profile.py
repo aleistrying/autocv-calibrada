@@ -31,6 +31,7 @@ from backend.app.schemas import (
     RedactPreviewOut,
     RedactSegment,
 )
+from backend.app.services import ranking
 from backend.app.services.documents import read_docx_lines, read_pdf
 from backend.app.services.fact_dates import fill_missing
 from backend.app.services.fact_order import count_match_uses, sort_facts
@@ -86,10 +87,13 @@ def update_profile(session: Session, user: User, body: ProfilePut) -> ProfileOut
         _check_fact_dates(f.start_date, f.end_date, f.valid_until)
     add_or_update_facts(session, user, body.new_facts)
     session.commit()
-    # Rescore here, once, so the job drawer and the Radar that refetch right after an answer read cached matches
-    # instead of each rescoring the catalog (rescore_user does nothing when the profile did not change).
-    rescore_user(session, user)
-    session.commit()
+    # Never rescore here: ranking runs in the background (services/ranking.py) and the Radar fills in as it goes.
+    # With BACKGROUND_RANKING off (tests, scripts) the work is done now, as before, so the next read finds it cached.
+    if get_settings().BACKGROUND_RANKING:
+        ranking.save_done(user.id)
+    else:
+        rescore_user(session, user)
+        session.commit()
     # Which preferences changed (names only, never the values) and how many facts were added.
     log_event("profile.update", changed_fields=changed, new_facts_count=len(body.new_facts))
     return get_profile(session, user)

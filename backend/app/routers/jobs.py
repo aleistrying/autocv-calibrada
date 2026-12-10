@@ -8,8 +8,9 @@ from sqlalchemy.orm import Session
 from backend.app.auth import current_user
 from backend.app.db import get_session
 from backend.app.models import User
-from backend.app.schemas import FeedOut, JobDetailOut, PostingDetailOut, SkillGapItem, SkillGapsOut
+from backend.app.schemas import FeedOut, JobDetailOut, PostingDetailOut, RankingStatusOut, SkillGapItem, SkillGapsOut
 from backend.app.services import jobs as svc
+from backend.app.services import ranking
 from backend.app.services.applications import find_application, to_out
 from ml.gaps import skill_gaps
 
@@ -23,7 +24,13 @@ def feed(posted_within_days: int | None = Query(None, ge=1, le=365), city: str |
          sort: Literal["fit", "date", "salary"] = "fit", include_blocked: bool = False,
          user: User = Depends(current_user), session: Session = Depends(get_session)) -> FeedOut:
     """Capped and never padded with weak jobs. FAIL-gated jobs only with include_blocked=true."""
-    return svc.get_feed(session, user, posted_within_days, city, work_mode, education, sort, include_blocked)
+    return ranking.feed(session, user, posted_within_days, city, work_mode, education, sort, include_blocked)
+
+
+@router.get("/jobs/ranking-status", response_model=RankingStatusOut)
+def ranking_status(user: User = Depends(current_user), session: Session = Depends(get_session)) -> RankingStatusOut:
+    """Whether the background ranking is still running and how it is going, in words only (never a number)."""
+    return RankingStatusOut(**ranking.status(session, user))
 
 
 @router.get("/jobs/{posting_id}", response_model=JobDetailOut)

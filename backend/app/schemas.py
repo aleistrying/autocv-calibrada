@@ -365,6 +365,13 @@ class FeedOut(BaseModel):
     rank_note: str | None = None  # why AI order was not used, or only partly (switch off, limit reached)
 
 
+class RankingStatusOut(BaseModel):
+    """Deliberately no counts, totals or percentages: the user must not learn how many postings we hold."""
+    state: Literal["idle", "ranking", "ready"]
+    top_picks_ready: bool
+    stage: Literal["sorting", "some", "enough", "many", "done"]
+
+
 class JobDetailOut(BaseModel):
     posting: PostingDetailOut
     match: MatchOut | None

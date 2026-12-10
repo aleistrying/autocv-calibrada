@@ -147,6 +147,9 @@ class Settings(BaseSettings):
     SLACK_WEBHOOK_URL: str = ""
     INGEST_CRON: str = "0 8 * * *"
     SCHEDULER_ENABLED: bool = False
+    # True: the feed answers at once with the matches already scored and ranks the rest in a background thread
+    # (services/ranking.py). False: the feed scores everything before it answers (tests, scripts).
+    BACKGROUND_RANKING: bool = True
     INGEST_LIVE: bool = False  # fetch the public boards in ingest/sources.yaml; off = fixture only (tests, CI)
     LOCAL_POSTINGS_JSONL: str = ""  # your own postings file, outside the repo; set = the "local" source is on
     # Per-user ingest (ingest/queries.py): the daily run builds one query per (title, place) from every user's
