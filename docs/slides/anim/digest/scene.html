@@ -11,10 +11,10 @@
        PostgreSQL + pgvector on a server or SQLite on a laptop
     2. the scheduler inside that process (APScheduler, INGEST_CRON "0 8 * * *", off unless SCHEDULER_ENABLED):
        refresh, rescore, alert on failure, then one Slack digest of the new matches (with the chime)
-    3. CI: 5 jobs (.github/workflows/ci.yml), fake LLM and embeddings; they ran on every pull request until the free
-       Actions minutes ran out on Dec 7; since then the same gate (python scripts/dev.py test) runs locally before every merge
-    4. deploy: demo day is a local run with the backup video (no AWS launch before Dec 10; the EC2 script of #64
-       stays ready); a free public test on Render + Neon (infra/deploy/FREE_PUBLIC_TEST.md)
+    3. CI: GitHub Actions (.github/workflows/ci.yml), fake LLM and embeddings, on every pull request and every push to
+       main (6 jobs in the file; the card lists 5 groups); the same gate also runs locally (python scripts/dev.py test)
+    4. deploy: demo day runs live on EC2 in ca-central-1 with Bedrock models (Nova, Titan V2, Nova Lite redaction),
+       opened by public IP and torn down after; the local fake-model run and the backup video are the backups; a free public test on Render + Neon (infra/deploy/FREE_PUBLIC_TEST.md)
     5. cost: the figures in infra/deploy/README.md and README.md (checked 2026-12-06); the LLM row is the measured
      tokens of the Dec 6 Haiku run over 173 postings (742,840 in, 262,964 out) at list price, about 0.12 cents a
      posting
@@ -162,7 +162,7 @@ h1 svg{color:var(--acc)}
 
 
   <div class="box card" id="ci">
-    <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>GitHub Actions<small>until Dec 7 · now local</small></div>
+    <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>GitHub Actions<small>every PR and push</small></div>
     <ul class="rows">
       <li id="c0"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7"/></svg>backend tests <small>SQLite</small></li>
       <li id="c1"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7"/></svg>backend tests <small>Postgres + pgvector</small></li>
@@ -175,19 +175,19 @@ h1 svg{color:var(--acc)}
 
   <div class="box card" id="dep">
     <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/><path d="M12 12v7M9 15l3-3 3 3"/></svg>Docker deploy</div>
-    <div class="where" id="d0"><b>Demo day · Dec 10</b><span>local run on a laptop</span><span>backup video</span></div>
+    <div class="where" id="d0"><b>Demo day · Dec 10</b><span>live on EC2, ca-central-1</span><span>backups: local run, video</span></div>
     <div class="where" id="d1"><b>Free public test</b><span>Render + Neon, no card on file</span><span>sleeps after 15 idle minutes</span></div>
   </div>
 
   <div class="box card" id="cost">
     <div class="hd"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.6-.6-3-1.6M12 6v2M12 16v2"/></svg>Cost<small>USD</small></div>
     <ul class="cost">
-      <li id="k0">Demo day, local run<b>0</b></li>
+      <li id="k0">Demo day, EC2 + Bedrock<b>0.09–0.12</b></li>
       <li id="k1">Free public test<b>0</b></li>
       <li id="k2">LLM, Haiku, 173 postings<b>about 0.21</b></li>
       <li id="k3" class="plan">Phase 3 cloud, planned<b>100–135/mo</b></li>
     </ul>
-    <div class="foot" id="costFoot">qwen3:4b: free on a local GPU, ~8 s a job<br>Claude: paid API, monthly spend cap</div>
+    <div class="foot" id="costFoot">List prices; Billing console is the truth<br>Claude eval: paid API, monthly spend cap</div>
   </div>
 </div>
 
