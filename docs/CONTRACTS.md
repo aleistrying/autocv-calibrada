@@ -654,8 +654,9 @@ No iframe: job sites forbid framing and it would add risk.
   its tool result becomes `{"proposed_action": null, "posting_id", "current_status", "not_proposed": "<job> is
   marked as <status> | is not in your applications. Nothing was proposed: the question does not ask for a
   change."}` (`steps` still records `{"blocked": ...}`).
-- The Profile page's CV check and copy follow `MAX_CV_UPLOAD_BYTES` (20 MiB, from feat/ai-redact-preview):
-  `MAX_CV_BYTES` in `frontend/src/pages/Profile.tsx`, "PDF or DOCX, up to 20 MB".
+- The Profile page's CV check and copy use 5 MB (`MAX_CV_MB` in `frontend/src/pages/Profile.tsx`, "PDF or DOCX, up
+  to 5 MB"): the smallest `MAX_CV_UPLOAD_BYTES` we deploy (5 MiB on the public demo, 20 MiB by default), since the
+  API does not report the limit. The server's 413 `file_too_large` still names its own limit.
 - Frontend: the CV input is a button (`cv-choose`) + file name (`cv-filename`) + drop target (`cv-drop`); the
   hidden native input keeps the "CV file" label. "See what the AI sees" (`redact-preview-open`) calls
   `POST /v1/cv/redact-preview` with the chosen file and shows `text` and the non-zero `counts` in a sheet
