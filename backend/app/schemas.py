@@ -100,7 +100,6 @@ class UserOut(ORM):
     is_admin: bool = False
 
 
-
 class TokenOut(BaseModel):
     access_token: str
     token_type: Literal["bearer"] = "bearer"

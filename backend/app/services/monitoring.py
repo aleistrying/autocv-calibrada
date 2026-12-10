@@ -206,7 +206,6 @@ def jobs_metrics(session: Session, now: datetime) -> JobsMetrics:
         no_skill_fit_cap=NO_SKILL_EVIDENCE_FIT_CAP)
 
 
-
 def _label(result: dict) -> str:
     """What the user sees on the card: Blocked when a gate failed, else the fit label (strong/possible/weak)."""
     return "blocked" if result.get("eligibility") == "FAIL" else str(result.get("fit_label") or "weak")

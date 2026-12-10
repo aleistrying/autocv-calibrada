@@ -191,7 +191,6 @@ class Settings(BaseSettings):
         """True when ADMIN_EMAILS lists this address (case and surrounding spaces ignored)."""
         return email.strip().lower() in self.admin_emails
 
-
     def email_allowed(self, email: str) -> bool:
         """True when ALLOWED_EMAILS is empty, lists this email, or lists its "@domain"."""
         entries = _email_set(self.ALLOWED_EMAILS)

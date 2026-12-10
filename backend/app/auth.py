@@ -100,7 +100,6 @@ def admin_user(user: User = Depends(current_user)) -> User:
     return user
 
 
-
 def verify_google_id_token(token: str) -> dict:
     """Verify signature, expiry and audience (GOOGLE_CLIENT_ID). Tests monkeypatch this function."""
     from google.auth.transport import requests as google_requests

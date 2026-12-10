@@ -78,7 +78,6 @@ def is_admin(user: User) -> bool:
     return get_settings().is_admin_email(user.email)
 
 
-
 def enforce_write_policy(request: Request, user: User) -> None:
     """403 `demo_read_only` for a write the demo does not allow this user."""
     s = get_settings()
