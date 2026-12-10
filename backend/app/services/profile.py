@@ -152,9 +152,9 @@ def drop_duplicate_facts(session: Session, user: User, keys: set[tuple[str, str]
 
 
 def embed_fact(session: Session, fact: Fact) -> None:
-    """Store/refresh the fact embedding (used by maxsim). Only confirmed facts are embedded."""
+    """Store/refresh the fact embedding (used by maxsim). Only confirmed, non-blank facts are embedded."""
     session.execute(delete(FactEmbedding).where(FactEmbedding.fact_id == fact.id))
-    if fact.confirmed:
+    if fact.confirmed and (fact.value or "").strip():
         embedder = get_embedder()
         vec = embed_cached(session, [fact.value], embedder)[0]
         model, dim = embed_key(embedder)

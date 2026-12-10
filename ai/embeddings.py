@@ -10,6 +10,9 @@ vectors from different models or sizes are never compared: `check_same_space` / 
 normalized text), then an optional persistent store (ai/embedding_cache.py, the `embedding_cache` table), then the
 embedder for the misses only, in one batch. Code with a database session calls `ai.embedding_cache.embed_cached`;
 pure scoring code (ml/) calls `embed_one`, which reads the memo the services warm from the database first.
+
+Empty or whitespace-only text is never sent to an embedder (Titan rejects it with a ValidationException): it gets
+the zero vector, whose cosine with anything is 0, and is never cached.
 """
 
 import hashlib
@@ -57,6 +60,11 @@ def _bucket(feature: str) -> tuple[int, float]:
     idx = int.from_bytes(h[:4], "little") % DIM
     sign = 1.0 if h[4] & 1 else -1.0
     return idx, sign
+
+
+def zero_vector(dim: int) -> list[float]:
+    """The vector of empty text: cosine 0 with everything, so a blank profile or fact adds nothing to a score."""
+    return [0.0] * dim
 
 
 def l2_normalize(vec: list[float]) -> list[float]:
@@ -165,11 +173,15 @@ class TitanEmbedder:
         embed_stats["input_tokens"] += int(data.get("inputTextTokenCount") or 0)
         return l2_normalize([float(x) for x in vec])
 
+    def _one_or_zero(self, text: str) -> list[float]:
+        # Titan refuses empty input (ValidationException): blank text is the zero vector, never a call.
+        return self._one(text) if text.strip() else zero_vector(self.dim)
+
     def embed(self, texts: list[str]) -> list[list[float]]:
         if len(texts) <= 1:
-            return [self._one(t) for t in texts]
+            return [self._one_or_zero(t) for t in texts]
         with ThreadPoolExecutor(max_workers=8) as pool:
-            return list(pool.map(self._one, texts))
+            return list(pool.map(self._one_or_zero, texts))
 
 
 def embed_key(embedder=None) -> tuple[str, int]:
@@ -260,7 +272,8 @@ def embed_texts(texts: list[str], embedder=None, store: VectorStore | None = Non
                 report: Callable[[CacheReport], None] | None = None) -> list[list[float]]:
     """Vectors for `texts`, in order. Memo, then `store` (batch lookup), then the embedder for the misses only
     (deduplicated, one batch call: fastembed batches, Titan runs them in parallel), then the misses are written to
-    the memo and the store. A vector of the wrong size is refused (EmbeddingMismatch), never cached."""
+    the memo and the store. A vector of the wrong size is refused (EmbeddingMismatch), never cached. Blank texts
+    get the zero vector without touching the memo, the store or the embedder."""
     start = time.perf_counter()
     e = embedder or get_embedder()
     model, dim = e.model, e.dim
@@ -268,11 +281,14 @@ def embed_texts(texts: list[str], embedder=None, store: VectorStore | None = Non
     keys = [hashlib.sha256(n.encode("utf-8")).hexdigest() for n in normalized]
     found: dict[str, list[float]] = {}
     rep = CacheReport(requested=len(texts), unique=len(set(keys)))
+    blank = hashlib.sha256(b"").hexdigest()
+    if blank in keys:  # never embedded, never cached: the zero vector (Titan would refuse the call)
+        found[blank] = zero_vector(dim)
     for k in dict.fromkeys(keys):
-        vec = _memo_get((model, dim, k))
+        vec = _memo_get((model, dim, k)) if k not in found else None
         if vec is not None:
             found[k] = list(vec)
-    rep.memo_hits = len(found)
+            rep.memo_hits += 1
     if store is not None:
         wanted = [k for k in dict.fromkeys(keys) if k not in found]
         if wanted:
