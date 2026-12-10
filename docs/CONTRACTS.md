@@ -216,6 +216,7 @@ class MatchResult(BaseModel):
     coverage: float                       # share of category weight that was known (not unknown)
     reasons: list[Reason]                 # exactly 3 when available
     missing_skills: list[str]
+    above_target_level: bool = False  # entry-only targets, job title names a higher level: ranks after
     skill_evidence: bool = True  # False: no hard skill to check; ranked after jobs with evidence, never in Today's 3
     explanations: list[Explanation]       # top 3 (weights for "weighted", SHAP for "learned")
     scorer_version: str

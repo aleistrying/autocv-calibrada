@@ -37,9 +37,12 @@ DEFAULT_THRESHOLDS = {"strong": 0.70, "possible": 0.45}
 NO_SKILL_EVIDENCE_FIT_CAP = 0.60
 NO_MUST_HAVES_REASON = "No required skills were found in this posting; read it to check the fit."
 SKILL_FLOOR = {"strong": 0.70, "possible": 0.25}
+# Strong also needs this many must-have skills the user actually has: "1 of 1: python" is 100% coverage on one
+# word, not proof (a "Forward Deployed Engineer" was Strong on that alone). Fewer is Possible at most.
+MIN_MATCHED_MUSTS_FOR_STRONG = 2
 LEARNED_FILE = "learned_v1.joblib"
 # Bumped whenever the label rules change, so stored matches are recomputed (it is part of the profile hash).
-LABEL_RULES_VERSION = "2026-12-10-no-evidence-rank"
+LABEL_RULES_VERSION = "2026-12-10-thin-evidence-level"
 
 
 # ------------------------------------------------------------------ learned artifact
@@ -94,7 +97,8 @@ class LearnedScorer:
 
 # ------------------------------------------------------------------ labels, reasons, explanations
 def fit_label(fit: float, cov: float | None, thresholds: dict[str, float], elig: str = "PASS",
-              skill_floor: dict[str, float] | None = None, nice: float | None = None) -> str:
+              skill_floor: dict[str, float] | None = None, nice: float | None = None,
+              n_have: int | None = None) -> str:
     """Threshold on fit, plus a skill floor so other professions never look strong.
 
     Strong needs proof on skills: `cov` (must-have coverage) must reach the strong floor. When the job lists no
@@ -103,12 +107,15 @@ def fit_label(fit: float, cov: float | None, thresholds: dict[str, float], elig:
     because the fit only averages the categories it knows (the mechanical engineer shown a Junior Data Analyst
     job as strong, tests/unit/test_strong_calibration.py).
     With open questions (UNKNOWN gates) and little skill overlap, "possible" needs half the must-haves.
+    `n_have` (must-haves the user has) below MIN_MATCHED_MUSTS_FOR_STRONG rules Strong out.
     `skill_floor` replaces SKILL_FLOOR (the threshold sweep, evals/threshold_sweep.py, passes its grid here).
     """
     floors = skill_floor or SKILL_FLOOR
 
     def floor_ok(level: str) -> bool:
         if level == "strong":
+            if cov is not None and n_have is not None and n_have < MIN_MATCHED_MUSTS_FOR_STRONG:
+                return False
             evidence = cov if cov is not None else nice
             return evidence is not None and evidence >= floors["strong"]
         if cov is None:
@@ -269,8 +276,10 @@ def score_many(profile: ProfileView, postings: list[PostingView], now: datetime 
         has_evidence = not (cov is None and nice is None)
         if not has_evidence:  # nothing to check on skills: the number must not look like proof
             fit = min(fit, NO_SKILL_EVIDENCE_FIT_CAP)
-        missing = [s for s, w in must_weights(profile, posting).items() if w == 0]
-        label = cap_label(fit_label(fit, cov, thresholds, eligibility(gates), nice=nice), gates)
+        mw = must_weights(profile, posting)
+        missing = [s for s, w in mw.items() if w == 0]
+        label = cap_label(fit_label(fit, cov, thresholds, eligibility(gates), nice=nice,
+                                    n_have=len(mw) - len(missing)), gates)
         reasons = build_reasons(profile, posting, gates)
         if cov is None:  # no hard must-haves: say so first, instead of three reasons that read like a match
             reasons = [Reason(text=NO_MUST_HAVES_REASON, source="posting", kind="open"), *reasons[:2]]
@@ -284,6 +293,7 @@ def score_many(profile: ProfileView, postings: list[PostingView], now: datetime 
             scorers=[ScorerOutput(name=k, value=round(v, 4)) for k, v in values.items()],
             coverage=round(coverage, 4), reasons=reasons, missing_skills=missing,
             skill_evidence=has_evidence,
+            above_target_level=direction.above_target_level(profile, posting),
             explanations=explanations, scorer_version=version))
     return results
 

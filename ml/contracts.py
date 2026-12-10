@@ -59,6 +59,8 @@ class MatchResult(BaseModel):
     # False when the posting has no hard skill to check (extraction found none): the feed ranks it after jobs
     # with evidence and Today's 3 skips it. Defaults to True so stored older matches still load.
     skill_evidence: bool = True
+    # True when all the user's targets are intern / co-op level and the title names a higher level: ranks after.
+    above_target_level: bool = False
     explanations: list[Explanation]  # top 3
     scorer_version: str
 

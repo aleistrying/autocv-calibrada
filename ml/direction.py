@@ -12,7 +12,9 @@ Every rule is one sentence:
 4. direction = 0.6 x title + 0.4 x level; title only when the target titles name no level.
 5. fit = w x weighted fit + (1 - w) x direction, w = 0.8 / 0.6 / 0.4 for skills / mix / direction; no answer
    (fit_focus None) counts as skills.
-6. Caps (never gates; the job stays visible): a job two levels above the level you target can't be Strong, and
+6. Entry-only targets: a job whose title names a higher level (Staff, Senior, Lead, Manager, II, Intermediate)
+   is not Strong and ranks after entry and unlabeled jobs (`above_target_level`).
+7. Caps (never gates; the job stays visible): a job two levels above the level you target can't be Strong, and
    neither can a job whose title is unlike every target title.
 """
 
@@ -93,12 +95,21 @@ def blend(profile: ProfileView, posting: PostingView, skill_fit: float) -> float
     return w * skill_fit + (1 - w) * found[0]
 
 
+def above_target_level(profile: ProfileView, posting: PostingView) -> bool:
+    """True when every target title is entry level (intern / co-op / new grad) and the job's title names a
+    higher one (Staff, Senior, Lead, Manager, II, Intermediate). Such a job ranks after entry and unlabeled ones."""
+    targets = target_levels(profile.target_titles)
+    return bool(targets) and max(targets) == LEVELS["entry"] and seniority(posting.title) in ("mid", "senior")
+
+
 def strong_cap_reason(profile: ProfileView, posting: PostingView) -> str | None:
     """Why this job can't be Strong for this user's direction, or None. Only with target titles."""
     title = title_match(profile, posting)
     if title is None:
         return None
     targets = target_levels(profile.target_titles)
+    if above_target_level(profile, posting):
+        return f"Higher level than your {LEVEL_WORDS[0]} targets."
     if targets and posting_level(posting.title) - max(targets) >= 2:
         return f"Senior role; your targets are {LEVEL_WORDS[max(targets)]} level."
     if title[0] < OFF_TARGET:

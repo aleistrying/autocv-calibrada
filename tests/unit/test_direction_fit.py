@@ -160,3 +160,33 @@ def test_staff_with_any_one_or_two_words_before_engineer_is_senior():
     assert direction.posting_level("Staff Fullstack Engineer, Okta Secures AI") == 2
     assert direction.posting_level("Staff FullStack Engineer, Secures AI") == 2
     assert direction.posting_level("Staff Accountant") == 1  # not an engineering ladder title
+
+
+# ------------------------------------------------------------------ entry-only targets (follow-up to #194)
+ENTRY_TARGETS = ["GenAi Intern", "AI/ML Intern", "ML Coop", "AI Coop"]
+
+
+@pytest.mark.parametrize("title", ["Staff Machine Learning Product Engineer", "Intermediate Software Engineer",
+                                   "Machine Learning Engineer II", "Senior Data Scientist", "Engineering Manager"])
+def test_higher_level_titles_are_above_entry_only_targets(title):
+    assert direction.above_target_level(profile(ENTRY_TARGETS), posting(title))
+
+
+@pytest.mark.parametrize("title", ["Machine Learning Intern", "Data Scientist", "Forward Deployed Engineer"])
+def test_entry_and_unlabeled_titles_are_not_above_entry_targets(title):
+    assert not direction.above_target_level(profile(ENTRY_TARGETS), posting(title))
+
+
+def test_no_flag_when_a_target_names_a_higher_level_or_none():
+    assert not direction.above_target_level(profile(["Data Scientist"]), posting("Senior Data Scientist"))
+    assert not direction.above_target_level(profile(), posting("Senior Data Scientist"))
+
+
+def test_above_level_jobs_rank_after_entry_ones_and_are_not_strong():
+    from ml.score import score_many
+    p = profile(ENTRY_TARGETS, focus="mix")
+    jobs = [posting("Staff Machine Learning Product Engineer", 1), posting("Machine Learning Engineer II", 2),
+            posting("Machine Learning Intern", 3)]
+    res = {r.posting_id: r for r in score_many(p, jobs, NOW, active="weighted")}
+    assert res[1].above_target_level and res[2].above_target_level and not res[3].above_target_level
+    assert res[1].fit_label != "strong" and res[2].fit_label != "strong"
