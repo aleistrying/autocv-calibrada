@@ -168,12 +168,12 @@ export function Radar() {
           </p>
           <p className="text-sm text-ink-muted">We match jobs to the facts you confirm in your Profile.</p>
           <Link
-            to="/profile"
+            to={pendingFacts > 0 ? "/profile" : "/welcome"}
             className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-lg bg-acc px-4 text-[0.9375rem] font-semibold text-acc-ink hover:brightness-95"
             data-testid={pendingFacts > 0 ? "feed-review-facts" : undefined}
           >
-            <Icon name="user" size={16} />
-            {pendingFacts > 0 ? "Review facts" : "Go to Profile"}
+            <Icon name={pendingFacts > 0 ? "user" : "upload"} size={16} />
+            {pendingFacts > 0 ? "Review facts" : "Upload your CV"}
           </Link>
         </Card>
       )}
