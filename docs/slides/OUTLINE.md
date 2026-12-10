@@ -276,7 +276,7 @@ under one "synthetic test set" label: right answer 94% (17 of 18, the Dec 6 re-r
 23/23, and "cites its sources" 83% with prompt v3 → 92% with v4 on the same day, same code and Sonnet judge (#102,
 two v4 samples; one answer in 12, so the claim is "meets the targets", not "better"). The earlier "58% → 92%"
 compared a Dec 6 v3 run with the Dec 7 v4 runs and was removed. Takeaway: "Tested on Claude Haiku, 13× cheaper than
-Sonnet. Demo runs Nova on Bedrock." Sonnet's scores (100% right, 23/23, 83% grounded), extraction on real
+Sonnet; demo: Nova" (the live demo runs Amazon Nova on Bedrock). Sonnet's scores (100% right, 23/23, 83% grounded), extraction on real
 postings (`job_extract` v3 → v4: 7.2 → 5.9 must-haves per posting on 460 postings) and the AI re-rank on the
 search4 run's 2,638 postings (10 → 12 of 15 when widened, AI-judged, not significant) moved to the speaker notes. The wording below
 is Brayan's (#92); the v4-on-Haiku run he lists as not yet measured has since been run.
