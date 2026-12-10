@@ -234,7 +234,7 @@ The assistant is a small loop in plain Python. At each step the model either cal
 answers, with at most four tool calls. It can only answer from what the tools returned, so every answer
 shows the tool, why it picked it, and the sources. If nothing is similar enough, it says it couldn't find
 it instead of guessing. It never writes by itself: it proposes a change and the user approves it. On
-Claude Haiku it chose the right tool 18 times out of 18.
+Claude Haiku, the team measured that it chose the right tool 18 times out of 18.
 
 **Q&A prep**
 - *Why plain Python instead of LangChain?* The loop is about 180 lines we can read and test line by line;
