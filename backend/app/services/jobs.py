@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from ai.embedding_cache import embed_cached
 from ai.embeddings import embed_key
 from ai.rag import visible_clause
+from backend.app.db import is_postgres
 from backend.app.errors import AppError
 from backend.app.models import (
     Application,
@@ -157,6 +158,22 @@ def warm_embeddings(session: Session, profile: ProfileView, views: list[PostingV
     embed_cached(session, embedding_texts(profile, views))
 
 
+def upsert_matches(session: Session, rows: list[dict]) -> None:
+    """Insert or overwrite (user_id, posting_id) match rows in one statement per batch. Two feed loads of the same
+    user (the deck's iframe and another tab) may both find a match missing and both write it: with a plain INSERT
+    the second one failed on uq_matches_user_posting and the feed was a 500; here the later write simply wins."""
+    if is_postgres(session):
+        from sqlalchemy.dialects.postgresql import insert
+    else:
+        from sqlalchemy.dialects.sqlite import insert
+    for i in range(0, len(rows), 500):
+        stmt = insert(Match).values(rows[i:i + 500])
+        stmt = stmt.on_conflict_do_update(index_elements=["user_id", "posting_id"],
+                                          set_={c: stmt.excluded[c] for c in
+                                                ("result", "scorer_version", "profile_hash", "computed_at")})
+        session.execute(stmt)
+
+
 def rescore_user(session: Session, user: User, force: bool = False) -> int:
     """Recompute matches for every visible active posting when the profile or catalog changed."""
     profile = profile_view(session, user)
@@ -172,14 +189,11 @@ def rescore_user(session: Session, user: User, force: bool = False) -> int:
     warm_embeddings(session, profile, views)
     results = score_many(profile, views)
     now = datetime.now(UTC)
-    for r in results:
-        m = existing.get(r.posting_id)
-        if m is None:
-            session.add(Match(user_id=user.id, posting_id=r.posting_id, result=r.model_dump(mode="json"),
-                              scorer_version=r.scorer_version, profile_hash=phash, computed_at=now))
-        else:
-            m.result, m.scorer_version, m.profile_hash, m.computed_at = (r.model_dump(mode="json"),
-                                                                         r.scorer_version, phash, now)
+    upsert_matches(session, [{"user_id": user.id, "posting_id": r.posting_id, "result": r.model_dump(mode="json"),
+                              "scorer_version": r.scorer_version, "profile_hash": phash, "computed_at": now}
+                             for r in results])
+    for m in existing.values():  # the rows were written with SQL, not through these objects: reload on next read
+        session.expire(m)
     visible_ids = {p.id for p in postings}
     gone_ids = [pid for pid in existing if pid not in visible_ids]
     if gone_ids:
