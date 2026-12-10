@@ -465,20 +465,26 @@ ship_db() {   # ship_db IP DUMP
   say "copying $(du -h "$dump" | cut -f1) database dump to the instance"
   remote "$pub" 'umask 077; cat > ~/autocv/db_snapshot.dump.part && mv ~/autocv/db_snapshot.dump.part ~/autocv/db_snapshot.dump' < "$dump"
   say "restoring it into the compose Postgres (one transaction), api stopped meanwhile"
-  remote "$pub" bash -s <<'REMOTE' || rc=$?
+  # The script below reaches the server on stdin, so every command in it that could read stdin (docker compose
+  # exec/stop/start) gets </dev/null; otherwise the first one swallows the rest of the script and nothing is restored.
+  local out; out=$(remote "$pub" bash -s <<'REMOTE'
 set -u
 cd ~/autocv
 dc() { sudo docker compose -f infra/docker-compose.yml --env-file .env "$@"; }
 for _ in $(seq 1 30); do
-  dc exec -T db sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null 2>&1 && break; sleep 2
+  dc exec -T db sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' </dev/null >/dev/null 2>&1 && break; sleep 2
 done
-dc stop api >/dev/null 2>&1
+dc stop api </dev/null >/dev/null 2>&1
 rc=0
 dc exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --no-acl \
   --single-transaction --exit-on-error' < db_snapshot.dump || rc=$?
-dc start api >/dev/null 2>&1
+dc start api </dev/null >/dev/null 2>&1
+echo "restore-finished rc=$rc"
 exit "$rc"
 REMOTE
+) || rc=$?
+  # If the marker is missing, the script stopped early (e.g. stdin was swallowed): never report that as restored.
+  grep -q '^restore-finished' <<<"$out" || die "the restore script did not run to the end on $pub (nothing restored)"
   [ "$rc" = 0 ] || die "pg_restore failed (exit $rc): the database was left as it was; the api was restarted"
   local host; host=$(sslip_host "$pub")
   wait_health "https://$host" 40 || warn "https://$host/health not answering yet after the restore"
@@ -595,7 +601,14 @@ cmd_up() {
 
   wait_ssh "$pub"
   say "waiting for user-data (swap + Docker, first boot only: ~2 min)"
-  remote "$pub" 'sudo cloud-init status --wait >/dev/null; test -f /var/lib/calibrada-docker-ready'
+  # cloud-init can report "degraded" (exit 2) while our script still finishes, so wait for the marker file itself
+  # (up to 10 min) and, if it never appears, print the tail of the boot log instead of failing silently.
+  if ! remote "$pub" 'sudo cloud-init status --wait >/dev/null 2>&1; for _ in $(seq 1 120); do
+                        test -f /var/lib/calibrada-docker-ready && exit 0; sleep 5; done; exit 1'; then
+    warn "user-data did not finish; last lines of /var/log/cloud-init-output.log:"
+    remote "$pub" 'sudo tail -n 25 /var/log/cloud-init-output.log' >&2 || true
+    die "first-boot setup failed on $pub (see the log above)"
+  fi
 
   say "shipping $GIT_REF and $ENV_FILE"
   git -C "$REPO_ROOT" archive --format=tar "$GIT_REF" | remote "$pub" 'mkdir -p ~/autocv && tar -x -C ~/autocv'
