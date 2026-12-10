@@ -48,6 +48,7 @@ class _Job:
     good: int = 0  # strong/possible, not blocked: kept server-side, never sent
     finished: bool = False
     first: set[int] = field(default_factory=set)  # postings someone is looking at: scored before everything else
+    thread: threading.Thread | None = None
 
 
 _jobs: dict[int, _Job] = {}
@@ -81,7 +82,16 @@ def _is_good(r: MatchResult) -> bool:
     return r.fit_label in ("strong", "possible") and r.eligibility != "FAIL"
 
 
-def _run(user_id: int, job: _Job) -> None:
+def _run(user_id: int, job: _Job, previous: _Job | None = None) -> None:
+    # One ranking per user at a time: a superseded job stops at its next batch write, and the new one waits for
+    # that before loading anything, so two never hold the catalogue in memory together on a small server.
+    if previous is not None and previous.thread is not None:
+        previous.thread.join(timeout=60)
+    if job.cancel.is_set():
+        with _lock:
+            if _jobs.get(user_id) is job:
+                del _jobs[user_id]
+        return
     session = SessionLocal()
     try:
         user = session.get(User, user_id)
@@ -95,6 +105,8 @@ def _run(user_id: int, job: _Job) -> None:
 
         def on_batch(batch: list[MatchResult]) -> None:
             job.good += sum(_is_good(r) for r in batch)
+            if job.cancel.is_set():  # superseded: stop now instead of scoring the rest for nothing
+                raise Superseded
 
         jobs.rescore_user(session, user, priority=lambda pr, v: priority_order(pr, v, job.first),
                           write_guard=guard, on_batch=on_batch)
@@ -130,7 +142,8 @@ def start(user_id: int, first: set[int] = frozenset()) -> None:
     if old is not None:
         with old.write_lock:  # a batch being committed finishes first
             old.cancel.set()
-    threading.Thread(target=_run, args=(user_id, job), name=f"ranking-{user_id}", daemon=True).start()
+    job.thread = threading.Thread(target=_run, args=(user_id, job, old), name=f"ranking-{user_id}", daemon=True)
+    job.thread.start()
 
 
 def save_done(user_id: int) -> None:
