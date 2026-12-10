@@ -1,7 +1,7 @@
 /**
  * App shell for signed-in pages: a header with the logo, navigation, the Ask button and sign out.
- * On phones the navigation moves to a bottom tab bar (thumb reach) and the header keeps Ask (and, in dev mode,
- * the Lab button).
+ * On phones the navigation moves to a bottom tab bar (thumb reach) and the header keeps Ask (and, for admins,
+ * the Lab and Monitoring buttons).
  * The job drawer provider wraps every page so any component can open a job. The tour provider adds the
  * first-run spotlight tour; the "?" help menu in the header replays it and links to the About page.
  */
@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../auth";
 import { AssistantSheet } from "./AssistantSheet";
-import { DevBadge, useDevMode } from "./DevMode";
+import { DevBadge } from "./DevMode";
 import { Icon, type IconName } from "./Icon";
 import { JobDrawerProvider } from "./JobDrawer";
 import { TourProvider, useTour } from "./Tour";
@@ -23,13 +23,15 @@ const NAV: { to: string; label: string; short: string; icon: IconName }[] = [
   { to: "/profile", label: "Profile", short: "Profile", icon: "user" },
 ];
 
-export function Logo() {
+/** `compact`: the word goes on phones (an admin's header has two more buttons to fit in 360 px). */
+export function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <span className="flex items-center gap-2 font-bold tracking-tight">
       <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-acc text-acc-ink">
         <Icon name="radar" size={20} />
       </span>
-      <span className="text-[1.0625rem]">AutoCV</span>
+      <span className={`text-[1.0625rem] ${compact ? "sr-only sm:not-sr-only" : ""}`}>AutoCV</span>
+
     </span>
   );
 }
@@ -42,29 +44,38 @@ export function Layout() {
   );
 }
 
+const ADMIN_LINKS: { to: string; label: string; title: string; icon: IconName; testId: string; dev: boolean }[] = [
+  { to: "/monitoring", label: "Monitor", title: "Monitoring (admins only)", icon: "activity", testId: "monitoring-open", dev: false },
+  { to: "/lab", label: "Lab", title: "Lab (developer console)", icon: "flask", testId: "lab-open", dev: true },
+];
+
 /**
- * The Lab is a developer console, not a place users go, so it is a dashed button next to Ask instead of a nav
- * item, and only in dev mode (DEV_MODE). Phones get the icon alone; wider screens add "Lab" and the Dev badge.
+ * Admin pages are consoles, not places users go, so they are dashed buttons next to Ask instead of nav items, and
+ * only for admins (`user.is_admin`, from ADMIN_EMAILS on the server). Phones get the icon alone; wider screens add
+ * the word, and the Lab its Dev badge.
  */
-function LabButton() {
+function AdminButton({ to, label, title, icon, testId, dev }: (typeof ADMIN_LINKS)[number]) {
   return (
     <NavLink
-      to="/lab"
-      aria-label="Lab"
-      title="Lab (developer console)"
-      data-testid="lab-open"
+      to={to}
+      aria-label={label}
+      title={title}
+      data-testid={testId}
       className={({ isActive }) =>
         `inline-flex h-10 min-w-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-dashed border-line-strong px-2 text-[0.9375rem] transition-colors duration-[var(--dur-1)] sm:px-3 ${
           isActive ? "bg-sunken font-semibold text-ink" : "font-medium text-ink-muted hover:bg-sunken hover:text-ink"
         }`
       }
     >
-      <Icon name="flask" size={18} />
-      <span className="hidden sm:inline">Lab</span>
+      <Icon name={icon} size={18} />
+      <span className="hidden sm:inline">{label}</span>
       {/* DevBadge sets its own display, so a wrapper does the hiding on phones. */}
-      <span className="hidden sm:inline-flex">
-        <DevBadge />
-      </span>
+      {dev && (
+        <span className="hidden sm:inline-flex">
+          <DevBadge />
+        </span>
+      )}
+
     </NavLink>
   );
 }
@@ -148,7 +159,6 @@ function Shell() {
   const { user, logout } = useAuth();
   const [assistantOpen, setAssistantOpen] = useState(false);
   const toast = useToast();
-  const { devMode } = useDevMode();
   const signOut = () => {
     logout();
     toast("Signed out");
@@ -161,7 +171,7 @@ function Shell() {
       <header className="sticky top-0 z-20 border-b border-line bg-card">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4">
           <span className="mr-1 sm:mr-3">
-            <Logo />
+            <Logo compact={user?.is_admin} />
           </span>
           <nav aria-label="Main" className="hidden items-center gap-1 sm:flex">
             {NAV.map((n) => (
@@ -184,7 +194,8 @@ function Shell() {
           </nav>
           {/* Tighter gaps on phones: with the tour button the header must still fit a 360 px screen. */}
           <div className="ml-auto flex items-center gap-1 sm:gap-2">
-            {devMode && <LabButton />}
+            {user?.is_admin && ADMIN_LINKS.map((l) => <AdminButton key={l.to} {...l} />)}
+
             <Button onClick={() => setAssistantOpen(true)} aria-haspopup="dialog" data-testid="ask-open">
               <Icon name="sparkles" size={18} />
               Ask

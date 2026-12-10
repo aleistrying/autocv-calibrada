@@ -13,7 +13,11 @@ export interface ApiErrorBody { code: string; message: string; trace_id: string 
 
 /** dev_mode: the server runs with DEV_MODE (Lab, scorer numbers and raw posting text are served). */
 export interface AuthConfig { google_client_id: string; demo_login: boolean; dev_mode: boolean }
-export interface User { id: number; email: string; display_name: string; auth_provider: string; is_demo: boolean }
+/** is_admin: decided by the server on every request from ADMIN_EMAILS; true shows the Lab and Monitoring tabs. */
+export interface User {
+  id: number; email: string; display_name: string; auth_provider: string; is_demo: boolean; is_admin?: boolean;
+}
+
 export interface TokenOut { access_token: string; token_type: "bearer"; user: User }
 export interface Health {
   status: "ok" | "degraded"; db: string; embedder: string; llm_provider: string; llm_model: string;
@@ -229,4 +233,52 @@ export interface SuggestedRoles {
 export interface MatchedVia { kind: "suggested_role"; title: string }
 export interface FeedItem {
   matched_via?: MatchedVia | null;
+}
+
+/** GET /v1/admin/metrics (backend/app/schemas.py MetricsOut); how each number is measured: services/monitoring.py. */
+export interface CountItem { name: string; count: number }
+export interface DayCount { day: string; count: number; errors: number }
+export interface RouteGroupStats {
+  group: string; requests: number; errors_4xx: number; errors_5xx: number; p50_ms: number; p95_ms: number;
+}
+export interface ServiceMetrics {
+  window_s: number; started_at: string; uptime_s: number; requests: number; requests_per_min: number;
+  error_rate_4xx: number; error_rate_5xx: number; p50_ms: number; p95_ms: number; routes: RouteGroupStats[];
+  per_minute: { minute: string; requests: number; errors: number }[]; health: "ok" | "degraded"; db: string;
+  db_ms: number; scheduler: "running" | "disabled" | "stopped"; scheduler_next_run: string | null; ingest_cron: string;
+}
+export interface LLMUsageRow {
+  provider: string; model: string; prompt_name: string; prompt_version: string; calls: number; errors: number;
+  cache_hits: number; input_tokens: number; output_tokens: number; cost_usd: number; p95_ms: number;
+}
+export interface AIMetrics {
+  window_days: number; calls: number; provider_calls: number; cache_hit_rate: number; failures: number;
+  timeouts: number; retries: number; input_tokens: number; output_tokens: number; cost_usd: number; priced: boolean;
+  rows: LLMUsageRow[]; per_day: DayCount[]; embed_provider: string; embed_batches: number; embed_texts: number;
+  embed_computed: number; embed_cache_rows: number; kill_switch: boolean;
+}
+export interface GuardrailMetrics {
+  hits: CountItem[]; rejected_uploads: CountItem[]; signups_used: number; signups_cap: number;
+}
+export interface IngestRunSummary {
+  id: number; source: string; status: string; started_at: string; duration_s: number | null; fetched: number;
+  new: number; errors: number; error: string | null;
+}
+export interface JobsMetrics {
+  total: number; active: number; gone: number; new_per_day: DayCount[];
+  sources: { source: string; total: number; active: number }[]; runs: IngestRunSummary[];
+  with_requirements_rate: number; with_must_have_rate: number; no_skill_fit_cap: number;
+}
+export interface UserMatchStats {
+  user: string; kind: string; matches: number; strong: number; possible: number; weak: number; blocked: number;
+  unknown: number; saved: number; applied: number;
+}
+export interface EvalMetric { suite: string; variant: string; metric: string; value: number; n: number; created_at: string }
+export interface Metrics {
+  generated_at: string; db_measured_at: string; service: ServiceMetrics; ai: AIMetrics; guardrails: GuardrailMetrics;
+  jobs: JobsMetrics;
+  matching: {
+    overall: UserMatchStats; users: UserMatchStats[]; evals: EvalMetric[]; strong_threshold: number;
+    possible_threshold: number;
+  };
 }

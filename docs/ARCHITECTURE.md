@@ -178,7 +178,8 @@ row's module (or add a row in the same PR). One implementation per concern.
 | Which postings a user may see (public, or private and theirs; active only by default) | `ai/rag.py` (`visible_clause`) | `services/jobs.visible_postings` and RAG search both filter with it, in the query |
 | A user's tracked jobs, one application | `services/jobs.py` (`saved_posting_ids`), `services/applications.py` (`find_application`) | routers never write these queries |
 | API errors `{code, message, trace_id}` | `backend/app/errors.py` (`AppError`) | |
-| Signed-in user, Lab access (`ADMIN_EMAILS`) | `backend/app/auth.py` (`current_user`, `admin_user`); email lists via `config.py` (`Settings.admin_emails`, `email_allowed`) | routers never import another router (import-linter) |
+| Signed-in user, admin access (`ADMIN_EMAILS`) | `backend/app/auth.py` (`current_user`, `is_admin`, `admin_user`, `user_out`); email lists via `config.py` (`Settings.admin_emails`, `is_admin_email`, `email_allowed`) | the one admin rule; routers never import another router (import-linter) |
+| In-process request / guardrail counters (Monitoring) | `backend/app/metrics.py` (an `observability` sink); the snapshot in `services/monitoring.py` | counts log events, never adds instrumentation of its own; resets on restart |
 | Logging / observability | `backend/app/observability.py` (`log_event`, `log_http`, `timed`, `log_exception`) | never log CV text or prompts |
 | Database session, `EmbeddingVector`, `UTCDateTime` | `backend/app/db.py` | |
 | HTML -> text, location / province / work mode, salary, content hash | `ingest/normalize.py` | intake and discovery still have their own HTML parsers (KNOWN_ISSUES) |

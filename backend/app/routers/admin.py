@@ -1,4 +1,5 @@
-"""Lab operations: start an ingest run, list runs, and LLM call statistics. Admin-only (see auth.admin_user)."""
+"""Lab and Monitoring operations: start an ingest run, list runs, LLM call statistics and the measured monitoring
+snapshot. Admin-only (see auth.admin_user)."""
 
 import threading
 import time
@@ -6,7 +7,7 @@ from collections import defaultdict
 from datetime import UTC, datetime
 
 import numpy as np
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -16,7 +17,8 @@ from backend.app.db import get_session, session_scope
 from backend.app.errors import AppError
 from backend.app.models import IngestRun, LLMCall, User
 from backend.app.observability import log_event, timed
-from backend.app.schemas import DigestSendOut, IngestRunOut, IngestStartOut, LLMStatsOut, LLMStatsRow
+from backend.app.schemas import DigestSendOut, IngestRunOut, IngestStartOut, LLMStatsOut, LLMStatsRow, MetricsOut
+from backend.app.services import monitoring
 
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
 
@@ -75,7 +77,8 @@ def send_my_digest(user: User = Depends(admin_user), session: Session = Depends(
     30 s per user. Never returns the webhook; `preview` is the plain text that was sent."""
     from ingest.alerts.slack import build_user_digest, send
 
-    if user.email.lower() not in get_settings().admin_emails:
+    if not get_settings().is_admin_email(user.email):
+
         raise AppError(403, "forbidden", "The Slack digest goes only to users listed in ADMIN_EMAILS.")
     now = time.monotonic()
     with _digest_lock:
@@ -114,3 +117,10 @@ def llm_stats(_: User = Depends(admin_user), session: Session = Depends(get_sess
     return LLMStatsOut(total_calls=n, error_rate=(sum(not c.ok for c in calls) / n) if n else 0.0,
                        cache_hit_rate=(sum(c.cache_hit for c in calls) / n) if n else 0.0,
                        p50_ms=_pct(lat_all, 50), p95_ms=_pct(lat_all, 95), rows=rows)
+
+
+@router.get("/metrics", response_model=MetricsOut)
+def metrics(request: Request, _: User = Depends(admin_user), session: Session = Depends(get_session)) -> MetricsOut:
+    """The Monitoring page's data: service, AI usage, guardrails, jobs data and matching quality, each measured
+    (services/monitoring.py says how). Users appear only as "user #<id>". Read-only."""
+    return monitoring.snapshot(session, getattr(request.app.state, "scheduler", None))

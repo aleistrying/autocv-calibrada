@@ -352,7 +352,7 @@ Limit: the fake provider scores 0.986 to 1.000 on extraction, which is an upper 
 | Layers | routers -> services -> `ai` / `ml` / `ingest` | routers are thin; `ml` has no database or HTTP; import rules are checked by import-linter (`python scripts/dev.py arch`) |
 | Auth | `auth.py` | JWT HS256, 12 h (`JWT_EXPIRE_MINUTES`); Google sign-in verifies the ID token's signature, expiry and audience (`verify_google_id_token`), only `GOOGLE_CLIENT_ID` needed; email + password with scrypt (off by default, no email verification yet); demo login for Ana, Ben and a fresh guest |
 | Tenancy | `current_user`, `ai/rag.py:visible_clause` | every private route depends on `current_user`; user tables carry `user_id`; shared postings use one visibility rule (public, or private and mine) written once |
-| Admin | `auth.py:admin_user`, `routers/admin.py` | Lab endpoints need `ADMIN_EMAILS` (404 for everyone else when `DEV_MODE` is off): run ingest, list runs, send my digest, LLM stats |
+| Admin | `auth.py:is_admin`, `admin_user`, `routers/admin.py` | one rule: an email in `ADMIN_EMAILS` is admin from sign-up or sign-in, checked per request (404 for everyone else when `DEV_MODE` is off): run ingest, list runs, send my digest, LLM stats, monitoring metrics |
 | Errors | `errors.py:AppError` | every error is `{code, message, trace_id}` with an `X-Trace-Id` header |
 | LLM limits | `ratelimit.py:check_llm_quota` | sliding windows in memory: per user per hour, per client address per hour, global per day, and per-user quotas for analyze / agent / upload; `LLM_KILL_SWITCH` answers 503 `ai_paused` |
 | Demo guardrails (#184) | `guardrails.py` | `ip_guard` on every route (body size before reading it, requests per address per minute); per-user request rate; guest-signup caps; read-only modes for personas or everything. All off (0 / false) by default; demo values in `infra/deploy/demo.env.example` (20 AI calls per user per hour, 300 per day in total, quotas 5 / 8 / 2) |
@@ -375,7 +375,8 @@ alone. Phase 3 moves them to Redis or the database (`docs/CLOUD_PLAN.md`).
 | Applications | `pages/Applications.tsx` | tracker with allowed status moves and an event log (`services/applications.py:TRANSITIONS`) |
 | Profile | `pages/Profile.tsx`, `pages/profile/` | CV upload with the redaction preview, confirm or remove facts, preferences, suggested roles |
 | Assistant | `components/AssistantSheet.tsx` | question, tool chips with "why", sources, confidence, Approve button |
-| Lab | `pages/Lab.tsx` | eval runs over time, ingest runs, LLM stats; dev mode or admins only |
+| Lab | `pages/Lab.tsx` | eval runs over time, ingest runs, LLM stats; admins only |
+| Monitoring | `pages/Monitoring.tsx`, `GET /v1/admin/metrics` | live, measured: service, AI usage and cost, guardrails, jobs data, matching quality per `user #id`; admins only |
 
 - **Main flow:** sign in -> upload CV -> watch the redaction -> confirm facts -> set preferences -> Radar ->
   open a job (reasons, gates, "needs your answer") -> save or mark applied -> ask the assistant -> Approve.

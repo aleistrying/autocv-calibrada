@@ -1,11 +1,10 @@
 /**
- * Routes. Every page except Login and About requires a signed-in user. The Lab page (Recharts) is lazy
- * loaded so the chart library is not in the main bundle, and only reachable in dev mode.
+ * Routes. Every page except Login and About requires a signed-in user. The admin pages (Lab, Monitoring) are lazy
+ * loaded so their code and the chart library are not in the main bundle, and only admins reach them.
  */
 import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth";
-import { useDevMode } from "./components/DevMode";
 import { Layout } from "./components/Layout";
 import { ErrorBox, Loading } from "./components/ui";
 import { About } from "./pages/About";
@@ -18,12 +17,14 @@ import { Profile } from "./pages/Profile";
 import { Radar } from "./pages/Radar";
 
 const Lab = lazy(() => import("./pages/Lab").then((m) => ({ default: m.Lab })));
+const Monitoring = lazy(() => import("./pages/Monitoring").then((m) => ({ default: m.Monitoring })));
 
-/** The Lab exists only in dev mode (its endpoints answer 404 otherwise): anyone else is sent to the Radar. */
-function DevOnly({ children }: { children: ReactNode }) {
-  const { devMode, known } = useDevMode();
-  if (!known) return <Loading />;
-  return devMode ? <>{children}</> : <Navigate to="/" replace />;
+/** Admin pages: the server decides `is_admin` (ADMIN_EMAILS) and its endpoints answer 404 to anyone else, who is
+ * sent to the Radar. Inside RequireAuth, so the user is already loaded. */
+function AdminOnly({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  if (!user?.is_admin) return <Navigate to="/" replace />;
+  return <Suspense fallback={<Loading />}>{children}</Suspense>;
 }
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -71,13 +72,20 @@ export function App() {
         <Route
           path="lab"
           element={
-            <DevOnly>
-              <Suspense fallback={<Loading />}>
-                <Lab />
-              </Suspense>
-            </DevOnly>
+            <AdminOnly>
+              <Lab />
+            </AdminOnly>
           }
         />
+        <Route
+          path="monitoring"
+          element={
+            <AdminOnly>
+              <Monitoring />
+            </AdminOnly>
+          }
+        />
+
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

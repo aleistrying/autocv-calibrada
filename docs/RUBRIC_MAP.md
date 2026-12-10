@@ -47,7 +47,7 @@ One table. Every pointer was checked against `main` on Dec 9. "Slide" numbers ar
 |---|---|---|
 | Cloud public link | [docs/CLOUD_PLAN.md](CLOUD_PLAN.md), `infra/deploy/`, `render.yaml`; slide 9 | Demo day runs live on AWS EC2 (ca-central-1) with Bedrock; not a permanent public site (#166, #171, #177) |
 | Docker | `infra/Dockerfile.api`, `Dockerfile.web`, `docker-compose.yml`; README "Run the production stack locally" | Done |
-| Measured monitoring view | branch `feat/admin-monitoring` (admin view) | **In progress**, not on `main` yet. What exists on `main`: Lab (`frontend/src/pages/Lab.tsx`) and MLflow for every eval (#167) |
+| Measured monitoring view | `/monitoring` page (`frontend/src/pages/Monitoring.tsx`), `GET /v1/admin/metrics` (`backend/app/services/monitoring.py`, `backend/app/metrics.py`); README "Monitoring" | Done: admins only (`ADMIN_EMAILS`); every number measured with its window and how-measured tooltip; tests in `tests/integration/test_admin_metrics.py`. Also the Lab and MLflow for every eval (#167) |
 | AI-failure write-up | `docs/AI_FAILURES.md` | **In progress**: open PR #187, not on `main` yet |
 
 ## Who built what

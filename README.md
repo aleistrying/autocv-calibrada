@@ -202,7 +202,23 @@ All optional; the defaults run offline. Details: [docs/SETUP.md](docs/SETUP.md).
 | `ROLE_SUGGEST_LLM` | `false` (default) / `true` | "Ask AI for more" on suggested roles (one AI request, redacted profile, taxonomy fallback) |
 | `SLACK_WEBHOOK_URL` | incoming webhook | without it the digest goes to the API log. The webhook is one shared channel, so only users in `ADMIN_EMAILS` get a digest there; everyone else is skipped (the failure alert is not per user). Each digest is addressed to one user (header "Daily digest for Ana", line "To: Ana · date"; the email shows only for demo accounts). Demo: the admin button "Send my Slack digest now" in Lab (`POST /v1/admin/digest/send`, own digest only, once per 30 s) |
 | `INGEST_LIVE` | `false` / `true` | fetch the real boards instead of fixtures |
-| `DEV_MODE` | `false` (default) / `true` | developer view: the Lab page and endpoints, per-scorer numbers and the raw posting text, all marked "Dev". Off, the API does not send them and the Lab endpoints answer 404. `dev.py api` / `dev` turn it on |
+| `DEV_MODE` | `false` (default) / `true` | developer view: per-scorer numbers and the raw posting text, marked "Dev". Off, the API does not send them. `dev.py api` / `dev` turn it on (and, with `ADMIN_EMAILS` empty, make every local user an admin) |
+| `ADMIN_EMAILS` | comma-separated emails | admins: the Lab and Monitoring tabs and `/v1/admin/*`. Put your own email here on every environment; a listed account is admin from its first sign-up or sign-in (checked per request, nothing stored). Everyone else gets 404 |
+
+### Monitoring
+
+Admins get a **Monitor** button next to Ask: one page (`/monitoring`) that polls `GET /v1/admin/metrics` every
+10 s. Every number is measured, carries its time window and a "how measured" tooltip:
+
+| Card | What | Source | Window |
+|---|---|---|---|
+| Summary, Service | health, requests/min, 4xx/5xx rate, p50/p95 per route group, DB ping, scheduler next run | `http.request` log events counted in process (`backend/app/metrics.py`), a live `SELECT 1`, APScheduler | last 15 min; resets on restart |
+| AI usage | calls by prompt and provider/model, tokens, estimated cost, failures, timeouts, retries, cache hits, embeddings, kill switch | `llm_calls` (cost = tokens × `ai.llm.price_per_m`), `embed.cache` events, `LLM_KILL_SWITCH` | 7 days; embeddings since restart |
+| Guardrails | limit hits by kind, rejected uploads by code, guest sign-ups vs cap | `ratelimit.hit` events and guard error codes; `users` | since restart; sign-ups now |
+| Jobs data | active / gone / total, new per day, per source, last ingest runs, % with requirements and with a must-have | `postings`, `ingest_runs` | now; new per day 14 days |
+| Matching | Strong / Possible / Not / Blocked and Unknown-gate share, per `user #id` and overall; saved and applied; latest eval metrics | `matches` (active postings), `applications`, `eval_runs` | now / latest run |
+
+Users are never named: only `user #<id>`. No new dependency (no Prometheus); the database part is cached 30 s.
 
 ## Deploy
 

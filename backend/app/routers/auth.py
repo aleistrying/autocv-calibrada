@@ -37,7 +37,7 @@ def auth_config() -> AuthConfigOut:
 
 
 def _token(user: User) -> TokenOut:
-    return TokenOut(access_token=auth.create_token(user), user=UserOut.model_validate(user))
+    return TokenOut(access_token=auth.create_token(user), user=auth.user_out(user))
 
 
 @contextmanager
@@ -107,4 +107,5 @@ def demo_login(body: DemoLoginIn, request: Request, session: Session = Depends(g
 
 @router.get("/me", response_model=UserOut)
 def me(user: User = Depends(auth.current_user)) -> UserOut:
-    return UserOut.model_validate(user)
+    return auth.user_out(user)
+

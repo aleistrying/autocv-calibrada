@@ -242,7 +242,21 @@ _BEDROCK_PRICES = {
     "global.amazon.ergo-1.0": (1.00, 3.00),
     "amazon.ergo-1.0": (1.10, 3.30),
 }
-_BEDROCK_RETRYABLE = {"ThrottlingException", "ServiceUnavailableException", "InternalServerException",
+
+
+def price_per_m(provider: str, model: str) -> tuple[float, float]:
+    """USD per 1M tokens (input, output) used to estimate a call's cost: BEDROCK_PRICE_*_PER_M when set, else the
+    table above. (0.0, 0.0) for providers we do not price (fake, local Ollama, cli, openai_compat), so their cost
+    shows as 0, never a guess."""
+    if provider != "bedrock":
+        return 0.0, 0.0
+    s = get_settings()
+    known = _BEDROCK_PRICES.get(model, (0.0, 0.0))
+    return s.BEDROCK_PRICE_IN_PER_M or known[0], s.BEDROCK_PRICE_OUT_PER_M or known[1]
+
+
+_BEDROCK_RETRYABLE = {
+"ThrottlingException", "ServiceUnavailableException", "InternalServerException",
                       "ModelTimeoutException", "ModelNotReadyException"}
 
 

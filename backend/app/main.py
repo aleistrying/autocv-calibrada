@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.app import errors, guardrails, observability
+from backend.app import errors, guardrails, metrics, observability
 from backend.app.config import bind_host, check_secrets, get_settings
 
 ROUTERS = ["admin", "agent", "analyze", "applications", "auth", "cv", "evals", "feedback", "health", "jobs",
@@ -56,6 +56,7 @@ def _startup_fields() -> dict:
 
 def create_app() -> FastAPI:
     observability.configure()  # LOG_LEVEL, LOG_FORMAT, LOG_DIR; every log line carries the request's trace id
+    metrics.install()  # in-process counters for /v1/admin/metrics, fed by the events above
     # A deployed server, or a dev server listening beyond localhost, with the placeholder JWT_SECRET stops here.
     check_secrets(get_settings(), bind_host())
     app = FastAPI(title="AutoCV Calibrada API", version="0.1.0", lifespan=lifespan,

@@ -1,5 +1,6 @@
 /**
- * Lab, the developer console (dev mode only: the route, the header button and the endpoints all depend on DEV_MODE).
+ * Lab, the developer console (admins only: the route, the header button and the endpoints all depend on
+ * auth.is_admin on the server, i.e. ADMIN_EMAILS, or every user under DEV_MODE with no list).
  * It is styled as a tool, not a product page: a dashed "Dev" frame, monospace numbers, no marigold button.
  * Contents: evaluation metrics over time, one line chart per suite+metric with one line per
  * variant; the latest run of each variant; LLM call stats; ingest runs with a "Run ingest now" button.
@@ -82,7 +83,7 @@ export function Lab() {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-[1.625rem] font-bold leading-tight tracking-tight">Lab</h1>
           <DevBadge />
-          <p className="w-full font-mono text-sm text-ink-muted sm:ml-auto sm:w-auto">DEV_MODE=true · not shown to users</p>
+          <p className="w-full font-mono text-sm text-ink-muted sm:ml-auto sm:w-auto">Admins only · not shown to users</p>
         </div>
         <p className="mt-1 text-sm text-ink-muted">Developer console: evals, LLM calls, ingest runs.</p>
       </div>

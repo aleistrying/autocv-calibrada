@@ -35,7 +35,10 @@ class Settings(BaseSettings):
     DEMO_LOGIN: bool = False
     GOOGLE_CLIENT_ID: str = ""
     CORS_ORIGINS: str = "http://localhost:5173"
-    ADMIN_EMAILS: str = ""  # comma-separated; empty = every signed-in user may use /v1/admin (dev only)
+    # Comma-separated. The owner's own email goes here on every environment: an account with a listed email is an
+    # admin as soon as it signs up or signs in (checked on every request, nothing stored, so a copied database needs
+    # no fix-up). Empty = every signed-in user may use /v1/admin, but only with DEV_MODE (local dev).
+    ADMIN_EMAILS: str = ""
     # Developer view. On: the Lab page and its endpoints, the per-scorer numbers and the raw posting text are
     # served. Off (the default, and what users get): Lab endpoints answer 404 (except to ADMIN_EMAILS) and the
     # debug fields are left out of every API response. `python scripts/dev.py api` / `dev` turn it on.
@@ -183,6 +186,10 @@ class Settings(BaseSettings):
     def admin_emails(self) -> set[str]:
         """ADMIN_EMAILS as a set of lower-case addresses (empty set when the setting is empty)."""
         return _email_set(self.ADMIN_EMAILS)
+
+    def is_admin_email(self, email: str) -> bool:
+        """True when ADMIN_EMAILS lists this address (case and surrounding spaces ignored)."""
+        return email.strip().lower() in self.admin_emails
 
     def email_allowed(self, email: str) -> bool:
         """True when ALLOWED_EMAILS is empty, lists this email, or lists its "@domain"."""
