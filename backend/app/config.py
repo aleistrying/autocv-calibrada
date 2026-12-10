@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     # "Continue as Ana / Ben (demo)". Off unless switched on: .env.example, the test suite and the demo set it to
     # true explicitly; a deployment that forgets the key gets no shared demo accounts.
     DEMO_LOGIN: bool = False
+    # POST /demo/reset puts Ana and Ben back to their seeded state (the deck's auto demo steps back with it).
+    # Only for a demo server; needs DEMO_LOGIN too.
+    DEMO_RESET: bool = False
     GOOGLE_CLIENT_ID: str = ""
     CORS_ORIGINS: str = "http://localhost:5173"
     # Comma-separated. The owner's own email goes here on every environment: an account with a listed email is an
