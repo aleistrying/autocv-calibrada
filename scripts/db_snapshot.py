@@ -4,7 +4,9 @@
         [--env-file infra/deploy/demo.env] [--local-postings PATH] [--llm fake] [--keep-db]
 
 `build` starts a throwaway PostgreSQL + pgvector container (the same image as infra/docker-compose.yml, on
-127.0.0.1:55432), runs the migrations, seeds the demo users and fixture catalog, ingests the postings of
+127.0.0.1:55432), runs the migrations, seeds the demo users and fixture catalog, adds the demo-only postings the
+local demo server seeds too (docs/slides/demo/seed_demo.py: the PMP posting whose "Unknown" gate the scripted demo
+answers, so the server and the laptop show Ana the same step), ingests the postings of
 `--local-postings` (or LOCAL_POSTINGS_JSONL) through the normal pipeline (a posting whose requirements
 extraction fails is skipped and counted under `local_ingest.errors`, as in a live ingest), and rescores every
 user. The embedder and LLM are the server's: EMBED_* / BEDROCK_EMBED_* / LLM_* are read, by name only, from
@@ -28,6 +30,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+DEMO_SEED_DIR = ROOT / "docs" / "slides" / "demo"  # seed_demo.py: the demo-only postings serve.py seeds as well
 
 CONTAINER = "autocv-snapshot-db"
 IMAGE = "pgvector/pgvector:pg16"  # same as the compose db service: the dump restores without a version gap
@@ -131,10 +134,17 @@ def populate() -> None:
     from ingest.pipeline import run_ingest
     from ingest.sources.local_file import LocalFileSource
 
+    sys.path.insert(0, str(DEMO_SEED_DIR))
+    from seed_demo import DEMO_POSTINGS, DemoSource
+
     s = get_settings()
     start = time.perf_counter()
     with session_scope() as session:
         seed(session)
+        session.commit()
+        (demo_run,) = run_ingest(session, [DemoSource(path=DEMO_POSTINGS)])  # the same step as serve.py's seed
+        if demo_run.status != "ok":
+            raise SystemExit(f"demo postings: status {demo_run.status}, counts {demo_run.counts}")
         session.commit()
         local_counts = None
         if s.LOCAL_POSTINGS_JSONL:
@@ -155,6 +165,8 @@ def populate() -> None:
             "embedding_cache": [f"{m} {d}d: {n}" for m, d, n in session.execute(
                 select(EmbeddingCacheEntry.embed_model, EmbeddingCacheEntry.embed_dim, func.count())
                 .group_by(EmbeddingCacheEntry.embed_model, EmbeddingCacheEntry.embed_dim))],
+            "demo_postings": [p for (p,) in session.execute(select(Posting.source_id)
+                                                             .where(Posting.source == DemoSource.name))],
             "local_ingest": local_counts,
             "llm_calls": count(LLMCall, LLMCall.cache_hit.is_(False)),
             "llm_tokens_in_out": [session.scalar(select(func.coalesce(func.sum(LLMCall.input_tokens), 0))),
