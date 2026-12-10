@@ -12,7 +12,7 @@ fallback. `?ec2=<url>` points the switch at another server (remembered in the br
 
 ```bash
 AWS_PROFILE=factu-test infra/deploy/demo_day.sh reserve-ip   # prints the URL; already reserved: 16.54.36.177
-AWS_PROFILE=factu-test infra/deploy/demo_day.sh up           # lands on https://16-54-36-177.sslip.io
+AWS_PROFILE=factu-test DB_SNAPSHOT=~/autocv-local/demo_snapshot.dump infra/deploy/demo_day.sh up   # https://16-54-36-177.sslip.io
 AWS_PROFILE=factu-test infra/deploy/demo_day.sh smoke        # /health, frontend, /slides/deck.html, Bedrock: "smoke: PASS"
 python3 docs/slides/demo/serve.py                            # the Local fallback, in another terminal
 ```
@@ -21,8 +21,12 @@ What is different on EC2:
 
 - **No data reset.** The server has no `/demo/reset` (it answers 404), so Ana's data stays as the last run left it.
   The auto demo still signs in as Ana and runs step by step, but run it (or answer PMP and Approve by hand) **once**;
-  a second run, Restart or a step back (←) may stop with a message pointing to Local. Rehearse on Local.
-- **Ana's feed** opens with **"Today's 3"** (three big ranked cards), then **"Also worth a look"** rows: 6 jobs in all.
+  a second run, Restart or a step back (←) may stop with a message pointing to Local. Rehearse on Local. To put
+  Ana back as the snapshot has her (PMP unanswered, nothing saved), run the same `up` with `DB_SNAPSHOT` again.
+- **Ana's feed** reads "10 matches · 230 jobs checked" (measured 2026-12-10 on the snapshot): **"Today's 3"** is Data
+  Analyst (Rideau Health Analytics), Data Analyst, Public Health (Capital Region Health Unit) and Data Analyst, Project
+  Delivery (the PMP "Needs your answer" card), then **"Also worth a look"**: 7 rows. Local (serve.py, fixtures only)
+  shows 6 jobs in all.
 - **Skill gaps:** show them **before** the Approve step: ask the assistant "What should I learn to be ready for a data
   analyst job?" (tool: skill_gaps; offline it names R for Data Analyst, Public Health). The Profile's Skill gaps card
   only counts saved jobs, so before a save it asks you to save one, and once the Insurance Data Analyst job is saved
