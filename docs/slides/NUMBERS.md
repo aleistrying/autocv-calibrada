@@ -113,13 +113,14 @@ than Sonnet". Sonnet's numbers and the real-posting rows are notes only. (Until 
 
 | Number | Source |
 |---|---|
-| 32 routes under /v1 | the running API's `/openapi.json` on the private deck server (:8016, main 1dbaf5f), Dec 7: 32 operations under /v1, plus /health |
+| 37 routes under /v1 | the API's `app.openapi()` at main 7893566, Dec 9: 37 operations under /v1, plus /health (32 on Dec 7 at 1dbaf5f) |
 | Slack example (the slide shows an example message): "Daily run: 2 Strong · 42 Possible"; AI Intern, Supply Chain · Toronto (Strong); Sr. Full Stack Engineer · Toronto (Possible, work permit?) | the Dec 6 rescore above; the first card is a Strong posting, the second a Possible one with an UNKNOWN work-permit gate |
 | The webhook is live: a real scheduled run on Dec 8 posted 3 digests, HTTP 200 (notes, slides 9 and 10) | the scheduler's run on Dec 8 with `SLACK_WEBHOOK_URL` set: 3 digest posts, each answered HTTP 200 by Slack (the webhook URL stays outside the repo) |
 | Demo day: local run + backup video, USD 0 (no AWS launch before Dec 10); EC2 script about USD 0.92 for 30 h (notes) | `infra/deploy/README.md` cost table |
 | LLM, Haiku, 173 postings, about USD 0.21 | the run's token counts, 742,840 input and 262,964 output, at list price USD 0.10 / 0.50 per million |
 | Phase 3 about USD 100–135 a month | `README.md` cost table and `docs/CLOUD_PLAN.md` |
 | qwen3:4b about 8 s a job | PR #59 (thinking off) |
+| Notes only, Dec 9: Bedrock Nova second provider, Titan V2 1024-dim embeddings, embedding cache in the database; Nova Lite redaction second pass in production; RAG floor 0.60 fastembed / 0.15 Titan | `ai/embeddings.py` (EMBED_DIM default 1024), migration 0011, `ai/rag.py` `DEFAULT_MIN_SCORE`, `ai/redact.py` `REDACT_LLM_PROVIDER`, `infra/deploy/README.md` (#166, #171, #177) |
 
 ## Slide 10 (tools we used, and what we learned), added Dec 7
 

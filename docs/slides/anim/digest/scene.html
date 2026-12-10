@@ -7,7 +7,7 @@
   The "Under the hood" slide (Carlos + Alejandro). Slide 3 tells the pipeline story (boards, extraction,
   matching); this slide does not replay it. It shows what runs the app, how it is checked and where it runs.
   Step 0 is the title alone; then one step per press:
-    1. the app: a React build served on the same origin, one FastAPI process (32 routes under /v1 at main 1dbaf5f, JWT),
+    1. the app: a React build served on the same origin, one FastAPI process (37 routes under /v1 at main 7893566, JWT),
        PostgreSQL + pgvector on a server or SQLite on a laptop
     2. the scheduler inside that process (APScheduler, INGEST_CRON "0 8 * * *", off unless SCHEDULER_ENABLED):
        refresh, rescore, alert on failure, then one Slack digest of the new matches (with the chime)
@@ -137,7 +137,7 @@ h1 svg{color:var(--acc)}
     <span class="sub">+ pgvector</span><span class="sub">SQLite on a laptop</span></div>
 
   <div class="box" id="api">
-    <div class="hd"><span class="nm"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>FastAPI · one process</span><span class="meta">32 routes under /v1 · JWT</span></div>
+    <div class="hd"><span class="nm"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>FastAPI · one process</span><span class="meta">37 routes under /v1 · JWT</span></div>
     <div class="mods">
       <div class="mod" id="m0"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>routers → services<small>thin HTTP layer</small></span></div>
       <div class="mod" id="m1"><svg class="ic" width="24" height="24" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/></svg><span>ai/<small>LLM, redaction, RAG</small></span></div>
