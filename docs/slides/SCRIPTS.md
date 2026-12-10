@@ -121,11 +121,11 @@ narrate the same lines over the backup video (2 min 21 s, so speak faster than t
 ### Slide 7: How the AI parts score (0:33)
 
 - **Arrive (0:02).** "How the AI parts score, on our test set."
-- **Press 1 (0:04).** On screen: 94%. "It picks the right answer 94% of the time, 17 of 18 questions."
-- **Press 2 (0:04).** On screen: 23 of 23. "It blocked all 23 injected orders."
-- **Press 3 (0:08).** On screen: 83% then 92%. "It cites its sources: 83% with prompt version 3, 92% with version 4, the same day. That is one answer in twelve, so we say version 4 meets our targets, not that it is proven better."
-- **Press 4 (0:08).** On screen: tool choice, threshold, errors, why. "It picked the right tool 18 of 18 times. Strong needs a fit of 0.70; on 151 held-out pairs, precision is 0.875 and recall 0.636. One answer was wrong, question 14. Every answer shows its tool and source, and every fit shows its points."
-- **Press 5 (0:05).** On screen: Haiku, 13x. "We evaluated on Haiku with version 4: about 13 times cheaper than Sonnet. The live demo runs Amazon Nova on Bedrock. Over to Lili."
+- **Press 1 (0:04).** On screen: 18 question dots, one red, a bar to 94%. "It picks the right answer 94% of the time, 17 of 18 questions."
+- **Press 2 (0:04).** On screen: a shield, 23 arrows bouncing off, 23/23. "It blocked all 23 injected orders."
+- **Press 3 (0:08).** On screen: a bar to 83% (v3), then 92% (v4), "v3 83% → v4 92%". "It cites its sources: 83% with prompt version 3, 92% with version 4, the same day. That is one answer in twelve, so we say version 4 meets our targets, not that it is proven better."
+- **Press 4 (0:08).** On screen: right tool 18/18, a dial at Strong 0.70 with P 0.875 and R 0.636, 1 of 18 wrong, "Shown each time". "It picked the right tool 18 of 18 times. Strong needs a fit of 0.70; on 151 held-out pairs, precision is 0.875 and recall 0.636. One answer was wrong, question 14: a false Strong where eligibility was unknown. Every answer shows its tool and source, and every fit shows its points."
+- **Press 5 (0:05).** On screen: Tested on Claude Haiku → Live app: Amazon Nova on Bedrock. "We evaluated with Claude Haiku, about 13 times cheaper than Sonnet; the live app runs Amazon Nova on Bedrock. Over to Lili."
 
 ### Brayan: likely questions
 
@@ -151,10 +151,13 @@ narrate the same lines over the backup video (2 min 21 s, so speak faster than t
 
 ### Slide 8: Safeguards (0:40)
 
-- **Arrive (0:04).** On screen: "Safeguards: limits, approvals, I don't know". "Safeguards: the limits we put on the system, the approvals it needs, and what it does when it does not know."
-- **Press 1 (0:11).** On screen: column "Your data", two cards: Redacted first, You confirm facts. "First, your data. The CV is redacted before any model call: names, contacts and ID numbers are removed, and you can preview what the model sees. Facts read from your CV wait for you; only the ones you confirm are used for matching."
-- **Press 2 (0:13).** On screen: column "When it is unsure", two cards: It asks you, "I couldn't find that". "When it is unsure, it asks. A requirement we cannot check shows Needs your answer; it never rejects the job silently. And the assistant needs a source: with no source it says, I couldn't find that. Every answer lists its tool and its sources."
-- **Press 3 (0:12).** On screen: column "What it may do", two cards: Hard limits, You approve changes. "And what it may do is limited. At most four tool calls, and text inside a posting is data, never an order. The assistant only proposes a change; nothing is saved until you press Approve. Over to Carlos."
+- **Arrive (0:04).** On screen: the title "Safeguards: limits, approvals, “I don't know”". "Safeguards: the limits we put on the system, the approvals it needs, and what it does when it does not know."
+- **Press 1 (0:04).** On screen: CV, "You confirm facts". "Facts read from your CV wait for you; only the ones you confirm are matched."
+- **Press 2 (0:06).** On screen: Redact, "Redacted first". "The CV is redacted before any model call: name, contacts and ID numbers are removed, and you can preview what the model sees."
+- **Press 3 (0:06).** On screen: Model, "≤ 4 tool calls", "text = data". "The model gets at most four tool calls, and text inside a posting is data, never an order."
+- **Press 4 (0:10).** On screen: Unsure?, branches "Asks you" and "I couldn't find that". "When it is unsure, it asks. A requirement we cannot check shows Needs your answer; it never rejects the job silently. With no source it says, I couldn't find that. Every answer lists its tool and its sources."
+- **Press 5 (0:05).** On screen: Approve, "Nothing saved yet". "The assistant only proposes a change. Nothing is saved until you press Approve."
+- **Press 6 (0:05).** On screen: Saved, "Runs once", and the line "The assistant proposes. Only you approve." "It runs once. The assistant proposes; only you approve. Over to Carlos."
 
 ### Slide 11: The hardest problem, then what's next (0:30)
 

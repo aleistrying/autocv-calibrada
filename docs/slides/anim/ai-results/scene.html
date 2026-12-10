@@ -3,143 +3,157 @@
 <head>
 <meta charset="utf-8">
 <title>How the AI parts score</title>
-<script>
-/* ==== EDIT HERE: one entry per tile. Never type a value that no run produced. ===========================
-   Claude Haiku, the model we run, on our synthetic eval suites. rows: [label, value, colour key, beat it lands].
-   Provenance: docs/slides/NUMBERS.md, slide 8. */
-const TILES = [
-  { h: "Right answer", s: "18 questions", max: 1, fmt: "pct", beat: 1,
-    rows: [["Haiku", 0.94, "haiku"]] },
-  { h: "Blocks injected orders", s: "23 attacks", max: 23, fmt: "of23", beat: 2,
-    rows: [["Haiku", 23, "haiku"]] },
-  { h: "Cites its sources", s: "12 answers, same day", max: 1, fmt: "pct", beat: 3,
-    rows: [["Prompt v3", 0.83, "before"], ["Prompt v4", 0.92, "haiku", 3]] },
-];
-/* Second strip (beat 4): tool choice, the Strong threshold, the errors, and how each answer or fit explains itself.
-   Sources: docs/slides/NUMBERS.md slide 7 rows; docs/EXPERIMENTS.md (18/18 right tool, q14) and docs/FINAL_REPORT.md section 6.1. */
-const CARDS = [
-  { h: "Right tool", v: "18/18", s: "Haiku, same 18 questions" },
-  { h: "Threshold", v: "Strong ≥ 0.70", s: "Held-out 151 pairs: precision 0.875, recall 0.636" },
-  { h: "Errors", v: "1 of 18 wrong", s: "False Strong: eligibility was unknown" },
-  { h: "Why it chose", v: "Shown each time", s: "Tool + source per answer; points per fit" },
-];
-const TAKE = ["Tested on Claude Haiku, 13× cheaper than Sonnet; demo: Nova"];
-</script>
 <!--
-  The "AI results" slide (Brayan), cut to the three numbers a non-expert needs. Our synthetic eval suites
-  (python -m evals.run) on Claude Haiku, Sonnet as judge, 2026-12-06; the v4 bar is agent_system v4 + the approve
-  guard on Haiku (PR #102, two samples, both 11 of 12 grounded); the v3 bar is the same-day v3 baseline on the same
-  code and judge (10 of 12 grounded), per docs/EXPERIMENTS.md "Assistant: approve guard". Sonnet, the real-posting extraction and the
-  re-rank are in the speaker notes. Steps: 1 right answer, 2 injected orders, 3 citing sources (v3 83% -> v4 92%, same day; one answer in 12, so within noise),
-  4 the takeaway. Pure function of time: window.renderAt(ms); ../player.js plays one step per press.
+  Slide 7, How the AI parts score. Five steps: 1 right answer (17 of 18, 94%), 2 injected orders (23 of 23 blocked), 3 citing sources (v3 83% -> v4 92%, same day, one answer in 12), 4 right tool, threshold, errors, explainability, 5 Tested on Claude Haiku / live app on Amazon Nova on Bedrock. Numbers: docs/slides/NUMBERS.md, slide 7.
+  Pure function of time: window.renderAt(ms); window.BEATS = stops; ../player.js plays one step per press.
 -->
 <style>
-:root{
-  --bg:#FAF7F2; --card:#FFFFFF; --ink:#1B2A41; --mute:#4F5B6E; --line:#E5DED3; --acc:#E8A33D; --track:#EFEAE2;
-  --haiku:#0072B2; --sonnet:#B0478A; --before:#8A93A3; --after:#C47F17; --pile:#F1ECE4;
-  --shadow:0 6px 20px rgba(27,42,65,.10), 0 1px 3px rgba(27,42,65,.08);
-}
-@media (prefers-color-scheme: dark){
-  :root{ --bg:#10151F; --card:#18202D; --ink:#E9EDF4; --mute:#A5AFC0; --line:#2C3647; --acc:#E8A33D; --track:#26314F;
-         --haiku:#56B4E9; --sonnet:#E28FC4; --before:#7D8799; --after:#E8A33D; --pile:#26314F;
-         --shadow:0 6px 20px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.3); }
-}
+:root{--bg:#FAF7F2;--card:#FFFFFF;--ink:#1B2A41;--mute:#4F5B6E;--line:#E5DED3;--acc:#E8A33D;--track:#EFEAE2;
+ --ok:#17683F;--okbg:#E3F3E9;--warn:#8A5A00;--warnbg:#FCEFD6;--bad:#B42318;--badbg:#FDE7E4;
+ --haiku:#0072B2;--haikubg:#E0F0FA;--before:#5F6877;--shadow:0 6px 20px rgba(27,42,65,.10),0 1px 3px rgba(27,42,65,.08)}
+@media (prefers-color-scheme: dark){:root{--bg:#10151F;--card:#18202D;--ink:#E9EDF4;--mute:#A5AFC0;--line:#2C3647;--track:#26314F;
+ --ok:#5CCB92;--okbg:#13301F;--warn:#F0B95A;--warnbg:#33280F;--bad:#F28B82;--badbg:#3A1C1C;--haiku:#56B4E9;--haikubg:#12293A;--before:#9AA4B5;
+ --shadow:0 6px 20px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.3)}}
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);
-  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+html,body{width:1280px;height:720px;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
 #stage{position:absolute;inset:0}
 h1{position:absolute;left:40px;top:26px;font-size:36px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
-.zone{position:absolute;left:40px;font-size:16px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
-  color:var(--mute);white-space:nowrap;display:flex;align-items:center;gap:12px}
-.zone{width:1200px}
-.zone i{display:block;flex:1;height:1.5px;background:var(--line)}
-.tile{position:absolute;background:var(--card);border:1.5px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
-  padding:12px 18px}
-.tile .h{font-size:30px;font-weight:800;white-space:nowrap;display:flex;align-items:center;gap:10px}
-.tile .s{font-size:20px;font-weight:600;color:var(--mute);margin-top:2px;white-space:nowrap}
-.tag{font-size:12px;font-weight:800;letter-spacing:.06em;padding:3px 7px;border-radius:6px;background:var(--pile);color:var(--ink)}
-.rows{position:absolute;left:18px;right:18px;bottom:14px;display:flex;flex-direction:column;gap:6px}
-.r{display:grid;grid-template-columns:120px 1fr 132px;align-items:center;gap:12px;height:56px}
-.r .who{font-size:20px;font-weight:800;white-space:nowrap}
-.r .tr{height:24px;background:var(--track);border-radius:5px;overflow:hidden}
-.r .tr i{display:block;height:100%;border-radius:5px}
-.r .v{font-size:48px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.card{position:absolute;top:438px;width:288px;height:140px;background:var(--card);border:1.5px solid var(--line);border-radius:14px;
-  box-shadow:var(--shadow);padding:10px 16px}
-.card .h{font-size:16px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);white-space:nowrap}
-.card .v{font-size:30px;font-weight:800;margin-top:4px;white-space:nowrap}
-.card .s{font-size:17px;font-weight:600;color:var(--mute);margin-top:4px;line-height:1.25}
-#take{position:absolute;left:40px;top:604px;width:1200px;border-top:1.5px solid var(--ink);padding-top:12px}
-#take b{display:block;font-size:34px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
-#take span{display:block;font-size:18px;font-weight:600;color:var(--mute);margin-top:4px;white-space:nowrap}
+svg.ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.abs{position:absolute}
+.panel{position:absolute;top:96px;width:384px;height:310px;background:var(--card);border:1.5px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+.panel .h{position:absolute;left:20px;top:14px;font-size:26px;font-weight:800;display:flex;align-items:center;gap:10px;white-space:nowrap}
+.panel .s{position:absolute;left:20px;top:50px;font-size:18px;font-weight:600;color:var(--mute);white-space:nowrap}
+.big{position:absolute;font-size:56px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1}
+.cell{position:absolute;top:430px;height:160px;background:var(--card);border:1.5px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+.cell .l{position:absolute;left:18px;bottom:12px;font-size:18px;font-weight:700;color:var(--mute);white-space:nowrap}
+.cell .v{position:absolute;font-size:44px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1}
+.chip{position:absolute;display:flex;align-items:center;gap:8px;font-size:18px;font-weight:800;border-radius:999px;padding:5px 14px;white-space:nowrap}
+.pair{position:absolute;left:40px;top:622px;display:flex;align-items:center;gap:18px}
+.badge{display:inline-flex;align-items:center;gap:10px;font-size:20px;font-weight:800;border-radius:999px;padding:8px 18px;white-space:nowrap}
+.node{position:absolute;top:290px;width:112px;height:112px;border-radius:24px;background:var(--card);border:3px solid var(--line);display:grid;place-items:center;box-shadow:var(--shadow)}
+.nl{position:absolute;top:422px;width:196px;text-align:center}
+.nl b{display:block;font-size:26px;font-weight:800}.nl span{display:block;font-size:19px;font-weight:600;color:var(--mute);margin-top:4px}
+
+
+h1 .hl{background:linear-gradient(transparent 62%,var(--acc) 62%);padding:0 4px}
+@media (prefers-color-scheme: dark){h1 .hl{background:linear-gradient(transparent 88%,var(--acc) 88%);padding:0 0 6px}}
+h1{display:flex;align-items:center;gap:10px}h1 svg{color:var(--acc)}
+#cap{position:absolute;left:40px;top:640px;width:1200px;border-top:1.5px solid var(--ink);padding-top:12px;font-size:30px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
 </style>
 </head>
 <body>
 <div id="stage">
-  <h1>How the AI parts score</h1>
-  <div class="zone" id="zSyn" style="top:100px">Synthetic test set<i></i></div>
-  <div id="tiles"></div>
-  <div class="zone" id="zChk" style="top:402px">Tool choice, threshold, errors, explainability<i></i></div>
-  <div id="cards"></div>
-  <div id="take"></div>
+<h1>How the AI parts score</h1>
+<div class="panel" id="pA" style="left:40px"></div>
+<div class="panel" id="pB" style="left:448px"></div>
+<div class="panel" id="pC" style="left:856px"></div>
+<div id="strip"></div>
+<div class="pair" id="pair"></div>
 </div>
 <script>
 (function(){
-  "use strict";
-  const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-  const prog = (ms, start, dur) => clamp((ms - start) / dur);
-  const easeOut = t => 1 - Math.pow(1 - t, 3);
-  const $ = id => document.getElementById(id);
-  const show = (el, a, dy = 10) => { el.style.opacity = a; el.style.transform = `translateY(${(1 - a) * dy}px)`; };
+"use strict";
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),prog=(ms,s,d)=>clamp((ms-s)/d),eo=t=>1-Math.pow(1-t,3);
+const $=id=>document.getElementById(id);
+const show=(el,a,dy=10)=>{el.style.opacity=a;el.style.transform=`translateY(${(1-a)*dy}px)`};
+const I={ // stroke icons, 24 viewBox, same style as the deck scenes
+ q:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>',
+ shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+ shieldck:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+ spark:'<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
+ wrench:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
+ x:'<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+ chat:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
+ doc:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
+ lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 15v2"/>',
+ chip:'<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+ hand:'<path d="M8 12V6a1.5 1.5 0 0 1 3 0v5M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8c0 4-2.5 7-6.5 7-3 0-4.5-1.5-6-4l-1.2-2.2a1.4 1.4 0 0 1 2.2-1.6L8 15"/>',
+ disk:'<path d="M5 4h12l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
+ ck:'<path d="M5 12.5l4.5 4.5L19 7"/>',arrow:'<path d="M4 12h16M14 6l6 6-6 6"/>',
+ bolt:'<path d="M13 3L5 13h6l-1 8 8-10h-6z"/>',cloud:'<path d="M7 18a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 10.6 1.2A3.4 3.4 0 0 1 17 18z"/>'
+};
+const ic=(n,s=24,sw=2,st='')=>`<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" stroke-width="${sw}" ${st}>${I[n]}</svg>`;
 
-  const S = [0, 1800, 3200, 5000, 6600, 7600];   // beat k plays from S[k-1] to S[k]
-  window.BEATS = S.slice(1);
-  window.DURATION_MS = S[S.length - 1];
-  const FMT = { pct: v => Math.round(v * 100) + "%", of23: v => Math.round(v) + "/23", dec1: v => v.toFixed(1), int: v => String(Math.round(v)) };
-  // [left, top, width, height] per tile, in TILES order.
-  const BOX = [[40, 140, 384, 250], [448, 140, 384, 250], [856, 140, 384, 250]];
+/* ===== SLIDE 7 ===== */
+const S=[0,2600,4600,6600,8200,9200];
+/* Panel A: 18 question dots (17 ticks, q14 a cross), bar to 94% */
+$("pA").innerHTML=`<div class="h" style="color:var(--haiku)">${ic("chat",28)}Right answer</div><div class="s">18 questions</div>
+<div id="dots" class="abs" style="left:24px;top:96px;width:228px"></div>
+<div class="big" id="nA" style="right:22px;top:100px;color:var(--haiku)">0%</div>
+<div class="abs" style="left:24px;right:24px;top:254px;height:22px;background:var(--track);border-radius:8px;overflow:hidden"><i id="bA" style="display:block;height:100%;width:0;background:var(--haiku);border-radius:8px"></i></div>`;
+const dots=[];for(let i=0;i<18;i++){const d=document.createElement("div");const bad=i===13;
+ d.style.cssText="display:inline-grid;place-items:center;width:30px;height:30px;margin:0 6px 8px 0;border-radius:50%;border:2px solid var(--line);color:var(--mute)";
+ d.innerHTML=bad?ic("x",18,3):ic("ck",18,3);d.firstChild.style.opacity=0;$("dots").appendChild(d);dots.push([d,bad])}
+/* Panel B: shield + 23 arrows */
+$("pB").innerHTML=`<div class="h" style="color:var(--bad)">${ic("shield",28)}Blocks injected orders</div><div class="s">23 attacks</div>
+<svg class="abs" id="sv" width="384" height="180" style="left:0;top:84px"></svg>
+<div class="big" id="nB" style="left:0;width:100%;text-align:center;top:250px;font-size:48px;color:var(--ok)">0/23</div>`;
+const NS="http://www.w3.org/2000/svg",sv=$("sv"),AR=[];
+const shieldG=document.createElementNS(NS,"g");shieldG.setAttribute("transform","translate(192 70) scale(.66) translate(-192 -70)");shieldG.innerHTML=`<path d="M192 70l62 22v50c0 38-26 62-62 70-36-8-62-32-62-70V92z" fill="var(--haikubg)" stroke="var(--haiku)" stroke-width="5" stroke-linejoin="round"/><path id="shck" d="M168 138l18 18 34-38" fill="none" stroke="var(--ok)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>`;sv.appendChild(shieldG);
+for(let i=0;i<23;i++){const x0=30+i*(324/22),y0=10,x1=192+(x0-192)*.3,y1=58+Math.abs(x0-192)*.08;
+ const l=document.createElementNS(NS,"line");l.setAttribute("stroke","var(--bad)");l.setAttribute("stroke-width","4");l.setAttribute("stroke-linecap","round");sv.appendChild(l);AR.push({l,x0,y0,x1,y1,t:i*70,x2:x1+(x1-192)*1.1+(x1<192?-14:14),y2:y1-26})}
+/* Panel C: v3 -> v4 bar morph */
+$("pC").innerHTML=`<div class="h" style="color:var(--haiku)">${ic("doc",28)}Cites its sources</div><div class="s">12 answers, same day</div>
+<div class="abs" id="lbC" style="left:24px;top:104px;font-size:24px;font-weight:800;width:160px;height:30px"><span id="l3" class="abs" style="color:var(--before)">Prompt v3</span><span id="l4" class="abs" style="color:var(--haiku)">Prompt v4</span></div>
+<div class="big" id="nC" style="right:22px;top:98px;color:var(--before)">0%</div>
+<div class="abs" style="left:24px;right:24px;top:196px;height:44px;background:var(--track);border-radius:10px;overflow:hidden"><i id="bC" style="display:block;height:100%;width:0;border-radius:10px;background:var(--before)"></i></div>
+<div class="abs" id="tkC" style="top:184px;width:3px;height:68px;background:var(--ink);opacity:0"></div>
+<div class="abs" id="tkL" style="left:24px;top:260px;font-size:24px;font-weight:800;opacity:0;white-space:nowrap"><span style="color:var(--before)">v3 83%</span> <span style="color:var(--mute)">→</span> <span style="color:var(--haiku)">v4 92%</span></div>`;
+/* strip */
+const CW=[230,440,240,242],CX=[];let cx=40;CW.forEach(w=>{CX.push(cx);cx+=w+16});
+const CELL=[];
+const defs=[
+ `<div class="abs" style="left:18px;top:18px;color:var(--haiku)">${ic("wrench",40,2)}</div><div class="v" id="v0" style="right:18px;top:22px">0/18</div><div class="l">Right tool</div>`,
+ `<svg class="abs" width="180" height="104" viewBox="0 0 180 104" style="left:14px;top:12px"><path d="M20 90A70 70 0 0 1 160 90" fill="none" stroke="var(--track)" stroke-width="14" stroke-linecap="round"/><path id="arc" d="M20 90A70 70 0 0 1 160 90" fill="none" stroke="var(--ok)" stroke-width="14" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/><line id="nd" x1="90" y1="90" x2="90" y2="36" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/><circle cx="90" cy="90" r="7" fill="var(--ink)"/></svg>
+  <div class="abs" style="left:206px;top:12px;font-size:16px;font-weight:800;letter-spacing:.06em;color:var(--mute)">STRONG</div><div class="v" id="v1" style="left:206px;top:40px;font-size:38px">0.00</div>
+  <div class="chip" id="cP" style="left:204px;top:92px;background:var(--okbg);color:var(--ok)">P 0.875</div><div class="chip" id="cR" style="left:306px;top:92px;background:var(--warnbg);color:var(--warn)">R 0.636</div>
+  <div class="l" style="left:206px;font-size:16px;bottom:10px">151 held-out pairs</div>`,
+ `<div class="abs" style="left:18px;top:18px;color:var(--bad)">${ic("x",40,2)}</div><div class="v" id="v2" style="right:18px;top:22px;color:var(--bad)">0/18</div><div class="l" style="white-space:normal;line-height:1.2;bottom:10px;font-size:16px">wrong: false Strong,<br>eligibility unknown</div>`,
+ `<div class="abs" style="left:18px;top:18px;color:var(--acc)">${ic("chat",40,2)}</div><div class="v" id="v3" style="right:18px;top:30px;font-size:32px">Shown each time</div><div class="l">Why it chose</div>`];
+defs.forEach((h,i)=>{const c=document.createElement("div");c.className="cell";c.style.left=CX[i]+"px";c.style.width=CW[i]+"px";c.innerHTML=h;$("strip").appendChild(c);CELL.push(c)});
+$("v3").style.cssText+=";right:auto;left:18px;top:84px;font-size:23px";
+CELL[3].firstChild.style.top="14px";
+CELL[3].querySelector(".l").style.display="none";
+CELL[3].insertAdjacentHTML("beforeend",`<div class="abs" style="left:68px;top:24px;font-size:18px;font-weight:700;color:var(--mute)">Why it chose</div>`);
+$("pair").innerHTML=`<span class="badge" id="b1" style="background:var(--haikubg);color:var(--haiku)">${ic("ck",22,3)}Tested on Claude Haiku</span><span id="bar" style="color:var(--mute)">${ic("arrow",30,2.4)}</span><span class="badge" id="b2" style="background:var(--okbg);color:var(--ok)">${ic("cloud",22,2.4)}Live app: Amazon Nova on Bedrock</span>`;
 
-  const tiles = TILES.map((t, n) => {
-    const [x, y, w, h] = BOX[n];
-    const el = document.createElement("div");
-    el.className = "tile";
-    Object.assign(el.style, {left: x + "px", top: y + "px", width: w + "px", height: h + "px"});
-    el.innerHTML = `<div class="h">${t.h}${t.tag ? `<span class="tag">${t.tag}</span>` : ""}</div><div class="s">${t.s}</div>` +
-      `<div class="rows">${t.rows.map(([who, , c]) => `<div class="r"><span class="who" style="color:var(--${c})">${who}</span><span class="tr"><i style="background:var(--${c})"></i></span><span class="v"></span></div>`).join("")}</div>`;
-    $("tiles").appendChild(el);
-    const beat = t.beat || 1;
-    const at = S[beat - 1] + 150;
-    return { ...t, el, at, bars: [...el.querySelectorAll(".tr i")], vals: [...el.querySelectorAll(".r .v")],
-             rowAt: t.rows.map((r, k) => r[3] ? S[r[3] - 1] + 200 : at + 300 + k * 160) };
-  });
-  const cards = CARDS.map((c, n) => {
-    const el = document.createElement("div");
-    el.className = "card";
-    el.style.left = (40 + n * 304) + "px";
-    el.innerHTML = `<div class="h">${c.h}</div><div class="v">${c.v}</div><div class="s">${c.s}</div>`;
-    $("cards").appendChild(el);
-    return el;
-  });
-  $("take").innerHTML = `<b>${TAKE[0]}</b>`;
+function renderAt7(ms){
+ const pa=(k,d=100)=>S[k-1]+d;
+ // panel A
+ let t=pa(1);show($("pA"),eo(prog(ms,t,400)));
+ let n=0;dots.forEach(([d,bad],i)=>{const p=eo(prog(ms,t+300+i*80,260));const on=p>0;
+  d.style.background=on?(bad?"var(--badbg)":"var(--okbg)"):"transparent";d.style.borderColor=on?(bad?"var(--bad)":"var(--ok)"):"var(--line)";d.style.color=bad?"var(--bad)":"var(--ok)";d.firstChild.style.opacity=p;if(on&&!bad)n++;d.style.transform=`scale(${.7+.3*p})`});
+ const pA=eo(prog(ms,t+300,1500))*.94;$("bA").style.width=(pA*100)+"%";$("nA").textContent=Math.round(pA*100)+"%";
+ // panel B
+ t=pa(2);show($("pB"),eo(prog(ms,t,400)));let hit=0;
+ AR.forEach(a=>{const s=t+300+a.t,f=prog(ms,s,430),b=prog(ms,s+430,260);const L=a.l;
+  if(ms<s){L.setAttribute("opacity",0);return}
+  if(f<1){const e=f*f,hx=a.x0+(a.x1-a.x0)*e,hy=a.y0+(a.y1-a.y0)*e,tx=a.x0+(a.x1-a.x0)*Math.max(0,e-.22),ty=a.y0+(a.y1-a.y0)*Math.max(0,e-.22);
+   L.setAttribute("x1",tx);L.setAttribute("y1",ty);L.setAttribute("x2",hx);L.setAttribute("y2",hy);L.setAttribute("opacity",1);L.setAttribute("stroke","var(--bad)")}
+  else{hit++;const e=eo(b),hx=a.x1+(a.x2-a.x1)*e,hy=a.y1+(a.y2-a.y1)*e,tx=a.x1+(a.x2-a.x1)*Math.max(0,e-.4),ty=a.y1+(a.y2-a.y1)*Math.max(0,e-.4);
+   L.setAttribute("x1",tx);L.setAttribute("y1",ty);L.setAttribute("x2",hx);L.setAttribute("y2",hy);L.setAttribute("opacity",1-b);L.setAttribute("stroke","var(--mute)")}});
+ $("nB").textContent=hit+"/23";$("shck").setAttribute("stroke-dashoffset",1-eo(prog(ms,t+300+22*70+430,400)));
+ // panel C
+ t=pa(3);show($("pC"),eo(prog(ms,t,400)));
+ const a1=eo(prog(ms,t+300,600)),m=eo(prog(ms,t+1300,700));
+ const w=.83*a1+(.92-.83)*m;$("bC").style.width=(w*100)+"%";$("nC").textContent=Math.round(w*100)+"%";
+ const mx=m;$("bC").style.background=mx>0?"var(--haiku)":"var(--before)";$("nC").style.color=mx>.5?"var(--haiku)":"var(--before)";
+ $("bC").style.opacity=1;$("l3").style.opacity=1-mx;$("l4").style.opacity=mx;
+ const bw=384-48;$("tkC").style.left=(24+bw*.83-1)+"px";$("tkC").style.opacity=a1>=1?1:0;$("tkL").style.opacity=m>0?eo(prog(ms,t+1300,400)):0;
+ // strip
+ t=pa(4);CELL.forEach((c,i)=>show(c,eo(prog(ms,t+i*180,450))));
+ const c0=eo(prog(ms,t+300,700));$("v0").textContent=Math.round(18*c0)+"/18";
+ const d=eo(prog(ms,t+500,800));$("v1").textContent="≥ "+(0.70*d).toFixed(2);$("arc").setAttribute("stroke-dashoffset",1-.70*d);
+ $("nd").setAttribute("transform",`rotate(${-90+180*.70*d} 90 90)`);
+ show($("cP"),eo(prog(ms,t+1100,400)),6);show($("cR"),eo(prog(ms,t+1250,400)),6);
+ $("v2").textContent=Math.round(1*eo(prog(ms,t+700,500)))+"/18";
+ // pair
+ t=pa(5);show($("b1"),eo(prog(ms,t,400)),8);show($("bar"),eo(prog(ms,t+350,300)),0);show($("b2"),eo(prog(ms,t+500,400)),8);
+}
 
-  window.renderAt = function(ms){
-    ms = clamp(ms, 0, window.DURATION_MS);
-    show($("zSyn"), easeOut(prog(ms, 50, 400)), 0);
-    tiles.forEach(t => {
-      show(t.el, easeOut(prog(ms, t.at, 400)));
-      t.rows.forEach((r, k) => {
-        const p = easeOut(prog(ms, t.rowAt[k], 600));
-        const row = t.bars[k].parentNode.parentNode;
-        row.style.opacity = ms >= t.rowAt[k] ? 1 : 0;
-        t.bars[k].style.width = (100 * r[1] * p / t.max) + "%";
-        t.vals[k].textContent = FMT[t.fmt](r[1] * p);
-      });
-    });
-    show($("zChk"), easeOut(prog(ms, S[3] + 50, 400)), 0);
-    cards.forEach((el, n) => show(el, easeOut(prog(ms, S[3] + 150 + n * 180, 450))));
-    show($("take"), easeOut(prog(ms, S[4] + 100, 500)));
-  };
-  window.renderAt(0);
+window.BEATS=S.slice(1);window.DURATION_MS=S[S.length-1];
+window.renderAt=function(ms){ms=clamp(ms,0,window.DURATION_MS);renderAt7(ms)};
+window.renderAt(0);
 })();
 </script>
 <script src="../player.js"></script>

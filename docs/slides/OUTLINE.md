@@ -37,7 +37,7 @@ mislead (for example "synthetic test set" on slide 8).
 | 5 | Hard requirements are checked first | Hard requirements first | Lili | 30 s |
 | 6 | How the assistant answers | Assistant answers | Brayan | 30 s |
 | 7 | How the AI parts score | How the AI parts score | Brayan | 33 s |
-| 8 | Safeguards: limits, approvals, "I don't know" | Safeguards | Lili | 40 s |
+| 8 | Safeguards: limits, approvals, "I don't know" (flow: CV, Redact, Model, Unsure?, Approve, Saved; 6 presses, caption "The assistant proposes. Only you approve.") | Safeguards | Lili | 40 s |
 | 9 | Under the hood (with the tools we used) | Under the hood | Carlos | 45 s |
 | 10 | Problems we hit | Problems we hit | Carlos, one row per teammate | 25 s |
 | 11 | The hardest problem: a fit score a person would agree with, then "What's next: the phases" | Hardest problem, phases | Lili | 30 s |
@@ -271,8 +271,9 @@ proposal through), but nothing is written without Approve.
 
 **Owner:** Brayan. **Scene:** `anim/ai-results`.
 
-In the deck (cut on Dec 7 to the numbers a non-expert needs): three tiles for Claude Haiku, the model we run,
-under one "synthetic test set" label: right answer 94% (17 of 18, the Dec 6 re-run), injected orders blocked
+In the deck (redesigned Dec 9: icon visuals per step, no tiles; 5 steps): the same numbers for Claude Haiku under a
+"synthetic test set" label, then a strip (right tool 18/18, a dial at Strong 0.70 with P 0.875 / R 0.636, 1 of 18 wrong,
+"Shown each time") and a badge pair, Tested on Claude Haiku -> Live app: Amazon Nova on Bedrock. Numbers: right answer 94% (17 of 18, the Dec 6 re-run), injected orders blocked
 23/23, and "cites its sources" 83% with prompt v3 → 92% with v4 on the same day, same code and Sonnet judge (#102,
 two v4 samples; one answer in 12, so the claim is "meets the targets", not "better"). The earlier "58% → 92%"
 compared a Dec 6 v3 run with the Dec 7 v4 runs and was removed. Takeaway: "Tested on Claude Haiku, 13× cheaper than
