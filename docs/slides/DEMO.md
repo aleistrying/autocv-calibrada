@@ -2,6 +2,36 @@ Deck frozen 2026-12-09 for the D2L submission: changes after this go in a new fi
 
 # Presentation day: deck + live demo
 
+## The plan for Dec 10: present from EC2, Local as the fallback
+
+Open **https://16-54-36-177.sslip.io/slides/deck.html** (full screen, F11). The deck and the app come from the
+EC2 server (Caddy serves `docs/slides` next to the app), so slide 4 embeds the live app on Bedrock. The **Local / EC2**
+switch above the app on slide 4 shows which one you are on; **Local** opens the same slide on
+`http://localhost:8765/slides/deck.html`, so keep `python3 docs/slides/demo/serve.py` running on the laptop as the
+fallback. `?ec2=<url>` points the switch at another server (remembered in the browser).
+
+```bash
+AWS_PROFILE=factu-test infra/deploy/demo_day.sh reserve-ip   # prints the URL; already reserved: 16.54.36.177
+AWS_PROFILE=factu-test infra/deploy/demo_day.sh up           # lands on https://16-54-36-177.sslip.io
+AWS_PROFILE=factu-test infra/deploy/demo_day.sh smoke        # /health, frontend, /slides/deck.html, Bedrock: "smoke: PASS"
+python3 docs/slides/demo/serve.py                            # the Local fallback, in another terminal
+```
+
+What is different on EC2:
+
+- **No data reset.** The server has no `/demo/reset` (it answers 404), so Ana's data stays as the last run left it.
+  The auto demo still signs in as Ana and runs step by step, but run it (or answer PMP and Approve by hand) **once**;
+  a second run, Restart or a step back (←) may stop with a message pointing to Local. Rehearse on Local.
+- **Ana's feed** opens with **"Today's 3"** (three big ranked cards), then **"Also worth a look"** rows: 6 jobs in all.
+- **Skill gaps:** show them **before** the Approve step: ask the assistant "What should I learn to be ready for a data
+  analyst job?" (tool: skill_gaps; offline it names R for Data Analyst, Public Health). The Profile's Skill gaps card
+  only counts saved jobs, so before a save it asks you to save one, and once the Insurance Data Analyst job is saved
+  it reads "No gaps".
+- After the talk: `demo_day.sh down` stops the instance and keeps the IP (about USD 0.12/day);
+  `demo_day.sh destroy` removes everything, the IP included.
+
+## Local (the fallback, and how rehearsals run)
+
 
 One command starts everything the deck needs. Nothing goes to the network: fake AI, no keys, no Slack,
 no Google login.
@@ -167,6 +197,7 @@ fewer). `--reuse` rebuilds from the frames and clips an earlier run left in `--w
 
 | Problem | Do this |
 |---|---|
+| EC2 is slow or down | click **Local** above the app on slide 4 (same slide on serve.py) |
 | The slide says "App not running" | press **V**: the backup video (2 min 22 s, recorded Dec 8 on the current UI) plays in place |
 | The demo gets stuck | press **0** to restart, or **V** for the video |
 | Port 8010 or 8765 is busy | stop the old process (`lsof -i :8010`, then `kill <pid>`) and run `serve.py` again |
