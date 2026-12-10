@@ -133,6 +133,18 @@ def start(user_id: int, first: set[int] = frozenset()) -> None:
     threading.Thread(target=_run, args=(user_id, job), name=f"ranking-{user_id}", daemon=True).start()
 
 
+def forget(user_id: int) -> None:
+    """Drop everything this process remembers about the user: stop a running job (a batch being committed
+    finishes first, then the job writes nothing more) and forget its status and the "nothing stale" stamp. Used when
+    the user deletes their data, so the next status request is `idle` like a fresh account's."""
+    with _lock:
+        job = _jobs.pop(user_id, None)
+        _fresh.pop(user_id, None)
+    if job is not None:
+        with job.write_lock:
+            job.cancel.set()
+
+
 def save_done(user_id: int) -> None:
     """After a save: rank in the background (never inline). With BACKGROUND_RANKING off, nothing happens here and
     the next feed load scores synchronously, as before."""

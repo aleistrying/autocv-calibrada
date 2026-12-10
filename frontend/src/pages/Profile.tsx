@@ -28,6 +28,7 @@ import { countLabel } from "./profile/redactLabels";
 import { SuggestedRoles } from "./profile/SuggestedRoles";
 import { KIND_META, KIND_ORDER, KindIcon, KindTile, LevelChip, isKind, type FactKind } from "./profile/kinds";
 import { durationLabel, formatFactDate, isPast, parseDateInput, rangeLabel, yearsLabel, type DateRole } from "./profile/dates";
+import { DangerZone } from "./profile/DangerZone";
 import { UNDO_MS, scheduleRemoval, undoRemoval, useHiddenFacts } from "./profile/pendingRemoval";
 
 // The server's MAX_CV_UPLOAD_BYTES is 20 MiB by default but 5 MiB on the public demo (infra/deploy/demo.env.example),
@@ -67,7 +68,7 @@ export function Profile() {
       {profile.data && (
         // Preferences come first in the DOM so phones show them before the long fact list; on wide screens
         // the grid puts the facts in the left column and preferences at the top of the right one.
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr_auto]">
           <div className="lg:col-start-2 lg:row-start-1">
             <PreferencesSummary prefs={profile.data.preferences} />
           </div>
@@ -77,6 +78,9 @@ export function Profile() {
           <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-2">
             <CvUpload />
             <SkillGaps />
+          </div>
+          <div className="lg:col-span-2 lg:row-start-3">
+            <DangerZone />
           </div>
         </div>
       )}

@@ -93,6 +93,10 @@ export const api = {
   register: (email: string, password: string, display_name: string) =>
     request<T.TokenOut>("POST", "/v1/auth/register", { email, password, display_name }),
   me: () => request<T.User>("GET", "/v1/me"),
+  /** Delete everything the user uploaded; the account and its sign-in stay. */
+  deleteMyData: () => request<void>("DELETE", "/v1/me/data", { confirm: "DELETE" }),
+  /** Delete the data and the account itself. */
+  deleteMyAccount: () => request<void>("DELETE", "/v1/me", { confirm: "DELETE" }),
 
   profile: () => request<T.Profile>("GET", "/v1/profile"),
   updateProfile: (body: T.ProfilePut) => request<T.Profile>("PUT", "/v1/profile", body),
