@@ -234,7 +234,8 @@
     ui.cap.classList.add("on");
     placeCaption();
   }
-  const say = (line) => { if (!fast) caption(stepNo, line); };
+  // Manual mode: a new line while the demo works says so, so a press that has to wait does not look ignored.
+  const say = (line) => { if (!fast) caption(stepNo, line, opts.mode === "click" ? "Working…" : ""); };
   /* The element(s) the viewer should be looking at: the caption keeps out of their way. */
   const setFocus = (els) => { ui.focus = [].concat(els).filter(Boolean); };
   function focusRect() {
@@ -332,7 +333,7 @@
       hint.textContent = "Press → to continue";
       for (let waited = 0; !(hurry && waited >= 500); waited += 100) await sleep(100);
       hurry = false;
-      hint.textContent = "";
+      hint.textContent = "Working…";   // the demo is clicking or waiting on the app; → counts again at the next highlight
       return;
     }
     const total = Math.max(hold, opts.mode === "play" ? HOLD_PLAY_MS : HOLD_MS);
@@ -627,6 +628,7 @@
     await spot(done, 2000);
     unspot();
     await closeDialog("closeAssistant");
+    say("Saved in her Applications");
     const saved = await needQ("application", undefined, SAVED_JOB, 10000);
     await moveTo(saved, 0.3);
     await spot(saved);
