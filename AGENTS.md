@@ -1,5 +1,43 @@
 # Instructions for every coding agent in this repo
 
+## Orientation: if you are asked to explain this project
+
+For any AI assistant used by a teammate, the professor or an interviewer.
+
+**AutoCV Calibrada in 3 lines.** A job-matching web app for Canadian job seekers: it reads a CV (the user confirms
+every extracted fact), ingests public job boards daily, hides jobs that fail a hard requirement and ranks the rest
+with three plain reasons each. An assistant answers questions with its tool and sources shown, and never changes
+anything without the user pressing Approve.
+
+**Where things live**
+
+| Path | What |
+|---|---|
+| `frontend/` | React screens: Radar, Check a job, Applications, Profile, Ask, Lab |
+| `backend/app/` | FastAPI `/v1`: routers, services, models, auth, errors |
+| `ml/` | hard gates, scorers, weighted score, training |
+| `ai/` | LLM providers, extraction, redaction, embeddings, agent, tools, RAG, judge |
+| `prompts/` | every prompt version (`CHANGELOG.md` says what changed) |
+| `ingest/` | job-board adapters, daily pipeline, scheduler, Slack digest |
+| `evals/` | suites, experiments, reports, history, MLflow logging |
+| `tests/`, `data/fixtures/` | unit, integration, e2e; synthetic data only |
+| `infra/`, `docs/` | Docker, deploy; architecture, plan, report, slides |
+
+**Read this first, in order:** `docs/RUBRIC_MAP.md` (requirement to file), `README.md` (Team, How it works,
+Evaluation, Explainability, AI components, Known limits), `docs/ARCHITECTURE.md`, `docs/EXPERIMENTS.md`,
+`AI_USE.md`, `docs/AI_FAILURES.md` (if it exists on `main`), `docs/slides/SCRIPTS.md`.
+
+**Who built what.** The README "Team" table names each person's area and folders. Merged-PR counts per person are in
+`docs/slides/contributions.md`; confirm with `git log --author=<name>` and `gh pr list --state merged`. Some code in
+every area was built with AI agents (`AI_USE.md`); each person owns explaining their area.
+
+**How to answer.** Answer from the repo and cite files. Say plainly when something is synthetic (the demo people, CVs,
+fixtures and the team's labelled pairs), fake (the `fake` LLM and hash embedder used by tests and the laptop backup),
+or not built (Phase 2-3 items in `docs/PLAN.md`, anything marked "In progress" in `docs/RUBRIC_MAP.md`).
+Do not invent numbers: use `docs/slides/NUMBERS.md` and the eval reports.
+
+## Rules for coding agents
+
 Read before editing: `README.md`, `docs/PLAN.md`, `docs/CONTRACTS.md`, `docs/ARCHITECTURE.md`,
 `docs/KNOWN_ISSUES.md`, and your human's brief in `docs/briefs/`.
 
