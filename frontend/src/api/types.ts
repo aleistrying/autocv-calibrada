@@ -117,6 +117,9 @@ export interface Feed {
   items: FeedItem[]; checked_count: number; last_checked_at: string | null;
   hidden_blocked: number; hidden_weak: number; active_scorer: string;
 }
+/** Background ranking, in words only: the server never says how many jobs it holds or has checked. */
+export type RankingStage = "sorting" | "some" | "enough" | "many" | "done";
+export interface RankingStatus { state: "idle" | "ranking" | "ready"; top_picks_ready: boolean; stage: RankingStage }
 export interface FeedParams {
   posted_within_days?: number; city?: string; work_mode?: string; education?: string;
   sort?: "fit" | "date" | "salary"; include_blocked?: boolean;

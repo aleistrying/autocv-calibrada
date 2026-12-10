@@ -10,11 +10,11 @@
  * to the rows, and the next best fills its place. Blocked jobs never take a Today's 3 spot. In Newest and Salary
  * order there is no "best", so the list stays plain cards in that order (splitTodays3).
  */
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
-import type { FeedItem, FeedParams } from "../api/types";
+import type { FeedItem, FeedParams, RankingStage } from "../api/types";
 import { Icon } from "../components/Icon";
 import { JobCard } from "../components/JobCard";
 import { ActiveFilters, FiltersButton, SortControl } from "../components/RadarFilters";
@@ -87,11 +87,28 @@ export function Radar() {
       setSearchRef.current(writeParams(next(readParams(new URLSearchParams(window.location.search)))), { replace: true }),
     [],
   );
+  // Background ranking: while the server is still scoring, ask again every 2 s (status and feed) and stop once it
+  // says ready. The status carries words only (a stage), never a count, so nothing here can show how many jobs exist.
+  const qc = useQueryClient();
+  const status = useQuery({
+    queryKey: ["ranking-status"],
+    queryFn: api.rankingStatus,
+    refetchInterval: (q) => (q.state.data?.state === "ranking" ? RANKING_POLL_MS : false),
+  });
+  const ranking = status.data?.state === "ranking";
+  const topReady = status.data?.top_picks_ready ?? true;
+  const wasRanking = useRef(false);
+  useEffect(() => {
+    // One last read of the feed when ranking ends, so the final order is on screen.
+    if (wasRanking.current && !ranking) void qc.invalidateQueries({ queryKey: ["feed"] });
+    wasRanking.current = ranking;
+  }, [ranking, qc]);
   // Keep the previous list on screen while a new filter loads, so typing a city does not flash.
   const feed = useQuery({
     queryKey: ["feed", params],
     queryFn: () => api.feed(params),
     placeholderData: keepPreviousData,
+    refetchInterval: ranking ? RANKING_POLL_MS : false,
   });
   // Filters that narrow the jobs checked ("Show blocked" widens the list, so it does not count here).
   const narrowed = !!(params.city || params.work_mode || params.education || params.posted_within_days);
@@ -114,7 +131,7 @@ export function Radar() {
       <PageTitle
         title="Radar"
         subtitle={
-          data && (
+          data && !ranking && (
             <span data-testid="feed-summary">
               <strong className="font-semibold text-ink">{data.items.length} {data.items.length === 1 ? "match" : "matches"}</strong> ·{" "}
               {data.checked_count} {data.checked_count === 1 ? "job" : "jobs"}
@@ -136,10 +153,11 @@ export function Radar() {
       {/* Applied filters stay in view as removable chips, even with the popover closed. */}
       <ActiveFilters params={params} set={set} onClear={reset} />
 
-      {feed.isPending && <Loading label="Checking your jobs…" />}
+      {ranking && <RankingState stage={status.data?.stage ?? "sorting"} topReady={topReady} />}
+      {feed.isPending && !ranking && <Loading label="Checking your jobs…" />}
       {feed.isPlaceholderData && feed.isFetching && <Loading label="Updating the list…" />}
       <ErrorBox error={feed.error} onRetry={() => void feed.refetch()} />
-      {data && data.items.length === 0 && noFacts && (
+      {data && !ranking && data.items.length === 0 && noFacts && (
         <Card className="flex flex-col items-center gap-2 py-10 text-center" data-testid="feed-empty-no-facts">
           <Icon name={pendingFacts > 0 ? "check" : "upload"} size={32} className="text-ink-muted" />
           <p className="text-lg font-semibold">
@@ -158,7 +176,7 @@ export function Radar() {
           </Link>
         </Card>
       )}
-      {data && data.items.length === 0 && profileKnown && !noFacts && (
+      {data && !ranking && data.items.length === 0 && profileKnown && !noFacts && (
         <EmptyFeed
           checked={data.checked_count}
           weak={data.hidden_weak}
@@ -179,17 +197,54 @@ export function Radar() {
               ))}
             </ul>
           )}
-          <p className="mt-4 flex items-center gap-2 text-sm text-ink-muted" data-testid="feed-hidden">
-            <Icon name="eyeOff" size={16} />
-            {/* Only the counts that are not zero. */}
-            Hidden:{" "}
-            {[`${data.hidden_weak} weak`, !params.include_blocked && data.hidden_blocked > 0 && `${data.hidden_blocked} blocked`]
-              .filter(Boolean)
-              .join(", ")}
-          </p>
+          {!ranking && (
+            <p className="mt-4 flex items-center gap-2 text-sm text-ink-muted" data-testid="feed-hidden">
+              <Icon name="eyeOff" size={16} />
+              {/* Only the counts that are not zero. */}
+              Hidden:{" "}
+              {[`${data.hidden_weak} weak`, !params.include_blocked && data.hidden_blocked > 0 && `${data.hidden_blocked} blocked`]
+                .filter(Boolean)
+                .join(", ")}
+            </p>
+          )}
         </>
       )}
     </>
+  );
+}
+
+const RANKING_POLL_MS = 2000;
+const STAGE_COPY: Record<RankingStage, string> = {
+  sorting: "Sorting it out for you…",
+  some: "Found some matches",
+  enough: "Found enough matches",
+  many: "Found a lot of matches",
+  done: "",
+};
+
+/**
+ * Shown while the server is still ranking. Until the top picks are ready: a calm "Finding your best matches…"
+ * with a slow pulse (still under prefers-reduced-motion: see .rank-pulse in index.css) and the stage in words.
+ * After that, one quiet line above the cards that fill in. No numbers anywhere: the stage is all we know.
+ */
+function RankingState({ stage, topReady }: { stage: RankingStage; topReady: boolean }) {
+  if (topReady)
+    return (
+      <p role="status" className="mb-3 flex items-center gap-2 text-sm text-ink-muted" data-testid="ranking-quiet">
+        <span className="rank-pulse" aria-hidden />
+        Still looking — new matches will appear here
+      </p>
+    );
+  return (
+    <Card className="mb-4 flex flex-col items-center gap-2 py-10 text-center" data-testid="ranking-calm">
+      <span className="rank-pulse rank-pulse-lg" aria-hidden />
+      <p role="status" className="text-lg font-semibold">
+        Finding your best matches…
+      </p>
+      <p className="text-sm text-ink-muted" data-testid="ranking-stage">
+        {STAGE_COPY[stage]}
+      </p>
+    </Card>
   );
 }
 

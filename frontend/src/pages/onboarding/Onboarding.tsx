@@ -189,14 +189,22 @@ function Wizard({
           relocate_to: answers.relocate === "only" ? answers.relocateTo : [],
         },
       }),
+    // Optimistic: the page moves on as soon as Save is pressed (see `saveAndLeave`); the server only stores the
+    // answers and ranks in the background. These callbacks live on the mutation, so they still run after this
+    // screen is gone. A failed save rolls back with a toast on the page the user is now on.
     onSuccess: () => {
-      toast("Preferences saved. Your Radar uses them now.");
       qc.invalidateQueries({ queryKey: ["profile"] });
       qc.invalidateQueries({ queryKey: ["feed"] });
+      qc.invalidateQueries({ queryKey: ["ranking-status"] });
       qc.invalidateQueries({ queryKey: ["preferences-suggest"] });
-      onLeave(true);
     },
+    onError: () => toast("We could not save your preferences. Open Profile and choose Edit preferences to try again."),
   });
+  const saveAndLeave = () => {
+    save.mutate();
+    toast("Preferences saved. Your Radar uses them now.");
+    onLeave(true);
+  };
 
   /** A big-button choice auto-advances a moment later, so the tap visibly lands first. */
   const pickAndGo = (patch: Partial<Answers>) => {
@@ -322,7 +330,7 @@ function Wizard({
             </Button>
           )}
           {step === "summary" ? (
-            <Button variant="primary" size="lg" onClick={() => save.mutate()} disabled={save.isPending} data-testid="onboarding-save">
+            <Button variant="primary" size="lg" onClick={saveAndLeave} disabled={save.isPending} data-testid="onboarding-save">
               <Icon name="check" size={18} />
               {save.isPending ? "Saving…" : editing ? "Save" : "Save and see jobs"}
             </Button>
@@ -334,7 +342,7 @@ function Wizard({
           )}
         </footer>
       )}
-      <ErrorBox error={save.error} onRetry={() => save.mutate()} />
+      <ErrorBox error={save.error} onRetry={saveAndLeave} />
     </main>
   );
 }

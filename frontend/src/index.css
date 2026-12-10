@@ -211,7 +211,22 @@ input[type="radio"] {
   animation-delay: calc(var(--i, 0) * 50ms);
 }
 
+/* Radar's "still ranking" indicator (pages/Radar.tsx RankingState): a dot that breathes. */
+@keyframes rank-pulse {
+  50% { opacity: 0.35; transform: scale(0.8); }
+}
+.rank-pulse {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: var(--acc);
+  animation: rank-pulse 1.6s ease-in-out infinite;
+}
+.rank-pulse-lg { width: 0.875rem; height: 0.875rem; }
+
 @media (prefers-reduced-motion: reduce) {
+  .rank-pulse { animation: none; }
   *,
   *::before,
   *::after {
