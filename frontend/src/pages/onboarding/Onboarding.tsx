@@ -1,6 +1,10 @@
 /**
  * Preferences onboarding (/welcome): one question per screen, every answer already filled in.
  *
+ * Before the questions, a real user with no confirmed CV facts (or some still waiting) gets the CV step:
+ * upload the CV, review and confirm what was read (the Profile page's own CvUpload and FactsSection), then the
+ * questions open by themselves. The guess below is built from those confirmed facts. Editing (?edit=1) skips this step.
+ *
  * Flow:   welcome ─┬─ "Guess for me" ─────────────────────────────► summary ─► Save
  *                  └─ "I'll choose" ─► work ► focus ► place ► pay ► pace ► degree ─┘
  * - Prefill: GET /v1/preferences/suggest (saved preferences first, then confirmed facts, then the jobs
@@ -22,11 +26,12 @@ import { api } from "../../api/client";
 import type { DegreeStrictness, FitFocus, Preferences, PreferencesSuggest, WorkMode } from "../../api/types";
 import { useAuth } from "../../auth";
 import { Icon, type IconName } from "../../components/Icon";
+import { CvUpload, FactsSection } from "../Profile";
 import { useToast } from "../../components/toast";
 import { Button, ErrorBox, Loading } from "../../components/ui";
 import "./onboarding.css";
 import { DEGREE, DEGREE_TITLE, FOCUS, MODES, money, RELOCATE, RELOCATE_TITLE, relocateLine, relocateMode, type Relocate } from "./choices";
-import { markOnboardingSeen } from "./seen";
+import { markOnboardingSeen } from "../../lib/onboardingSeen";
 
 const STEPS = ["welcome", "work", "focus", "place", "pay", "pace", "degree", "summary"] as const;
 type Step = (typeof STEPS)[number];
@@ -111,6 +116,30 @@ export function Onboarding() {
       </Shell>
     );
   if (!profile.data || !suggest.data || !user)
+    return (
+      <Shell>
+        <Loading label="Filling in your answers…" />
+      </Shell>
+    );
+  const facts = profile.data.facts;
+  const needsCv = !editing && !(facts.some((f) => f.confirmed) && !facts.some((f) => !f.confirmed));
+  if (needsCv)
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-4 px-4 py-6" data-testid="onboarding" data-step="cv">
+        <h1 className="text-2xl font-semibold" tabIndex={-1}>Start with your CV</h1>
+        <p className="text-ink-muted">Upload it, then confirm what we read. Your job preferences are guessed from it.</p>
+        <CvUpload />
+        <FactsSection facts={facts} />
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm text-ink-muted">The questions start once every fact has an answer.</span>
+          <Button variant="ghost" size="sm" onClick={() => { markOnboardingSeen(user.id); navigate(from, { replace: true }); }} data-testid="onboarding-skip">
+            Skip
+          </Button>
+        </div>
+      </main>
+    );
+  // The guess is read once when the questions open, so wait for the answers' refresh after the last confirm.
+  if (!editing && suggest.isFetching)
     return (
       <Shell>
         <Loading label="Filling in your answers…" />

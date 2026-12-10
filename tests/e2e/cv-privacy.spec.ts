@@ -15,6 +15,8 @@ const CV = path.join(__dirname, "fixtures", "cv_ben_synthetic.docx");
 async function newUserProfile(page: Page) {
   await page.goto("/login");
   await page.getByTestId("login-new").click();
+  // A new account starts in the onboarding's CV step; these tests exercise the Profile page, so skip it.
+  await page.getByTestId("onboarding-skip").click();
   await expect(page.getByRole("heading", { name: "Radar" })).toBeVisible();
   await page.goto("/profile");
   await expect(page.getByTestId("cv-choose")).toBeVisible();

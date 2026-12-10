@@ -49,6 +49,7 @@ test("drawer: closing it puts the focus back on the card that opened it", async 
 test("profile: a CV previewed first can be uploaded from the preview, and the result names what was removed", async ({ page }) => {
   await page.goto("/login");
   await page.getByTestId("login-new").click();
+  await page.getByTestId("onboarding-skip").click(); // a new account opens on the onboarding's CV step
   await expect(page.getByRole("heading", { name: "Radar" })).toBeVisible();
   await page.goto("/profile");
 

@@ -44,7 +44,9 @@ test("create an account, sign out, then sign in with the password", async ({ pag
   await page.getByTestId("login-email").fill(email);
   await page.getByTestId("login-password").fill(PASSWORD);
   await page.getByTestId("login-submit").click();
-  // A brand-new account has no CV yet: the Radar says to start with one.
+  // A brand-new account has no CV yet: the onboarding opens on the CV step; skipping it lands on the Radar.
+  await expect(page.getByTestId("onboarding")).toHaveAttribute("data-step", "cv");
+  await page.getByTestId("onboarding-skip").click();
   await expect(page.getByTestId("feed-empty-no-facts")).toBeVisible();
   await signOut(page);
 
@@ -57,6 +59,7 @@ test("create an account, sign out, then sign in with the password", async ({ pag
   // Right password, submitted with Enter.
   await page.getByTestId("login-password").fill(PASSWORD);
   await page.getByTestId("login-password").press("Enter");
+  // Skipped before: not asked again, so the Radar comes straight up.
   await expect(page.getByTestId("feed-empty-no-facts")).toBeVisible();
 });
 
@@ -142,6 +145,8 @@ test("New user (demo) gets a fresh, empty account every time", async ({ page }) 
   await page.getByTestId("login-new").click();
   const a = await (await first).json();
   expect(a.user.auth_provider).toBe("guest");
+  await expect(page.getByTestId("onboarding")).toHaveAttribute("data-step", "cv");
+  await page.getByTestId("onboarding-skip").click();
   await expect(page.getByTestId("feed-empty-no-facts")).toBeVisible();
   await signOut(page);
 
@@ -149,7 +154,8 @@ test("New user (demo) gets a fresh, empty account every time", async ({ page }) 
   await page.getByTestId("login-new").click();
   const b = await (await second).json();
   expect(b.user.email).not.toBe(a.user.email);
-  await expect(page.getByTestId("feed-empty-no-facts")).toBeVisible();
+  // A different, fresh account: the onboarding opens again.
+  await expect(page.getByTestId("onboarding")).toHaveAttribute("data-step", "cv");
 });
 
 test("a sign-out while the sign-in options load does not leave the card spinning", async ({ page }) => {

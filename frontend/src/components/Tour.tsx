@@ -24,6 +24,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import { isSeededDemo, useAuth } from "../auth";
 import { Button } from "./ui";
+import { onboardingSeen } from "../lib/onboardingSeen";
 import { readFlag, writeFlag } from "../lib/storage";
 
 interface Step {
@@ -92,7 +93,9 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const mayAuto = !!user && !isSeededDemo(user) && !seenHere(user.id);
   const profile = useQuery({ queryKey: ["profile"], queryFn: api.profile, enabled: mayAuto });
   const seenElsewhere = !!profile.data?.preferences.tour_seen_at;
-  const auto = mayAuto && !!profile.data && !seenElsewhere;
+  // Only after the onboarding is done (or skipped): the first-run user sees /welcome first, never the tour.
+  const onboarded = !!user && (onboardingSeen(user.id) || !!profile.data?.preferences.onboarded_at);
+  const auto = mayAuto && !!profile.data && !seenElsewhere && onboarded;
 
   // Seen in another browser: remember it here too, so this browser stops asking.
   useEffect(() => {
