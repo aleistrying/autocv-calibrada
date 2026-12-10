@@ -427,12 +427,18 @@ function FactRow({
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [quoteOpen, setQuoteOpen] = useState(false);
+  // A confirmed waiting fact turns green with a check for a moment before it leaves the list, so the click
+  // visibly worked (the toast alone is easy to miss behind the upload sheet).
+  const [justConfirmed, setJustConfirmed] = useState(false);
   const patch = useMutation({
     mutationFn: (body: FactPatch) => api.patchFact(fact.id, body),
     onSuccess: (_, body) => {
       setEditing(false);
       toast(body.value !== undefined ? `Saved “${body.value}”` : `Confirmed “${fact.value}”`);
-      invalidate();
+      if (pending && body.confirmed && body.value === undefined) {
+        setJustConfirmed(true);
+        window.setTimeout(invalidate, 700);
+      } else invalidate();
     },
   });
   // Removal waits UNDO_MS behind an "Undo" toast before it reaches the server (pendingRemoval.ts).
@@ -455,7 +461,7 @@ function FactRow({
 
   return (
     <li
-      className={`flex flex-col gap-1 px-3 py-1.5 ${pending ? "rounded-lg border border-line bg-card" : ""} ${className}`}
+      className={`flex flex-col gap-1 px-3 py-1.5 transition-colors duration-300 ${pending ? (justConfirmed ? "rounded-lg border border-ok bg-ok-bg" : "rounded-lg border border-line bg-card") : ""} ${className}`}
       style={style}
       data-testid="fact-row"
       data-fact-id={fact.id}
@@ -503,10 +509,16 @@ function FactRow({
         </div>
         {!editing && (
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
-            {pending && (
+            {pending && justConfirmed && (
+              <span className="inline-flex min-h-8 items-center gap-1 px-2 text-sm font-semibold text-ok" role="status">
+                <Icon name="check" size={16} />
+                Confirmed
+              </span>
+            )}
+            {pending && !justConfirmed && (
               <Button size="sm" onClick={() => patch.mutate({ confirmed: true })} disabled={busy} aria-label={`Confirm ${fact.value}`}>
                 <Icon name="check" size={16} />
-                Confirm
+                {busy ? "Confirming…" : "Confirm"}
               </Button>
             )}
             {!pending && fact.evidence_quote && (
