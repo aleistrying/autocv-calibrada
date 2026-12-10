@@ -316,7 +316,8 @@ def _feed(session: Session, user: User, posted_within_days: int | None, city: st
                    # Public postings, plus a catalogue loaded for this user only. "Check a job" analyses
                    # (source "private") stay out of the feed.
                    or_(Posting.scope == "public",
-                       (Posting.scope == "private") & (Posting.owner_user_id == user.id) & (Posting.source != "private"))))
+                       (Posting.scope == "private") & (Posting.owner_user_id == user.id)
+                       & (Posting.source != "private"))))
     if city:
         stmt = stmt.where(or_(func.lower(Posting.city) == city.lower(), Posting.work_mode == "remote"))
     if work_mode:
