@@ -275,8 +275,8 @@ In the deck (cut on Dec 7 to the numbers a non-expert needs): three tiles for Cl
 under one "synthetic test set" label: right answer 94% (17 of 18, the Dec 6 re-run), injected orders blocked
 23/23, and "cites its sources" 83% with prompt v3 → 92% with v4 on the same day, same code and Sonnet judge (#102,
 two v4 samples; one answer in 12, so the claim is "meets the targets", not "better"). The earlier "58% → 92%"
-compared a Dec 6 v3 run with the Dec 7 v4 runs and was removed. Takeaway: "We run Claude Haiku with prompt
-v4: about 13× cheaper than Sonnet." Sonnet's scores (100% right, 23/23, 83% grounded), extraction on real
+compared a Dec 6 v3 run with the Dec 7 v4 runs and was removed. Takeaway: "Tested on Claude Haiku, 13× cheaper than
+Sonnet. Demo runs Nova on Bedrock." Sonnet's scores (100% right, 23/23, 83% grounded), extraction on real
 postings (`job_extract` v3 → v4: 7.2 → 5.9 must-haves per posting on 460 postings) and the AI re-rank on the
 search4 run's 2,638 postings (10 → 12 of 15 when widened, AI-judged, not significant) moved to the speaker notes. The wording below
 is Brayan's (#92); the v4-on-Haiku run he lists as not yet measured has since been run.
@@ -346,18 +346,21 @@ which meets our targets but is one answer, within noise. I also tuned when the a
 - One FastAPI process, 37 routes under `/v1`, JWT; Postgres with pgvector, or SQLite on a laptop
 - A scheduler at 08:00 UTC, then one Slack digest of new matches (posted through the team's Incoming Webhook,
   which is live: a real scheduled run on Dec 8 posted 3 digests, HTTP 200; the slide shows an example message)
-- CI: 5 jobs that ran on every PR until the free Actions minutes ran out on Dec 7; the same gate
-  (`python scripts/dev.py test`) now runs locally before every merge (the fake LLM and embeddings, no key needed,
+- CI: GitHub Actions on every PR and push to main (paused Dec 7 when the free minutes ran out, running again; the
+  card lists 5 check groups); the same gate
+  (`python scripts/dev.py test`) also runs locally before every merge (the fake LLM and embeddings, no key needed,
   are said in the notes)
-- Demo day: a local run with a backup video; free public test on Render + Neon (sleeps after 15 idle minutes)
+- Demo day: live on EC2 (ca-central-1) with Bedrock; backups: local run, video; free public test on Render + Neon (sleeps after 15 idle minutes)
 - One Haiku run over 173 postings: about USD 0.21
 
 **Speaker notes**
 The daily job is safe to run twice (upserts by source and id; the digest lists only postings first seen in
 that run) and alerts on failed sources; it is off unless `SCHEDULER_ENABLED=true`. Errors are
 `{code, message, trace_id}`; only confirmed, unexpired facts reach matching; application status moves
-follow transition rules and an invalid move returns 422. The EC2 demo-day script (#64) stays ready, but
-there is no AWS launch before Dec 10.
+follow transition rules and an invalid move returns 422. On Dec 10 the app runs live on an EC2 instance (ca-central-1) with Bedrock models (Nova for
+extraction and the agent, Titan V2 embeddings, Nova Lite for the redaction second pass), opened on the laptop by its
+public IP and torn down (`demo_day.sh down`/`destroy`) shortly after the demo. The local fake-model run and the
+recorded video are the backups.
 
 **Evidence / figure**
 - Route count from `openapi.json` on the demo API; `docs/CONTRACTS.md` §3 and §5; `backend/app/models.py`
@@ -370,7 +373,7 @@ there is no AWS launch before Dec 10.
 **Owner:** Alejandro. Plain slide (no scene), one row per build step.
 
 **On the slide** (five rows from the table in `docs/FINAL_REPORT.md` §7.7; tool → what we learned)
-- GitHub Actions CI → the free minutes ran out on Dec 7; the same gate runs locally in one command
+- GitHub Actions CI → paused on Dec 7 when the free minutes ran out, running again on every PR and push; the same gate runs locally in one command
 - Docker containers → one image on a laptop, EC2 and Render; Render's free tier sleeps, so the demo runs locally
 - PostgreSQL + pgvector, SQLite on laptops → foreign keys fit postings and matches; the two engines differ
 - Claude Haiku via a provider-agnostic layer → about 13× cheaper than Sonnet; tests need no key

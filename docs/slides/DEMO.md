@@ -1,3 +1,5 @@
+Deck frozen 2026-12-09 for the D2L submission: changes after this go in a new file, not the submitted PPTX/PDF.
+
 # Presentation day: deck + live demo
 
 
