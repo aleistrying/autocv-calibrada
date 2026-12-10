@@ -106,6 +106,9 @@ trace id; a `ThreadPoolExecutor` task keeps the request's trace id when wrapped 
 
 ## Later: other destinations
 
+`backend/app/metrics.py` is the one sink in use: it counts `http.request`, `ratelimit.hit` and `embed.cache` events
+in memory for the admin Monitoring page (`GET /v1/admin/metrics`), so the page needs no second instrumentation.
+
 `add_sink(fn)` sends every redacted record to `fn` too: the place for an OpenTelemetry log exporter, a hosted
 log service or sampling (`_emit`). FastAPI 0.165 already creates OpenTelemetry request spans and metrics through
 `opentelemetry-api`, but no SDK or exporter is installed in `requirements.txt`, so they go nowhere today.

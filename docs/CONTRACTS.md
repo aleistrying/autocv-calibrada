@@ -67,7 +67,7 @@ GOOGLE_CLIENT_ID=                                   # empty hides the Google but
 DEV_MODE=false                                      # developer view (Lab, scorer numbers, raw posting text); dev.py api/dev set true
 ALLOWED_EMAILS=                                     # invite list (Google and password): emails and/or @domain; empty = anyone
 PASSWORD_LOGIN=false                                # email + password sign-in (/v1/auth/register, /login); dev.py api/dev set true
-ADMIN_EMAILS=                                       # who may use /v1/admin; empty = every signed-in user (dev only)
+ADMIN_EMAILS=                                       # admins (Lab, Monitoring, /v1/admin); empty = everyone with DEV_MODE, else nobody
 LLM_RATE_LIMIT_PER_HOUR=0                           # AI requests per user per rolling hour; 0 = off; 429 rate_limited
 LLM_RATE_LIMIT_GLOBAL_PER_DAY=0                     # AI requests from everyone per rolling 24 h; 0 = off
 # Demo guardrails (all off by default; values for the demo day in infra/deploy/demo.env.example):
@@ -325,6 +325,7 @@ A value the database can't store (an id or number past its integer columns, a NU
 | POST | /v1/admin/ingest/run | Alejandro | 202 + run id; uses fixtures when offline. This and the three Lab endpoints below: 404 without `DEV_MODE` unless the user is in `ADMIN_EMAILS` |
 | GET | /v1/admin/runs | Alejandro | ingest runs |
 | GET | /v1/admin/llm-stats | Alejandro | calls, error rate, p50/p95 latency, tokens by purpose and prompt version |
+| GET | /v1/admin/metrics | Alejandro | `MetricsOut {generated_at, db_measured_at, service, ai, guardrails, jobs, matching}`: the Monitoring page; how each number is measured in `backend/app/services/monitoring.py`. Users only as `user #<id>` |
 | GET | /v1/evals/runs | Alejandro | eval history for the Lab page; filter by suite |
 
 ## 6. Fixtures (`data/fixtures/`)
@@ -1015,3 +1016,10 @@ was added: the app never imports the package.
     `UploadSheet` and `staggerStyle`. Test ids: `cv-sequence`, `cv-stage`, `cv-skip`, `cv-done`, `cv-sent`,
     `cv-facts`, `cv-ai-mode`, `ai-mode`, `assistant-ai-mode`, `redact-pii` (with `data-tag`); `redact-text` has
     `data-phase` (wait, raw, struck, clean, sent, ready).
+- **Admin rule and monitoring** (feat/admin-monitoring, 2026-12-10, additive): `auth.is_admin(user)` is the one admin
+  rule (listed in `ADMIN_EMAILS`, or every user under `DEV_MODE` when the list is empty), decided per request and
+  never stored; `admin_user` uses it (404 without `DEV_MODE`, 403 with it). `UserOut.is_admin: bool = False` (on
+  `/v1/me`, the sign-in `TokenOut.user` and `ProfileOut.user`); the web app shows the Lab and Monitoring tabs only
+  when true. `Settings.is_admin_email(email)`. New `GET /v1/admin/metrics` -> `MetricsOut` (§5), schemas
+  `ServiceMetrics`, `AIMetrics`, `GuardrailMetrics`, `JobsMetrics`, `MatchingMetrics` and their rows. `ai.llm.price_per_m`
+  (USD per 1M tokens for cost estimates). `ratelimit.check_window` now logs `ratelimit.hit` with the key's prefix.
