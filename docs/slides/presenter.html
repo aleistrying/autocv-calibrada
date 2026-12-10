@@ -64,6 +64,14 @@ li.done{color:var(--mute);font-size:20px}
 li.later{opacity:.5;font-size:20px}
 .ask{margin-top:18px;display:flex;gap:14px;align-items:baseline;font-size:20px;line-height:1.45;color:var(--mute);
   border-top:1px solid var(--line);padding-top:14px}
+/* "If asked": likely questions (dt) with short answers (dd), most likely first; "Details" last, muted. */
+.ask .qa{flex:1;min-width:0}
+.ask dt{margin-top:12px;font-size:20px;font-weight:800;color:var(--ink)}
+.ask dt:first-child{margin-top:0}
+.ask dd{font-size:19px;line-height:1.4;color:var(--ink);overflow-wrap:anywhere}
+.ask dd b{font-weight:800}
+.ask small{font-size:15px;color:var(--mute)}
+.ask .more{font-size:16px;color:var(--mute)}
 
 aside{display:flex;flex-direction:column;gap:14px;min-height:0}
 .nextc{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 20px}
@@ -154,7 +162,7 @@ body.nodeck .wait{display:grid}
       const cls = c.beat === null || c.beat === beat ? 'now' : c.beat < beat ? 'done' : 'later';
       return `<li class="${cls}"><span class="k">${c.beat === null ? '·' : c.beat}</span><span>${c.html}</span></li>`;
     }).join('');
-    $('ask').innerHTML = d.ask ? `<p class="ask"><span class="lbl2">If asked</span><span>${d.ask}</span></p>` : '';
+    $('ask').innerHTML = d.ask ? `<div class="ask"><span class="lbl2">If asked</span><div class="qa">${d.ask}</div></div>` : '';
     const n = state.next;
     $('next').innerHTML = `<span class="lbl">Next</span>` + (n ? `<b>${n.slide}. ${esc(n.title)}</b><small>${esc(n.owner)}</small>` : `<b>End: questions</b>`);
     let acc = 0;
