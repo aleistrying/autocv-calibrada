@@ -24,11 +24,10 @@
 			respond 404
 		}
 	}
-	# The local deck server (docs/slides/demo/serve.py) resets the demo data here; this server never does. The
-	# deck reads this answer as "no reset here" and runs the demo on the data as it is.
+	# The deck's auto demo resets the demo personas here before a run, a step back or a restart. The API answers
+	# 404 unless DEMO_RESET=true, which the deck reads as "no reset here" and runs on the data as it is.
 	handle /demo/reset {
-		header Content-Type application/json
-		respond `{"ok":false,"code":"demo_reset_unavailable","message":"This server does not reset the demo data."}` 404
+		reverse_proxy api:8000
 	}
 	handle {
 		reverse_proxy web:80

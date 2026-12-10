@@ -36,6 +36,7 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost}
       # Demo sign-in is off unless .env turns it on (.env.example does, for a laptop; a server decides).
       DEMO_LOGIN: ${DEMO_LOGIN:-false}
+      DEMO_RESET: ${DEMO_RESET:-false}
     depends_on:
       db:
         condition: service_healthy
