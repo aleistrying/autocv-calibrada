@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ai.embedding_cache import embed_cached
 from ai.embeddings import embed_key, get_embedder
+from backend.app.auth import user_out
 from backend.app.config import get_settings
 from backend.app.errors import AppError
 from backend.app.models import CVDocument, Fact, FactEmbedding, Match, Posting, User
@@ -29,7 +30,6 @@ from backend.app.schemas import (
     ProfilePut,
     RedactPreviewOut,
     RedactSegment,
-    UserOut,
 )
 from backend.app.services.documents import read_docx_lines, read_pdf
 from backend.app.services.fact_dates import fill_missing
@@ -57,7 +57,8 @@ def get_profile(session: Session, user: User) -> ProfileOut:
     docs = session.scalars(select(CVDocument).where(CVDocument.user_id == user.id)
                            .order_by(CVDocument.uploaded_at.desc())).all()
     session.commit()
-    return ProfileOut(user=UserOut.model_validate(user), preferences=PreferencesOut.model_validate(prefs),
+    return ProfileOut(user=user_out(user),
+ preferences=PreferencesOut.model_validate(prefs),
                       facts=[FactOut.model_validate(f).model_copy(update={"match_uses": uses.get(f.id, 0)})
                              for f in facts],
                       cv_documents=[CVDocumentOut.model_validate(d) for d in docs])

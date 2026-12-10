@@ -75,7 +75,8 @@ READ_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 def is_admin(user: User) -> bool:
     """Listed in ADMIN_EMAILS. (admin_user also lets everyone in under DEV_MODE; that is not used here.)"""
-    return user.email.lower() in get_settings().admin_emails
+    return get_settings().is_admin_email(user.email)
+
 
 
 def enforce_write_policy(request: Request, user: User) -> None:

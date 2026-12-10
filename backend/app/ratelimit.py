@@ -130,7 +130,10 @@ def check_window(key: str, limit: int, window_s: int, message: str, now: float |
     now = time.time() if now is None else now
     with _lock:
         if not _allow(key, limit, window_s, now):
+            # The key's prefix only ("req-ip", "signup-ip"...): the rest is an address or a user id.
+            log_event("ratelimit.hit", level="warning", scope=key.split(":")[0], limit=limit, window_s=window_s)
             raise AppError(429, "rate_limited", message, retry_after=_retry_after(key, window_s, now))
+
         _record(key, now)
 
 

@@ -20,6 +20,7 @@ from backend.app.db import get_session
 from backend.app.errors import AppError
 from backend.app.models import User
 from backend.app.observability import bind
+from backend.app.schemas import UserOut
 
 bearer = HTTPBearer(auto_error=False)
 ALGORITHM = "HS256"
@@ -69,20 +70,35 @@ def current_user(request: Request, creds: HTTPAuthorizationCredentials | None = 
     return user
 
 
-def admin_user(user: User = Depends(current_user)) -> User:
-    """Who may use the Lab endpoints (/v1/admin/*, /v1/evals/*).
+def is_admin(user: User) -> bool:
+    """The one admin rule: the admin pages (Lab, Monitoring), their endpoints and `UserOut.is_admin` all use it.
 
-    DEV_MODE on: every signed-in user, or only ADMIN_EMAILS when that list is set (403 for the rest).
-    DEV_MODE off: only ADMIN_EMAILS (so an operator can still start an ingest); everyone else gets a 404,
-    as if the Lab did not exist, because for users it does not.
+    Decided on every request from ADMIN_EMAILS, never stored on the user: an account whose email is listed is an
+    admin from its first sign-up or sign-in, on any database (a restored snapshot included), and dropping the email
+    from the list takes the access away at the next request. With the list empty, DEV_MODE (local dev only) makes
+    every signed-in user an admin; without DEV_MODE, nobody is.
     """
-    allowed = get_settings().admin_emails
-    is_admin = user.email.lower() in allowed
-    if not get_settings().DEV_MODE and not is_admin:
-        raise AppError(404, "not_found", "Not found.")
-    if allowed and not is_admin:
+    s = get_settings()
+    return s.is_admin_email(user.email) or (s.DEV_MODE and not s.admin_emails)
+
+
+def user_out(user: User) -> UserOut:
+    """The user as the API returns it, with `is_admin` decided now (never read from a stored column)."""
+    return UserOut.model_validate(user).model_copy(update={"is_admin": is_admin(user)})
+
+
+def admin_user(user: User = Depends(current_user)) -> User:
+    """Route dependency for the admin endpoints (/v1/admin/*, /v1/evals/*): `is_admin` or an error.
+
+    DEV_MODE off: 404 for non-admins, as if the pages did not exist, because for users they do not.
+    DEV_MODE on: 403 "Admins only." (the list is set and this email is not on it).
+    """
+    if not is_admin(user):
+        if not get_settings().DEV_MODE:
+            raise AppError(404, "not_found", "Not found.")
         raise AppError(403, "forbidden", "Admins only.")
     return user
+
 
 
 def verify_google_id_token(token: str) -> dict:

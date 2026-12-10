@@ -96,6 +96,9 @@ class UserOut(ORM):
     display_name: str
     auth_provider: str
     is_demo: bool
+    # auth.is_admin, computed per request (not a column): the web app shows the Lab and Monitoring tabs only then.
+    is_admin: bool = False
+
 
 
 class TokenOut(BaseModel):
@@ -526,4 +529,166 @@ class EvalRunOut(ORM):
     notes: str
 
 
+# ---------- admin monitoring: GET /v1/admin/metrics (services/monitoring.py says how each one is measured) ----------
+
+class CountItem(BaseModel):
+    name: str
+    count: int
+
+
+class DayCount(BaseModel):
+    day: date
+    count: int
+    errors: int = 0
+
+
+class RouteGroupStats(BaseModel):
+    group: str  # first path segment after /v1: jobs, profile, auth... ("health" for /health)
+    requests: int
+    errors_4xx: int
+    errors_5xx: int
+    p50_ms: float
+    p95_ms: float
+
+
+class MinutePoint(BaseModel):
+    minute: datetime  # start of the minute, UTC
+    requests: int
+    errors: int  # status >= 400
+
+
+class ServiceMetrics(BaseModel):
+    window_s: int  # requests, rates and latency cover the last window_s seconds (or the uptime, if shorter)
+    started_at: datetime
+    uptime_s: float
+    requests: int
+    requests_per_min: float
+    error_rate_4xx: float
+    error_rate_5xx: float
+    p50_ms: float
+    p95_ms: float
+    routes: list[RouteGroupStats]
+    per_minute: list[MinutePoint]
+    health: Literal["ok", "degraded"]
+    db: str  # sqlite | postgresql | "error: <type>"
+    db_ms: float  # one SELECT 1, timed now
+    scheduler: Literal["running", "disabled", "stopped"]
+    scheduler_next_run: datetime | None
+    ingest_cron: str
+
+
+class LLMUsageRow(BaseModel):
+    provider: str
+    model: str
+    prompt_name: str
+    prompt_version: str
+    calls: int
+    errors: int
+    cache_hits: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+    p95_ms: float
+
+
+class AIMetrics(BaseModel):
+    window_days: int
+    calls: int
+    provider_calls: int  # calls that reached the model (cache hits excluded)
+    cache_hit_rate: float
+    failures: int
+    timeouts: int
+    retries: int  # invalid-JSON replies; complete_json asks once more after each
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+    priced: bool  # False when no call in the window was to a model with a known price
+    rows: list[LLMUsageRow]
+    per_day: list[DayCount]
+    embed_provider: str
+    embed_batches: int  # since restart
+    embed_texts: int  # since restart: texts asked for
+    embed_computed: int  # since restart: texts the embedder actually ran on (cache misses)
+    embed_cache_rows: int  # vectors stored in the embedding_cache table
+    kill_switch: bool
+
+
+class GuardrailMetrics(BaseModel):
+    hits: list[CountItem]  # since restart, by limit that refused the request
+    rejected_uploads: list[CountItem]  # since restart, by error code
+    signups_used: int  # guest + password accounts that exist now
+    signups_cap: int  # GUEST_SIGNUP_MAX_TOTAL; 0 = no cap
+
+
+class SourceCount(BaseModel):
+    source: str
+    total: int
+    active: int
+
+
+class IngestRunSummary(BaseModel):
+    id: int
+    source: str
+    status: str
+    started_at: datetime
+    duration_s: float | None
+    fetched: int
+    new: int
+    errors: int
+    error: str | None
+
+
+class JobsMetrics(BaseModel):
+    total: int
+    active: int
+    gone: int
+    new_per_day: list[DayCount]
+    sources: list[SourceCount]
+    runs: list[IngestRunSummary]
+    with_requirements_rate: float  # of active postings
+    with_must_have_rate: float  # of active postings
+    no_skill_fit_cap: float  # ml.score.NO_SKILL_EVIDENCE_FIT_CAP: what a posting with no must-have is capped at
+
+
+class UserMatchStats(BaseModel):
+    user: str  # "user #<id>" or "all users": never a name or an email
+    kind: str  # demo | guest | password | google | all
+    matches: int  # stored matches for active postings
+    strong: int
+    possible: int
+    weak: int
+    blocked: int
+    unknown: int  # not blocked, but at least one gate UNKNOWN
+    saved: int
+    applied: int
+
+
+class EvalMetric(BaseModel):
+    suite: str
+    variant: str
+    metric: str
+    value: float
+    n: int
+    created_at: datetime
+
+
+class MatchingMetrics(BaseModel):
+    overall: UserMatchStats
+    users: list[UserMatchStats]
+    evals: list[EvalMetric]
+    strong_threshold: float
+    possible_threshold: float
+
+
+class MetricsOut(BaseModel):
+    generated_at: datetime
+    db_measured_at: datetime  # the database sections are cached for a few seconds (monitoring.DB_CACHE_S)
+    service: ServiceMetrics
+    ai: AIMetrics
+    guardrails: GuardrailMetrics
+    jobs: JobsMetrics
+    matching: MatchingMetrics
+
+
 JobDetailOut.model_rebuild()
+
