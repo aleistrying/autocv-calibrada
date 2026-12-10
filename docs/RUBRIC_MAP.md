@@ -17,7 +17,7 @@ One table. Every pointer was checked against `main` on Dec 9. "Slide" numbers ar
 | 6 | RAG with a visible source per answer | `ai/rag.py`, `prompts/rag_answer.v1.md`; `evals/suites/rag_quality.py` | Vector search scoped to the user; floor 0.60 chosen by sweep X06 (#89); sources shown next to every answer | Done |
 | 7 | Alerts / automation (Slack or scheduler) | `ingest/scheduler.py`, `ingest/alerts/slack.py`, `ingest/pipeline.py` | Daily ingest at 08:00 UTC, failure alert, Block Kit digest (#12, #35, #175); slide 3 | Done |
 | 8 | Runs locally from README | README "Quick start"; [docs/SETUP.md](SETUP.md); `scripts/dev.py`, `Makefile` | One-command setup; `python scripts/dev.py up-pg` for the Postgres stack (#85) | Done |
-| 9 | Git, tests, no secrets | `tests/` (unit, integration, e2e), `.github/workflows/ci.yml`, `.env.example` | 1,300+ pytest tests, CI on every PR, `.env` ignored, fake values only; branches + PRs from all five members (see below) | Done |
+| 9 | Git, tests, no secrets | `tests/` (unit, integration, e2e), `.github/workflows/ci.yml`, `.env.example` | about 2,185 pytest tests (full run, Dec 9), CI on every PR, `.env` ignored, fake values only; branches + PRs from all five members (see below) | Done |
 
 ## The three graded must-haves
 
