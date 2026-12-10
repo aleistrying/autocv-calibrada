@@ -482,7 +482,7 @@ function MatchingCard({ m }: { m: Metrics }) {
                 </li>
               );
             })}
-            {!x.evals.length && <li className="col-span-2 text-sm text-ink-muted">No eval runs stored. Run dev.py eval.</li>}
+            {!x.evals.length && <li className="col-span-2 text-base text-ink-muted">No eval runs stored. Run dev.py eval.</li>}
           </ul>
         </div>
       </div>
