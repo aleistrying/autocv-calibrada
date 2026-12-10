@@ -6,6 +6,30 @@
 	handle @api {
 		reverse_proxy api:8000
 	}
+	# The presentation deck from the same origin as the app, so its Live demo slide can embed the app and drive it
+	# (docs/slides, mounted read-only at /srv/slides by docker-compose.yml). Only the files the deck loads are
+	# served: the deck, the presenter view, the animated scenes, the media and the auto demo script.
+	handle /slides* {
+		@deck path /slides/deck.html /slides/presenter.html /slides/anim/* /slides/media/* /slides/demo/autodemo.js
+		handle @deck {
+			root * /srv
+			header Cache-Control no-cache
+			file_server
+		}
+		@home path /slides /slides/
+		handle @home {
+			redir * /slides/deck.html
+		}
+		handle {
+			respond 404
+		}
+	}
+	# The local deck server (docs/slides/demo/serve.py) resets the demo data here; this server never does. The
+	# deck reads this answer as "no reset here" and runs the demo on the data as it is.
+	handle /demo/reset {
+		header Content-Type application/json
+		respond `{"ok":false,"code":"demo_reset_unavailable","message":"This server does not reset the demo data."}` 404
+	}
 	handle {
 		reverse_proxy web:80
 	}
