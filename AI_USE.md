@@ -168,6 +168,11 @@ prompt short or link to it. Everyone fills their own rows. Do not paste private 
 | Judge | `JUDGE_PROVIDER` / `JUDGE_MODEL` | second opinion for evaluation only | compared with the synthetic rubric labels (Cohen's kappa) |
 | CV privacy filter, second pass (opt-in, off by default) | `REDACT_LLM_MODEL` (qwen2.5:0.5b on a local Ollama) | finds names the redaction rules miss, before any other model sees the CV | only removes names; the user sees the result in "See what the AI sees"; X23 measured it |
 
+## Cases where the AI was wrong
+
+The long write-up, with how each failure was caught and fixed, is in [docs/AI_FAILURES.md](docs/AI_FAILURES.md).
+The short rows are in the "How we verified it" and "What we changed by hand" columns above.
+
 ## Rules we follow
 
 - No real personal data in prompts, logs, fixtures or Git. CVs are redacted before any LLM call;

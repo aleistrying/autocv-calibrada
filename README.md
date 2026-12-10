@@ -536,4 +536,4 @@ Ease rating: 4.2 / 5 on average (n = 5, so this is a hint, not a statistic).
 
 Built by the team above for AML-3303. Job data from the public Greenhouse, Lever, Ashby and SmartRecruiters
 job-board APIs, filtered to Canada, fetched politely (1 request/second, identified user agent). All demo
-people, CVs and fixture postings are synthetic. AI-assisted work is declared in [AI_USE.md](AI_USE.md).
+people, CVs and fixture postings are synthetic. AI-assisted work is declared in [AI_USE.md](AI_USE.md); cases where the AI was wrong, and how we caught them, are in [docs/AI_FAILURES.md](docs/AI_FAILURES.md).
