@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from ai.embedding_cache import embed_cached
 from ai.embeddings import embed_key
 from ai.rag import visible_clause
+from backend.app.config import get_settings
 from backend.app.db import is_postgres
 from backend.app.errors import AppError
 from backend.app.models import (
@@ -174,24 +175,51 @@ def upsert_matches(session: Session, rows: list[dict]) -> None:
         session.execute(stmt)
 
 
-def rescore_user(session: Session, user: User, force: bool = False) -> int:
-    """Recompute matches for every visible active posting when the profile or catalog changed."""
+def _rescore_plan(session: Session, user: User, force: bool = False):
+    """What a rescore would work on: (profile, profile hash, visible postings, existing matches, stale?)."""
     profile = profile_view(session, user)
     phash = profile_hash(profile)
     postings = session.scalars(visible_postings(session, user)).all()
     existing = {m.posting_id: m for m in session.scalars(select(Match).where(Match.user_id == user.id))}
     stale = force or any(m.profile_hash != phash for m in existing.values()) or \
         any(p.id not in existing for p in postings)
+    return profile, phash, postings, existing, stale
+
+
+def matches_stale(session: Session, user: User) -> bool:
+    """True when some visible posting has no match for the current profile (so a rescore has work to do)."""
+    return _rescore_plan(session, user)[4]
+
+
+def match_rows(user_id: int, phash: str, results: list[MatchResult]) -> list[dict]:
+    now = datetime.now(UTC)
+    return [{"user_id": user_id, "posting_id": r.posting_id, "result": r.model_dump(mode="json"),
+             "scorer_version": r.scorer_version, "profile_hash": phash, "computed_at": now} for r in results]
+
+
+def rescore_user(session: Session, user: User, force: bool = False, priority=None, write_guard=None,
+                 on_batch=None) -> int:
+    """Recompute matches for every visible active posting when the profile or catalog changed.
+
+    Background ranking (services/ranking.py) passes `priority(profile, views) -> posting ids` (the visiting order),
+    `write_guard()` (a context manager around each batch commit) and `on_batch(results)`; the scores are the same."""
+    profile, phash, postings, existing, stale = _rescore_plan(session, user, force)
     if not stale:
         return 0
     start = time.perf_counter()
     views = [posting_view(p) for p in postings]
     warm_embeddings(session, profile, views)
-    results = score_many(profile, views)
-    now = datetime.now(UTC)
-    upsert_matches(session, [{"user_id": user.id, "posting_id": r.posting_id, "result": r.model_dump(mode="json"),
-                              "scorer_version": r.scorer_version, "profile_hash": phash, "computed_at": now}
-                             for r in results])
+    if on_batch is None:
+        results = score_many(profile, views)
+        upsert_matches(session, match_rows(user.id, phash, results))
+    else:
+        def write(batch: list[MatchResult]) -> None:  # each batch is committed, so the feed can show it at once
+            with write_guard():
+                upsert_matches(session, match_rows(user.id, phash, batch))
+                session.commit()
+            on_batch(batch)
+
+        results = score_many(profile, views, order=priority(profile, views), on_batch=write)
     for m in existing.values():  # the rows were written with SQL, not through these objects: reload on next read
         session.expire(m)
     visible_ids = {p.id for p in postings}
@@ -214,7 +242,17 @@ def match_for(session: Session, user: User, posting: Posting) -> MatchResult:
     m = session.scalar(select(Match).where(Match.user_id == user.id, Match.posting_id == posting.id))
     if m is not None and m.profile_hash == profile_hash(profile_view(session, user)):
         return MatchResult(**m.result)
-    if posting.status == "active":
+    if posting.status == "active" and get_settings().BACKGROUND_RANKING:
+        # The job drawer must not wait for the whole catalogue: ask the ranking job to score this posting first,
+        # then answer with its fresh match, or the previous one if the job is slower than the wait.
+        from backend.app.services import ranking
+
+        fresh = ranking.score_first(session, user, posting.id)
+        if fresh is not None:
+            return fresh
+        if m is not None:
+            return MatchResult(**m.result)
+    elif posting.status == "active":
         # Stale after a profile change (e.g. an answer from the job drawer): rescore the whole feed once and
         # keep it, instead of scoring the catalog for this one job and throwing it away. On a catalog of 2,000
         # postings that cost about 8 s on every open of the drawer until the next feed load.
@@ -237,8 +275,12 @@ def score_one(session: Session, user: User, posting: Posting, context: list[Post
 # ------------------------------------------------------------------ feed
 def get_feed(session: Session, user: User, posted_within_days: int | None = None, city: str | None = None,
              work_mode: str | None = None, education: str | None = None, sort: str = "fit",
-             include_blocked: bool = False, limit: int | None = None) -> FeedOut:
+             include_blocked: bool = False, limit: int | None = None, background: bool = False) -> FeedOut:
     """Capped feed of strong/possible jobs. Never padded with weak jobs; FAIL hidden unless include_blocked.
+
+    `background=True` (the Radar's request, services/ranking.py) never rescores: it lists the matches already stored (a
+    posting not rescored yet keeps its previous match, so the Radar is never blank after a save) and answers at once
+    while the ranking job is still replacing them.
 
     Logged as feed.load: filters used (not their values), counts at each step, rank mode, time."""
     if sort not in SORTS:
@@ -246,16 +288,19 @@ def get_feed(session: Session, user: User, posted_within_days: int | None = None
     filters = [n for n, v in (("posted_within_days", posted_within_days), ("city", city), ("work_mode", work_mode),
                               ("education", education)) if v]
     with timed("feed.load", sort=sort, filters=filters, include_blocked=include_blocked) as log:
-        out = _feed(session, user, posted_within_days, city, work_mode, education, sort, include_blocked, limit)
+        out = _feed(session, user, posted_within_days, city, work_mode, education, sort, include_blocked, limit,
+                    background)
         log.update(checked_count=out.checked_count, shown_count=len(out.items), hidden_blocked=out.hidden_blocked,
                    hidden_weak=out.hidden_weak, rank_mode=out.rank_mode, scorer=out.active_scorer)
     return out
 
 
 def _feed(session: Session, user: User, posted_within_days: int | None, city: str | None, work_mode: str | None,
-          education: str | None, sort: str, include_blocked: bool, limit: int | None) -> FeedOut:
-    rescore_user(session, user)
-    session.commit()
+          education: str | None, sort: str, include_blocked: bool, limit: int | None,
+          background: bool = False) -> FeedOut:
+    if not background:
+        rescore_user(session, user)
+        session.commit()
     prefs = get_preferences(session, user)
     cap = limit or prefs.feed_cap
     # An explicit "posted within N days" filter drops older postings. The saved preference does not: an old

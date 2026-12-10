@@ -237,8 +237,13 @@ def weighted_explanations(cats: dict[str, float | None], preference_note: str = 
 
 # ------------------------------------------------------------------ main entry points
 def score_many(profile: ProfileView, postings: list[PostingView], now: datetime | None = None,
-               active: str | None = None) -> list[MatchResult]:
-    """Score every posting for one profile. Corpus scorers are fitted on `postings` as the candidate set."""
+               active: str | None = None, order: list[int] | None = None, on_batch=None,
+               batch_size: int = 100) -> list[MatchResult]:
+    """Score every posting for one profile. Corpus scorers are fitted on `postings` as the candidate set.
+
+    `order` (posting ids) and `on_batch` serve the background ranking job: scorers are still fitted on the whole
+    candidate set, so every posting gets exactly the score it gets without them; only the visiting order differs
+    (the results come back in that order) and `on_batch(results)` is called after every `batch_size` results."""
     now = now or datetime.now(UTC)
     active = active or active_scorer_name()
     artifact = load_learned()
@@ -248,7 +253,8 @@ def score_many(profile: ProfileView, postings: list[PostingView], now: datetime 
     scorers = build_scorers(profile, postings, now)
     weighted: WeightedScorer = next(s for s in scorers if s.name == "weighted")
     results = []
-    for posting in postings:
+    by_id = {p.id: p for p in postings}
+    for posting in [by_id[i] for i in order] if order else postings:
         gates = evaluate_gates(profile, posting, now)
         values: dict[str, float] = {}
         for s in scorers:
@@ -295,6 +301,10 @@ def score_many(profile: ProfileView, postings: list[PostingView], now: datetime 
             skill_evidence=has_evidence,
             above_target_level=direction.above_target_level(profile, posting),
             explanations=explanations, scorer_version=version))
+        if on_batch and len(results) % batch_size == 0:
+            on_batch(results[-batch_size:])
+    if on_batch and len(results) % batch_size:
+        on_batch(results[-(len(results) % batch_size):])
     return results
 
 

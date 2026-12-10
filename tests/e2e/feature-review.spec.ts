@@ -14,6 +14,7 @@ async function signIn(page: Page) {
 
 test("radar: work modes read as words, never twice, and one match is 'match'", async ({ page }) => {
   await signIn(page);
+  await expect(page.getByTestId("job-card").first()).toBeVisible(); // the feed answers after the heading shows
   const places = await page.getByTestId("job-card").allInnerTexts();
   expect(places.length).toBeGreaterThan(0);
   for (const text of places) {

@@ -124,3 +124,16 @@ def test_scoring_reads_cached_posting_vectors_instead_of_embedding(session, cach
     assert not {posting_text(posting_view(p))[:4000] for p in postings} & set(spy.seen)
     assert spy.seen == []  # everything the scorers needed was already in the table
     assert len(rows(session)) == stored
+
+
+def test_cosine_equals_the_plain_python_sum():
+    """cosine() uses math.sumprod for speed (the Radar's ranking calls it millions of times); same value."""
+    import random
+
+    from ai.embeddings import cosine
+
+    rng = random.Random(7)
+    for _ in range(50):
+        a = [rng.uniform(-1, 1) for _ in range(384)]
+        b = [rng.uniform(-1, 1) for _ in range(384)]
+        assert abs(cosine(a, b) - float(sum(x * y for x, y in zip(a, b, strict=False)))) < 1e-12

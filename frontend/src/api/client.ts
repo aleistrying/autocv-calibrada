@@ -118,6 +118,7 @@ export const api = {
       () => false,
     ),
 
+  rankingStatus: () => request<T.RankingStatus>("GET", "/v1/jobs/ranking-status"),
   feed: (params: T.FeedParams) => request<T.Feed>("GET", `/v1/jobs/feed${query(params)}`),
   job: (id: number) => request<T.JobDetail>("GET", `/v1/jobs/${id}`),
   analyze: (text: string, title?: string, company?: string) =>
