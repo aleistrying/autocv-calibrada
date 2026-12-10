@@ -1,13 +1,28 @@
 # How AutoCV Calibrada works
 
 One guide to explain the whole project in an interview or a demo Q&A: what it is, each technology and why,
-how the parts connect, and how each part works. Written 2026-12-09 against `main` at `1dcc1b5`. Every claim
+how the parts connect, and how each part works. Written 2026-12-09, refreshed 2026-12-10 against `main` at `23b7ce2`. Every claim
 points at a file; numbers are copied from the reports named next to them, never estimated here.
 
 Contents: [1 Pitch](#1-the-one-minute-pitch) · [2 System on one page](#2-the-whole-system-on-one-page) ·
 [3 Tech stack](#3-tech-stack) · [4 Piece by piece](#4-piece-by-piece) · [5 Key numbers](#5-key-numbers) ·
 [6 Design decisions](#6-design-decisions-and-trade-offs) · [7 Risks and what is next](#7-risks-harms-limits-and-what-is-next) ·
 [8 If asked](#8-if-asked)
+
+**How to read this doc.** Each section has a diagram right under its heading; read the picture first, then the text.
+
+| Section | Diagram | Question it answers |
+|---|---|---|
+| 2 System on one page | flowchart | What are the parts and how do they connect? |
+| 4.1 Ingest | flowchart | How do jobs get in every day? |
+| 4.2 LLM layer | flowchart | What happens on every model call? |
+| 4.4 Redaction | flowchart | What leaves the machine? |
+| 4.5 Embeddings and RAG | flowchart | How does search find postings? |
+| 4.6 Gates | state diagram | PASS, FAIL or UNKNOWN? |
+| 4.7 Scoring | flowchart | How does a job become Strong or Possible? |
+| 4.8 Agent | sequence diagram | How does the assistant answer? |
+| 4.11 Database | ER diagram | Which tables matter? |
+| 4.14 Deploy | flowchart | What runs on the demo box? |
 
 ## 1. The one-minute pitch
 
@@ -44,6 +59,19 @@ deliverable (AML-3303, presentation Dec 10); later phases are in `docs/PLAN.md`.
 | Auto-apply, tailored CVs, email tracking | **not built** (Phase 2+) | `docs/PLAN.md` |
 
 ## 2. The whole system on one page
+
+```mermaid
+flowchart LR
+  B[Job boards] --> I[Ingest daily]
+  I --> X[Extract requirements]
+  X --> DB[(Postgres + pgvector)]
+  DB --> M[Gates and score]
+  M --> F[Radar feed]
+  DB --> A[Assistant]
+  X -.-> L[LLM provider]
+  A -.-> L
+```
+*Figure 2: the system in one line. Solid arrows move data, dotted arrows call an LLM (fake, Ollama, an OpenAI-compatible API or Bedrock). Matching itself never calls one.*
 
 `{{ }}` = an LLM step, `[[ ]]` = an agent tool, `(USER)` = the user confirms or approves.
 
@@ -127,6 +155,18 @@ deliverable (AML-3303, presentation Dec 10); later phases are in `docs/PLAN.md`.
 
 ### 4.1 Ingest (`ingest/`)
 
+```mermaid
+flowchart LR
+  S[Scheduler 08:00 UTC] --> P[Plan queries]
+  P --> FT[Fetch 1 req per s]
+  FT --> N[Normalize + Canada filter]
+  N --> DD[Dedupe by hash]
+  DD --> E[job_extract + embed]
+  E --> LC[Lifecycle]
+  LC --> R[Rescore users + Slack]
+```
+*Figure 4.1: the daily run in `ingest/scheduler.py:run_daily`. A failed fetch never counts toward "gone".*
+
 | Step | Function | How it works | Limit |
 |---|---|---|---|
 | Boards | `ingest/sources/{greenhouse,lever,ashby,smartrecruiters}.py`, base `AtsSource` | each adapter maps a public job-board JSON API to `RawPosting`. The daily list is 14 Greenhouse boards + 1 Lever (`ingest/sources.yaml`); 84 more Canadian boards are listed but off (`canada_boards.yaml`) | only companies that use these four ATS platforms; no LinkedIn or Indeed |
@@ -144,6 +184,17 @@ Why this design: fetch whole boards rarely and filter locally, because the board
 coverage: 463 Canadian postings from the 15 boards on Dec 6 (README, "Live job data").
 
 ### 4.2 The LLM layer (`ai/llm.py`)
+
+```mermaid
+flowchart LR
+  C[complete_json] --> K{Cache hit?}
+  K -->|yes| V[Validate with Pydantic]
+  K -->|no| PR[Provider]
+  PR --> V
+  V --> LG[log_call metadata only]
+  PR -.- O[fake / ollama / openai_compat / bedrock / cli]
+```
+*Figure 4.2: every LLM feature goes through this one function. Invalid JSON gets one retry, then `LLMError`; the log never holds the prompt or reply.*
 
 One entry point, `complete_json(prompt_name, values, schema, purpose)`, used by every feature:
 
@@ -188,6 +239,17 @@ Limit: the fake provider scores 0.986 to 1.000 on extraction, which is an upper 
 
 ### 4.4 Redaction and privacy (`ai/redact.py`)
 
+```mermaid
+flowchart LR
+  CV[CV file] --> T[Text extract]
+  T --> RR[Rules redaction]
+  RR --> M[Model reads tags]
+  RR -.->|optional| N2[Name second pass]
+  N2 --> M
+  CV --> FS[(File store)]
+```
+*Figure 4.4: the model only ever sees the redacted text. The raw file stays in the file store; the optional name pass also gets the already redacted text.*
+
 - **What:** before any model reads a CV, personal details become tags such as `[NAME]`, `[EMAIL]`, `[PHONE]`.
 - **Rules pass:** `redact(text)` runs ordered regex steps (emails, links, handles, phones, date of birth, ID
   numbers with a SIN checksum, street addresses, postal codes), then `detect_name` finds the name in the header
@@ -207,6 +269,19 @@ Limit: the fake provider scores 0.986 to 1.000 on extraction, which is an upper 
   CV file stays in the file store; only short confirmed facts are matched.
 
 ### 4.5 Embeddings and RAG (`ai/embeddings.py`, `ai/embedding_cache.py`, `ai/rag.py`)
+
+```mermaid
+flowchart LR
+  PT[Posting text] --> CH[Chunk 700 / 120]
+  CH --> EC{Embedding cache}
+  EC -->|miss| EM[Embedder]
+  EM --> PV[(posting_chunks vectors)]
+  Q[Question] --> VS[Cosine search + visibility filter]
+  PV --> VS
+  VS --> FL{Above floor?}
+  FL -->|no| NM[No match]
+```
+*Figure 4.5: index once (cache saves repeat texts), search with the tenant filter inside the SQL, answer "not found" below the floor.*
 
 | Embedder (`EMBED_PROVIDER`) | Size | Notes |
 |---|---|---|
@@ -236,6 +311,17 @@ Limit: the fake provider scores 0.986 to 1.000 on extraction, which is an upper 
 
 ### 4.6 Hard-requirement gates (`ml/gates.py`)
 
+```mermaid
+stateDiagram-v2
+  [*] --> Check: one gate per requirement
+  Check --> PASS: requirement met
+  Check --> FAIL: requirement not met, with quote
+  Check --> UNKNOWN: posting or profile silent
+  UNKNOWN --> PASS: user answers, rescore
+  UNKNOWN --> FAIL: user answers, rescore
+```
+*Figure 4.6: any FAIL gives FAIL for the job, else any UNKNOWN gives UNKNOWN. UNKNOWN is a question for the user, never a block.*
+
 `evaluate_gates(profile, posting, now)` returns one `Gate(name, status, reason, posting_quote)` per requirement:
 
 | # | Gate | FAIL example | Side |
@@ -262,6 +348,18 @@ Limit: the fake provider scores 0.986 to 1.000 on extraction, which is an upper 
   hides a fitting job. That is the project's named main risk.
 
 ### 4.7 Scoring (`ml/scorers.py`, `ml/score.py`, `ml/direction.py`)
+
+```mermaid
+flowchart LR
+  G[Gates] --> CV[Skill coverage]
+  CV --> W[Weighted fit]
+  W --> DR[Blend with direction fit]
+  DR --> LB{Label thresholds}
+  LB --> ST[Strong]
+  LB --> PO[Possible]
+  LB --> WK[Weak, not shown]
+```
+*Figure 4.7: gates decide eligibility, the formula decides fit. Strong needs fit 0.70 and coverage 0.70; Possible 0.45 and 0.25.*
 
 **The shipped ranker is a weighted formula with hand-set weights. Nothing is trained on the labels.**
 
@@ -302,7 +400,37 @@ Limit: the fake provider scores 0.986 to 1.000 on extraction, which is an upper 
 - **Limits:** correlated features share SHAP credit arbitrarily; the fit is not a hiring probability (every
   detail view says so); TEST has only 11 Strong and 16 Possible pairs.
 
+**Changes landing Dec 10 (PRs #194, #195): not on `main` yet, so nothing above describes them.**
+
+- **No-evidence jobs leave Today's 3.** `MatchResult.skill_evidence` is false when a posting lists no hard skills;
+  the feed sorts those after jobs with evidence, and Today's 3 skips them (#194).
+- **Strong needs at least 2 matched must-haves** (`MIN_MATCHED_MUSTS_FOR_STRONG`); one matched skill caps at Possible (#194).
+- **Above-level titles rank after entry-level ones** when every target is an intern or co-op title (Staff, Senior,
+  Lead, II...); they are not hidden and cannot be Strong (#194).
+- **Ranking runs in the background** (#195): saving preferences or facts returns at once and one job per user rescores
+  with likely jobs first; the Radar keeps its current cards (`BACKGROUND_RANKING`).
+- **Optimistic save and number-free progress** (#195): onboarding navigates immediately; the Radar shows stages in
+  words (sorting, some, enough, many) from `GET /v1/jobs/ranking-status`, with no counts or percentages.
+
 ### 4.8 The agent (`ai/agent.py`, `ai/tools.py`, `ai/contracts.py`)
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant A as Agent loop
+  participant L as LLM
+  participant T as Tool
+  U->>A: question
+  loop at most 4 tool calls
+    A->>L: prompt + tool results
+    L-->>A: tool + args + why
+    A->>T: run_tool (user from JWT)
+    T-->>A: result + sources
+  end
+  L-->>A: final answer + source_ids
+  A-->>U: answer, tools used, sources
+```
+*Figure 4.8: the loop in `ai/agent.py:ask`. Sources come from tool results; `update_application` only proposes, and `/v1/agent/approve` does the write.*
 
 ```
  question -> loop (at most MAX_AGENT_STEPS = 4 tool calls):
@@ -348,7 +476,7 @@ Limit: the fake provider scores 0.986 to 1.000 on extraction, which is an upper 
 
 | Concern | Where | How |
 |---|---|---|
-| App factory | `main.py:create_app` | 12 routers from the `ROUTERS` list; 37 operations under `/v1` plus `/health`; starts the scheduler in `lifespan` |
+| App factory | `main.py:create_app` | 12 routers from the `ROUTERS` list; 38 operations under `/v1` plus `/health`; starts the scheduler in `lifespan` |
 | Layers | routers -> services -> `ai` / `ml` / `ingest` | routers are thin; `ml` has no database or HTTP; import rules are checked by import-linter (`python scripts/dev.py arch`) |
 | Auth | `auth.py` | JWT HS256, 12 h (`JWT_EXPIRE_MINUTES`); Google sign-in verifies the ID token's signature, expiry and audience (`verify_google_id_token`), only `GOOGLE_CLIENT_ID` needed; email + password with scrypt (off by default, no email verification yet); demo login for Ana, Ben and a fresh guest |
 | Tenancy | `current_user`, `ai/rag.py:visible_clause` | every private route depends on `current_user`; user tables carry `user_id`; shared postings use one visibility rule (public, or private and mine) written once |
@@ -392,6 +520,37 @@ alone. Phase 3 moves them to Redis or the database (`docs/CLOUD_PLAN.md`).
   `docs/USABILITY.md`). Screen readers and keyboard-only use were not tested.
 
 ### 4.11 Database schema (`backend/app/models.py`, `backend/alembic/versions/`)
+
+```mermaid
+erDiagram
+  users ||--o{ facts : has
+  users ||--|| preferences : has
+  users ||--o{ matches : has
+  users ||--o{ applications : tracks
+  postings ||--o{ posting_chunks : split_into
+  postings ||--o{ matches : scored_in
+  postings ||--o{ applications : for
+  applications ||--o{ application_events : logs
+  postings {
+    string source
+    string source_id
+    string scope
+    json requirements
+  }
+  posting_chunks {
+    vector embedding
+    string embed_model
+  }
+  matches {
+    json result
+    string profile_hash
+  }
+  facts {
+    string kind
+    bool confirmed
+  }
+```
+*Figure 4.11: the main tables only (18 in total). Every user table carries `user_id`; `postings.scope` + `owner_user_id` mark private pasted jobs.*
 
 18 tables in `models.py` today, 11 migrations (`0001` to `0011`). The README still says sixteen; the two newest
 are `suggested_titles` (0010) and `embedding_cache` (0011). Diagram: `docs/diagrams/schema.md`.
@@ -450,6 +609,17 @@ when installed, MLflow.
 
 ### 4.14 Deploy (`infra/`)
 
+```mermaid
+flowchart LR
+  U[Browser] -->|HTTPS sslip.io| CD[Caddy + Let's Encrypt]
+  CD -->|/v1 /health| API[api container]
+  CD -->|other paths| WEB[web container]
+  CD -->|/slides| DECK[deck files, read-only]
+  API --> PG[(Postgres pgvector)]
+  API -->|instance role| BR[Bedrock]
+```
+*Figure 4.14: the EC2 demo box (`infra/Caddyfile`, `infra/docker-compose.yml`). No AWS key on the server: the IAM role signs the Bedrock calls.*
+
 | Target | How | Cost | State |
 |---|---|---|---|
 | Laptop, no Docker | `python scripts/dev.py setup / db / dev` (SQLite, fake providers) | 0 | works offline |
@@ -481,8 +651,8 @@ Let's Encrypt certificate.
 - **Local gate:** `python scripts/dev.py test` = ruff + import-linter layer rules + pytest; `dev.py arch` adds the
   copy-paste detector (jscpd: any clone of 5+ lines fails); `python scripts/check_rules.py` checks
   `docs/ENGINEERING_RULES.md`.
-- **Tests:** the full pytest run on Dec 9 gave 2,186 passed and 3 skipped (about 1,080 `def test_` functions under
-  `tests/unit/` and `tests/integration/`; parametrized cases expand them), all on the fake providers with no network. Browser: 15 Playwright spec files in `tests/e2e/`.
+- **Tests:** the full pytest run on Dec 9 gave 2,186 passed and 3 skipped (about 1,100 `def test_` functions under
+  `tests/unit/` and `tests/integration/`; parametrized cases expand them), all on the fake providers with no network. Browser: 16 Playwright spec files in `tests/e2e/`.
 - **GitHub Actions** (`.github/workflows/ci.yml`), five jobs: `backend-sqlite`, `backend-postgres` (migrations
   from scratch, drift check, seed, tests on pgvector), `evals` (every suite), `frontend` (lint, jscpd,
   typecheck, build), `docker` (image builds, compose config). It was paused on Dec 7 when the free minutes ran
@@ -516,7 +686,7 @@ Let's Encrypt certificate.
 | Real-run LLM cost | about USD 0.21 for 173 postings (Haiku) | `docs/EXPERIMENTS.md` |
 | Redaction | rules 98% PII / 93% names; + Nova Lite 100% / 99%, p50 405 ms | `docs/EXPERIMENTS.md`, last section |
 | Agent limits | 5 tools, at most 4 tool calls | `ai/contracts.py` |
-| API | 37 operations under `/v1` + `/health`, 12 routers | `backend/app/main.py`, `docs/slides/NUMBERS.md` |
+| API | 38 operations under `/v1` + `/health`, 12 routers (`app.openapi()` on `main`; the deck says 37, counted before #192 added `/v1/admin/metrics`) | `backend/app/main.py` |
 | Database | 18 tables, 11 migrations | `backend/app/models.py`, `backend/alembic/versions/` |
 | Demo-day cost | about USD 0.09 to 0.12 (2.25 to 3.25 h, EC2 + Bedrock ceiling) | `docs/slides/NUMBERS.md`, "Demo-day cost" |
 | Phase 3 cost | about USD 100 to 135 a month (planned) | `docs/CLOUD_PLAN.md` |
@@ -573,8 +743,9 @@ market insights.
 
 **Added on Dec 9 night:** #187 (`docs/AI_FAILURES.md`), #188 (`docs/RUBRIC_MAP.md`, assistant orientation in
 `AGENTS.md`), #189 (Caddy serves the deck at `/slides` on EC2, Local / EC2 switch on the demo slide, `reserve-ip`).
-**Still in progress:** an admin Monitoring page (`feat/admin-monitoring`) and a daily local ingest that keeps growing
-the laptop database; check `git log` on `main` for whether they landed.
+**Added on Dec 10:** #191 (generated architecture graph and diagram), #192 (the measured Monitoring page and one
+admin rule from `ADMIN_EMAILS`), #193 (demo fixes). **Still in progress:** a daily local ingest that keeps growing
+the laptop database; check `git log` on `main` for whether it landed.
 
 ## 8. If asked
 

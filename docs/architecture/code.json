@@ -1,8 +1,8 @@
 {
  "api": {
-  "client_calls": 37,
-  "matched": 37,
-  "routes": 38,
+  "client_calls": 38,
+  "matched": 38,
+  "routes": 39,
   "uncalled_routes": [
    {
     "case": "backend/app/routers/applications.py:27 get_one serves GET /v1/applications/{}; no frontend call matches (webhooks, CLIs and external clients are legitimate)",
@@ -15,15 +15,15 @@
   "unused_client_fns": []
  },
  "calls": {
-  "functions": 2760,
+  "functions": 2830,
   "top_fan_in": [
    [
     "backend.app.config:get_settings",
-    156
+    163
    ],
    [
     "backend.app.models:User",
-    146
+    153
    ],
    [
     "ml.contracts:ProfileView",
@@ -39,7 +39,7 @@
    ],
    [
     "backend.app.models:Posting",
-    68
+    71
    ],
    [
     "backend.app.errors:AppError",
@@ -50,24 +50,24 @@
     43
    ],
    [
-    "ml.score:score_many",
-    39
+    "backend.app.observability:log_event",
+    41
    ],
    [
-    "backend.app.observability:log_event",
-    38
+    "ml.score:score_many",
+    39
    ]
   ]
  },
  "candidates": {
   "dead_ambiguous": [
    {
-    "case": "ai/contracts.py:48 Embedder.embed has no static caller but is unsafe to call dead: .embed is accessed on some object 9 time(s); receiver type unknown",
+    "case": "ai/contracts.py:48 Embedder.embed has no static caller but is unsafe to call dead: .embed is accessed on some object 12 time(s); receiver type unknown",
     "decorated": false,
     "evidence": [
-     ".embed is accessed on some object 9 time(s); receiver type unknown",
+     ".embed is accessed on some object 12 time(s); receiver type unknown",
      "doc: AI_USE.md:154",
-     "code: ai/embedding_cache.py:50"
+     "doc: README.md:216"
     ],
     "id": "ai.contracts:Embedder.embed",
     "lines": 1,
@@ -90,8 +90,8 @@
     "decorated": false,
     "evidence": [
      ".get_many is accessed on some object 1 time(s); receiver type unknown",
-     "code: ai/embeddings.py:213",
-     "code: ai/embeddings.py:279"
+     "code: ai/embeddings.py:225",
+     "code: ai/embeddings.py:295"
     ],
     "id": "ai.embedding_cache:DbVectorStore.get_many",
     "lines": 14,
@@ -102,72 +102,72 @@
     "decorated": false,
     "evidence": [
      ".put_many is accessed on some object 2 time(s); receiver type unknown",
-     "code: ai/embeddings.py:215",
-     "code: ai/embeddings.py:297"
+     "code: ai/embeddings.py:227",
+     "code: ai/embeddings.py:313"
     ],
     "id": "ai.embedding_cache:DbVectorStore.put_many",
     "lines": 18,
     "where": "ai/embedding_cache.py:54"
    },
    {
-    "case": "ai/embeddings.py:78 FakeEmbedder.embed has no static caller but is unsafe to call dead: .embed is accessed on some object 9 time(s); receiver type unknown",
+    "case": "ai/embeddings.py:86 FakeEmbedder.embed has no static caller but is unsafe to call dead: .embed is accessed on some object 12 time(s); receiver type unknown",
     "decorated": false,
     "evidence": [
-     ".embed is accessed on some object 9 time(s); receiver type unknown",
+     ".embed is accessed on some object 12 time(s); receiver type unknown",
      "doc: AI_USE.md:154",
-     "code: ai/contracts.py:48"
+     "doc: README.md:216"
     ],
     "id": "ai.embeddings:FakeEmbedder.embed",
     "lines": 2,
-    "where": "ai/embeddings.py:78"
+    "where": "ai/embeddings.py:86"
    },
    {
-    "case": "ai/embeddings.py:116 FastEmbedEmbedder.embed has no static caller but is unsafe to call dead: .embed is accessed on some object 9 time(s); receiver type unknown",
+    "case": "ai/embeddings.py:124 FastEmbedEmbedder.embed has no static caller but is unsafe to call dead: .embed is accessed on some object 12 time(s); receiver type unknown",
     "decorated": false,
     "evidence": [
-     ".embed is accessed on some object 9 time(s); receiver type unknown",
+     ".embed is accessed on some object 12 time(s); receiver type unknown",
      "doc: AI_USE.md:154",
-     "code: ai/contracts.py:48"
+     "doc: README.md:216"
     ],
     "id": "ai.embeddings:FastEmbedEmbedder.embed",
     "lines": 2,
-    "where": "ai/embeddings.py:116"
+    "where": "ai/embeddings.py:124"
    },
    {
-    "case": "ai/embeddings.py:168 TitanEmbedder.embed has no static caller but is unsafe to call dead: .embed is accessed on some object 9 time(s); receiver type unknown",
+    "case": "ai/embeddings.py:180 TitanEmbedder.embed has no static caller but is unsafe to call dead: .embed is accessed on some object 12 time(s); receiver type unknown",
     "decorated": false,
     "evidence": [
-     ".embed is accessed on some object 9 time(s); receiver type unknown",
+     ".embed is accessed on some object 12 time(s); receiver type unknown",
      "doc: AI_USE.md:154",
-     "code: ai/contracts.py:48"
+     "doc: README.md:216"
     ],
     "id": "ai.embeddings:TitanEmbedder.embed",
     "lines": 5,
-    "where": "ai/embeddings.py:168"
+    "where": "ai/embeddings.py:180"
    },
    {
-    "case": "ai/embeddings.py:213 VectorStore.get_many has no static caller but is unsafe to call dead: .get_many is accessed on some object 1 time(s); receiver type unknown",
+    "case": "ai/embeddings.py:225 VectorStore.get_many has no static caller but is unsafe to call dead: .get_many is accessed on some object 1 time(s); receiver type unknown",
     "decorated": false,
     "evidence": [
      ".get_many is accessed on some object 1 time(s); receiver type unknown",
      "code: ai/embedding_cache.py:39",
-     "code: ai/embeddings.py:279"
+     "code: ai/embeddings.py:295"
     ],
     "id": "ai.embeddings:VectorStore.get_many",
     "lines": 1,
-    "where": "ai/embeddings.py:213"
+    "where": "ai/embeddings.py:225"
    },
    {
-    "case": "ai/embeddings.py:215 VectorStore.put_many has no static caller but is unsafe to call dead: .put_many is accessed on some object 2 time(s); receiver type unknown",
+    "case": "ai/embeddings.py:227 VectorStore.put_many has no static caller but is unsafe to call dead: .put_many is accessed on some object 2 time(s); receiver type unknown",
     "decorated": false,
     "evidence": [
      ".put_many is accessed on some object 2 time(s); receiver type unknown",
      "code: ai/embedding_cache.py:54",
-     "code: ai/embeddings.py:297"
+     "code: ai/embeddings.py:313"
     ],
     "id": "ai.embeddings:VectorStore.put_many",
     "lines": 1,
-    "where": "ai/embeddings.py:215"
+    "where": "ai/embeddings.py:227"
    },
    {
     "case": "ai/extract.py:29 CVFactDraft._strip has no static caller but is unsafe to call dead: method of a class with external base: may override a framework hook",
@@ -182,7 +182,7 @@
     "where": "ai/extract.py:29"
    },
    {
-    "case": "ai/llm.py:294 BedrockProvider.complete has no static caller but is unsafe to call dead: .complete is accessed on some object 31 time(s); receiver type unknown",
+    "case": "ai/llm.py:308 BedrockProvider.complete has no static caller but is unsafe to call dead: .complete is accessed on some object 31 time(s); receiver type unknown",
     "decorated": false,
     "evidence": [
      ".complete is accessed on some object 31 time(s); receiver type unknown",
@@ -191,10 +191,10 @@
     ],
     "id": "ai.llm:BedrockProvider.complete",
     "lines": 47,
-    "where": "ai/llm.py:294"
+    "where": "ai/llm.py:308"
    },
    {
-    "case": "ai/llm.py:355 CLIProvider.complete has no static caller but is unsafe to call dead: .complete is accessed on some object 31 time(s); receiver type unknown",
+    "case": "ai/llm.py:369 CLIProvider.complete has no static caller but is unsafe to call dead: .complete is accessed on some object 31 time(s); receiver type unknown",
     "decorated": false,
     "evidence": [
      ".complete is accessed on some object 31 time(s); receiver type unknown",
@@ -203,7 +203,7 @@
     ],
     "id": "ai.llm:CLIProvider.complete",
     "lines": 15,
-    "where": "ai/llm.py:355"
+    "where": "ai/llm.py:369"
    },
    {
     "case": "ai/llm.py:134 FakeProvider.complete has no static caller but is unsafe to call dead: .complete is accessed on some object 31 time(s); receiver type unknown",
@@ -247,7 +247,7 @@
     "evidence": [
      ".render is accessed on some object 9 time(s); receiver type unknown",
      "doc: AI_USE.md:67",
-     "doc: README.md:212"
+     "doc: README.md:228"
     ],
     "id": "ai.prompts:Prompt.render",
     "lines": 3,
@@ -482,10 +482,10 @@
     "where": "ingest/contracts.py:36"
    },
    {
-    "case": "ingest/discovery/headless.py:113 Browser.close has no static caller but is unsafe to call dead: .close is accessed on some object 33 time(s); receiver type unknown",
+    "case": "ingest/discovery/headless.py:113 Browser.close has no static caller but is unsafe to call dead: .close is accessed on some object 35 time(s); receiver type unknown",
     "decorated": false,
     "evidence": [
-     ".close is accessed on some object 33 time(s); receiver type unknown",
+     ".close is accessed on some object 35 time(s); receiver type unknown",
      "doc: AI_USE.md:34",
      "doc: AI_USE.md:54"
     ],
@@ -499,17 +499,17 @@
     "evidence": [
      ".render is accessed on some object 9 time(s); receiver type unknown",
      "doc: AI_USE.md:67",
-     "doc: README.md:212"
+     "doc: README.md:228"
     ],
     "id": "ingest.discovery.headless:Browser.render",
     "lines": 4,
     "where": "ingest/discovery/headless.py:108"
    },
    {
-    "case": "ingest/discovery/headless.py:178 Headless.close has no static caller but is unsafe to call dead: .close is accessed on some object 33 time(s); receiver type unknown",
+    "case": "ingest/discovery/headless.py:178 Headless.close has no static caller but is unsafe to call dead: .close is accessed on some object 35 time(s); receiver type unknown",
     "decorated": false,
     "evidence": [
-     ".close is accessed on some object 33 time(s); receiver type unknown",
+     ".close is accessed on some object 35 time(s); receiver type unknown",
      "doc: AI_USE.md:34",
      "doc: AI_USE.md:54"
     ],
@@ -523,17 +523,17 @@
     "evidence": [
      ".render is accessed on some object 9 time(s); receiver type unknown",
      "doc: AI_USE.md:67",
-     "doc: README.md:212"
+     "doc: README.md:228"
     ],
     "id": "ingest.discovery.headless:Headless.render",
     "lines": 39,
     "where": "ingest/discovery/headless.py:138"
    },
    {
-    "case": "ingest/discovery/headless.py:246 PlaywrightBrowser.close has no static caller but is unsafe to call dead: .close is accessed on some object 33 time(s); receiver type unknown",
+    "case": "ingest/discovery/headless.py:246 PlaywrightBrowser.close has no static caller but is unsafe to call dead: .close is accessed on some object 35 time(s); receiver type unknown",
     "decorated": false,
     "evidence": [
-     ".close is accessed on some object 33 time(s); receiver type unknown",
+     ".close is accessed on some object 35 time(s); receiver type unknown",
      "doc: AI_USE.md:34",
      "doc: AI_USE.md:54"
     ],
@@ -547,7 +547,7 @@
     "evidence": [
      ".render is accessed on some object 9 time(s); receiver type unknown",
      "doc: AI_USE.md:67",
-     "doc: README.md:212"
+     "doc: README.md:228"
     ],
     "id": "ingest.discovery.headless:PlaywrightBrowser.render",
     "lines": 44,
@@ -1036,10 +1036,10 @@
   ],
   "dead_strict": [
    {
-    "case": "backend/app/ratelimit.py:67 _wait_text (2 lines) has no AST caller, no getattr/dispatch string, frontend or config reference in 1102 text files grepped; deleting it breaks nothing found",
+    "case": "backend/app/ratelimit.py:67 _wait_text (2 lines) has no AST caller, no getattr/dispatch string, frontend or config reference in 1111 text files grepped; deleting it breaks nothing found",
     "decorated": false,
     "evidence": [
-     "0 AST references; 0 code, test, frontend or config mentions in 1102 text files",
+     "0 AST references; 0 code, test, frontend or config mentions in 1111 text files",
      "documented but never called (stale docs?): docs/diagram/index.html:175",
      "test mentions the bare name but AST does not resolve it to this definition (same-named function?): docs/architecture/code.json:1039",
      "test mentions the bare name but AST does not resolve it to this definition (same-named function?): docs/architecture/code.json:1047"
@@ -1049,12 +1049,12 @@
     "where": "backend/app/ratelimit.py:67"
    },
    {
-    "case": "ml/scorers.py:220 title_matches (4 lines) has no AST caller, no getattr/dispatch string, frontend or config reference in 1102 text files grepped; deleting it breaks nothing found",
+    "case": "ml/scorers.py:220 title_matches (4 lines) has no AST caller, no getattr/dispatch string, frontend or config reference in 1111 text files grepped; deleting it breaks nothing found",
     "decorated": false,
     "evidence": [
-     "0 AST references; 0 code, test, frontend or config mentions in 1102 text files",
-     "documented but never called (stale docs?): docs/ARCHITECTURE.md:180",
-     "documented but never called (stale docs?): docs/CONTRACTS.md:737",
+     "0 AST references; 0 code, test, frontend or config mentions in 1111 text files",
+     "documented but never called (stale docs?): docs/ARCHITECTURE.md:187",
+     "documented but never called (stale docs?): docs/CONTRACTS.md:738",
      "test mentions the bare name but AST does not resolve it to this definition (same-named function?): docs/architecture/code.json:1052",
      "test mentions the bare name but AST does not resolve it to this definition (same-named function?): docs/architecture/code.json:1061"
     ],
@@ -1134,6 +1134,18 @@
     ]
    },
    {
+    "case": "3 definitions with identical structure: ai/embeddings.py:251 clear_memo, backend/app/ratelimit.py:140 reset, backend/app/services/monitoring.py:267 clear_cache",
+    "copies": 3,
+    "engine": "shape",
+    "lines": 4,
+    "sample": "",
+    "where": [
+     "ai/embeddings.py:251 clear_memo",
+     "backend/app/ratelimit.py:140 reset",
+     "backend/app/services/monitoring.py:267 clear_cache"
+    ]
+   },
+   {
     "case": "8 near-identical lines (after renaming identifiers/literals) repeated in 2 places: backend/app/models.py:189-196, backend/app/models.py:220-227; a fix in one copy will be missed in the others",
     "copies": 2,
     "engine": "token",
@@ -1200,25 +1212,14 @@
     ]
    },
    {
-    "case": "2 definitions with identical structure: backend/app/services/applications.py:48 _own, backend/app/services/profile.py:164 _own_fact",
+    "case": "2 definitions with identical structure: backend/app/services/applications.py:48 _own, backend/app/services/profile.py:165 _own_fact",
     "copies": 2,
     "engine": "shape",
     "lines": 5,
     "sample": "",
     "where": [
      "backend/app/services/applications.py:48 _own",
-     "backend/app/services/profile.py:164 _own_fact"
-    ]
-   },
-   {
-    "case": "2 definitions with identical structure: ai/embeddings.py:239 clear_memo, backend/app/ratelimit.py:137 reset",
-    "copies": 2,
-    "engine": "shape",
-    "lines": 4,
-    "sample": "",
-    "where": [
-     "ai/embeddings.py:239 clear_memo",
-     "backend/app/ratelimit.py:137 reset"
+     "backend/app/services/profile.py:165 _own_fact"
     ]
    },
    {
@@ -1291,34 +1292,34 @@
   "note": "Candidates for review, not facts: static analysis cannot see reflection, plugins or external callers.",
   "test_only": [
    {
-    "case": "ai/embeddings.py:181 check_same_space is referenced only from tests (tests.unit.test_embedding_spaces:test_check_same_space); removing it breaks only those tests",
+    "case": "ai/embeddings.py:193 check_same_space is referenced only from tests (tests.unit.test_embedding_spaces:test_check_same_space); removing it breaks only those tests",
     "decorated": false,
     "evidence": [
      "AST refs: tests.unit.test_embedding_spaces:test_check_same_space"
     ],
     "id": "ai.embeddings:check_same_space",
     "lines": 4,
-    "where": "ai/embeddings.py:181"
+    "where": "ai/embeddings.py:193"
    },
    {
-    "case": "ai/embeddings.py:239 clear_memo is referenced only from tests (tests.unit.test_embedding_cache:_fresh_memo, tests.unit.test_embedding_cache:test_miss_then_hit_from_the_table); removing it breaks only those tests",
+    "case": "ai/embeddings.py:251 clear_memo is referenced only from tests (tests.integration.test_guest_first_feed:strict_embedder, tests.unit.test_embedding_cache:_fresh_memo); removing it breaks only those tests",
     "decorated": false,
     "evidence": [
-     "AST refs: tests.unit.test_embedding_cache:_fresh_memo, tests.unit.test_embedding_cache:test_miss_then_hit_from_the_table, tests.unit.test_embedding_cache:test_models_and_sizes_never_mix"
+     "AST refs: tests.integration.test_guest_first_feed:strict_embedder, tests.unit.test_embedding_cache:_fresh_memo, tests.unit.test_embedding_cache:test_miss_then_hit_from_the_table"
     ],
     "id": "ai.embeddings:clear_memo",
     "lines": 4,
-    "where": "ai/embeddings.py:239"
+    "where": "ai/embeddings.py:251"
    },
    {
-    "case": "ai/embeddings.py:205 text_key is referenced only from tests (tests.unit.test_embedding_cache:test_a_stored_vector_of_the_wrong_size_is_not_used, tests.unit.test_embedding_cache:test_models_and_sizes_never_mix); removing it breaks only those tests",
+    "case": "ai/embeddings.py:217 text_key is referenced only from tests (tests.unit.test_embedding_cache:test_a_stored_vector_of_the_wrong_size_is_not_used, tests.unit.test_embedding_cache:test_models_and_sizes_never_mix); removing it breaks only those tests",
     "decorated": false,
     "evidence": [
-     "AST refs: tests.unit.test_embedding_cache:test_a_stored_vector_of_the_wrong_size_is_not_used, tests.unit.test_embedding_cache:test_models_and_sizes_never_mix"
+     "AST refs: tests.unit.test_embedding_cache:test_a_stored_vector_of_the_wrong_size_is_not_used, tests.unit.test_embedding_cache:test_models_and_sizes_never_mix, tests.unit.test_empty_embed_text:test_blank_text_is_the_zero_vector_and_never_embedded_or_cached"
     ],
     "id": "ai.embeddings:text_key",
     "lines": 3,
-    "where": "ai/embeddings.py:205"
+    "where": "ai/embeddings.py:217"
    },
    {
     "case": "ai/judge.py:30 JudgeFaithfulness.faithfulness is referenced only from tests (evals.suites.rag_quality:evaluate, tests.unit.test_eval_quality_metrics:test_fake_faithfulness_judge_flags_an_invented_claim); removing it breaks only those tests",
@@ -1371,34 +1372,34 @@
     "where": "ai/judge.py:50"
    },
    {
-    "case": "ai/llm.py:480 call_stats is referenced only from tests (evals.bedrock_run:main, evals.x19_cache:run_phase); removing it breaks only those tests",
+    "case": "ai/llm.py:494 call_stats is referenced only from tests (evals.bedrock_run:main, evals.x19_cache:run_phase); removing it breaks only those tests",
     "decorated": false,
     "evidence": [
      "AST refs: evals.bedrock_run:main, evals.x19_cache:run_phase, tests.integration.test_rerank_feed:test_a_reload_costs_nothing_and_a_profile_change_judges_again"
     ],
     "id": "ai.llm:call_stats",
     "lines": 2,
-    "where": "ai/llm.py:480"
+    "where": "ai/llm.py:494"
    },
    {
-    "case": "ai/llm.py:468 clear_cache is referenced only from tests (evals.x19_cache:_run_phases, evals.x19_cache:run_x19); removing it breaks only those tests",
+    "case": "ai/llm.py:482 clear_cache is referenced only from tests (evals.x19_cache:_run_phases, evals.x19_cache:run_x19); removing it breaks only those tests",
     "decorated": false,
     "evidence": [
      "AST refs: evals.x19_cache:_run_phases, evals.x19_cache:run_x19, tests.unit.test_cache_tracing_mlflow:cache_dir"
     ],
     "id": "ai.llm:clear_cache",
     "lines": 3,
-    "where": "ai/llm.py:468"
+    "where": "ai/llm.py:482"
    },
    {
-    "case": "ai/llm.py:484 reset_call_stats is referenced only from tests (evals.x19_cache:run_phase, tests.unit.test_bedrock_provider:test_complete_json_logs_tokens_and_cost); removing it breaks only those tests",
+    "case": "ai/llm.py:498 reset_call_stats is referenced only from tests (evals.x19_cache:run_phase, tests.unit.test_bedrock_provider:test_complete_json_logs_tokens_and_cost); removing it breaks only those tests",
     "decorated": false,
     "evidence": [
      "AST refs: evals.x19_cache:run_phase, tests.unit.test_bedrock_provider:test_complete_json_logs_tokens_and_cost, tests.unit.test_cache_tracing_mlflow:cache_dir"
     ],
     "id": "ai.llm:reset_call_stats",
     "lines": 3,
-    "where": "ai/llm.py:484"
+    "where": "ai/llm.py:498"
    },
    {
     "case": "backend/app/db.py:116 reset_engine is referenced only from tests (evals.x19_cache:_run_phases, evals.x19_cache:run_x19); removing it breaks only those tests",
@@ -1411,14 +1412,14 @@
     "where": "backend/app/db.py:116"
    },
    {
-    "case": "backend/app/observability.py:211 add_sink is referenced only from tests (tests.integration.test_request_logging:records, tests.unit.test_observability:records); removing it breaks only those tests",
+    "case": "backend/app/metrics.py:90 reset is referenced only from tests (tests.integration.test_admin_metrics:env, tests.integration.test_admin_metrics:test_kill_switch_state_and_ai_paused_hits); removing it breaks only those tests",
     "decorated": false,
     "evidence": [
-     "AST refs: tests.integration.test_request_logging:records, tests.unit.test_observability:records, tests.unit.test_observability:test_a_broken_sink_never_breaks_the_caller"
+     "AST refs: tests.integration.test_admin_metrics:env, tests.integration.test_admin_metrics:test_kill_switch_state_and_ai_paused_hits, tests.integration.test_admin_metrics:test_llm_quota_hits_are_counted_by_kind"
     ],
-    "id": "backend.app.observability:add_sink",
-    "lines": 4,
-    "where": "backend/app/observability.py:211"
+    "id": "backend.app.metrics:reset",
+    "lines": 9,
+    "where": "backend/app/metrics.py:90"
    },
    {
     "case": "backend/app/observability.py:190 current_trace_id is referenced only from tests (tests.unit.test_observability:test_outside_a_request_there_is_no_trace_id); removing it breaks only those tests",
@@ -1431,14 +1432,24 @@
     "where": "backend/app/observability.py:190"
    },
    {
-    "case": "backend/app/ratelimit.py:137 reset is referenced only from tests (tests.integration.test_analyze_source:limits, tests.integration.test_demo_guardrails:settings_env); removing it breaks only those tests",
+    "case": "backend/app/ratelimit.py:140 reset is referenced only from tests (tests.integration.test_admin_metrics:env, tests.integration.test_analyze_source:limits); removing it breaks only those tests",
     "decorated": false,
     "evidence": [
-     "AST refs: tests.integration.test_analyze_source:limits, tests.integration.test_demo_guardrails:settings_env, tests.integration.test_password_auth:password_on"
+     "AST refs: tests.integration.test_admin_metrics:env, tests.integration.test_analyze_source:limits, tests.integration.test_demo_guardrails:settings_env"
     ],
     "id": "backend.app.ratelimit:reset",
     "lines": 4,
-    "where": "backend/app/ratelimit.py:137"
+    "where": "backend/app/ratelimit.py:140"
+   },
+   {
+    "case": "backend/app/services/monitoring.py:267 clear_cache is referenced only from tests (tests.integration.test_admin_metrics:_get, tests.integration.test_admin_metrics:env); removing it breaks only those tests",
+    "decorated": false,
+    "evidence": [
+     "AST refs: tests.integration.test_admin_metrics:_get, tests.integration.test_admin_metrics:env, tests.integration.test_admin_metrics:env.apply"
+    ],
+    "id": "backend.app.services.monitoring:clear_cache",
+    "lines": 4,
+    "where": "backend/app/services/monitoring.py:267"
    },
    {
     "case": "ingest/discovery/llm.py:50 fake is referenced only from tests (tests.unit.test_discovery:test_company_proposals_from_the_model_and_search_are_merged, tests.unit.test_discovery:test_run_query_end_to_end_offline); removing it breaks only those tests",
@@ -1494,26 +1505,30 @@
  },
  "frontend": {
   "cycles": [],
-  "edges": 187,
+  "edges": 193,
   "fan_in": [
    [
     "frontend/src/components/Icon.tsx",
-    28
+    29
    ],
    [
     "frontend/src/api/types.ts",
-    23
+    24
    ],
    [
     "frontend/src/components/ui.tsx",
-    20
+    21
    ],
    [
     "frontend/src/api/client.ts",
-    19
+    20
    ],
    [
     "frontend/src/components/toast.tsx",
+    9
+   ],
+   [
+    "frontend/src/format.ts",
     9
    ],
    [
@@ -1521,19 +1536,15 @@
     8
    ],
    [
-    "frontend/src/format.ts",
+    "frontend/src/design/tokens.ts",
     8
    ],
    [
-    "frontend/src/design/tokens.ts",
-    7
+    "frontend/src/api/queries.ts",
+    4
    ],
    [
     "frontend/src/components/DevMode.tsx",
-    5
-   ],
-   [
-    "frontend/src/api/queries.ts",
     4
    ],
    [
@@ -1557,7 +1568,7 @@
     3
    ]
   ],
-  "modules": 63,
+  "modules": 65,
   "topo": [
    [
     "docs/slides/anim/player.js"
@@ -1578,13 +1589,13 @@
     "frontend/src/auth.tsx"
    ],
    [
+    "frontend/src/components/AiMode.tsx"
+   ],
+   [
     "frontend/src/components/Icon.tsx"
    ],
    [
     "frontend/src/components/DevMode.tsx"
-   ],
-   [
-    "frontend/src/components/AiMode.tsx"
    ],
    [
     "frontend/src/design/tokens.ts"
@@ -1654,6 +1665,9 @@
    ],
    [
     "frontend/src/pages/Login.tsx"
+   ],
+   [
+    "frontend/src/pages/Monitoring.tsx"
    ],
    [
     "frontend/src/pages/onboarding/choices.ts"
@@ -1731,6 +1745,9 @@
     "tests/e2e/login.spec.ts"
    ],
    [
+    "tests/e2e/monitoring.spec.ts"
+   ],
+   [
     "tests/e2e/onboarding.spec.ts"
    ],
    [
@@ -1760,7 +1777,7 @@
   "cycles": [
    {
     "edges": [
-     "backend.app.auth -> backend.app.guardrails (backend/app/auth.py:65) lazy",
+     "backend.app.auth -> backend.app.guardrails (backend/app/auth.py:66) lazy",
      "backend.app.guardrails -> backend.app.ratelimit (backend/app/guardrails.py:24)",
      "backend.app.ratelimit -> backend.app.auth (backend/app/ratelimit.py:19)"
     ],
@@ -1787,10 +1804,10 @@
      "ai.extract -> ai.redact (ai/extract.py:11)",
      "ai.redact -> backend.app.services.profile (ai/redact.py:810) lazy",
      "ai.rerank -> ai.redact (ai/rerank.py:27)",
-     "backend.app.services.jobs -> ai.extract (backend/app/services/jobs.py:301) lazy",
-     "backend.app.services.jobs -> backend.app.services.rerank (backend/app/services/jobs.py:32)",
-     "backend.app.services.profile -> ai.extract (backend/app/services/profile.py:291) lazy",
-     "backend.app.services.profile -> ai.redact (backend/app/services/profile.py:302) lazy",
+     "backend.app.services.jobs -> ai.extract (backend/app/services/jobs.py:315) lazy",
+     "backend.app.services.jobs -> backend.app.services.rerank (backend/app/services/jobs.py:33)",
+     "backend.app.services.profile -> ai.extract (backend/app/services/profile.py:292) lazy",
+     "backend.app.services.profile -> ai.redact (backend/app/services/profile.py:303) lazy",
      "backend.app.services.profile -> backend.app.services.jobs (backend/app/services/profile.py:37)",
      "backend.app.services.rerank -> ai.rerank (backend/app/services/rerank.py:22)",
      "backend.app.services.rerank -> backend.app.services.jobs (backend/app/services/rerank.py:48) lazy"
@@ -1817,23 +1834,23 @@
     ]
    }
   ],
-  "edges": 448,
+  "edges": 460,
   "fan_in": [
    [
     "backend.app.config",
-    43
+    44
    ],
    [
     "backend.app.models",
-    35
+    36
    ],
    [
     "backend.app.db",
-    28
+    29
    ],
    [
     "backend.app.observability",
-    24
+    25
    ],
    [
     "ingest.contracts",
@@ -1841,7 +1858,7 @@
    ],
    [
     "backend.app.schemas",
-    19
+    21
    ],
    [
     "backend.app.errors",
@@ -1852,12 +1869,16 @@
     16
    ],
    [
+    "backend.app.auth",
+    13
+   ],
+   [
     "ingest.normalize",
     13
    ],
    [
-    "backend.app.auth",
-    12
+    "ai.llm",
+    11
    ],
    [
     "ml.contracts",
@@ -1865,10 +1886,6 @@
    ],
    [
     "ai.contracts",
-    10
-   ],
-   [
-    "ai.llm",
     10
    ],
    [
@@ -1887,15 +1904,19 @@
    ],
    [
     "backend.app.main",
-    18
+    19
    ],
    [
     "backend.app.services.jobs",
-    17
+    18
    ],
    [
     "backend.app.services.profile",
-    13
+    14
+   ],
+   [
+    "backend.app.routers.admin",
+    11
    ],
    [
     "backend.app.routers.auth",
@@ -1912,10 +1933,6 @@
    [
     "ingest.diverse",
     11
-   ],
-   [
-    "backend.app.routers.admin",
-    10
    ],
    [
     "backend.app.services.roles",
@@ -1976,7 +1993,7 @@
    "scripts.contrast_audit",
    "scripts.dev"
   ],
-  "modules": 129,
+  "modules": 131,
   "roots": [
    "ai",
    "ai.judge",
@@ -2021,7 +2038,7 @@
    "scripts.reembed",
    "scripts.seed"
   ],
-  "test_modules": 168,
+  "test_modules": 173,
   "topo": [
    [
     "ai"
@@ -2075,6 +2092,11 @@
     "backend.app.schemas"
    ],
    [
+    "backend.app.auth",
+    "backend.app.guardrails",
+    "backend.app.ratelimit"
+   ],
+   [
     "backend.app.services.documents"
    ],
    [
@@ -2094,11 +2116,6 @@
    ],
    [
     "ml.gates"
-   ],
-   [
-    "backend.app.auth",
-    "backend.app.guardrails",
-    "backend.app.ratelimit"
    ],
    [
     "ml.direction",
@@ -2180,6 +2197,12 @@
    ],
    [
     "backend.app"
+   ],
+   [
+    "backend.app.metrics"
+   ],
+   [
+    "backend.app.services.monitoring"
    ],
    [
     "ingest.alerts.slack"
@@ -2396,9 +2419,9 @@
  },
  "root_note": "paths are relative to the scanned root",
  "stats": {
-  "py_files": 297,
-  "text_files_grepped": 1102,
-  "ts_files": 63
+  "py_files": 304,
+  "text_files_grepped": 1111,
+  "ts_files": 65
  },
  "version": 1
 }
