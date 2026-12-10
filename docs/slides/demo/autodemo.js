@@ -181,7 +181,7 @@
 .ad-ripple{position:absolute;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;
   border:3px solid #E8A33D;background:rgba(232,163,61,.25);animation:ad-rip 650ms ease-out forwards}
 @keyframes ad-rip{from{transform:scale(.2);opacity:1}to{transform:scale(1.6);opacity:0}}
-#ad-box{position:absolute;border:4px solid #E8A33D;border-radius:12px;box-shadow:0 0 0 4000px rgba(27,42,65,.22);
+#ad-box{position:absolute;border:4px solid #E8A33D;border-radius:12px;box-shadow:0 0 0 4000px var(--scrim,rgba(31,27,22,.45));
   opacity:0;transition:opacity 250ms, left 350ms, top 350ms, width 350ms, height 350ms}
 #ad-box.on{opacity:1}
 #ad-cap{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);max-width:min(760px,90vw);
