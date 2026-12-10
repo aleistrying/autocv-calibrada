@@ -251,7 +251,7 @@ Something failed? Errors show "(trace <id>)": `grep <id> var/logs/app.jsonl` ([d
 
 ## Data model
 
-Sixteen tables; the diagram and how to read it are in [docs/diagrams/schema.md](docs/diagrams/schema.md).
+Eighteen tables; the diagram and how to read it are in [docs/diagrams/schema.md](docs/diagrams/schema.md).
 Three choices worth knowing: every user table has `user_id` and every query filters on the caller (postings are
 shared, so private pasted jobs carry an owner and are filtered in `visible_postings`); the raw CV file sits in the
 file store and only short, quoted, user-confirmed `facts` are matched; `matches` is a cache keyed by a hash of

@@ -472,15 +472,16 @@
      "kind": "ui",
      "icon": "pulse",
      "title": "Monitoring",
-     "subtitle": "admin page · in progress",
+     "subtitle": "admins only · live metrics",
      "owner": "David",
      "row": 1,
-     "optional": true,
-     "detail": "Planned / in progress: an admin Monitoring page on branch feat/admin-monitoring. It is not on main when this diagram was generated, so it is drawn dashed and has no arrows.",
+     "detail": "Admin page (/monitoring, merged in #192). Polls GET /v1/admin/metrics: service health, AI usage and cost, guardrail counters, jobs data and matching quality per user id. Shown only to emails in ADMIN_EMAILS.",
      "files": [
+      "frontend/src/pages/Monitoring.tsx",
+      "backend/app/services/monitoring.py",
       "backend/app/routers/admin.py"
      ],
-     "ref": "backend-app-routers-admin-py"
+     "ref": "frontend-src-pages-monitoring-tsx"
     },
     {
      "id": "ask",
