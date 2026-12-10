@@ -6,8 +6,8 @@
 #                                      instance; idempotent. `up` then lands on that URL (about USD 0.005/h while idle)
 #   infra/deploy/demo_day.sh up        launch (or start) the instance, ship the code and .env, run compose
 #   infra/deploy/demo_day.sh status    state, URL and an estimated cost so far
-#   infra/deploy/demo_day.sh down      stop the instance (no compute charge; disk still billed) and KEEP the Elastic IP,
-#                                      disassociated, so the URL survives; RELEASE_EIP=1 releases it as well
+#   infra/deploy/demo_day.sh down      stop the instance (no compute charge; disk still billed); the Elastic IP stays
+#                                      associated, so the URL survives a restart (billed ~USD 0.005/h); destroy releases it
 #   infra/deploy/demo_day.sh destroy   terminate, release the Elastic IP, delete the security group and key pair,
 #                                      then verify that nothing tagged Project=autocv-calibrada is left
 #   infra/deploy/demo_day.sh smoke     curl /health, the frontend and the deck (/slides/deck.html) on the public URL; with
@@ -33,7 +33,6 @@
 #   KEY_FILE         ~/.ssh/<NAME>.pem (created with the key pair when missing)
 #   YES              1 = skip the confirmation prompts (create and destroy)
 #   SMOKE_URL        smoke: base URL to test instead of the instance's sslip.io URL
-#   RELEASE_EIP      down: 1 = also release the tagged Elastic IP (default: keep it, so the URL stays the same)
 #   DB_SNAPSHOT      up: a dump to ship-db as soon as compose is up (the catalog and every embedding, pre-computed)
 #
 # Why the code and .env go over SSH and not in user-data: the repository is private (the server has no
@@ -588,7 +587,7 @@ cmd_plan() {
     echo "elastic IP: none yet ('reserve-ip' allocates one now; 'up' does it otherwise)"
   fi
   echo "Nothing was launched. 'up' would cost about USD $PRICE_INSTANCE_HOUR/h (instance) + $PRICE_IPV4_HOUR/h (IPv4) + disk."
-  echo "'down' keeps the Elastic IP (USD $PRICE_IPV4_HOUR/h idle, about USD $(python3 -c "print(f'{$PRICE_IPV4_HOUR * 24:.2f}')")/day); RELEASE_EIP=1 or 'destroy' releases it."
+  echo "'down' keeps the Elastic IP (USD $PRICE_IPV4_HOUR/h idle, about USD $(python3 -c "print(f'{$PRICE_IPV4_HOUR * 24:.2f}')")/day); only 'destroy' releases it."
 }
 
 cmd_up() {
@@ -698,35 +697,23 @@ PY
   echo "Estimates use on-demand list prices; the Billing console is the source of truth (and credits may cover it)."
 }
 
-# Stop the instance; keep the tagged Elastic IP (disassociated) so the URL and the Google origin survive, unless
-# RELEASE_EIP=1. A kept IP is billed while idle; `destroy` releases it with everything else.
+# Stop the instance. The tagged Elastic IP stays associated with the stopped instance (so `up` restarts on the same
+# URL) and is billed while idle; only `destroy` releases it.
 cmd_down() {
   need_tools
-  local id alloc assoc
-  id=$(instance_id)
-  if [ -n "$id" ]; then
+  local id alloc; id=$(instance_id)
+  alloc=$(eip_alloc)
+  if [ -z "$id" ]; then
+    echo "no $NAME instance in $REGION"
+  else
     say "stopping $id"
     ec2 stop-instances --instance-ids "$id" >/dev/null
     ec2 wait instance-stopped --instance-ids "$id"
-  else
-    echo "no $NAME instance in $REGION"
+    echo "stopped. Still billed: the ${DISK_GB} GB disk$( [ -n "$alloc" ] && echo " and the Elastic IP"). '$0 destroy' removes both."
   fi
-  alloc=$(eip_alloc)
   if [ -n "$alloc" ]; then
-    assoc=$(eip_association "$alloc")
-    if [ -n "$assoc" ]; then
-      say "disassociating Elastic IP $alloc"
-      ec2 disassociate-address --association-id "$assoc"
-    fi
-    if [ "${RELEASE_EIP:-0}" = 1 ]; then
-      say "releasing Elastic IP $alloc (RELEASE_EIP=1): the next 'up' gets a new address and URL"
-      ec2 release-address --allocation-id "$alloc"
-      alloc=""
-    else
-      echo "kept Elastic IP $alloc ($(eip_public_ip "$alloc")): billed ~USD $PRICE_IPV4_HOUR/h while idle. RELEASE_EIP=1 $0 down releases it."
-    fi
+    echo "kept Elastic IP $alloc ($(eip_public_ip "$alloc")): ~USD $PRICE_IPV4_HOUR/h while idle (about USD $(python3 -c "print(f'{$PRICE_IPV4_HOUR * 24:.2f}')")/day); '$0 destroy' releases it."
   fi
-  [ -n "$id" ] && echo "stopped. Still billed: the ${DISK_GB} GB disk$( [ -n "$alloc" ] && echo " and the Elastic IP"). '$0 destroy' removes everything."
   return 0
 }
 
@@ -745,7 +732,7 @@ cmd_reserve_ip() {
   echo "elastic IP: $alloc $ip"
   echo "URL:        https://$(sslip_host "$ip")"
   echo "deck:       https://$(sslip_host "$ip")/slides/deck.html"
-  echo "cost:       ~USD $PRICE_IPV4_HOUR/h idle (about USD $(python3 -c "print(f'{$PRICE_IPV4_HOUR * 24:.2f}')")/day); '$0 destroy' or RELEASE_EIP=1 $0 down releases it"
+  echo "cost:       ~USD $PRICE_IPV4_HOUR/h idle (about USD $(python3 -c "print(f'{$PRICE_IPV4_HOUR * 24:.2f}')")/day); '$0 destroy' releases it ('down' keeps it)"
 }
 
 # Removes everything this script creates, found by the Project tag (not just by name), then verifies.

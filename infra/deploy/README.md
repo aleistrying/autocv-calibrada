@@ -34,8 +34,7 @@ AWS_PROFILE=personal infra/deploy/demo_day.sh test-cycle   # REHEARSAL: up -> /h
 AWS_PROFILE=personal infra/deploy/demo_day.sh up           # demo day: launch (or start again) and deploy; re-run = redeploy
 AWS_PROFILE=personal infra/deploy/demo_day.sh smoke        # curl /health, the frontend and /slides/deck.html; non-zero on failure
 AWS_PROFILE=personal infra/deploy/demo_day.sh status       # state, URL, estimated cost since the last start
-AWS_PROFILE=personal infra/deploy/demo_day.sh down         # stop; KEEPS the Elastic IP (disassociated): disk + IP still billed
-RELEASE_EIP=1 AWS_PROFILE=personal infra/deploy/demo_day.sh down   # stop and release the Elastic IP too (the URL changes)
+AWS_PROFILE=personal infra/deploy/demo_day.sh down         # stop; KEEPS the Elastic IP (still associated): disk + IP still billed
 AWS_PROFILE=personal infra/deploy/demo_day.sh destroy      # after the presentation: type the name; deletes and verifies
 AWS_PROFILE=personal infra/deploy/demo_day.sh ship-db ~/autocv-local/demo_snapshot.dump   # restore a pre-built database
 ```
@@ -47,7 +46,7 @@ prints `FATAL: destroy did not finish cleanly`, run `destroy` by hand. Everythin
 resources by the `Project` tag, so it also removes strays from an interrupted run.
 
 Other settings are environment variables at the top of the script (`REGION`, `INSTANCE_TYPE`, `USE_EIP=0`,
-`ENV_FILE`, `GIT_REF`, `SMOKE_URL`, `DB_SNAPSHOT`, `RELEASE_EIP`). `up` re-opens SSH for your current IP each time, so it works from home and from school.
+`ENV_FILE`, `GIT_REF`, `SMOKE_URL`, `DB_SNAPSHOT`). `up` re-opens SSH for your current IP each time, so it works from home and from school.
 On Windows use WSL.
 
 ### A fixed address: reserve the Elastic IP once, keep it across `down`
@@ -55,8 +54,8 @@ On Windows use WSL.
 The Elastic IP is what keeps `https://<ip-with-dashes>.sslip.io` (the deck's EC2 link, the Google origin, Caddy's
 certificate) the same from one `up` to the next. `reserve-ip` allocates it with the same tags as everything else
 (`Name=calibrada-demo`, `Project=autocv-calibrada`) and prints the URL, with no instance; run again, it only prints.
-`up` finds the tagged IP and associates it, so the instance lands on that URL. `down` stops the instance and
-disassociates the IP but keeps it; `RELEASE_EIP=1 ... down` releases it as well, and `destroy` always releases it.
+`up` finds the tagged IP and associates it, so the instance lands on that URL. `down` only stops the instance: the IP
+stays associated with it, so the next `up` restarts on the same URL. Only `destroy` releases it.
 
 Cost of keeping it: a public IPv4 is billed USD 0.005/h whether or not it is attached (about USD 0.12/day, USD 3.60
 a month), so release it (`destroy`) once the presentation is over. `status` shows whether it is kept or associated.
@@ -191,7 +190,7 @@ USD 0.005/h, about USD 0.12/day. The LLM key is separate: see the pre-flight lis
    with it), releases the Elastic IP, deletes the security group and the key pair, and verifies that nothing tagged
    `Project=autocv-calibrada` is left (non-zero exit if something is).
 3. `AWS_PROFILE=personal infra/deploy/demo_day.sh status` prints "no calibrada-demo instance" and no Elastic IP
-   (`down` alone keeps the Elastic IP; only `destroy` or `RELEASE_EIP=1 ... down` releases it).
+   (`down` alone keeps the Elastic IP; only `destroy` releases it).
 4. EC2 console, ca-central-1: Instances, Volumes, Elastic IPs and Snapshots are empty of `calibrada-demo`.
 5. Remove the sslip.io origin from the Google OAuth client; revoke or lower the LLM key's limit.
 6. Billing > Bills the next day: EC2 charges stop at the destroy time.
