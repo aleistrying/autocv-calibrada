@@ -88,7 +88,10 @@ def visible_clause(user_id: int, active_only: bool = True) -> tuple:
 
 
 def vector_search(session: Session, user_id: int, query: str, k: int = 5) -> list[Hit]:
-    """Top-k chunks visible to `user_id`, best chunk per posting, highest cosine first."""
+    """Top-k chunks visible to `user_id`, best chunk per posting, highest cosine first. A blank query finds nothing
+    (its zero vector has no direction; pgvector's cosine distance to it is NaN)."""
+    if not query.strip():
+        return []
     embedder = get_embedder()
     qvec = embed_cached(session, [query], embedder)[0]
     model, dim = embed_key(embedder)
