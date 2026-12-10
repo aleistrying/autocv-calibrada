@@ -13,8 +13,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend.app import errors, guardrails, metrics, observability
 from backend.app.config import bind_host, check_secrets, get_settings
 
-ROUTERS = ["admin", "agent", "analyze", "applications", "auth", "cv", "evals", "feedback", "health", "jobs",
-           "preferences", "profile"]
+ROUTERS = ["account", "admin", "agent", "analyze", "applications", "auth", "cv", "evals", "feedback", "health",
+           "jobs", "preferences", "profile"]
 
 
 @asynccontextmanager
