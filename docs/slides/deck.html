@@ -447,7 +447,7 @@ body:not([data-slide="1"]) #help,body.moved #help{display:none}  /* the key hint
     <div class="dl-mid">
       <button class="dl-btn dl-ctl" data-act="pause" title="Pause or resume the auto demo or the video (P)">❚❚ Pause</button>
       <button class="dl-btn" data-act="restart" title="Auto demo or video from the very start; resets Ana's data (0 or Shift+R)">⟲ Restart</button>
-      <button class="dl-btn" data-act="mode" title="Click: waits for → at every highlight. Step: waits for → after each step. Play: runs through by itself (M)">Mode: Click</button>
+      <button class="dl-btn" data-act="mode" title="Manual: waits for → (right arrow) at every highlight; the mouse is never used. Step: waits for → after each step. Play: runs through by itself (M)">Mode: Manual</button>
       <span class="dl-keys">→ next step · ← step back · A auto · V video · P pause · 0 restart · Esc leave app/video</span>
     </div>
     <button class="dl-btn" data-act="next">Next ▶</button>
@@ -1217,7 +1217,7 @@ go((parseInt(location.hash.slice(1)) || 1) - 1, 1);
     btn('pause').setAttribute('aria-pressed', String(paused));
     btn('auto').textContent = session ? '■ Stop auto demo' : '▶ Auto demo';
     btn('auto').setAttribute('aria-pressed', String(!!session));
-    btn('mode').textContent = { click: 'Mode: Click', step: 'Mode: Step', play: 'Mode: Play' }[demoMode];
+    btn('mode').textContent = { click: 'Mode: Manual', step: 'Mode: Step', play: 'Mode: Play' }[demoMode];
     const on = st ? (st.running ? st.step : st.stop) : 0;
     // Readable state for docs/slides/demo/check_deck.py: off | busy | stop-<k> | run-<k> (| paused).
     sec.dataset.demo = !session ? 'off' : busy ? 'busy' : `${st.running ? 'run' : 'stop'}-${on}${st.paused ? '-paused' : ''}`;
