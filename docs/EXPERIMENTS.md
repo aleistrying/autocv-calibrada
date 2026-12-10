@@ -1803,3 +1803,9 @@ in the sources. That is enough to exercise the code in CI. The real numbers come
 
 Decision: production uses Nova Lite in ca-central-1 (stays in Canada, fastest, no damage, no extra RAM so t3.small
 holds). Nova Micro damages must-keep text; not the default.
+
+## Posting extraction on Bedrock Nova: Micro vs Lite vs Pro, main vs #194 (evals/nova-extraction, 2026-12-10)
+
+| Id | Question | Result | Decision | Report |
+|---|---|---|---|---|
+| X26 | Which Nova model for `job_extract.v4`, and does #194's tolerant `Requirements` fix the failures? | Lite: field_accuracy 0.962, must_skills_f1 0.907, json_valid 1.000 on pr194 code (0.959 / 0.883 / 0.958 on main); Pro 0.950 / 0.769, 14x the cost; Micro 0.932 / 0.786. First-answer failures 8-36% on main, 0% on pr194. | Lite default with #194's validators; Pro only as fallback. | `evals/reports/nova_extraction.md` |
