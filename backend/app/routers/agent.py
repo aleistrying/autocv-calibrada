@@ -8,14 +8,14 @@ from ai.contracts import AgentAnswer
 from backend.app.auth import current_user
 from backend.app.db import get_session
 from backend.app.models import User
-from backend.app.ratelimit import llm_quota
+from backend.app.ratelimit import llm_quota_for
 from backend.app.schemas import AgentApproveIn, AgentApproveOut, AgentAskIn
 
 router = APIRouter(prefix="/v1/agent", tags=["agent"])
 
 
 @router.post("/ask", response_model=AgentAnswer)
-def ask(body: AgentAskIn, user: User = Depends(llm_quota), session: Session = Depends(get_session)):
+def ask(body: AgentAskIn, user: User = Depends(llm_quota_for("agent")), session: Session = Depends(get_session)):
     """Answer with tools; shows tools_used (with why) and sources. Writes come back as proposed_action."""
     return agent.ask(session, user, body.question)
 

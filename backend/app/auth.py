@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 
 import jwt
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -34,7 +34,7 @@ def create_token(user: User) -> str:
     return jwt.encode(payload, s.JWT_SECRET, algorithm=ALGORITHM)
 
 
-def current_user(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+def current_user(request: Request, creds: HTTPAuthorizationCredentials | None = Depends(bearer),
                  session: Session = Depends(get_session)) -> User:
     """Every private route depends on this; routers then filter rows by user.id."""
     if creds is None:
@@ -62,6 +62,10 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     if not user.is_demo and not s.email_allowed(user.email):  # 401 so the web app signs them out
         raise AppError(401, "not_invited", "This account is not on the invite list yet.")
     bind(user_id=user.id)  # every log line of this request names the user by id (never by email)
+    from backend.app import guardrails  # here, not at the top: guardrails -> ratelimit -> auth
+
+    guardrails.check_user_rate(user)
+    guardrails.enforce_write_policy(request, user)
     return user
 
 

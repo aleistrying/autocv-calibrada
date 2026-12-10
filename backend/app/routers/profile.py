@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from backend.app.auth import current_user
 from backend.app.db import get_session
 from backend.app.models import User
-from backend.app.ratelimit import llm_quota
+from backend.app.ratelimit import llm_quota_for
 from backend.app.schemas import CVUploadOut, FactOut, FactPatch, ProfileOut, ProfilePut
 from backend.app.services import profile as svc
 
@@ -26,7 +26,7 @@ def put_profile(body: ProfilePut, user: User = Depends(current_user),
 
 
 @router.post("/cv", response_model=CVUploadOut, status_code=201)
-async def upload_cv(file: UploadFile = File(...), user: User = Depends(llm_quota),
+async def upload_cv(file: UploadFile = File(...), user: User = Depends(llm_quota_for("upload")),
                     session: Session = Depends(get_session)) -> CVUploadOut:
     """PDF or DOCX, <= 20 MiB, <= 20 pages. Returns new UNCONFIRMED facts for the user to review."""
     return await svc.upload_cv(session, user, file)
