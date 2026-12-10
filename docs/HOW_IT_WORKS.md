@@ -480,8 +480,8 @@ Let's Encrypt certificate.
 - **Local gate:** `python scripts/dev.py test` = ruff + import-linter layer rules + pytest; `dev.py arch` adds the
   copy-paste detector (jscpd: any clone of 5+ lines fails); `python scripts/check_rules.py` checks
   `docs/ENGINEERING_RULES.md`.
-- **Tests:** about 1,080 `def test_` functions under `tests/unit/` and `tests/integration/` (counted by grep on
-  Dec 9), all on the fake providers with no network. Browser: 15 Playwright spec files in `tests/e2e/`.
+- **Tests:** the full pytest run on Dec 9 gave 2,186 passed and 3 skipped (about 1,080 `def test_` functions under
+  `tests/unit/` and `tests/integration/`; parametrized cases expand them), all on the fake providers with no network. Browser: 15 Playwright spec files in `tests/e2e/`.
 - **GitHub Actions** (`.github/workflows/ci.yml`), five jobs: `backend-sqlite`, `backend-postgres` (migrations
   from scratch, drift check, seed, tests on pgvector), `evals` (every suite), `frontend` (lint, jscpd,
   typecheck, build), `docker` (image builds, compose config). It was paused on Dec 7 when the free minutes ran
@@ -570,10 +570,10 @@ and X19 (cache) with a real provider.
 portals and always with approval. 3 = cloud workers and a hosted multi-user service. 4 = learning module and
 market insights.
 
-**In progress on Dec 9, not merged:** PR #188 (`docs/repo-guide`, rubric map); local branch
-`feat/demo-day-ec2-deck` (Caddy serves the deck at `/slides`, `reserve-ip`, Local / EC2 switch on the demo
-slide); `feat/admin-monitoring` (branch created, no commits yet). `feat/local-daily-ingest` did not exist as a
-branch when this was written. `docs/ai-failures` merged as #187 (`docs/AI_FAILURES.md`).
+**Added on Dec 9 night:** #187 (`docs/AI_FAILURES.md`), #188 (`docs/RUBRIC_MAP.md`, assistant orientation in
+`AGENTS.md`), #189 (Caddy serves the deck at `/slides` on EC2, Local / EC2 switch on the demo slide, `reserve-ip`).
+**Still in progress:** an admin Monitoring page (`feat/admin-monitoring`) and a daily local ingest that keeps growing
+the laptop database; check `git log` on `main` for whether they landed.
 
 ## 8. If asked
 
