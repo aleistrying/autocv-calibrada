@@ -39,7 +39,7 @@ NO_MUST_HAVES_REASON = "No required skills were found in this posting; read it t
 SKILL_FLOOR = {"strong": 0.70, "possible": 0.25}
 LEARNED_FILE = "learned_v1.joblib"
 # Bumped whenever the label rules change, so stored matches are recomputed (it is part of the profile hash).
-LABEL_RULES_VERSION = "2026-12-08-reason-sources"
+LABEL_RULES_VERSION = "2026-12-10-no-evidence-rank"
 
 
 # ------------------------------------------------------------------ learned artifact
@@ -266,7 +266,8 @@ def score_many(profile: ProfileView, postings: list[PostingView], now: datetime 
             version = f"{active}-v1"
         cov = must_coverage(profile, posting)
         nice = nice_coverage(profile, posting) if cov is None else None  # only used when no must-haves
-        if cov is None and nice is None:  # nothing to check on skills: the number must not look like proof
+        has_evidence = not (cov is None and nice is None)
+        if not has_evidence:  # nothing to check on skills: the number must not look like proof
             fit = min(fit, NO_SKILL_EVIDENCE_FIT_CAP)
         missing = [s for s, w in must_weights(profile, posting).items() if w == 0]
         label = cap_label(fit_label(fit, cov, thresholds, eligibility(gates), nice=nice), gates)
@@ -282,6 +283,7 @@ def score_many(profile: ProfileView, postings: list[PostingView], now: datetime 
             fit_label=label, active_scorer=active,
             scorers=[ScorerOutput(name=k, value=round(v, 4)) for k, v in values.items()],
             coverage=round(coverage, 4), reasons=reasons, missing_skills=missing,
+            skill_evidence=has_evidence,
             explanations=explanations, scorer_version=version))
     return results
 

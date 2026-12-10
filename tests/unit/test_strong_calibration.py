@@ -120,3 +120,16 @@ def test_fit_is_not_capped_when_must_haves_were_found():
                         active="weighted")[0]
     assert result.fit > NO_SKILL_EVIDENCE_FIT_CAP and all(r.kind != "open" or "skills" not in r.text.lower()
                                                           for r in result.reasons)
+
+
+def _with_requirements(must) -> PostingView:
+    return _junior_data_analyst(must)
+
+
+def test_posting_without_requirements_is_flagged_as_no_evidence():
+    """No must-haves and no nice-to-haves: the match says there was nothing to check (skill_evidence False)."""
+    none, some = score_many(_data_analyst(), [_with_requirements([]), _with_requirements(["sql", "excel"]).model_copy(
+        update={"id": 2})], REFERENCE_NOW, active="weighted")
+    assert none.skill_evidence is False
+    assert some.skill_evidence is True
+    assert none.fit <= NO_SKILL_EVIDENCE_FIT_CAP

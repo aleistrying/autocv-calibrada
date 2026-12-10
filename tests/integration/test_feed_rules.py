@@ -93,3 +93,26 @@ def test_changing_the_scorer_changes_the_profile_hash(seeded, monkeypatch):
     monkeypatch.setattr(jobs_service, "active_scorer_name", lambda: "some-other-scorer")
     after = jobs_service.profile_hash(jobs_service.profile_view(seeded, user))
     assert before != after
+
+
+def test_job_without_skill_evidence_ranks_after_jobs_with_evidence(seeded):
+    """Missing evidence counts against a job: flag the best PASS match as having no skills to check, and the
+    feed must move it behind every job of its label that has evidence, and Today's 3 data (skill_evidence)
+    must say so. Without the flag it would stay first."""
+    user = _ana(seeded)
+    before = jobs_service.get_feed(seeded, user, limit=1000).items
+    top = before[0]
+    assert top.match.skill_evidence and len(before) > 2, "the demo data needs a feed with a clear first job"
+    row = seeded.scalar(select(Match).where(Match.user_id == user.id, Match.posting_id == top.posting.id))
+    row.result = {**row.result, "skill_evidence": False}
+    seeded.commit()
+
+    after = jobs_service.get_feed(seeded, user, limit=1000).items
+    flagged_at = next(n for n, i in enumerate(after) if i.posting.id == top.posting.id)
+    assert after[flagged_at].match.skill_evidence is False
+    label = after[flagged_at].match.fit_label
+    behind = [i for i in after[flagged_at + 1:] if i.match.fit_label == label]
+    assert all(not i.match.skill_evidence for i in behind), "a job with evidence ranks after one without"
+    ahead = [i for i in after[:flagged_at] if i.match.fit_label == label]
+    assert ahead, "the flagged job should have moved behind at least one job of its label that has evidence"
+    assert all(i.match.skill_evidence for i in ahead if i.posting.id != top.posting.id)
