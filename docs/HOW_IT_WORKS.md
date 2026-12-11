@@ -367,7 +367,7 @@ flowchart LR
  fit = sum(w_i * x_i) / sum(w_i over the categories we know)      WEIGHTS in ml/scorers.py
        skills 40 · experience 15 · location 15 · education 10 · domain 10 · preferences 10
  with target titles:  fit = w * fit + (1 - w) * direction          w = 0.8 / 0.6 / 0.4 (fit_focus)
- label:  Strong   fit >= 0.70 AND must-have skill coverage >= 0.70
+ label:  Strong   fit >= 0.70 AND must-have skill coverage >= 0.70 AND at least 2 must-haves matched
          Possible fit >= 0.45 AND skill coverage >= 0.25 (0.50 when eligibility is not PASS)
          else weak (not shown)
 ```
@@ -400,7 +400,7 @@ flowchart LR
 - **Limits:** correlated features share SHAP credit arbitrarily; the fit is not a hiring probability (every
   detail view says so); TEST has only 11 Strong and 16 Possible pairs.
 
-**Changes landing Dec 10 (PRs #194, #195): not on `main` yet, so nothing above describes them.**
+**Changes merged on Dec 10 (PRs #194, #195, #198 to #217): the text above was written before them.**
 
 - **No-evidence jobs leave Today's 3.** `MatchResult.skill_evidence` is false when a posting lists no hard skills;
   the feed sorts those after jobs with evidence, and Today's 3 skips them (#194).
@@ -408,7 +408,21 @@ flowchart LR
 - **Above-level titles rank after entry-level ones** when every target is an intern or co-op title (Staff, Senior,
   Lead, II...); they are not hidden and cannot be Strong (#194).
 - **Ranking runs in the background** (#195): saving preferences or facts returns at once and one job per user rescores
-  with likely jobs first; the Radar keeps its current cards (`BACKGROUND_RANKING`).
+  with likely jobs first; the Radar keeps its current cards (`BACKGROUND_RANKING`). A new job for the same user
+  supersedes the running one, which stops at its next batch of 100 (#198, #216; `services/ranking.py`).
+- **The built feed is cached per user for 2 hours** (#217, `FEED_TTL_S`): the key holds the profile hash, the
+  preferences, the visible postings, the applications, the accepted roles and the filters, so any change is a new
+  key; nothing is cached while a ranking runs.
+- **No confirmed fact, empty feed** (#202): a user with no confirmed fact gets no cards and the Radar sends them to
+  the CV step (#214); a catalogue loaded for one user only is listed for that user.
+- **Onboarding starts with the CV** (#213): `/welcome` opens with upload and confirm of the facts, then the
+  preferences questions built from them; Skip is always there.
+- **Redaction removes a bare personal domain** (#212) such as `janedoe.com`, but only on a contact line (one that
+  already held a removed email, phone or link); in running text a bare domain is kept (it is usually a company).
+- **`POST /demo/reset`** (#210) puts Ana and Ben back to their seeded state on a demo server. It answers 404
+  `demo_reset_unavailable` unless `DEMO_RESET=true` and `DEMO_LOGIN=true`.
+- **Auto-demo modes** (#208, #209): the deck's auto demo has Manual (default, waits for the arrow key at every
+  highlight), Step and Play.
 - **Optimistic save and number-free progress** (#195): onboarding navigates immediately; the Radar shows stages in
   words (sorting, some, enough, many) from `GET /v1/jobs/ranking-status`, with no counts or percentages.
 
@@ -476,7 +490,7 @@ sequenceDiagram
 
 | Concern | Where | How |
 |---|---|---|
-| App factory | `main.py:create_app` | 12 routers from the `ROUTERS` list; 38 operations under `/v1` plus `/health`; starts the scheduler in `lifespan` |
+| App factory | `main.py:create_app` | 13 routers from the `ROUTERS` list; 39 operations under `/v1` plus `/health` and, on a demo server only, `POST /demo/reset` (`DEMO_RESET`); starts the scheduler in `lifespan` |
 | Layers | routers -> services -> `ai` / `ml` / `ingest` | routers are thin; `ml` has no database or HTTP; import rules are checked by import-linter (`python scripts/dev.py arch`) |
 | Auth | `auth.py` | JWT HS256, 12 h (`JWT_EXPIRE_MINUTES`); Google sign-in verifies the ID token's signature, expiry and audience (`verify_google_id_token`), only `GOOGLE_CLIENT_ID` needed; email + password with scrypt (off by default, no email verification yet); demo login for Ana, Ben and a fresh guest |
 | Tenancy | `current_user`, `ai/rag.py:visible_clause` | every private route depends on `current_user`; user tables carry `user_id`; shared postings use one visibility rule (public, or private and mine) written once |
@@ -497,7 +511,7 @@ alone. Phase 3 moves them to Redis or the database (`docs/CLOUD_PLAN.md`).
 | Screen | File | What the user does |
 |---|---|---|
 | Login / About | `pages/Login.tsx`, `pages/About.tsx` | Google, demo or password sign-in; what the product is |
-| Onboarding | `pages/onboarding/` | first-run preferences wizard at `/welcome`, prefilled from `/v1/preferences/suggest` |
+| Onboarding | `pages/onboarding/` | first-run wizard at `/welcome`: CV step (upload, confirm facts), then preferences prefilled from `/v1/preferences/suggest` |
 | Radar | `pages/Radar.tsx`, `JobCard.tsx`, `JobDrawer.tsx` | the daily feed: Strong and Possible only, capped (`feed_cap`, default 10), never padded; filters live in the URL |
 | Check a job | `pages/CheckJob.tsx` | paste text, a link or a file; the result is private to the user |
 | Applications | `pages/Applications.tsx` | tracker with allowed status moves and an event log (`services/applications.py:TRANSITIONS`) |
@@ -506,7 +520,7 @@ alone. Phase 3 moves them to Redis or the database (`docs/CLOUD_PLAN.md`).
 | Lab | `pages/Lab.tsx` | eval runs over time, ingest runs, LLM stats; admins only |
 | Monitoring | `pages/Monitoring.tsx`, `GET /v1/admin/metrics` | live, measured: service, AI usage and cost, guardrails, jobs data, matching quality per `user #id`; admins only |
 
-- **Main flow:** sign in -> upload CV -> watch the redaction -> confirm facts -> set preferences -> Radar ->
+- **Main flow:** sign in -> upload CV (first step of `/welcome`) -> watch the redaction -> confirm facts -> set preferences -> Radar ->
   open a job (reasons, gates, "needs your answer") -> save or mark applied -> ask the assistant -> Approve.
 - **Explainability UI** (`components/MatchDetails.tsx`): three reasons with quotes, the gates list, "How it was
   scored" (top 3 contributions), and the line "This is fit, not a hiring probability." `AiMode.tsx` says which
@@ -651,8 +665,8 @@ Let's Encrypt certificate.
 - **Local gate:** `python scripts/dev.py test` = ruff + import-linter layer rules + pytest; `dev.py arch` adds the
   copy-paste detector (jscpd: any clone of 5+ lines fails); `python scripts/check_rules.py` checks
   `docs/ENGINEERING_RULES.md`.
-- **Tests:** the full pytest run on Dec 9 gave 2,186 passed and 3 skipped (about 1,100 `def test_` functions under
-  `tests/unit/` and `tests/integration/`; parametrized cases expand them), all on the fake providers with no network. Browser: 16 Playwright spec files in `tests/e2e/`.
+- **Tests:** the full pytest run on Dec 9 gave 2,186 passed and 3 skipped; on Dec 10 after #217 it collects 2,266 and one fails, `test_new_guest_first_feed_is_200_with_a_titan_like_embedder` (`docs/KNOWN_ISSUES.md`, "Open since Dec 10") (about 1,100 `def test_` functions under
+  `tests/unit/` and `tests/integration/`; parametrized cases expand them), all on the fake providers with no network. Browser: 17 Playwright spec files in `tests/e2e/`.
 - **GitHub Actions** (`.github/workflows/ci.yml`), five jobs: `backend-sqlite`, `backend-postgres` (migrations
   from scratch, drift check, seed, tests on pgvector), `evals` (every suite), `frontend` (lint, jscpd,
   typecheck, build), `docker` (image builds, compose config). It was paused on Dec 7 when the free minutes ran
@@ -686,7 +700,7 @@ Let's Encrypt certificate.
 | Real-run LLM cost | about USD 0.21 for 173 postings (Haiku) | `docs/EXPERIMENTS.md` |
 | Redaction | rules 98% PII / 93% names; + Nova Lite 100% / 99%, p50 405 ms | `docs/EXPERIMENTS.md`, last section |
 | Agent limits | 5 tools, at most 4 tool calls | `ai/contracts.py` |
-| API | 38 operations under `/v1` + `/health`, 12 routers (`app.openapi()` on `main`; the deck says 37, counted before #192 added `/v1/admin/metrics`) | `backend/app/main.py` |
+| API | 39 operations under `/v1` + `/health` + `/demo/reset`, 13 routers (`app.openapi()` on `main` after #217; the deck says 37, counted before #192 added `/v1/admin/metrics`) | `backend/app/main.py` |
 | Database | 18 tables, 11 migrations | `backend/app/models.py`, `backend/alembic/versions/` |
 | Demo-day cost | about USD 0.09 to 0.12 (2.25 to 3.25 h, EC2 + Bedrock ceiling) | `docs/slides/NUMBERS.md`, "Demo-day cost" |
 | Phase 3 cost | about USD 100 to 135 a month (planned) | `docs/CLOUD_PLAN.md` |

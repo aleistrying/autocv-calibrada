@@ -196,7 +196,10 @@ All optional; the defaults run offline. Details: [docs/SETUP.md](docs/SETUP.md).
 | `EMBED_PROVIDER` | `fake` (default) · `fastembed` · `bedrock_titan` | fastembed = `BAAI/bge-small-en-v1.5` (384 dims); bedrock_titan = Titan Text Embeddings V2, `EMBED_DIM` 256/512/1024 (default 1024), `BEDROCK_EMBED_REGION`. Each stored vector records its model and size; switching needs `python scripts/dev.py reembed` |
 | `GOOGLE_CLIENT_ID` | OAuth Web client ID | the only Google setting; no secret. The button appears when it is set |
 | `PASSWORD_LOGIN` | `false` (default) / `true` | email + password sign-in and "Create account". Off, the login form shows greyed out with the reason. No email verification yet. `dev.py api` / `dev` turn it on |
-| `DEMO_LOGIN` | `true` / `false` | "Try the demo": Ana, Ben, and "New user (demo)", a fresh synthetic account with no CV that shows the first-run setup |
+| `DEMO_LOGIN` | `true` / `false` | "Try the demo": Ana, Ben, and "New user (demo)", a fresh synthetic account with no CV that shows the first-run setup (the CV step first, then facts, then preferences) |
+| `DEMO_RESET` | `false` (default) / `true` | demo server only, needs `DEMO_LOGIN`: `POST /demo/reset` puts Ana and Ben back to their seeded state (the deck's auto demo uses it); 404 when off |
+| `LLM_RERANK_ENABLED` | `false` (default) / `true` | server switch for the opt-in AI re-rank beta (a user also picks "AI order"; rules, gates and labels are unchanged, the AI only re-orders the shown jobs); details in `docs/KNOWN_ISSUES.md`, "AI re-rank" |
+| `BACKGROUND_RANKING` | `true` (default) / `false` | saving facts or preferences ranks in a background job, one per user, and the Radar keeps its cards meanwhile; the built feed is cached per user for 2 h, keyed on everything it depends on. A user with no confirmed fact gets an empty feed |
 | `SCHEDULER_ENABLED`, `INGEST_CRON` | `false` / `0 8 * * *` (UTC) | daily ingest → rescore → digest |
 | `INGEST_USER_QUERIES`, `INGEST_MAX_QUERIES_PER_RUN`, `INGEST_QUERY_FILTER` | `true` / `40` / `false` | per-user queries in the daily run; the filter stores only postings that match a query (saves extraction cost) |
 | `ROLE_SUGGEST_LLM` | `false` (default) / `true` | "Ask AI for more" on suggested roles (one AI request, redacted profile, taxonomy fallback) |
@@ -495,7 +498,7 @@ exactly what the model would get, without uploading anything to a model:
 | Your name | the name line at the top (also in ALL CAPS, or after `Name:`), and later the full name, `J. Blake`, `Blake, Jordan`, `Ms. Blake`, and the name after a sign-off like `Regards,` |
 | Referees' names | the name at the start of each line under a `References` heading |
 | Email | any address |
-| Links | `https://...`, `www....`, `linkedin.com/in/...`, `github.com/...`, `gitlab.com/...`, `behance.net/...`, `you.github.io`, personal sites ending in `.dev`, `.me`, `.site`, `.page`, `.design`, `.art`, ..., `portfolio.you.com` / `resume.you.ca`, and anything after `Portfolio:` or `Website:` |
+| Links | `https://...`, `www....`, `linkedin.com/in/...`, `github.com/...`, `gitlab.com/...`, `behance.net/...`, `you.github.io`, personal sites ending in `.dev`, `.me`, `.site`, `.page`, `.design`, `.art`, ..., `portfolio.you.com` / `resume.you.ca`, a bare personal domain (`you.com`) on the contact line next to a removed email, phone or link (elsewhere a bare domain is kept: it is usually a company), and anything after `Portfolio:` or `Website:` |
 | Social handles | `@you`, `GitHub: you`, `Twitter: you` |
 | Phone | North American numbers, international ones (`+44 20 ...`, `0044 ...`, `(+52) ...`), UK local ones (`07911 123456`), anything after `Phone:` or `Mobile:` |
 | Date of birth | `Date of birth: ...`, `DOB: ...`, `Born March 12, 1990`, `Age: 34`, `Né le 3 février 1992`, `Fecha de nacimiento: 9 de mayo de 1995` |

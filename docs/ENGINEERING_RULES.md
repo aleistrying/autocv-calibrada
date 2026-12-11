@@ -84,7 +84,7 @@ value in `.env.example` and a line in CONTRACTS §2 in the same PR.
   fixtures). API changes add an integration test.
 - A change to a prompt, scorer, threshold, model or retrieval setting includes the before/after
   `python scripts/dev.py eval` table in the PR. Thresholds are imported from `ml/score.py`, never copied.
-- Run `python scripts/dev.py test` before every push and paste the real output (CI is paused, AGENTS.md rule 6).
+- Run `python scripts/dev.py test` before every push and paste the real output (CI also runs on every push and PR, AGENTS.md rule 6).
 
 ## 7. Comments
 

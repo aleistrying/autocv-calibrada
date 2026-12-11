@@ -61,6 +61,11 @@ python scripts/dev.py dev
 Sign in with "Continue as Ana (demo)" or "Ben (demo)". Run the checks with
 `python scripts/dev.py test` (ruff + layer rules + pytest), `python scripts/dev.py arch` (layer rules + copy-paste detector) and `python scripts/dev.py eval`.
 
+For a demo server, `DEMO_LOGIN=true` shows Ana, Ben and "New user (demo)"; add `DEMO_RESET=true` to let the deck's
+auto demo put Ana and Ben back to their seeded state with `POST /demo/reset` (404 when off). A new account starts at
+the CV step of `/welcome` (upload, confirm facts), then the preference questions; until a fact is confirmed the Radar
+feed is empty.
+
 To use PostgreSQL without running the whole app in Docker: set
 `DATABASE_URL=postgresql+psycopg://calibrada:calibrada@localhost:5432/calibrada` in `.env`;
 `python scripts/dev.py db` then starts only the `db` container before migrating.
