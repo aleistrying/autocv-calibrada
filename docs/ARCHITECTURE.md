@@ -46,7 +46,7 @@ flowchart TB
 
   subgraph PRO["② Profile"]
     direction LR
-    CVU["CV upload"] --> RED["redact PII"] --> CX{{"LLM: cv_extract"}} --> OK1[/"✋ user confirms facts"/]
+    CVU["CV upload<br/>(first onboarding step)"] --> RED["redact PII"] --> CX{{"LLM: cv_extract"}} --> OK1[/"✋ user confirms facts"/]
     OK1 --> ONB[/"preferences onboarding<br/>prefilled: /v1/preferences/suggest"/]
     OK1 --> ROL[/"roles you might also fit<br/>role taxonomy · optional LLM"/]
   end
@@ -157,7 +157,7 @@ learned weights are Phase 2; the model zoo (#44) found no trained model that ran
 | | `tracking.py`, `mlflow_backfill.py` | MLflow logging for every eval command; import old `runs.jsonl` (`dev.py backfill`) |
 | `frontend/src` | `api/`, `design/tokens.ts`, `components/`, `pages/`, `lib/` | typed client, tokens, UI, small browser helpers |
 | | `lib/useSingleFlight.ts` | runs an async action once at a time, so a fast double click sends one request |
-| | `pages/onboarding/` | first-run preferences wizard (/welcome) and the gate that opens it once for real users |
+| | `pages/onboarding/` | first-run wizard (/welcome): CV step first (upload, confirm facts), then preferences; the gate opens it once for real users |
 | | `pages/profile/` | fact kinds and icons, date parsing/formatting, the custom kind picker |
 | `infra` | `docker-compose.yml`, `Dockerfile.*`, `Caddyfile*`, `deploy/` | containers, proxy (also serves the deck at `/slides`), runbook |
 | | `deploy/demo_day.sh` (+ `scripts/db_snapshot.py`) | EC2 demo: one t3.small in ca-central-1, Bedrock-only IAM instance role, Elastic IP + sslip.io, Caddy HTTPS; `reserve-ip`, `ship-db` restores a laptop-built database snapshot |
@@ -223,8 +223,11 @@ The `architecture-reviewer` agent (`.claude/agents/architecture-reviewer.md`) ch
 
 ## Request flows
 
-**Feed** `GET /v1/jobs/feed` → `services.jobs.get_feed` → `rescore_user` (recomputes `matches`
-only if the profile hash or catalog changed) → filter public active postings → drop FAIL
+**Feed** `GET /v1/jobs/feed` → `services.ranking` (a built feed is cached per user for 2 h, keyed on the profile,
+preferences, visible postings, applications, accepted roles and filters; nothing is cached while a ranking job runs;
+saves start one background ranking job per user, a newer job supersedes the running one) → `services.jobs.get_feed`
+(a user with no confirmed fact gets an empty feed) → `rescore_user` (recomputes `matches`
+only if the profile hash or catalog changed) → filter active postings (public ones, plus a catalogue loaded for this user only) → drop FAIL
 (unless `include_blocked`) → keep only `strong`/`possible` → sort → cap at `feed_cap`.
 `checked_count` counts every posting considered; the feed is never padded with weak jobs.
 With `preferences.rank_mode="ai"`, `LLM_RERANK_ENABLED=true` and the fit sort, `services.rerank.apply` takes the
@@ -258,7 +261,7 @@ In the feed, a job whose title matches an accepted suggested role and none of th
 
 **Scoring** `ml.score.score_many(profile, candidates)`: gates (`ml/gates.py`) → every scorer
 (corpus scorers fitted on the candidate set) → active scorer (`ACTIVE_SCORER`, default `weighted`; `auto` picks
-`learned` if its artifact exists) → label = thresholds + must-skill floor → 3 reasons + 3 explanations.
+`learned` if its artifact exists) → label = thresholds + must-skill floor (Strong also needs 2 matched must-haves) → 3 reasons + 3 explanations.
 With target titles, the weighted fit is `w x fit + (1 - w) x direction` (`ml/direction.py`, w = 0.8 / 0.6 / 0.4
 for `fit_focus` skills / mix / direction) and a wrong-level or off-target job is capped below Strong.
 

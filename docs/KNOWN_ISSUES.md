@@ -26,7 +26,7 @@ measured. An item is removed once it is fixed **and** the fix is written down el
 | pgvector operators | `.cosine_distance()` is not available through the TypeDecorator | use `.op("<=>")` as in `ai/rag.py` (this bit us once) |
 | Write locking | SQLite allows one writer; a second session waits then fails "database is locked" | pass the request's `session` down (e.g. `complete_json(..., session=session)`); don't open extra sessions in a request |
 | Case-sensitive `LIKE`, `ILIKE` | differs between engines | use `func.lower()` comparisons |
-| Migrations | SQLite can't `ALTER COLUMN` | Alembic runs in batch mode on SQLite; always test `alembic upgrade head` on both (CI did until it was paused on Dec 7; run it by hand now) |
+| Migrations | SQLite can't `ALTER COLUMN` | Alembic runs in batch mode on SQLite; always test `alembic upgrade head` on both (the CI `backend-postgres` job does it on every push and PR; run it by hand before a DB PR) |
 | No approximate-nearest-neighbour index on the vector columns | pgvector answers `ORDER BY embedding <=> q` with an exact scan; at ~40 chunks (fixtures) to a few thousand that is milliseconds, and exact results keep the evals deterministic | add an HNSW index (`vector_cosine_ops`) in a migration only when the chunk count makes the scan slow, and include the before/after eval table: approximate search can change rankings |
 | Laptop runs never exercised Postgres | SQLite is the default `.env` | `python scripts/dev.py up-pg` starts, migrates and seeds the compose Postgres + pgvector; see README "Run the production stack locally" |
 | Postgres refuses what SQLite stores | a NUL (0x00) in text and an id past 2^31 raise `DataError` on Postgres; SQLite stores the NUL and raises `OverflowError` only past 2^63, so a laptop never saw the 500 | both are a 422 `invalid_value` (`errors.py`); pasted jobs drop NUL before storing (`analyze_private`); test: `tests/integration/test_input_hardening.py` |
@@ -609,11 +609,24 @@ WCAG's 3:1), marigold kept in dark mode (8.5:1). Left as known:
   form on purpose (RedactPreview.tsx); it is not an error the user sees.
 - **The Lab charts were not exercised:** the demo database has no eval runs, so the Lab shows its empty state.
 
-## CI paused (Dec 7)
+## Open since Dec 10 (found after #198 to #217)
 
-GitHub Actions is disabled to save the month's Actions minutes. Nothing checks a PR automatically: run
-`python scripts/dev.py test` (and `npm run lint && npm run build` plus the Playwright specs for frontend changes)
-before every push and paste the output in the PR. Re-enable with `gh workflow enable CI` when minutes reset.
+| Problem | Why | Avoid / fix |
+|---|---|---|
+| A "No" answer to a licence question saves nothing, so a required licence the user lacks stays UNKNOWN | a "No" is not stored, so nothing records that the user was asked | the job keeps asking; the user can ignore the question. Storing a "does not hold" answer would let the gate FAIL |
+| Old cards stay visible while a re-rank runs | by design since #195: the Radar keeps its current cards until the background ranking has found better ones | the Radar shows the ranking stage in words; reload when it says done. The 2 h feed cache (#217) is not served while a ranking runs |
+| A phrase must-have such as "experience in professional kitchen" can be met by generic words ("professional", "experience") in a fact | a phrase must-have is matched on its words, and generic ones ("professional", "experience") count like the specific ones | a fact that holds the specific words ("kitchen") is the real evidence; ignoring generic words in the phrase match would fix it |
+| The Radar polls the feed every 2 s while a ranking runs | `RANKING_POLL_MS` in `Radar.tsx`; each poll reads the user's matches | heavy for a 3,000+ posting catalogue on a 2 GB server; the feed cache is skipped while ranking, so every poll rebuilds it |
+| Check a job can show "Unknown company" | seen on Dec 10 even when the pasted text names the company on its second line; `services/jobs.py` falls back to that text when no company is extracted, so the extraction misses it | open; the user can read the posting text next to it |
+| `tests/integration/test_guest_first_feed.py::test_new_guest_first_feed_is_200_with_a_titan_like_embedder` fails on `main` | since #202 a guest with no confirmed fact gets an empty feed before any posting is embedded, so the test's `strict_embedder.seen` assertion finds nothing | fixed (docs/consistency-pass): the test now expects the empty feed and still checks no blank text is embedded |
+
+## CI (paused Dec 7, running again)
+
+GitHub Actions was disabled on Dec 7 to save the month's Actions minutes and runs again now that the repo is public
+(`.github/workflows/ci.yml`: every push to `main` and every PR). Keep running `python scripts/dev.py test` (and
+`npm run lint && npm run build` plus the Playwright specs for frontend changes) before every push and paste the
+output in the PR: CI does not run the Playwright specs. On Dec 10 CI on `main` was red after #202 because of
+`test_new_guest_first_feed_is_200_with_a_titan_like_embedder`; the test was updated in the same pass that wrote this.
 
 ## Duplicated code and layering (feat/infra-architecture-guard 2026-12-07; refactor/centralize-shared-code 2026-12-08)
 
