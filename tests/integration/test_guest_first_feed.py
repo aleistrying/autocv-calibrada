@@ -23,7 +23,9 @@ def test_new_guest_first_feed_is_200_with_a_titan_like_embedder(client, strict_e
     headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
     feed = client.get("/v1/jobs/feed", headers=headers)
     assert feed.status_code == 200, feed.text
-    assert strict_embedder.seen  # the posting texts were embedded; the blank profile text was not sent
+    # No confirmed fact yet: the feed is empty (#202) and returns before anything is embedded; whatever was embedded
+    # on the way (nothing, today) must never be blank text.
+    assert feed.json()["items"] == []
     assert all(t.strip() for t in strict_embedder.seen)
 
 

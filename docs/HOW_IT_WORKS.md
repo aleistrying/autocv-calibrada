@@ -665,7 +665,7 @@ Let's Encrypt certificate.
 - **Local gate:** `python scripts/dev.py test` = ruff + import-linter layer rules + pytest; `dev.py arch` adds the
   copy-paste detector (jscpd: any clone of 5+ lines fails); `python scripts/check_rules.py` checks
   `docs/ENGINEERING_RULES.md`.
-- **Tests:** the full pytest run on Dec 9 gave 2,186 passed and 3 skipped; on Dec 10 after #217 it collects 2,266 and one fails, `test_new_guest_first_feed_is_200_with_a_titan_like_embedder` (`docs/KNOWN_ISSUES.md`, "Open since Dec 10") (about 1,100 `def test_` functions under
+- **Tests:** the full pytest run on Dec 9 gave 2,186 passed and 3 skipped; on Dec 10 after #217, with the guest-feed test updated for the empty feed, 2,263 passed and 4 skipped (about 1,100 `def test_` functions under
   `tests/unit/` and `tests/integration/`; parametrized cases expand them), all on the fake providers with no network. Browser: 17 Playwright spec files in `tests/e2e/`.
 - **GitHub Actions** (`.github/workflows/ci.yml`), five jobs: `backend-sqlite`, `backend-postgres` (migrations
   from scratch, drift check, seed, tests on pgvector), `evals` (every suite), `frontend` (lint, jscpd,

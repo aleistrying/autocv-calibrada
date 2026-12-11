@@ -618,15 +618,15 @@ WCAG's 3:1), marigold kept in dark mode (8.5:1). Left as known:
 | A phrase must-have such as "experience in professional kitchen" can be met by generic words ("professional", "experience") in a fact | a phrase must-have is matched on its words, and generic ones ("professional", "experience") count like the specific ones | a fact that holds the specific words ("kitchen") is the real evidence; ignoring generic words in the phrase match would fix it |
 | The Radar polls the feed every 2 s while a ranking runs | `RANKING_POLL_MS` in `Radar.tsx`; each poll reads the user's matches | heavy for a 3,000+ posting catalogue on a 2 GB server; the feed cache is skipped while ranking, so every poll rebuilds it |
 | Check a job can show "Unknown company" | `services/jobs.py` falls back to that text when the pasted posting has no company line and the model finds none | the user can read the posting text next to it; the company is not used in scoring |
-| `tests/integration/test_guest_first_feed.py::test_new_guest_first_feed_is_200_with_a_titan_like_embedder` fails on `main` | since #202 a guest with no confirmed fact gets an empty feed before any posting is embedded, so the test's `strict_embedder.seen` assertion finds nothing | open; makes CI on `main` red until the test is updated for the empty-feed rule |
+| `tests/integration/test_guest_first_feed.py::test_new_guest_first_feed_is_200_with_a_titan_like_embedder` fails on `main` | since #202 a guest with no confirmed fact gets an empty feed before any posting is embedded, so the test's `strict_embedder.seen` assertion finds nothing | fixed (docs/consistency-pass): the test now expects the empty feed and still checks no blank text is embedded |
 
 ## CI (paused Dec 7, running again)
 
 GitHub Actions was disabled on Dec 7 to save the month's Actions minutes and runs again now that the repo is public
 (`.github/workflows/ci.yml`: every push to `main` and every PR). Keep running `python scripts/dev.py test` (and
 `npm run lint && npm run build` plus the Playwright specs for frontend changes) before every push and paste the
-output in the PR: CI does not run the Playwright specs. On Dec 10 CI on `main` was red since #202 because of
-`test_new_guest_first_feed_is_200_with_a_titan_like_embedder` (see "Open since Dec 10").
+output in the PR: CI does not run the Playwright specs. On Dec 10 CI on `main` was red after #202 because of
+`test_new_guest_first_feed_is_200_with_a_titan_like_embedder`; the test was updated in the same pass that wrote this.
 
 ## Duplicated code and layering (feat/infra-architecture-guard 2026-12-07; refactor/centralize-shared-code 2026-12-08)
 

@@ -108,7 +108,8 @@ Set these in `infra/deploy/demo.env` (no `AWS_*` keys: the script refuses an env
 LLM_PROVIDER=bedrock
 LLM_MODEL=amazon.nova-micro-v1:0          # or global.amazon.ergo-1.0 (reasoning model, slower)
 BEDROCK_REGION=us-east-1                  # Nova Micro is only in us-east-1; Ergo: ca-central-1
-EMBED_PROVIDER=fastembed                  # or bedrock_titan (+ EMBED_DIM=1024), then the image needs no model download
+EMBED_PROVIDER=fastembed                  # or bedrock_titan (+ EMBED_DIM=1024), then the image needs no model download;
+                                          # the Dec 10 live demo ran bedrock_titan
 DEMO_LOGIN=true                           # the smoke test signs in as Ana
 ```
 
